@@ -132,6 +132,28 @@ fixes what it flags, or after.
   There is no release process yet. Write docs/release.md: `pnpm check`, Schemathesis, knip (configured with test entries), the ratchet lists, and a review of new duplication and boundary exceptions since the last release. The owner runs it.
   docs/release.md is the checklist the owner runs: start clean; pnpm run release:check (pnpm check, then knip, then pnpm run fuzz, then pnpm run release:review, stopping at the first failure; about 100 s); review the exceptions; review the architecture with the questions from the original review; checks that arrive later (MCP clients, staging); tag release-YYYY-MM-DD. knip runs with its defaults (its Vitest plugin takes tests as entries; worker/vitest.config.ts now resolves paths from its own location) and is clean: 32 exports only their own file used are no longer exported, isProduction is deleted, the root's vitest and the UI's unused @preact/signals are removed (^ui-basic notes it), and the fuzz run calls the worker package's migrate:local and serve scripts instead of wrangler. scripts/src/review.ts lists what changed since the latest release-* tag in scripts/ratchet.json, scripts/accepted.json, suppression comments, and the boundary configuration; its pure parts are tested.
 
+## Tech debt
+
+From a review on 2026-12-21: promises the code makes and does not keep, gaps earlier tasks left, and
+copies. Do these before new features.
+
+- [ ] Organization writes are exactly-once: keep the reply to an Idempotency-Key in the object's own transaction ^org-exactly-once who:claude needs:ts,tests after:report
+  worker/src/idempotency.ts promises this for phase 1, but the reply is still kept in D1 after the object commits: two identical requests at once both run, and a crash between the two loses the reply, so a retry creates the tasks again.
+- [ ] Kept replies are deleted once they are too old to replay ^idempotency-expiry who:claude needs:ts,tests after:org-exactly-once
+  Nothing deletes from the idempotency table: rows (invite_member's replies include codes in the clear) stay forever, though ^directory says 24 hours.
+- [ ] An expired lease is not held: ask_for_work must not resume one before the alarm runs ^expired-held who:claude needs:ts,tests after:ask
+  heldBy ignores expires_at, so with a late alarm a worker at its limit is given back a lease whose every call is refused.
+- [ ] Removing a member, or taking away the roles that let them work, revokes their leases at once ^revoke-leases who:claude needs:ts,tests after:members-admin,expired-held
+  Left by ^members-admin. A long poll the member already has open must end too, or it could be given the reopened task.
+- [ ] The client retries what is safe to repeat, and makes the Idempotency-Key itself ^client-retry who:claude needs:ts,tests after:org-exactly-once
+  Keys exist so a retry does not repeat the work, but nothing retries: the website makes a new key per click (11 places), and `todospace work` sends none, so one dropped connection loses a finished task's report.
+- [ ] The CLI refuses flags and arguments it does not know ^cli-strict-flags who:claude needs:ts,tests after:cli
+  `todospace work --capability ts` ignores the typo, `--wait-s soon` means 0, and operation commands ignore stray arguments.
+- [ ] One harness for the organization's tests ^test-harness who:claude needs:tests after:org-exactly-once
+  worker/test/org has five copies of the object lookup and four of inOrg, newOrg or the operation input type.
+- [ ] One copy of small helpers, and docs that describe today ^small-copies who:claude needs:ts,docs after:client-retry
+  ISO times (four ways), LEASE_LOST, a refusal's problems as text (CLI and website), the website's try-and-say blocks. README says nothing is built yet; this file's phase line is out of date.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
