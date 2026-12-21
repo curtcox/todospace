@@ -1,34 +1,59 @@
-// Chooses each provider from the environment (LEDGER_PROVIDER and the like; default `local`).
-// Local stand-ins are refused outside local and test environments, so a deployment can never
-// silently run without billing or messaging (fail closed, PRINCIPLES §4.3.2).
-import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "@todospace/spec";
+// Chooses each provider from the environment (LEDGER_PROVIDER and the like; default `local`) from
+// one registry. Every choice @todospace/spec allows (PROVIDER_CHOICES) has an entry, a factory or
+// NOT_BUILT, so a new choice without an implementation, or a decision not to build one yet, does
+// not compile. Local stand-ins are refused outside local and test environments, so a deployment can
+// never silently run without billing or messaging (fail closed, PRINCIPLES §4.3.2).
+import { PROVIDER_CHOICES, PROVIDER_VARS, type ProviderChoice, type ProviderKind } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { localContent, localLedger, localMessaging, localScheduler } from "./local.ts";
-import { d1Recorder } from "./recorder.ts";
+import { d1Recorder, type Recorder } from "./recorder.ts";
 import type { Providers } from "./types.ts";
 
-export function providerChoice(env: Env, kind: ProviderKind): string {
+/** What a factory may use to build its provider. */
+interface Deps {
+  env: Env;
+  recorder: Recorder;
+}
+
+const NOT_BUILT = "not_built";
+type Factory<K extends ProviderKind> = (deps: Deps) => Providers[K];
+type Registry = { [K in ProviderKind]: { [C in ProviderChoice<K>]: Factory<K> | typeof NOT_BUILT } };
+
+const REGISTRY: Registry = {
+  ledger: { local: ({ env, recorder }) => localLedger(env.DB, recorder), tally: NOT_BUILT },
+  messaging: { local: ({ recorder }) => localMessaging(recorder), subetha: NOT_BUILT },
+  scheduler: { local: ({ recorder }) => localScheduler(recorder), cronly: NOT_BUILT },
+  content: { local: ({ recorder }) => localContent(recorder), hashbin: NOT_BUILT },
+};
+
+const isChoice = <K extends ProviderKind>(kind: K, value: string): value is ProviderChoice<K> => (PROVIDER_CHOICES[kind] as readonly string[]).includes(value);
+
+/** The configured choice for one kind of provider, refusing unknown values and local stand-ins outside local mode. */
+export function providerChoice<K extends ProviderKind>(env: Env, kind: K): ProviderChoice<K> {
   const value = env[PROVIDER_VARS[kind]] ?? "local";
-  if (!(PROVIDER_CHOICES[kind] as readonly string[]).includes(value)) {
+  if (!isChoice(kind, value)) {
     throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} must be one of ${PROVIDER_CHOICES[kind].join(", ")}`, { reason: "bad_provider_config", provider: kind });
   }
   if (value === "local" && !allowsLocalDev(env)) {
     throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} is local, which is refused outside local mode`, { reason: "local_provider_refused", provider: kind });
   }
-  if (value !== "local") {
-    throw new ApiError("unavailable", `the ${value} provider is not built yet`, { reason: "provider_not_built", provider: kind });
-  }
   return value;
 }
 
+function provider<K extends ProviderKind>(kind: K, deps: Deps): Providers[K] {
+  const choice = providerChoice(deps.env, kind);
+  const make: Factory<K> | typeof NOT_BUILT = REGISTRY[kind][choice];
+  if (make === NOT_BUILT) throw new ApiError("unavailable", `the ${choice} provider is not built yet`, { reason: "provider_not_built", provider: kind });
+  return make(deps);
+}
+
 export function providers(env: Env): Providers {
-  for (const kind of PROVIDER_KINDS) providerChoice(env, kind);
-  const rec = d1Recorder(env.DB);
+  const deps: Deps = { env, recorder: d1Recorder(env.DB) };
   return {
-    ledger: localLedger(env.DB, rec),
-    messaging: localMessaging(rec),
-    scheduler: localScheduler(rec),
-    content: localContent(rec),
+    ledger: provider("ledger", deps),
+    messaging: provider("messaging", deps),
+    scheduler: provider("scheduler", deps),
+    content: provider("content", deps),
   };
 }
