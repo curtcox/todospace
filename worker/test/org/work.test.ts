@@ -106,5 +106,7 @@ describe("ask_for_work through the app", () => {
     expect(await res.json()).toMatchObject({ outcome: "task", task: { id: t, queue: "docs", reported_by: "ana" } });
     expect((await post(org, { wait_s: ASK_LIMITS.max_wait_s + 1 })).status).toBe(422);
     expect((await post(org, { status: { available_until: "tomorrow" } })).status).toBe(422);
+    // No task can be in this queue, so waiting on it would never end.
+    expect((await post(org, { queues: ["Docs"] })).status).toBe(422);
   });
 });

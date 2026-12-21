@@ -9,8 +9,11 @@ export const idOf = (kind: IdKind, description: string): Schema<string> => s.str
 /** A queue's name. */
 export const queueName = (description = "A queue"): Schema<string> => s.str({ pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description });
 
-/** A capability's name. */
-export const capabilityName = (o: { description?: string } = {}): Schema<string> => s.str({ minLength: 1, maxLength: 64, ...o });
+/** A capability's name: no comma, which separates names in a signature and in lists typed as text, and no space around it. */
+export const CAPABILITY_NAME = s.str({ maxLength: 64, pattern: "^[^\\s,]([^,]*[^\\s,])?$", description: "A capability" });
+
+/** A name or title for people to read: some text, not only spaces. */
+export const shownText = (maxLength: number, description?: string): Schema<string> => s.str({ minLength: 1, maxLength, pattern: "\\S", ...(description !== undefined ? { description } : {}) });
 
 /** A task's id. */
 export const TASK_ID = idOf("task", "A task");

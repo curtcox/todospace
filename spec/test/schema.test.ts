@@ -36,6 +36,14 @@ describe("strings", () => {
   });
 });
 
+describe("times", () => {
+  it("are moments that exist, with a zone", () => {
+    const refused = (v: string) => validate(s.time(), v).problems.length > 0;
+    for (const ok of ["2026-12-21T09:00:00Z", "2028-02-29T23:59:59.5+05:30"]) expect(refused(ok), ok).toBe(false);
+    for (const bad of ["2026-99-99T99:99:99Z", "2026-02-30T00:00:00Z", "2027-02-29T00:00:00Z", "2026-12-21T09:00:00+99:00", "2026-12-21T09:00:00", "2026-12-21"]) expect(refused(bad), bad).toBe(true);
+  });
+});
+
 describe("literals, nullable values and keyed objects", () => {
   it("accept exactly what they declare", () => {
     expect(validate(s.lit(true), true).problems).toEqual([]);

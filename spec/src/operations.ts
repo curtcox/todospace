@@ -4,7 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
-import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
+import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, queueName, shownText } from "./fields.ts";
 import { ASK_REPLY, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type ReportOutcome } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
@@ -57,7 +57,6 @@ const op = defineOperation;
 
 const organization = ORGANIZATION_ID;
 const lease = { organization, lease: idOf("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
-const capability = capabilityName();
 const task = TASK_ID;
 const queue = queueName();
 /** ask_for_work's lease, for the calls made on it. */
@@ -72,10 +71,10 @@ export const LIST_LIMITS = { default: 50, max: 200 } as const;
 /** A task to create (PLAN §3.4): in report_needed, and as a part in report_done. */
 export const NEW_TASK = s.obj({
   "key?": s.str({ minLength: 1, maxLength: 64, description: "A local name, so other tasks in the same call can wait for this one" }),
-  title: s.str({ minLength: 1, maxLength: 200 }),
+  title: shownText(200),
   "body?": s.str({ maxLength: 20000 }),
   "queue?": { ...queue, description: "Default: default, or a part's parent's queue" },
-  "needs?": s.arr(capability, { maxItems: 20, description: "Capabilities a worker must offer to be given this task" }),
+  "needs?": s.arr(CAPABILITY_NAME, { maxItems: 20, description: "Capabilities a worker must offer to be given this task" }),
   "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
   "value_curve?": s.obj({
     kind: s.enum(VALUE_CURVE_KINDS),
@@ -115,7 +114,7 @@ export const OPERATIONS = [
     path: "/v1/organizations",
     summary: "Make an organization. You are its owner; invite others with invite_member",
     scope: null,
-    input: s.obj({ name: s.str({ minLength: 1, maxLength: 100, description: "What members see it called" }) }),
+    input: s.obj({ name: shownText(100, "What members see it called") }),
     reply: ORGANIZATION_VIEW,
     links: { invite_member: { organization: "/id" }, list_members: { organization: "/id" }, report_needed: { organization: "/id" }, ask_for_work: { organization: "/id" }, list_tasks: { organization: "/id" }, get_outstanding: { organization: "/id" } },
     tags: ["directory"],
@@ -220,9 +219,9 @@ export const OPERATIONS = [
     scope: "work:ask",
     input: s.obj({
       organization,
-      "queues?": s.arr(s.str({ minLength: 1, maxLength: 64 }), { minItems: 1, maxItems: 50, description: "Only tasks in these queues" }),
+      "queues?": s.arr(queue, { minItems: 1, maxItems: 50, description: "Only tasks in these queues" }),
       "status?": s.obj({
-        "capabilities?": s.arr(capability, { maxItems: 100, description: "What you can do now; a task is yours only if you offer everything it needs" }),
+        "capabilities?": s.arr(CAPABILITY_NAME, { maxItems: 100, description: "What you can do now; a task is yours only if you offer everything it needs" }),
         "available_until?": s.time({ description: "When you stop taking work" }),
         "max_tasks?": s.int({ minimum: 1, description: "Your own WIP limit; the organization's wip policy caps it" }),
         "load?": s.num({ minimum: 0, maximum: 1, description: "A hint: how busy you are, 0 to 1" }),
@@ -326,7 +325,7 @@ export const OPERATIONS = [
       "view?": s.enum(OPEN_VIEWS, { description: "Open tasks in this view only" }),
       "queue?": queue,
       "limit?": s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` }),
-      "after?": task,
+      "after?": { ...task, description: "The last page's next: only tasks older than this one" },
     }),
     reply: TASK_LIST_REPLY,
     runsIn: "organization",

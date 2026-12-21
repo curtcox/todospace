@@ -67,7 +67,7 @@ export const s = {
   int: (o: Opts = {}): Schema<number> => ({ type: "integer", ...o }),
   num: (o: Opts = {}): Schema<number> => ({ type: "number", ...o }),
   bool: (o: Opts = {}): Schema<boolean> => ({ type: "boolean", ...o }),
-  /** A moment as RFC 3339 text with a zone, which Date.parse reads: the pattern is what validation checks. */
+  /** A moment as RFC 3339 text with a zone, which Date.parse reads: validation checks the pattern, and that the moment exists (isMoment). */
   time: (o: Opts = {}): Schema<string> => ({ type: "string", format: "date-time", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$", ...o }),
   arr: <T>(items: Schema<T>, o: Opts = {}): Schema<T[]> => ({ type: "array", items, ...o }),
   enum: <const V extends readonly string[]>(values: V, o: Opts = {}): Schema<V[number]> => ({ type: "string", enum: values, ...o }),
@@ -136,6 +136,13 @@ export type JsonValue = string | number | boolean | null | readonly JsonValue[] 
 /** A JSON object: not null, not a list. */
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** Whether RFC 3339 text names a moment there is: not month 13, nor 30 February, which Date.parse would move to March. */
+function isMoment(text: string): boolean {
+  if (Number.isNaN(Date.parse(text))) return false;
+  const day = text.slice(0, 10);
+  return new Date(`${day}T00:00:00Z`).toISOString().startsWith(day);
+}
+
 /** A guard for a closed set of strings: whether a string is one of them. */
 export const oneOf =
   <T extends string>(values: readonly T[]) =>
@@ -180,6 +187,7 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
       if (schema.minLength !== undefined && chars < schema.minLength) problems.push({ path: at, message: `must be at least ${schema.minLength} characters` });
       if (schema.maxLength !== undefined && chars > schema.maxLength) problems.push({ path: at, message: `must be at most ${schema.maxLength} characters` });
       if (schema.pattern && !new RegExp(schema.pattern, "u").test(v)) problems.push({ path: at, message: `must match ${schema.pattern}` });
+      else if (schema.format === "date-time" && !isMoment(v)) problems.push({ path: at, message: "must be a real date and time" });
       if (schema.enum && !schema.enum.includes(v)) problems.push({ path: at, message: `must be one of ${schema.enum.join(", ")}` });
       break;
     case "integer":

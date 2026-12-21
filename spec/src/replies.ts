@@ -4,7 +4,7 @@
 // the client's call() returns them, so none of these can drift apart.
 import { s, type Infer, type Schema } from "./schema.ts";
 import { PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
-import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
+import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, queueName } from "./fields.ts";
 import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -38,7 +38,8 @@ const TASK_FIELDS = {
   body: s.str(),
   state: s.enum(TASK_STATES),
   view: s.nullable(s.enum(OPEN_VIEWS)),
-  needs: s.arr(capabilityName()),
+  // Lower case, which can be longer than the name as given.
+  needs: s.arr(s.str({ minLength: 1 })),
   importance: s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
   tags: s.arr(s.str()),
   est: s.nullable(s.obj({ p50_h: s.num({ minimum: 0 }), p90_h: s.nullable(s.num({ minimum: 0 })) })),

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ERRORS,
   GRANTABLE_SCOPES,
+  NEW_TASK,
   OPERATIONS,
   ROLE_SCOPES,
   SCOPES,
@@ -105,6 +106,16 @@ describe("validation", () => {
     expect(validate(schema, { n: "3", flag: "true", tags: "a,b" }, { coerce: true })).toEqual({ value: { n: 3, flag: true, tags: ["a", "b"] }, problems: [] });
     const bad = validate(schema, { n: 0, flag: "yes", extra: 1 });
     expect(bad.problems.map((p) => p.path).sort()).toEqual(["extra", "flag", "n", "tags"]);
+  });
+});
+
+describe("a new task", () => {
+  const refused = (task: object) => validate(NEW_TASK, { title: "T", ...task }).problems.map((p) => p.path);
+  it("needs a title people can read, and capabilities a signature can hold", () => {
+    expect(refused({ needs: ["ts", "C++", "sign off"] })).toEqual([]);
+    expect(refused({ title: "  " })).toEqual(["title"]);
+    // Blank would need nothing, and a comma would make two needs of one.
+    for (const bad of ["", " ", "a,b", " ts", "ts "]) expect(refused({ needs: [bad] }), JSON.stringify(bad)).toContain("needs[0]");
   });
 });
 
