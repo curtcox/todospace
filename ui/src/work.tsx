@@ -1,10 +1,10 @@
 // The worker console (PLAN §8.1): ask for work, keep the leases you hold alive, report what
 // happened, and report new work. Every action is one operation, called as any client would.
 import { useSignal } from "@preact/signals";
-import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, TodospaceError, type ErrorCode, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
+import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, TodospaceError, list, parts, type ErrorCode, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
-import { errorText, list, num, parts, present, reasonText, relative } from "./forms.ts";
+import { errorText, num, present, reasonText, relative } from "./forms.ts";
 import { client, newKey, org } from "./session.ts";
 
 /** A lease that ended or moved on (PLAN §3.3): the console drops it. */

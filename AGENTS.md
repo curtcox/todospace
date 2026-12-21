@@ -25,7 +25,8 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            (src/work.tsx), manager view (src/manage.tsx), choosing or making an organization
            (src/organizations.tsx) and members (src/members.tsx), every call through spec's client;
            pure helpers in src/forms.ts, tested in test/
-cli/       todospace CLI (generated from the operation list), `todospace instance render`
+cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
+           `todospace work -- <command>` (src/work.ts), `todospace instance render`
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
@@ -54,7 +55,9 @@ pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Play
 pnpm run release:check   # before a release (docs/release.md): check, knip, e2e, fuzz, release:review
 pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
                       # Schemathesis options after --)
-pnpm todospace <op> --flags   # the CLI, from source
+pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the operations, and
+                              # TODOSPACE_URL, TODOSPACE_AS and TODOSPACE_ORG save repeating flags
+pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 decomposed (parts on stdout)
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 ```

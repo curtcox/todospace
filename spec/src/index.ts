@@ -19,4 +19,5 @@ export * from "./providers.ts";
 export * from "./replies.ts";
 export * from "./schema.ts";
 export * from "./tasks.ts";
+export * from "./text.ts";
 export * from "./wire.ts";

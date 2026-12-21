@@ -1,13 +1,7 @@
 // Turning what people type into operation input, and replies into words. Pure, so it is tested
 // without a browser (ui/test/forms.test.ts).
-import { TodospaceError, isRecord, keysOf, type NewTaskInput, type TryAgainReason } from "@todospace/spec";
+import { TodospaceError, isRecord, keysOf, type TryAgainReason } from "@todospace/spec";
 
-/** "ts, Docs ,, gpu" → ["ts", "Docs", "gpu"]. */
-export const list = (text: string): string[] =>
-  text
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
 
 /** A number field: undefined when empty or not a number, so the field is left out. */
 export function num(text: string): number | undefined {
@@ -26,21 +20,6 @@ export function present<T extends object>(o: T): Partial<T> {
   return out;
 }
 
-/**
- * Parts of a decomposition, one per line. A line may start with a key in brackets, and say what it
- * waits for after "after:", by key: "[b] Write docs after: a".
- */
-export function parts(text: string): NewTaskInput[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const m = /^(?:\[([^\]]+)\]\s*)?(.*?)(?:\s+after:\s*(.+))?$/.exec(line);
-      const [, key, title = line, after] = m ?? [];
-      return { title: title.trim(), ...(key !== undefined ? { key: key.trim() } : {}), ...(after !== undefined ? { after: list(after) } : {}) };
-    });
-}
 
 const REASONS: Record<TryAgainReason, string> = {
   no_ready_work: "Nothing is ready for you right now.",

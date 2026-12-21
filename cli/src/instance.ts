@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { InvalidInstance, assertInstance, instanceJsonSchema, parseJsonc, renderWrangler, type Instance, type RenderPaths, type WranglerBase } from "@todospace/spec";
+import { parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -49,22 +50,6 @@ function renderToDir(file: string, env: string, out = defaultOut(env)): string {
 /** The text of spec/instance.schema.json. */
 export const instanceSchemaText = () => `${JSON.stringify(instanceJsonSchema(), null, 2)}\n`;
 
-/** Pull `--name value` options out of argv; the rest are positional. */
-function options(argv: string[], names: string[]): { opts: Record<string, string>; rest: string[] } {
-  const opts: Record<string, string> = {};
-  const rest: string[] = [];
-  const queue = [...argv];
-  for (let a = queue.shift(); a !== undefined; a = queue.shift()) {
-    const m = /^--([\w-]+)(?:=(.*))?$/s.exec(a);
-    const name = m?.[1];
-    if (name !== undefined && names.includes(name)) {
-      const v = m?.[2] ?? queue.shift();
-      if (v === undefined) throw new Error(`--${name} needs a value`);
-      opts[name] = v;
-    } else rest.push(a);
-  }
-  return { opts, rest };
-}
 
 const USAGE = [
   "usage: todospace instance check <file>",
@@ -81,9 +66,12 @@ export function instanceCommand(argv: string[], io: Io): number {
     } else io.out(instanceSchemaText().trimEnd());
     return 0;
   }
-  const { opts, rest: files } = options(rest, ["env", "out"]);
+  const { flags, positional: files } = parseFlags(rest);
+  const env = flags.get("env");
+  const out = flags.get("out");
   const file = files[0];
-  if ((sub !== "check" && sub !== "render") || !file || files.length > 1) {
+  const known = [...flags.keys()].every((f) => f === "env" || f === "out");
+  if ((sub !== "check" && sub !== "render") || !file || files.length > 1 || !known || env === true || out === true) {
     for (const l of USAGE) io.err(l);
     return 2;
   }
@@ -92,7 +80,7 @@ export function instanceCommand(argv: string[], io: Io): number {
     io.out(`${file}: ${Object.keys(instance.environments).join(", ")}`);
     return 0;
   }
-  if (!opts.env) throw new Error("--env is required");
-  io.out(renderToDir(file, opts.env, opts.out));
+  if (env === undefined) throw new Error("--env is required");
+  io.out(renderToDir(file, env, out));
   return 0;
 }

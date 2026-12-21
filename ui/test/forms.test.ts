@@ -1,24 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { TodospaceError } from "@todospace/spec";
-import { errorText, list, num, parts, present, relative } from "../src/forms.ts";
+import { errorText, num, present, relative } from "../src/forms.ts";
 
 describe("forms", () => {
-  it("reads comma lists and numbers", () => {
-    expect(list(" ts, Docs ,, gpu ")).toEqual(["ts", "Docs", "gpu"]);
-    expect(list("")).toEqual([]);
+  it("reads numbers", () => {
     expect([num(""), num("2.5"), num("x")]).toEqual([undefined, 2.5, undefined]);
   });
 
   it("keeps only fields with a value", () => {
     expect(present({ a: 1, b: undefined, c: "", d: [], e: ["x"], f: 0 })).toEqual({ a: 1, e: ["x"], f: 0 });
-  });
-
-  it("reads parts one per line, with optional keys and dependencies by key", () => {
-    expect(parts("[a] Write the parser\n\n  Test it after: a \n[c] Ship after: a, b")).toEqual([
-      { key: "a", title: "Write the parser" },
-      { title: "Test it", after: ["a"] },
-      { key: "c", title: "Ship", after: ["a", "b"] },
-    ]);
   });
 
   it("explains errors with their problems and code", () => {

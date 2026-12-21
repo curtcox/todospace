@@ -1,0 +1,137 @@
+// Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
+// against its schema here before anything is sent, and its reply is printed as JSON.
+import { LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type TodospaceClient } from "@todospace/spec";
+import { flagName, parseFlags } from "./flags.ts";
+import type { Io } from "./io.ts";
+
+/** Where the CLI finds its instance, who it calls as, and the organization it works in by default. */
+export const ENV = { url: "TODOSPACE_URL", as: "TODOSPACE_AS", organization: "TODOSPACE_ORG" } as const;
+
+/** Flags every operation takes, beside its own fields. */
+const GLOBAL_FLAGS = {
+  url: `The instance's address (default $${ENV.url})`,
+  as: `Call as this name, in local mode (default $${ENV.as}); DBA sign-in comes with ^dba`,
+  input: "The whole input as JSON; flags add to it",
+  json: "Print the reply on one line",
+  dry_run: "Say what it would do, and do nothing",
+  idempotency_key: "Retries with the same key get the first reply",
+} as const;
+type GlobalFlag = keyof typeof GLOBAL_FLAGS;
+const isGlobalFlag = (k: string): k is GlobalFlag => k in GLOBAL_FLAGS;
+
+/** Short names for the commands used most. */
+export const ALIASES: Readonly<Record<string, { op: OperationName; defaults?: Record<string, unknown> }>> = {
+  ask: { op: "ask_for_work" },
+  done: { op: "report_done", defaults: { outcome: "done" satisfies ReportOutcome } },
+  report: { op: "report_needed" },
+  leases: { op: "list_my_leases" },
+  tasks: { op: "list_tasks" },
+  outstanding: { op: "get_outstanding" },
+  orgs: { op: "list_my_organizations" },
+};
+
+/** The operation a command names: an alias, or the operation's name with dashes or underscores. */
+export function commandOperation(command: string): { op: Operation; defaults: Record<string, unknown> } | null {
+  const alias = ALIASES[command];
+  const name = alias?.op ?? command.replaceAll("-", "_");
+  const op = OPERATIONS.find((o) => o.name === name);
+  return op ? { op, defaults: alias?.defaults ?? {} } : null;
+}
+
+/** A field's schema, in a plain object or in a tagged one (whose properties list every variant's). */
+const fieldOf = (op: Operation, field: string): JsonSchema | undefined => op.input.properties?.[field];
+
+/** JSON for fields holding objects or lists of them; text for the rest, which validation reads as the schema says. */
+function flagValue(schema: JsonSchema, field: string, text: string | true): unknown {
+  if (text === true) {
+    if (schema.type === "boolean") return true;
+    throw new Error(`--${flagName(field)} needs a value`);
+  }
+  if (schema.type === "object" || (schema.type === "array" && schema.items?.type === "object")) return readJson(`--${flagName(field)}`, text);
+  return text;
+}
+
+function readJson(what: string, text: string): unknown {
+  try {
+    const v: unknown = JSON.parse(text);
+    return v;
+  } catch {
+    throw new Error(`${what} is not JSON: ${text}`);
+  }
+}
+
+/** A client for the instance the flags or environment name. */
+export function connect(flags: Map<string, string | true>, io: Io): TodospaceClient {
+  const env = io.env ?? {};
+  const url = flags.get("url" satisfies GlobalFlag) ?? env[ENV.url];
+  if (typeof url !== "string" || url === "") throw new Error(`Set ${ENV.url}, or pass --url, to say which instance to call`);
+  const as = flags.get("as" satisfies GlobalFlag) ?? env[ENV.as];
+  return createClient({ baseUrl: url, headers: typeof as === "string" && as !== "" ? { authorization: `${LOCALDEV_SCHEME} ${as}` } : {}, ...(io.fetch ? { fetch: io.fetch } : {}) });
+}
+
+/** The input an operation command's flags give, checked against its schema. */
+function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, defaults: Record<string, unknown> = {}): Record<string, unknown> {
+  const given = flags.get("input");
+  const base = typeof given === "string" ? readJson("--input", given) : {};
+  if (!isRecord(base)) throw new Error("--input must be a JSON object");
+  const raw: Record<string, unknown> = { ...defaults, ...base };
+  const organization = io.env?.[ENV.organization];
+  if (fieldOf(op, ORGANIZATION_FIELD) && organization) raw[ORGANIZATION_FIELD] ??= organization;
+  for (const [field, text] of flags) {
+    if (isGlobalFlag(field)) continue;
+    const schema = fieldOf(op, field);
+    if (!schema) throw new Error(`${op.name} has no --${flagName(field)}: see todospace help ${op.name}`);
+    raw[field] = flagValue(schema, field, text);
+  }
+  const { value, problems } = validate(op.input, raw, { coerce: true });
+  if (problems.length > 0) throw new Error(`${op.name}: ${problems.map((p) => `${flagName(p.path)} ${p.message}`).join("; ")}`);
+  if (!isRecord(value)) throw new Error(`${op.name}'s input is not an object`);
+  return value;
+}
+
+/** Run an operation command. Exit 0 on a reply, 1 when the server refuses, 2 for bad flags. */
+export async function callCommand(op: Operation, argv: readonly string[], io: Io, defaults: Record<string, unknown> = {}): Promise<number> {
+  const { flags } = parseFlags(argv);
+  let input: Record<string, unknown>;
+  let client: TodospaceClient;
+  try {
+    input = inputFrom(op, flags, io, defaults);
+    client = connect(flags, io);
+  } catch (e) {
+    io.err(e instanceof Error ? e.message : String(e));
+    return 2;
+  }
+  const key = flags.get("idempotency_key");
+  try {
+    const reply = await client.send(op, input, { dryRun: flags.has("dry_run"), ...(typeof key === "string" ? { idempotencyKey: key } : {}) });
+    io.out(flags.has("json") ? JSON.stringify(reply) : JSON.stringify(reply, null, 2));
+    return 0;
+  } catch (e) {
+    io.err(refusal(e));
+    return 1;
+  }
+}
+
+/** What went wrong, in a line: the server's code, message and any problems. */
+export function refusal(e: unknown): string {
+  if (!(e instanceof TodospaceError)) return e instanceof Error ? e.message : String(e);
+  const problems = Array.isArray(e.body.problems) ? e.body.problems.filter(isRecord).map((p) => `${String(p.path)} ${String(p.message)}`) : [];
+  return `${e.code}: ${e.message}${problems.length ? ` (${problems.join("; ")})` : ""}`;
+}
+
+/** Help for one operation: what it does, and its flags. */
+export function operationHelp(op: Operation): string[] {
+  const alias = keysOf(ALIASES).find((a) => ALIASES[a]?.op === op.name);
+  const required = new Set(op.input.required ?? []);
+  const fields = Object.entries(op.input.properties ?? {}).map(([field, schema]) => {
+    const kind = schema.enum ? schema.enum.join("|") : schema.type === "array" && schema.items?.type !== "object" ? "a,b" : schema.type === "object" || schema.type === "array" ? "json" : (schema.type ?? "value");
+    const notes = [required.has(field) ? "required" : "", schema.description ?? "", field === ORGANIZATION_FIELD ? `default $${ENV.organization}` : ""].filter(Boolean).join(". ");
+    return `  --${flagName(field)} <${kind}>${notes ? `  ${notes}` : ""}`;
+  });
+  return [
+    `todospace ${flagName(op.name)}${alias ? ` (or ${alias})` : ""}: ${op.summary}`,
+    `  ${op.method} ${op.path}${op.scope ? `, needs ${op.scope}` : ""}`,
+    ...fields,
+    ...Object.entries(GLOBAL_FLAGS).map(([f, d]) => `  --${flagName(f)}  ${d}`),
+  ];
+}

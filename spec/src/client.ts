@@ -3,6 +3,7 @@
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
 import type { ErrorCode } from "./errors.ts";
 import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName, type ReplyOf } from "./operations.ts";
+import { isRecord } from "./schema.ts";
 import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
@@ -42,31 +43,36 @@ export function requestFor(op: Operation, input: Record<string, unknown>, baseUr
 
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  /** Call an operation known only at run time (the CLI's): its input is checked by the server, and its reply is unknown. */
+  async function send(op: Operation, input: Record<string, unknown>, extra: CallOptions = {}): Promise<unknown> {
+    const req = requestFor(op, input, opts.baseUrl, extra);
+    const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : (opts.headers ?? {});
+    const res = await f(req.url, {
+      method: req.method,
+      headers: {
+        ...(req.body ? { "content-type": JSON_MEDIA_TYPE } : {}),
+        ...(extra.idempotencyKey ? { [IDEMPOTENCY_HEADER]: extra.idempotencyKey } : {}),
+        ...auth,
+      },
+      ...(req.body ? { body: req.body } : {}),
+      ...(opts.credentials ? { credentials: opts.credentials } : {}),
+    });
+    const type = res.headers.get("content-type") ?? "";
+    if (!type.includes(JSON_MEDIA_TYPE)) {
+      throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
+    }
+    const body: unknown = await res.json();
+    if (!res.ok) throw new TodospaceError(res.status, isRecord(body) && isRecord(body.error) ? { error: body.error } : {});
+    return body;
+  }
   return {
+    send,
     /** Call an operation by name: its input and reply types come from the operation list (spec/src/replies.ts). */
     async call<N extends OperationName>(name: N, input: InputOf<N>, extra: CallOptions = {}): Promise<ReplyOf<N>> {
       const op = OPERATION_BY_NAME.get(name);
       if (!op) throw new Error(`unknown operation ${name}`);
-      const req = requestFor(op, input, opts.baseUrl, extra);
-      const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : (opts.headers ?? {});
-      const res = await f(req.url, {
-        method: req.method,
-        headers: {
-          ...(req.body ? { "content-type": JSON_MEDIA_TYPE } : {}),
-          ...(extra.idempotencyKey ? { [IDEMPOTENCY_HEADER]: extra.idempotencyKey } : {}),
-          ...auth,
-        },
-        ...(req.body ? { body: req.body } : {}),
-        ...(opts.credentials ? { credentials: opts.credentials } : {}),
-      });
-      const type = res.headers.get("content-type") ?? "";
-      if (!type.includes(JSON_MEDIA_TYPE)) {
-        throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
-      }
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's reply, as the Worker's handler for this operation is typed to answer; errors are checked below
-      const body = (await res.json()) as ReplyOf<N> & { error?: { code: string; message: string } };
-      if (!res.ok) throw new TodospaceError(res.status, body);
-      return body;
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's reply, as the Worker's handler for this operation is typed (and its runner checked) to answer
+      return (await send(op, input, extra)) as ReplyOf<N>;
     },
   };
 }

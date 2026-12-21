@@ -1,0 +1,126 @@
+// Operation commands and `todospace work`, against a stand-in server (a fetch that answers by
+// route). e2e/tests/cli.spec.ts runs the real thing against wrangler dev.
+import { describe, expect, it } from "vitest";
+import { LOCALDEV_SCHEME, WORK_EXIT } from "@todospace/spec";
+import { main, type Runner } from "../src/cli.ts";
+import { parseFlags } from "../src/flags.ts";
+import { outcomeOf } from "../src/work.ts";
+
+type Sent = { method: string; path: string; body: unknown; auth: string | null };
+type Route = (sent: Sent) => { status?: number; body: unknown } | undefined;
+
+const ORG = "org_test";
+const GRANT = { id: "ls_1", fence: 1, expires_at: "2026-12-21T00:10:00Z", heartbeat_every_s: 1 };
+const TASK = { id: "tsk_1", queue: "default", title: "Write it", body: "", state: "leased", view: null, needs: [], importance: 3, tags: [], est: null, not_before: null, parent: null, related_to: null, attempts: 1, reported_by: "local:ana", created_at: "2026-12-21T00:00:00Z", why: "first" };
+
+function server(route: Route) {
+  const sent: Sent[] = [];
+  const fetch = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const u = new URL(String(url));
+    const headers = new Headers(init?.headers);
+    const s: Sent = { method: init?.method ?? "GET", path: u.pathname + u.search, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined, auth: headers.get("authorization") };
+    sent.push(s);
+    const r = route(s) ?? { status: 404, body: { error: { code: "not_found", message: `no route ${s.method} ${s.path}` } } };
+    return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { "content-type": "application/json" } });
+  };
+  return { sent, fetch };
+}
+
+async function cli(args: string[], fetch: typeof globalThis.fetch, extra: { run?: Runner; env?: Record<string, string> } = {}) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main(args, { out: (l) => out.push(l), err: (l) => err.push(l), env: { TODOSPACE_URL: "https://todospace.test", TODOSPACE_AS: "ana", TODOSPACE_ORG: ORG, ...extra.env }, fetch, ...(extra.run ? { run: extra.run } : {}) });
+  return { code, out: out.join("\n"), err: err.join("\n") };
+}
+
+describe("flags", () => {
+  it("reads values, bare flags and a command after --", () => {
+    const p = parseFlags(["--wait-s", "5", "--json", "--queues=a,b", "x", "--", "make", "--fast"]);
+    expect(Object.fromEntries(p.flags)).toEqual({ wait_s: "5", json: true, queues: "a,b" });
+    expect(p.positional).toEqual(["x"]);
+    expect(p.command).toEqual(["make", "--fast"]);
+  });
+});
+
+describe("operation commands", () => {
+  it("send the flags as the operation's input, typed by its schema, and print the reply", async () => {
+    const { sent, fetch } = server((s) => (s.path.startsWith(`/v1/organizations/${ORG}/tasks`) ? { body: { tasks: [], next: null } } : undefined));
+    const r = await cli(["tasks", "--state", "open", "--limit", "5", "--json"], fetch);
+    expect(r).toMatchObject({ code: 0, out: '{"tasks":[],"next":null}' });
+    expect(sent[0]).toMatchObject({ method: "GET", path: `/v1/organizations/${ORG}/tasks?state=open&limit=5`, auth: `${LOCALDEV_SCHEME} ana` });
+  });
+
+  it("take JSON for fields that hold objects, and defaults from an alias", async () => {
+    const { sent, fetch } = server((s) => (s.method === "POST" ? { body: s.path.endsWith("/report") ? { outcome: "done", task: "tsk_1" } : { created: [{ id: "tsk_1", key: null }] } } : undefined));
+    expect((await cli(["report", "--tasks", '[{"title":"Write it"}]'], fetch)).code).toBe(0);
+    expect(sent[0]?.body).toEqual({ tasks: [{ title: "Write it" }] });
+    expect((await cli(["done", "--lease", "ls_1", "--fence", "2", "--dry-run"], fetch)).code).toBe(0);
+    expect(sent[1]).toMatchObject({ path: `/v1/organizations/${ORG}/leases/ls_1/report?dry_run=true`, body: { outcome: "done", fence: 2 } });
+  });
+
+  it("refuse bad flags before calling, and say what the server refused", async () => {
+    const { sent, fetch } = server(() => ({ status: 403, body: { error: { code: "not_a_member", message: "local:ana is not a member" } } }));
+    expect(await cli(["tasks", "--nope", "1"], fetch)).toMatchObject({ code: 2, err: "list_tasks has no --nope: see todospace help list_tasks" });
+    expect(await cli(["tasks", "--limit", "many"], fetch)).toMatchObject({ code: 2, err: expect.stringContaining("limit must be") });
+    expect(sent).toHaveLength(0);
+    expect(await cli(["tasks"], fetch)).toMatchObject({ code: 1, err: "not_a_member: local:ana is not a member" });
+    expect(await cli(["tasks"], fetch, { env: { TODOSPACE_URL: "" } })).toMatchObject({ code: 2, err: expect.stringContaining("TODOSPACE_URL") });
+  });
+
+  it("explain themselves", async () => {
+    const all = await cli(["help"], server(() => undefined).fetch);
+    expect(all.out).toContain("ask-for-work (ask): Ask for a task");
+    const one = await cli(["help", "ask"], server(() => undefined).fetch);
+    expect(one.out).toContain("--wait-s <integer>");
+    expect(one.out).toContain("--organization <string>  required. The organization. default $TODOSPACE_ORG");
+  });
+});
+
+describe("todospace work", () => {
+  const worker = (report: unknown[], opts: { lose?: boolean } = {}) =>
+    server((s) => {
+      if (s.path.endsWith("/work/ask")) return { body: { outcome: "task", lease: GRANT, task: TASK, resumed: false } };
+      if (s.path.endsWith("/heartbeat")) return opts.lose ? { status: 409, body: { error: { code: "lease_lost", message: "gone" } } } : { body: GRANT };
+      if (s.path.endsWith("/report")) {
+        report.push(s.body);
+        return { body: { outcome: "done", task: TASK.id } };
+      }
+      return undefined;
+    });
+
+  it("runs the command with the task, and reports done", async () => {
+    const reports: unknown[] = [];
+    const { fetch } = worker(reports);
+    let seen: { env: Record<string, string>; stdin: string } | null = null;
+    const run: Runner = async (_command, env, stdin) => {
+      seen = { env, stdin };
+      return { code: WORK_EXIT.done, stdout: "" };
+    };
+    const r = await cli(["work", "--once", "--", "make"], fetch, { run });
+    expect(r.code).toBe(0);
+    expect(seen).toMatchObject({ env: { TODOSPACE_TASK_ID: "tsk_1", TODOSPACE_TASK_TITLE: "Write it" }, stdin: JSON.stringify(TASK) });
+    expect(reports).toEqual([{ fence: 1, outcome: "done", effort_h: 0 }]);
+  });
+
+  it("heartbeats while the command runs, and stops it when the lease is lost", async () => {
+    const reports: unknown[] = [];
+    const { sent, fetch } = worker(reports, { lose: true });
+    const run: Runner = (_c, _e, _s, signal) => new Promise((resolve) => signal.addEventListener("abort", () => resolve({ code: null, stdout: "" })));
+    const r = await cli(["work", "--once", "--", "sleep", "60"], fetch, { run });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("lost the lease on tsk_1");
+    expect(sent.filter((s) => s.path.endsWith("/heartbeat"))).toHaveLength(1);
+    expect(reports).toEqual([]);
+  }, 5000);
+
+  it("reads the exit code as the outcome", () => {
+    expect(outcomeOf(WORK_EXIT.decomposed, "[a] One\nTwo after: a\n")).toEqual({ outcome: "decomposed", parts: [{ key: "a", title: "One" }, { title: "Two", after: ["a"] }] });
+    expect(outcomeOf(WORK_EXIT.decomposed, "")).toMatchObject({ outcome: "failed" });
+    expect(outcomeOf(1, "")).toEqual({ outcome: "failed", failure: { class: "other", detail: "exited 1" } });
+  });
+
+  it("needs a command and an organization", async () => {
+    expect((await cli(["work"], server(() => undefined).fetch)).code).toBe(2);
+    expect((await cli(["work", "--", "make"], server(() => undefined).fetch, { env: { TODOSPACE_ORG: "" } })).code).toBe(2);
+  });
+});

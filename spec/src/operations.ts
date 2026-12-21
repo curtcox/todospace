@@ -206,6 +206,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, principal: PRINCIPAL_ID }),
     reply: REMOVE_MEMBER_REPLY,
     tags: ["directory"],
+    destructive: true,
   }),
 
   // ---- Worker (PLAN §3)
