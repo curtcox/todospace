@@ -96,24 +96,29 @@ Find and add tools that flag the issues above in `pnpm check` (so in CI) and bef
 the next ones are caught by the build instead of a review. Turn each tool on in the same change that
 fixes what it flags, or after.
 
-- [ ] Survey tools for duplication, closed-set literals, unsafe casts, dead config references, table and route ownership and surface contracts; choose which to adopt ^tools-survey who:claude needs:ts,ci,docs
+- [x] Survey tools for duplication, closed-set literals, unsafe casts, dead config references, table and route ownership and surface contracts; choose which to adopt ^tools-survey who:claude needs:ts,ci,docs done:2026-12-21
   Run each candidate against the commit before the architecture cleanup and record which of the issues above it flags. The tasks below are the likely candidates: add or drop tasks as the survey finds. Record the chosen checks in AGENTS.md (Conventions).
-- [ ] typescript-eslint strict-type-checked, with consistent-type-assertions and no-unnecessary-condition ^tools-ts-strict who:claude needs:ts,ci after:tools-survey
-  Flags `as unknown as` casts, casts of handler input, and redundant null checks such as whoami's.
-- [ ] Copy-paste and repeated-literal detection, such as jscpd and sonarjs no-duplicate-string ^tools-dup who:claude needs:ci after:tools-survey
-  Flags the repeated path regex, dry_run handling and route lists.
-- [ ] An ESLint rule against closed-set values written as literals outside @todospace/spec ^tools-closed-set-lint who:claude needs:ts,ci after:tools-survey
-  Generated from spec's sets. Flags "production" in spec/src/instance.ts and the system:run filters.
+  Done: docs/checks.md. Thirteen candidates (and a cast count for the ratchet) ran against the code before and after the cleanup. Seven of the thirteen problems were flagged by something: strict lint, cross-file literals, closed-set literals, table ownership and config paths. The other six are now guarded by tests and types from the cleanup. Adopted: the tasks below as revised. Dropped: jscpd, sonarjs, Spectral, type-coverage. New: ^tools-fuzz (Schemathesis split out, after ^report) and ^method-405 (a bug it found). Prototypes in scripts/survey/; AGENTS.md (Map, Conventions) points to the decisions.
+- [ ] typescript-eslint no-unsafe-type-assertion, no-unnecessary-type-assertion and no-unnecessary-condition, with today's assertions recorded so only new ones fail ^tools-ts-strict who:claude needs:ts,ci after:tools-survey
+  docs/checks.md: flagged ^env-vars and the cast ^typed-input removed. Not the whole strictTypeChecked set: the rest is style (46 findings at the baseline). Keep `JSON.stringify(v) ?? "null"` in worker/src/idempotency.ts, a false positive, with a comment. Prototype: scripts/survey/eslint.strict.mjs.
+- [ ] A cross-file repeated-literal check, with a checked-in list of accepted repeats ^tools-dup who:claude needs:ts,ci after:tools-survey
+  docs/checks.md: flagged ^wire, ^scope-attrs and ^environments, where jscpd and sonarjs flagged nothing (the problems were single-line repeats across files). Leave out error codes and JSON Schema type names; a new repeat fails. Prototype: scripts/survey/cross-file-literals.mjs.
+- [ ] An ESLint rule against closed-set values written as untyped literals ^tools-closed-set-lint who:claude needs:ts,ci after:tools-dup
+  docs/checks.md: flagged ^environments. Untyped mode only: every literal also catches the error codes passed to ApiError, which is their intended use. Its 9 findings at head include the client typing error codes as string. Prototype: scripts/survey/closed-sets.mjs.
 - [ ] Ownership rules: routes registered only in worker/src/http.ts and worker/src/dev.ts; each table's SQL only in its owning module ^tools-ownership who:claude needs:ts,ci after:tools-survey
-  no-restricted-syntax for `app.get`, `app.post` and the rest; a check of the table names in `prepare()` strings against a map of owners.
-- [ ] knip, and a check that every path named in the lint, boundary and Wrangler configs exists ^tools-dead-refs who:claude needs:ci after:tools-survey
-  Flags ui/src/transport.ts and unused exports.
-- [ ] Surface contract tests: each operation's request round-trips client to REST to runner identically; OpenAPI linted and fuzzed against local mode ^tools-contract who:claude needs:tests,ci after:tools-survey
-  Spectral or Redocly for the lint; Schemathesis or similar against `wrangler dev`. Flags advertised-but-refused or accepted-but-unadvertised parameters (dry_run) and the body coercion.
-- [ ] A ratchet on casts, eslint-disable comments and duplication ^tools-ratchet who:claude needs:ci after:tools-ts-strict,tools-dup
-  For what can't be zero yet: counts kept in the repository, and CI fails when one rises.
-- [ ] Release checklist with the slow checks and an architecture review before each release ^release-checks who:claude needs:docs,ci after:tools-contract,tools-dead-refs,tools-dup
-  There is no release process yet. Write docs/release.md: `pnpm check`, contract fuzzing, knip and the duplication report, and a review of new duplication and boundary exceptions since the last release. The owner runs it.
+  docs/checks.md: the table rule flagged ^dev-tables and nothing else; head is clean. One generated no-restricted-syntax rule per file, matching table names only after FROM, INTO, UPDATE, TABLE or JOIN; tests included. Prototype: scripts/survey/eslint.ownership.mjs.
+- [ ] A check that every path named in the ESLint, dependency-cruiser and Wrangler configs exists ^tools-dead-refs who:claude needs:ci after:tools-survey
+  docs/checks.md: flagged ^ui-fetch-rule; knip did not (it reads no lint config) and moves to ^release-checks. Skip global ignores of build output and planned folders. Prototype: scripts/survey/config-paths.mjs.
+- [ ] Redocly lint of the generated OpenAPI document in CI ^tools-contract who:claude needs:ci after:tools-survey
+  docs/checks.md: cheap proof the published document is valid (2 warnings today: licence identifier, no 4xx response). Spectral fails to start under Node 22. Turn Redocly's telemetry off. The client-to-REST round trip is already a test (worker/test/http.test.ts).
+- [ ] Schemathesis against local mode before each release ^tools-fuzz who:claude needs:tests,ci after:tools-survey,report
+  docs/checks.md: nothing to find while only whoami exists; worth it once phase 1 adds writes. A pinned virtualenv against `wrangler dev` with a LocalDev credential.
+- [ ] Answer 405 for an unsupported method on a known path ^method-405 who:claude needs:ts,tests after:tools-survey
+  Found by Schemathesis in the survey: TRACE /v1/me answers 404 not_found. Answer 405 with an Allow header, from the operation list.
+- [ ] A ratchet on type assertions and accepted repeats ^tools-ratchet who:claude needs:ci after:tools-ts-strict,tools-dup
+  For what can't be zero yet: counts kept in the repository, and CI fails when one rises. Measure assertions from the AST (scripts/survey/casts.mjs: 28 `as` and 10 `!` at head); type-coverage does not tell the baseline and head apart.
+- [ ] Release checklist with the slow checks and an architecture review before each release ^release-checks who:claude needs:docs,ci after:tools-fuzz,tools-dead-refs,tools-dup
+  There is no release process yet. Write docs/release.md: `pnpm check`, Schemathesis, knip (configured with test entries), the ratchet lists, and a review of new duplication and boundary exceptions since the last release. The owner runs it.
 
 ## Phase 1. Core queue
 

@@ -19,7 +19,8 @@ worker/    the Worker: src/app.ts (dispatch from the operation list), src/run.ts
 ui/        Preact + signals website, built by Vite into worker/public
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
-scripts/   repository checks
+scripts/   repository checks; survey/ holds prototypes from docs/checks.md, not run by CI
+docs/      checks.md: which tools catch which problems, and which were adopted
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
 
@@ -69,6 +70,9 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   (PLAN §11).
 - **Status claims describe remote state** (PRINCIPLES §13.3): a prepared artifact is not a
   deployment.
+- **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and
+  why each was adopted or dropped. Before adding a tool, or after a review finds a problem no check
+  caught, add it there.
 - Run `pnpm check` before every push.
 
 ## Ecosystem principles
