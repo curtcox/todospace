@@ -1,22 +1,21 @@
 // Bindings and variables the Worker receives. Environment checks go through the helpers below
 // (AGENTS.md: environment checks), never by comparing ENVIRONMENT directly; what each environment
 // allows is declared in @todospace/spec (environments.ts).
-import { environmentDefinition, type Environment } from "@todospace/spec";
+import { RENDERED_VARS, environmentDefinition, type Environment, type ProviderVars } from "@todospace/spec";
 
-export interface Env {
+/** Which implementation backs each outside service comes from ProviderVars (LEDGER_PROVIDER and the rest; default local). */
+export interface Env extends ProviderVars {
   ENVIRONMENT: Environment;
   PUBLIC_URL: string;
   /** The global directory (PLAN §6.1). */
   DB: D1Database;
   ASSETS?: Fetcher;
-  /** Which implementation backs each outside service (spec/src/providers.ts); default local. */
-  LEDGER_PROVIDER?: string;
-  MESSAGING_PROVIDER?: string;
-  SCHEDULER_PROVIDER?: string;
-  CONTENT_PROVIDER?: string;
   /** The DBA account that may claim a deployed instance (rendered from its instance file). */
   OWNER_DBA_ACCOUNT?: string;
 }
+
+// Every variable the instance renderer writes is one the Worker declares.
+RENDERED_VARS satisfies readonly (keyof Env)[];
 
 export const isProduction = (env: Env): boolean => environmentDefinition(env.ENVIRONMENT).production;
 /** Local-mode credentials, provider stand-ins and dev routes work only here (AGENTS.md). */

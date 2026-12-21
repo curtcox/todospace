@@ -9,7 +9,7 @@ import { d1Recorder } from "./recorder.ts";
 import type { Providers } from "./types.ts";
 
 export function providerChoice(env: Env, kind: ProviderKind): string {
-  const value = (env as unknown as Record<string, string | undefined>)[PROVIDER_VARS[kind]] ?? "local";
+  const value = env[PROVIDER_VARS[kind]] ?? "local";
   if (!(PROVIDER_CHOICES[kind] as readonly string[]).includes(value)) {
     throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} must be one of ${PROVIDER_CHOICES[kind].join(", ")}`, { reason: "bad_provider_config", provider: kind });
   }

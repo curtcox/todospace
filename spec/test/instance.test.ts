@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENVIRONMENTS, deployedEnvironment, environmentDefinition, renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
+import { ENVIRONMENTS, RENDERED_VARS, deployedEnvironment, environmentDefinition, renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
 
 const env = (over: Partial<InstanceEnv> = {}): InstanceEnv => ({
   worker: "todospace",
@@ -53,6 +53,7 @@ describe("instance files", () => {
         CONTENT_PROVIDER: "hashbin",
       },
     });
+    expect(Object.keys(config.vars as object)).toEqual(expect.arrayContaining([...RENDERED_VARS]));
     expect(() => renderWrangler(instance, "nope", base, { main: "", migrations: "", assets: "" })).toThrow("no environment nope");
   });
 });

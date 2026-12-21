@@ -14,9 +14,13 @@ export const PROVIDER_KINDS = Object.keys(PROVIDER_CHOICES) as ProviderKind[];
 export type ProviderChoice<K extends ProviderKind> = (typeof PROVIDER_CHOICES)[K][number];
 
 /** The environment variable naming each kind's provider. */
-export const PROVIDER_VARS: Record<ProviderKind, string> = {
+export const PROVIDER_VARS = {
   ledger: "LEDGER_PROVIDER",
   messaging: "MESSAGING_PROVIDER",
   scheduler: "SCHEDULER_PROVIDER",
   content: "CONTENT_PROVIDER",
-};
+} as const satisfies Record<ProviderKind, string>;
+export type ProviderVar = (typeof PROVIDER_VARS)[ProviderKind];
+
+/** The Worker's provider variables, as text it has yet to check (worker/src/providers). */
+export type ProviderVars = { [K in ProviderKind as (typeof PROVIDER_VARS)[K]]?: string };

@@ -68,9 +68,10 @@ boundary is kept only by convention. Do these before phase 1 multiplies them.
 - [x] Environment names in @todospace/spec ^environments who:claude needs:ts done:2026-12-21
   ENVIRONMENTS lives in worker/src/env.ts while spec/src/instance.ts writes "production" and "staging" as literals. Move the set to spec and type the renderer's output by it.
   Done: spec/src/environments.ts declares each environment with deployed, localDev and production; worker/src/env.ts's allowsLocalDev and isProduction read it (an unknown name allows nothing), and the renderer uses deployedEnvironment. Unused isLocal and isTest removed; AGENTS.md (Environment checks) updated.
-- [/] The Worker's provider variables derived from PROVIDER_VARS ^env-vars who:claude needs:ts
+- [x] The Worker's provider variables derived from PROVIDER_VARS ^env-vars who:claude needs:ts done:2026-12-21
   A mapped type over PROVIDER_VARS replaces the hand-typed LEDGER_PROVIDER and the rest in worker/src/env.ts, and the `env as unknown as Record<…>` cast in worker/src/providers/index.ts.
-- [ ] Providers chosen from a declarative registry ^provider-registry who:claude needs:ts,tests after:env-vars
+  Done: PROVIDER_VARS keeps its literal names; spec's ProviderVars type gives Env its provider variables, so providerChoice reads them without a cast. RENDERED_VARS is typed, and worker/src/env.ts checks at compile time that the Worker declares every variable the renderer writes (checked by adding an undeclared one: typecheck fails). The spec test checks the renderer writes every one.
+- [/] Providers chosen from a declarative registry ^provider-registry who:claude needs:ts,tests after:env-vars
   `{ kind: { choice: factory } }`, typed by ProviderChoice<K> as HANDLERS is by OperationName, so a provider choice without an implementation does not compile. Replaces the procedural checks in providers() and providerChoice().
 - [ ] One owner for each local-mode table ^dev-tables who:claude needs:ts,tests
   worker/src/dev.ts writes dev_ledger directly and the recorder's clear() deletes the ledger's tables. The local ledger owns dev_ledger and dev_reservations (set a balance, reset); dev.ts and the recorder go through it. worker/test/setup.ts takes its table list from the migrations instead of a list of its own.

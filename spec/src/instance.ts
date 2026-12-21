@@ -11,7 +11,9 @@ import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
 export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
 
 /** Variables the renderer sets from the instance file's own fields. */
-export const RENDERED_VARS: readonly string[] = ["ENVIRONMENT", "PUBLIC_URL", "OWNER_DBA_ACCOUNT", ...PROVIDER_KINDS.map((k) => PROVIDER_VARS[k])];
+export const RENDERED_VARS = ["ENVIRONMENT", "PUBLIC_URL", "OWNER_DBA_ACCOUNT", ...PROVIDER_KINDS.map((k) => PROVIDER_VARS[k])] as const;
+export type RenderedVar = (typeof RENDERED_VARS)[number];
+const isRenderedVar = (k: string): k is RenderedVar => (RENDERED_VARS as readonly string[]).includes(k);
 
 /** Deployed providers: the local stand-ins serve only local mode and tests. */
 export const DEPLOYED_PROVIDERS = Object.fromEntries(PROVIDER_KINDS.map((k) => [k, PROVIDER_CHOICES[k].filter((c) => c !== "local")])) as { [K in ProviderKind]: Exclude<(typeof PROVIDER_CHOICES)[K][number], "local">[] };
@@ -66,7 +68,7 @@ export function validateInstance(value: unknown): SchemaProblem[] {
     for (const k of Object.keys(e.vars ?? {})) {
       if (!/^[A-Z][A-Z0-9_]*$/.test(k)) problems.push({ path: at(`vars.${k}`), message: "variable names are upper case" });
       if (SECRET_VAR.test(k)) problems.push({ path: at(`vars.${k}`), message: "is a secret: set it with `wrangler secret put`, not in the instance file" });
-      if (RENDERED_VARS.includes(k)) problems.push({ path: at(`vars.${k}`), message: "is set from the instance file's own fields" });
+      if (isRenderedVar(k)) problems.push({ path: at(`vars.${k}`), message: "is set from the instance file's own fields" });
     }
     // Two environments in one account must not share a Worker, resources or a host.
     for (const [key, what] of [[`${e.account_id}/worker/${e.worker}`, "worker"], [`${e.account_id}/prefix/${e.prefix}`, "prefix"], [`host/${e.host}`, "host"]] as const) {
@@ -111,7 +113,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
   const r = instanceResources(e);
   const vars: Record<string, string> = {
     // Defaults from the local config, without its local-only values.
-    ...Object.fromEntries(Object.entries(base.vars ?? {}).filter(([k]) => !RENDERED_VARS.includes(k))),
+    ...Object.fromEntries(Object.entries(base.vars ?? {}).filter(([k]) => !isRenderedVar(k))),
     ...(e.vars ?? {}),
     ENVIRONMENT: deployedEnvironment(e.production),
     PUBLIC_URL: e.public_url ?? `https://${e.host}`,
