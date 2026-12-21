@@ -5,7 +5,7 @@ import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
 import { errorText, num, present, reasonText, relative } from "./forms.ts";
-import { client, newKey, org } from "./session.ts";
+import { client, org } from "./session.ts";
 
 /** A lease that ended or moved on (PLAN §3.3): the console drops it. */
 const LEASE_LOST = "lease_lost" satisfies ErrorCode;
@@ -57,16 +57,12 @@ function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
     say(wait.value ? `Waiting up to ${String(ASK_LIMITS.max_wait_s)} s for work…` : "Asking…");
     const status = present({ capabilities: list(capabilities.value), max_tasks: num(maxTasks.value) });
     try {
-      const reply = await client.value.call(
-        "ask_for_work",
-        {
-          organization: org.value,
-          ...present({ queues: list(queues.value) }),
-          ...(Object.keys(status).length > 0 ? { status } : {}),
-          ...(wait.value ? { wait_s: ASK_LIMITS.max_wait_s } : {}),
-        },
-        { idempotencyKey: newKey() },
-      );
+      const reply = await client.value.call("ask_for_work", {
+        organization: org.value,
+        ...present({ queues: list(queues.value) }),
+        ...(Object.keys(status).length > 0 ? { status } : {}),
+        ...(wait.value ? { wait_s: ASK_LIMITS.max_wait_s } : {}),
+      });
       if (reply.outcome === "task") {
         say(`${reply.resumed ? "You already hold" : "You have"} “${reply.task.title}”: ${reply.task.why}`);
         await onLease();
@@ -128,7 +124,7 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
 
   const release = async () => {
     try {
-      await client.value.call("release", call, { idempotencyKey: newKey() });
+      await client.value.call("release", call);
       say(`Gave back “${task.title}”.`);
       await onEnd();
     } catch (e) {
@@ -180,7 +176,7 @@ function Report({ call, title, onEnd, say, children }: { call: LeaseCall; title:
   const report = async (e: Event) => {
     e.preventDefault();
     try {
-      say(reportText(await client.value.call("report_done", input(), { idempotencyKey: newKey() }), title));
+      say(reportText(await client.value.call("report_done", input()), title));
     } catch (err) {
       say(err instanceof TodospaceError && err.code === LEASE_LOST ? `${errorText(err)} Your report is kept for review.` : errorText(err));
     }
@@ -269,7 +265,7 @@ function ReportNew({ say }: { say: Say }) {
       ...present({ body: body.value, queue: queue.value.trim(), needs: list(needs.value), importance: num(importance.value), after: list(after.value) }),
     };
     try {
-      const reply = await client.value.call("report_needed", { organization: org.value, tasks: [task] }, { idempotencyKey: newKey() });
+      const reply = await client.value.call("report_needed", { organization: org.value, tasks: [task] });
       say(`Reported “${task.title}” (${reply.created.map((c) => c.id).join(", ")}).`);
       // Every field starts over, so the next task does not quietly inherit this one's queue or needs.
       title.value = body.value = queue.value = needs.value = after.value = "";

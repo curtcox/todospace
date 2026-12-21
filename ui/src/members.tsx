@@ -4,7 +4,7 @@ import { useSignal } from "@preact/signals";
 import { INVITATION_LIMITS, ROLES, type Member, type ReplyOf, type Role } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { errorText, relative } from "./forms.ts";
-import { client, me, newKey, org } from "./session.ts";
+import { client, me, org } from "./session.ts";
 
 type Invitation = ReplyOf<"invite_member">;
 type OpenInvitation = ReplyOf<"list_invitations">["invitations"][number];
@@ -70,7 +70,7 @@ export function Members() {
                       class="quiet"
                       onClick={() =>
                         void change(async () => {
-                          await client.value.call("revoke_invitation", { organization: org.value, invitation: i.id }, { idempotencyKey: newKey() });
+                          await client.value.call("revoke_invitation", { organization: org.value, invitation: i.id });
                           return `Revoked ${i.id}: its code no longer works.`;
                         })
                       }
@@ -111,12 +111,12 @@ function MemberRow({ member: m, you, now, change }: { member: Member; you: boole
   const confirming = useSignal(false);
   const setRoles = (roles: Role[]) =>
     change(async () => {
-      await client.value.call("set_member_roles", { organization: org.value, principal: m.principal, roles }, { idempotencyKey: newKey() });
+      await client.value.call("set_member_roles", { organization: org.value, principal: m.principal, roles });
       return `${m.display_name} is now ${roles.join(", ")}.`;
     });
   const remove = () =>
     change(async () => {
-      await client.value.call("remove_member", { organization: org.value, principal: m.principal }, { idempotencyKey: newKey() });
+      await client.value.call("remove_member", { organization: org.value, principal: m.principal });
       return `Removed ${m.display_name}.`;
     });
   return (
@@ -169,7 +169,7 @@ function Invite({ onInvite, say }: { onInvite: () => Promise<void>; say: (text: 
   const invite = async (e: Event) => {
     e.preventDefault();
     try {
-      made.value = await client.value.call("invite_member", { organization: org.value, roles: roles.value, expires_in_h: Number(hours.value) }, { idempotencyKey: newKey() });
+      made.value = await client.value.call("invite_member", { organization: org.value, roles: roles.value, expires_in_h: Number(hours.value) });
       say("");
       await onInvite();
     } catch (err) {

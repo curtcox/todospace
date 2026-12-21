@@ -3,9 +3,9 @@
 // runs, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
 // command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
 // was stopped in the middle of rather than failing it.
-import { ASK_LIMITS, ORGANIZATION_FIELD, TodospaceError, WORK_EXIT, list, parts, type ErrorCode, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type TodospaceClient } from "@todospace/spec";
-import { ENV, connect, refusal } from "./call.ts";
-import { parseFlags } from "./flags.ts";
+import { ASK_LIMITS, ORGANIZATION_FIELD, TodospaceError, WORK_EXIT, list, parts, validate, type ErrorCode, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
+import { ENV, commandOperation, connect, refusal, requireValid, type GlobalFlag } from "./call.ts";
+import { flagName, parseFlags } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
 
 /** What the command learns of its task, beside the JSON on its stdin. */
@@ -18,6 +18,9 @@ export const WORK_USAGE = [
   `  --wait-s  How long each ask waits for work to become ready (default ${String(ASK_LIMITS.max_wait_s)}).`,
   "  --once  Work at most one task, then stop.",
 ];
+
+/** The flags `todospace work` takes, as fields: what it asks with, --once, and whom it calls. */
+const WORK_FLAGS = [ORGANIZATION_FIELD, "capabilities", "queues", "wait_s", "once", ...(["url", "as"] satisfies GlobalFlag[])];
 
 type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
 type Report = InputOf<"report_done">;
@@ -99,7 +102,12 @@ const sleep = (ms: number, stop?: AbortSignal) =>
 
 /** The loop. Exit 0 when stopped or, with --once, when its one task was done or decomposed (or none was ready). */
 export async function workCommand(argv: readonly string[], io: Io): Promise<number> {
-  const { flags, command } = parseFlags(argv);
+  const { flags, positional, command } = parseFlags(argv);
+  const unknown = [...[...flags.keys()].filter((f) => !WORK_FLAGS.includes(f)).map((f) => `--${flagName(f)}`), ...positional][0];
+  if (unknown !== undefined) {
+    io.err(`work does not take ${unknown}: see todospace help work`);
+    return 2;
+  }
   const given = flags.get(ORGANIZATION_FIELD) ?? io.env?.[ENV.organization];
   const organization = typeof given === "string" && given !== "" ? given : null;
   if (command.length === 0 || organization === null) {
@@ -109,16 +117,25 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
   }
   const run = io.run;
   if (!run) throw new Error("this CLI cannot run commands");
-  const client = connect(flags, io);
   const capabilities = flags.get("capabilities");
   const queues = flags.get("queues");
-  const wait = flags.get("wait_s");
+  const wait = flags.get("wait_s") ?? String(ASK_LIMITS.max_wait_s);
   const ask: InputOf<"ask_for_work"> = {
     organization,
-    wait_s: typeof wait === "string" ? Math.min(Math.max(Number(wait) || 0, 0), ASK_LIMITS.max_wait_s) : ASK_LIMITS.max_wait_s,
+    wait_s: Number(wait === true ? NaN : wait),
     ...(typeof capabilities === "string" ? { status: { capabilities: list(capabilities) } } : {}),
     ...(typeof queues === "string" ? { queues: list(queues) } : {}),
   };
+  let client: TodospaceClient;
+  try {
+    for (const f of ["capabilities", "queues"]) if (flags.get(f) === true) throw new Error(`--${f} needs a value`);
+    const asking = commandOperation("ask_for_work" satisfies OperationName);
+    if (asking) requireValid(asking.op, validate(asking.op.input, ask).problems);
+    client = connect(flags, io);
+  } catch (e) {
+    io.err(e instanceof Error ? e.message : String(e));
+    return 2;
+  }
   const once = flags.has("once");
   while (!io.stop?.aborted) {
     let given: ReplyOf<"ask_for_work">;

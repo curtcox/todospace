@@ -37,6 +37,8 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   destructive?: boolean;
   /** A write that accepts dry_run and then reports what it would do without doing it (reads always accept it: wire.ts). */
   dryRun?: boolean;
+  /** A write that does the same done twice as once, so a client may send it again without an Idempotency-Key. */
+  repeatable?: boolean;
   /** Not JSON in or out: REST only. */
   restOnly?: boolean;
   /** Also registered as a WebMCP tool in the browser. */
@@ -295,6 +297,7 @@ export const OPERATIONS = [
     scope: "work:ask",
     input: s.obj({ ...lease, "progress?": s.num({ minimum: 0, maximum: 1, description: "How far along, 0 to 1" }), "note?": s.str({ maxLength: 2000 }) }),
     reply: LEASE_GRANT,
+    repeatable: true,
     runsIn: "organization",
     tags: ["work"],
   }),
@@ -381,6 +384,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     if (o.readOnly && o.destructive) problems.push(`${o.name}: cannot be both readOnly and destructive`);
     if (o.readOnly && o.method !== "GET") problems.push(`${o.name}: readOnly operations use GET`);
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);
+    if (o.readOnly && o.repeatable) problems.push(`${o.name}: readOnly operations are always repeatable; leave it out`);
     for (const r of RESERVED_PARAM_NAMES) if (o.input.properties?.[r]) problems.push(`${o.name}: ${r} is reserved for every operation; leave it out of the input`);
     if (o.webmcp && o.restOnly) problems.push(`${o.name}: a restOnly operation cannot be a WebMCP tool`);
     if (o.runsIn === "organization" && !pathParams(o.path).includes(ORGANIZATION_FIELD)) problems.push(`${o.name}: an operation its organization serves names the organization in its path`);

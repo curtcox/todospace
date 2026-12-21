@@ -1,7 +1,7 @@
 // Operation commands and `todospace work`, against a stand-in server (a fetch that answers by
 // route). e2e/tests/cli.spec.ts runs the real thing against wrangler dev.
 import { describe, expect, it } from "vitest";
-import { LOCALDEV_SCHEME, WORK_EXIT } from "@todospace/spec";
+import { IDEMPOTENCY_HEADER, LOCALDEV_SCHEME, WORK_EXIT } from "@todospace/spec";
 import { main, type Runner } from "../src/cli.ts";
 import { parseFlags } from "../src/flags.ts";
 import { outcomeOf } from "../src/work.ts";
@@ -117,6 +117,37 @@ describe("todospace work", () => {
     expect(outcomeOf(WORK_EXIT.decomposed, "[a] One\nTwo after: a\n")).toEqual({ outcome: "decomposed", parts: [{ key: "a", title: "One" }, { title: "Two", after: ["a"] }] });
     expect(outcomeOf(WORK_EXIT.decomposed, "")).toMatchObject({ outcome: "failed" });
     expect(outcomeOf(1, "")).toEqual({ outcome: "failed", failure: { class: "other", detail: "exited 1" } });
+  });
+
+  it("refuses flags it does not know, stray arguments and bad values, before asking", async () => {
+    const { sent, fetch } = server(() => undefined);
+    for (const [args, said] of [
+      [["--capability", "ts"], "work does not take --capability"],
+      [["make"], "work does not take make"],
+      [["--wait-s", "soon"], "wait-s must be an integer"],
+      [["--wait-s", "99"], "wait-s must be at most 25"],
+      [["--queues"], "--queues needs a value"],
+    ] as const) {
+      expect(await cli(["work", ...args, "--", "make"], fetch, { run: async () => ({ code: 0, stdout: "" }) })).toMatchObject({ code: 2, err: expect.stringContaining(said) });
+    }
+    expect(await cli(["tasks", "open"], fetch)).toMatchObject({ code: 2, err: "list_tasks takes only flags, not open: see todospace help list_tasks" });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("reports again, with the same key, when the connection drops", async () => {
+    const reports: unknown[] = [];
+    const up = worker(reports);
+    const keys: (string | null)[] = [];
+    const fetch: typeof globalThis.fetch = async (url, init) => {
+      if (!String(url).endsWith("/report")) return up.fetch(url, init);
+      keys.push(new Headers(init?.headers).get(IDEMPOTENCY_HEADER));
+      if (keys.length === 1) throw new TypeError("fetch failed");
+      return up.fetch(url, init);
+    };
+    expect((await cli(["work", "--once", "--", "make"], fetch, { run: async () => ({ code: WORK_EXIT.done, stdout: "" }) })).code).toBe(0);
+    expect(reports).toHaveLength(1);
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(keys[0]).not.toBeNull();
   });
 
   it("needs a command and an organization", async () => {

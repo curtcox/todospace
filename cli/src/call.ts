@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type TodospaceClient } from "@todospace/spec";
+import { LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -16,7 +16,7 @@ const GLOBAL_FLAGS = {
   dry_run: "Say what it would do, and do nothing",
   idempotency_key: "Retries with the same key get the first reply",
 } as const;
-type GlobalFlag = keyof typeof GLOBAL_FLAGS;
+export type GlobalFlag = keyof typeof GLOBAL_FLAGS;
 const isGlobalFlag = (k: string): k is GlobalFlag => k in GLOBAL_FLAGS;
 
 /** Short names for the commands used most. */
@@ -69,6 +69,11 @@ export function connect(flags: Map<string, string | true>, io: Io): TodospaceCli
   return createClient({ baseUrl: url, headers: typeof as === "string" && as !== "" ? { authorization: `${LOCALDEV_SCHEME} ${as}` } : {}, ...(io.fetch ? { fetch: io.fetch } : {}) });
 }
 
+/** Refuse input its operation's schema does not allow, naming each field as its flag. */
+export function requireValid(op: Operation, problems: readonly SchemaProblem[]): void {
+  if (problems.length > 0) throw new Error(`${op.name}: ${problems.map((p) => `${flagName(p.path)} ${p.message}`).join("; ")}`);
+}
+
 /** The input an operation command's flags give, checked against its schema. */
 function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, defaults: Record<string, unknown> = {}): Record<string, unknown> {
   const given = flags.get("input");
@@ -84,14 +89,19 @@ function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, def
     raw[field] = flagValue(schema, field, text);
   }
   const { value, problems } = validate(op.input, raw, { coerce: true });
-  if (problems.length > 0) throw new Error(`${op.name}: ${problems.map((p) => `${flagName(p.path)} ${p.message}`).join("; ")}`);
+  requireValid(op, problems);
   if (!isRecord(value)) throw new Error(`${op.name}'s input is not an object`);
   return value;
 }
 
 /** Run an operation command. Exit 0 on a reply, 1 when the server refuses, 2 for bad flags. */
 export async function callCommand(op: Operation, argv: readonly string[], io: Io, defaults: Record<string, unknown> = {}): Promise<number> {
-  const { flags } = parseFlags(argv);
+  const { flags, positional, command } = parseFlags(argv);
+  const stray = positional[0] ?? command[0];
+  if (stray !== undefined) {
+    io.err(`${op.name} takes only flags, not ${stray}: see todospace help ${op.name}`);
+    return 2;
+  }
   let input: Record<string, unknown>;
   let client: TodospaceClient;
   try {

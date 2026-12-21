@@ -35,9 +35,6 @@ export const client = computed(() =>
 /** The chosen organization's id, for calls. */
 export const org = computed(() => session.value.organization);
 
-/** A fresh idempotency key, so a retried click does not do the work twice. */
-export const newKey = (): string => crypto.randomUUID();
-
 function keep(next: Session): void {
   session.value = next;
   localStorage.setItem(STORE, JSON.stringify(next));

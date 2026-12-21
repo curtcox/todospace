@@ -4,7 +4,7 @@
 import type { ErrorCode } from "./errors.ts";
 import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName, type ReplyOf } from "./operations.ts";
 import { isRecord } from "./schema.ts";
-import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, fillPath, isBodyless, toQuery } from "./wire.ts";
+import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
   readonly code: ErrorCode | string;
@@ -24,10 +24,17 @@ export interface ClientOptions {
   headers?: Record<string, string> | ((method: string, url: string) => Promise<Record<string, string>> | Record<string, string>);
   fetch?: typeof fetch;
   credentials?: "omit" | "same-origin" | "include";
+  /** How long to wait before each retry of a call that got no answer; [] never retries. */
+  retryDelays_ms?: readonly number[];
 }
+
+const RETRY_DELAYS_MS = [250, 1000];
+/** Answers from something between the client and the instance, or an instance that cannot serve now. */
+const NO_ANSWER = [502, 503, 504];
 
 export interface CallOptions {
   dryRun?: boolean;
+  /** One key for several calls of the same write. Left out, each call of a write makes its own. */
   idempotencyKey?: string;
 }
 
@@ -41,22 +48,42 @@ export function requestFor(op: Operation, input: Record<string, unknown>, baseUr
   return { method: op.method, url: url.toString(), ...(bodyless ? {} : { body: JSON.stringify(rest) }) };
 }
 
+/** The first answer, trying again after each delay when there is none; then whatever the last try gave. */
+async function answered(once: () => Promise<Response>, delays: readonly number[]): Promise<Response> {
+  for (const ms of delays) {
+    const res = await once().catch(() => null);
+    if (res !== null && !NO_ANSWER.includes(res.status)) return res;
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  return once();
+}
+
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
-  /** Call an operation known only at run time (the CLI's): its input is checked by the server, and its reply is unknown. */
+  const delays = opts.retryDelays_ms ?? RETRY_DELAYS_MS;
+  /**
+   * Call an operation known only at run time (the CLI's): its input is checked by the server, and
+   * its reply is unknown. A call that gets no answer is sent again. That is safe: a write carries
+   * the same Idempotency-Key each time, unless doing it twice is the same as once (repeatable).
+   */
   async function send(op: Operation, input: Record<string, unknown>, extra: CallOptions = {}): Promise<unknown> {
     const req = requestFor(op, input, opts.baseUrl, extra);
-    const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : (opts.headers ?? {});
-    const res = await f(req.url, {
-      method: req.method,
-      headers: {
-        ...(req.body ? { "content-type": JSON_MEDIA_TYPE } : {}),
-        ...(extra.idempotencyKey ? { [IDEMPOTENCY_HEADER]: extra.idempotencyKey } : {}),
-        ...auth,
-      },
-      ...(req.body ? { body: req.body } : {}),
-      ...(opts.credentials ? { credentials: opts.credentials } : {}),
-    });
+    const key = extra.idempotencyKey ?? (acceptsIdempotencyKey(op) && op.repeatable !== true && extra.dryRun !== true ? crypto.randomUUID() : undefined);
+    const once = async () => {
+      // Asked for each time: a DPoP proof is good for one request.
+      const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : (opts.headers ?? {});
+      return f(req.url, {
+        method: req.method,
+        headers: {
+          ...(req.body ? { "content-type": JSON_MEDIA_TYPE } : {}),
+          ...(key !== undefined ? { [IDEMPOTENCY_HEADER]: key } : {}),
+          ...auth,
+        },
+        ...(req.body ? { body: req.body } : {}),
+        ...(opts.credentials ? { credentials: opts.credentials } : {}),
+      });
+    };
+    const res = await answered(once, delays);
     const type = res.headers.get("content-type") ?? "";
     if (!type.includes(JSON_MEDIA_TYPE)) {
       throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });

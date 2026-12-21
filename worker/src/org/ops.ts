@@ -52,7 +52,7 @@ export function onAlarm(db: OrgDb, now: number): void {
  * RPC (which keeps no generics). Sound because the Worker's runner validated the input against
  * this operation's schema before forwarding it (worker/src/ops/org.ts).
  */
-export function dispatch(db: OrgDb, name: OrgOperationName, call: OrgCall, input: unknown): Answer {
+function dispatch(db: OrgDb, name: OrgOperationName, call: OrgCall, input: unknown): Answer {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the documented erasure point above
   const handler = ORG_HANDLERS[name] as (db: OrgDb, call: OrgCall, input: unknown) => Answer;
   return handler(db, call, input);

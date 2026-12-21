@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { errorText } from "./forms.ts";
-import { choose, client, loadOrganizations, newKey, organizations } from "./session.ts";
+import { choose, client, loadOrganizations, organizations } from "./session.ts";
 
 export function Organizations() {
   const said = useSignal("");
@@ -43,7 +43,7 @@ function Create({ say }: { say: (text: string) => void }) {
   const create = async (e: Event) => {
     e.preventDefault();
     try {
-      choose(await client.value.call("create_organization", { name: name.value.trim() }, { idempotencyKey: newKey() }));
+      choose(await client.value.call("create_organization", { name: name.value.trim() }));
     } catch (err) {
       say(errorText(err));
     }
@@ -66,7 +66,7 @@ function Join({ say }: { say: (text: string) => void }) {
   const join = async (e: Event) => {
     e.preventDefault();
     try {
-      choose(await client.value.call("accept_invitation", { code: code.value.trim() }, { idempotencyKey: newKey() }));
+      choose(await client.value.call("accept_invitation", { code: code.value.trim() }));
     } catch (err) {
       say(errorText(err));
     }
