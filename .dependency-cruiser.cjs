@@ -51,6 +51,13 @@ module.exports = {
       to: { path: "^worker/src/", pathNot: "^worker/src/(org|analysis)/|^worker/src/errors\\.ts$|^worker/src/respond\\.ts$" },
     },
     {
+      name: "analysis-is-pure",
+      comment: "PLAN §14: analysis takes a snapshot and returns results, checked against spec/vectors, so it imports nothing else from the Worker.",
+      severity: "error",
+      from: { path: "^worker/src/analysis/" },
+      to: { path: "^worker/src/", pathNot: "^worker/src/analysis/" },
+    },
+    {
       name: "no-circular",
       comment: "Import cycles hide architecture (cloudmail found 15 late; PLAN §14).",
       severity: "error",

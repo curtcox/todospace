@@ -1,0 +1,176 @@
+// Tasks and their dependencies inside the organization (PLAN §5.2): inserting tasks with their
+// edges, refusing cycles, and finishing a task, which updates every task waiting for it and rolls
+// up its parent. Each task's unmet count is kept here; worker/src/analysis/readiness.ts defines
+// what it must equal, and a test compares the two.
+import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitySignature, type TaskState } from "@todospace/spec";
+import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
+import { ApiError } from "../errors.ts";
+import type { OrgCall, OrgDb } from "./db.ts";
+import { newId } from "./ids.ts";
+
+/** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
+export interface NewTask {
+  /** A local name, so other tasks in the same call can wait for it. */
+  key?: string;
+  title: string;
+  body?: string;
+  queue?: string;
+  needs?: readonly string[];
+  importance?: number;
+  value_curve?: Record<string, unknown>;
+  not_before?: number;
+  est?: { p50: number; p90?: number };
+  /** Existing task ids, or keys of tasks in the same call. */
+  after?: readonly string[];
+  /** A decomposed task this is a part of. */
+  parent?: string;
+  related_to?: string;
+  tags?: readonly string[];
+}
+
+const satisfiedList = SATISFIED_STATES.map(() => "?").join(", ");
+
+/** The graph as the cycle search walks it, read from the tables (edges include inherited ones). */
+export function storedWalk(db: OrgDb): GraphWalk {
+  const parts = (id: string) => db.all<{ id: string }>("SELECT id FROM tasks WHERE parent = ?", id).map((r) => r.id);
+  return {
+    waitsFor: (id) => [...db.all<{ after_id: string }>("SELECT after_id FROM edges WHERE task_id = ?", id).map((r) => r.after_id), ...parts(id)],
+    parts,
+  };
+}
+
+/** Insert tasks, all open, with their edges. Returns each new task's id, in order. */
+export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): string[] {
+  const byKey = new Map<string, string>();
+  const ids = tasks.map((t) => {
+    const id = newId("task", call.now);
+    if (t.key !== undefined) {
+      if (byKey.has(t.key)) throw new ApiError("validation_failed", `the key ${t.key} is used twice`, { reason: "duplicate_key", key: t.key });
+      byKey.set(t.key, id);
+    }
+    return id;
+  });
+  const exists = (id: string) => db.one("SELECT 1 AS x FROM tasks WHERE id = ?", id) !== undefined;
+  const resolve = (ref: string, field: string) => {
+    const id = byKey.get(ref) ?? (exists(ref) ? ref : undefined);
+    if (id === undefined) throw new ApiError("validation_failed", `${field}: no task or key ${ref}`, { reason: "unknown_task", ref });
+    return id;
+  };
+
+  const declared: (readonly [string, string])[] = [];
+  tasks.forEach((t, i) => {
+    const id = ids[i] ?? "";
+    if (t.parent !== undefined) {
+      const parent = db.one<{ state: TaskState }>("SELECT state FROM tasks WHERE id = ?", t.parent);
+      if (parent === undefined) throw new ApiError("validation_failed", `parent: no task ${t.parent}`, { reason: "unknown_task", ref: t.parent });
+      if (parent.state !== "decomposed") throw new ApiError("conflict", `parts go under a decomposed task; ${t.parent} is ${parent.state}`, { reason: "parent_not_decomposed" });
+    }
+    db.run(
+      `INSERT INTO tasks (id, queue, title, body, state, needs, importance, value_curve_json, not_before, est_p50_h, est_p90_h,
+                          parent, related_to, tags_json, reported_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      t.queue ?? DEFAULT_QUEUE,
+      t.title,
+      t.body ?? "",
+      capabilitySignature(t.needs ?? []),
+      t.importance ?? IMPORTANCE.default,
+      JSON.stringify(t.value_curve ?? DEFAULT_VALUE_CURVE),
+      t.not_before ?? null,
+      t.est?.p50 ?? null,
+      t.est?.p90 ?? null,
+      t.parent ?? null,
+      t.related_to ?? null,
+      JSON.stringify(t.tags ?? []),
+      call.actor,
+      call.now,
+      call.now,
+    );
+    for (const ref of t.after ?? []) declared.push([id, resolve(ref, `tasks[${i}].after`)]);
+  });
+
+  for (const [task, after] of declared) db.run("INSERT OR IGNORE INTO edges (task_id, after_id) VALUES (?, ?)", task, after);
+  tasks.forEach((t, i) => {
+    if (t.parent === undefined) return;
+    // The part inherits everything its parent waits for, own or inherited (PLAN §5.2).
+    db.run(
+      "INSERT OR IGNORE INTO edges (task_id, after_id, kind, via) SELECT ?, after_id, kind, COALESCE(via, ?) FROM edges WHERE task_id = ?",
+      ids[i] ?? "",
+      t.parent,
+      t.parent,
+    );
+    db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", t.parent);
+  });
+
+  const cycle = findCycle(declared, storedWalk(db));
+  if (cycle) throw new ApiError("conflict", `these dependencies would make a task wait for itself: ${cycle.join(" → ")}`, { reason: "cycle", cycle });
+
+  for (const id of ids) {
+    db.run(
+      `UPDATE tasks SET unmet = (SELECT COUNT(*) FROM edges e JOIN tasks p ON p.id = e.after_id
+                                 WHERE e.task_id = tasks.id AND p.state NOT IN (${satisfiedList}))
+       WHERE id = ?`,
+      ...SATISFIED_STATES,
+      id,
+    );
+    const t = tasks[ids.indexOf(id)];
+    db.event(call, "task.reported", id, { ...(t?.key !== undefined ? { key: t.key } : {}), ...(t?.parent !== undefined ? { parent: t.parent } : {}) });
+  }
+  return ids;
+}
+
+/**
+ * A task is finished (done or cancelled): everything waiting for it has one fewer unmet
+ * prerequisite, and a decomposed parent whose parts are now all finished rolls up to done.
+ */
+export function finishTask(db: OrgDb, call: OrgCall, id: string, state: (typeof SATISFIED_STATES)[number], data: Record<string, unknown> = {}): void {
+  db.run("UPDATE tasks SET state = ?, updated_at = ?, version = version + 1 WHERE id = ?", state, call.now, id);
+  db.event(call, state === "done" ? "task.done" : "task.cancelled", id, data);
+  db.run("UPDATE tasks SET unmet = unmet - 1, updated_at = ?, version = version + 1 WHERE id IN (SELECT task_id FROM edges WHERE after_id = ?)", call.now, id);
+  const parent = db.one<{ id: string; state: TaskState; open_parts: number }>(
+    "SELECT p.id, p.state, p.open_parts FROM tasks t JOIN tasks p ON p.id = t.parent WHERE t.id = ?",
+    id,
+  );
+  if (parent === undefined) return;
+  db.run("UPDATE tasks SET open_parts = open_parts - 1 WHERE id = ?", parent.id);
+  if (parent.state === "decomposed" && parent.open_parts === 1) finishTask(db, call, parent.id, "done", { rollup: true });
+}
+
+/** The graph as the analysis functions take it: declared edges only (they work out inheritance). */
+export function snapshot(db: OrgDb): Graph {
+  return {
+    tasks: db.all<{ id: string; state: TaskState; parent: string | null; not_before: number | null }>("SELECT id, state, parent, not_before FROM tasks"),
+    edges: db.all<{ task_id: string; after_id: string }>("SELECT task_id, after_id FROM edges WHERE via IS NULL").map((e) => [e.task_id, e.after_id] as const),
+  };
+}
+
+/** A task's work moves into its parts (PLAN §3.3): it becomes decomposed and waits for them. */
+export function decompose(db: OrgDb, call: OrgCall, id: string, parts: readonly NewTask[]): string[] {
+  if (parts.length === 0) throw new ApiError("validation_failed", "a decomposition needs at least one part", { reason: "no_parts" });
+  db.run("UPDATE tasks SET state = 'decomposed', updated_at = ?, version = version + 1 WHERE id = ?", call.now, id);
+  db.event(call, "task.decomposed", id, { parts: parts.length });
+  return insertTasks(db, call, parts.map((p) => ({ ...p, parent: id })));
+}
+
+/**
+ * The full graph check (PLAN §5.0, run nightly): every stored count equals what the analysis
+ * functions derive from a snapshot, and nothing that should have rolled up is waiting. Returns
+ * the differences; none means the incremental updates kept up.
+ */
+export function checkGraph(db: OrgDb, now: number): string[] {
+  const want = readiness(snapshot(db), now);
+  const problems: string[] = [];
+  const rows = db.all<{ id: string; unmet: number; open_parts: number; finished_parts: number; parts: number }>(
+    `SELECT t.id, t.unmet, t.open_parts,
+            (SELECT COUNT(*) FROM tasks c WHERE c.parent = t.id) AS parts,
+            (SELECT COUNT(*) FROM tasks c WHERE c.parent = t.id AND c.state IN (${satisfiedList})) AS finished_parts
+     FROM tasks t`,
+    ...SATISFIED_STATES,
+  );
+  for (const r of rows) {
+    if (r.unmet !== want.unmet[r.id]) problems.push(`${r.id}: unmet is ${r.unmet}, should be ${want.unmet[r.id] ?? "?"}`);
+    if (r.open_parts !== r.parts - r.finished_parts) problems.push(`${r.id}: open_parts is ${r.open_parts}, should be ${r.parts - r.finished_parts}`);
+  }
+  for (const id of want.rollup) problems.push(`${id}: every part is finished, so it should be done`);
+  return problems;
+}

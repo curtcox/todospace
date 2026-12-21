@@ -115,6 +115,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
     PRIMARY KEY (kind, version)
   );
   `,
+  `
+  -- A part waits for its ancestors' prerequisites too (PLAN §5.2). They are copied onto the part
+  -- as edges marked with the ancestor they came from, so finishing a task updates every waiter alike.
+  ALTER TABLE edges ADD COLUMN via TEXT;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

@@ -7,6 +7,14 @@
 export const TASK_STATES = ["reported", "open", "leased", "done", "decomposed", "failed", "cancelled"] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
+/** A prerequisite in one of these states satisfies tasks waiting for it. Cancelled counts, as in Tasklines, so dependents still resolve. */
+export const SATISFIED_STATES = ["done", "cancelled"] as const satisfies readonly TaskState[];
+export const isSatisfied = (state: TaskState): boolean => SATISFIED_STATES.some((s) => s === state);
+
+/** The derived views of an open task (PLAN §2.2), computed, not stored. Unassignable comes with capability matching. */
+export const OPEN_VIEWS = ["ready", "blocked", "later"] as const;
+export type OpenView = (typeof OPEN_VIEWS)[number];
+
 /** How an attempt (one lease) ended. */
 export const ATTEMPT_OUTCOMES = ["done", "decomposed", "failed", "released", "expired", "revoked"] as const;
 export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
@@ -15,9 +23,21 @@ export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];
 export const EDGE_KINDS = ["after"] as const;
 export type EdgeKind = (typeof EDGE_KINDS)[number];
 
+/** Where a task goes when its reporter names no queue. */
+export const DEFAULT_QUEUE = "default";
+
+/**
+ * A task's needs, or a worker's offer, as one key (PLAN §5.1, §5.5): capability names are
+ * case-insensitive, so lower case, without repeats, sorted, comma-joined. "" needs nothing.
+ */
+export const capabilitySignature = (names: readonly string[]): string => [...new Set(names.map((n) => n.trim().toLowerCase()).filter(Boolean))].sort().join(",");
+export const capabilitiesOf = (signature: string): string[] => (signature === "" ? [] : signature.split(","));
+
 /** PLAN §2.3. */
 export const VALUE_CURVE_KINDS = ["standard", "deadline", "decay", "expedite", "window"] as const;
 export type ValueCurveKind = (typeof VALUE_CURVE_KINDS)[number];
+/** A task's value curve unless its reporter gives one: constant value, gently aging. */
+export const DEFAULT_VALUE_CURVE: { kind: ValueCurveKind } = { kind: "standard" };
 
 /** Importance on the small closed scale (PLAN §2.3). */
 export const IMPORTANCE = { min: 1, max: 5, default: 3 } as const;

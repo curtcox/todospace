@@ -1,0 +1,125 @@
+{
+  "about": "Readiness (PLAN §5.2). Edges are [task, the task it waits for]. readiness: unmet counts every task's unsatisfied prerequisites, own and inherited from ancestors, each once; views gives each open task's view; rollup lists decomposed tasks whose parts are all finished. cycles: whether adding the edges in add would make something wait for itself (a task waits for its prerequisites, its ancestors' prerequisites, and, when decomposed, its parts). An implementation that reports the cycle should give a path from a task back to it, each step a wait. Times are ms since the epoch.",
+  "readiness": [
+    {
+      "name": "a chain: only the head is ready",
+      "now": 1000,
+      "tasks": [{ "id": "a", "state": "open" }, { "id": "b", "state": "open" }, { "id": "c", "state": "open" }],
+      "edges": [["a", "b"], ["b", "c"]],
+      "unmet": { "a": 1, "b": 1, "c": 0 },
+      "views": { "a": "blocked", "b": "blocked", "c": "ready" },
+      "rollup": []
+    },
+    {
+      "name": "done and cancelled satisfy; failed and leased do not",
+      "now": 1000,
+      "tasks": [
+        { "id": "w", "state": "open" },
+        { "id": "d", "state": "done" },
+        { "id": "x", "state": "cancelled" },
+        { "id": "f", "state": "failed" },
+        { "id": "l", "state": "leased" }
+      ],
+      "edges": [["w", "d"], ["w", "x"], ["w", "f"], ["w", "l"]],
+      "unmet": { "w": 2, "d": 0, "x": 0, "f": 0, "l": 0 },
+      "views": { "w": "blocked" },
+      "rollup": []
+    },
+    {
+      "name": "a start date ahead makes an unblocked task later, not ready",
+      "now": 1000,
+      "tasks": [{ "id": "soon", "state": "open", "not_before": 2000 }, { "id": "past", "state": "open", "not_before": 500 }, { "id": "both", "state": "open", "not_before": 2000 }, { "id": "p", "state": "open" }],
+      "edges": [["both", "p"]],
+      "unmet": { "soon": 0, "past": 0, "both": 1, "p": 0 },
+      "views": { "soon": "later", "past": "ready", "both": "blocked", "p": "ready" },
+      "rollup": []
+    },
+    {
+      "name": "a decomposed task satisfies dependents only once it rolls up",
+      "now": 1000,
+      "tasks": [
+        { "id": "x", "state": "open" },
+        { "id": "p", "state": "decomposed" },
+        { "id": "q", "state": "done", "parent": "p" },
+        { "id": "r", "state": "open", "parent": "p" }
+      ],
+      "edges": [["x", "p"]],
+      "unmet": { "x": 1, "p": 0, "q": 0, "r": 0 },
+      "views": { "x": "blocked", "r": "ready" },
+      "rollup": []
+    },
+    {
+      "name": "a decomposed task whose parts are all finished rolls up",
+      "now": 1000,
+      "tasks": [
+        { "id": "p", "state": "decomposed" },
+        { "id": "q", "state": "done", "parent": "p" },
+        { "id": "r", "state": "cancelled", "parent": "p" },
+        { "id": "empty", "state": "decomposed" }
+      ],
+      "edges": [],
+      "unmet": { "p": 0, "q": 0, "r": 0, "empty": 0 },
+      "views": {},
+      "rollup": ["p", "empty"]
+    },
+    {
+      "name": "parts inherit every ancestor's prerequisites, counted once",
+      "now": 1000,
+      "tasks": [
+        { "id": "z", "state": "open" },
+        { "id": "y", "state": "open" },
+        { "id": "top", "state": "open" },
+        { "id": "mid", "state": "open", "parent": "top" },
+        { "id": "leaf", "state": "open", "parent": "mid" }
+      ],
+      "edges": [["top", "z"], ["mid", "y"], ["leaf", "z"]],
+      "unmet": { "z": 0, "y": 0, "top": 1, "mid": 2, "leaf": 2 },
+      "views": { "z": "ready", "y": "ready", "top": "blocked", "mid": "blocked", "leaf": "blocked" },
+      "rollup": []
+    }
+  ],
+  "cycles": [
+    {
+      "name": "no cycle",
+      "tasks": [{ "id": "a", "state": "open" }, { "id": "b", "state": "open" }, { "id": "c", "state": "open" }],
+      "edges": [["a", "b"]],
+      "add": [["b", "c"]],
+      "cyclic": false
+    },
+    {
+      "name": "waiting for itself",
+      "tasks": [{ "id": "a", "state": "open" }],
+      "edges": [],
+      "add": [["a", "a"]],
+      "cyclic": true
+    },
+    {
+      "name": "closing a chain",
+      "tasks": [{ "id": "a", "state": "open" }, { "id": "b", "state": "open" }, { "id": "c", "state": "open" }],
+      "edges": [["a", "b"], ["b", "c"]],
+      "add": [["c", "a"]],
+      "cyclic": true
+    },
+    {
+      "name": "through a decomposed task, which waits for its parts",
+      "tasks": [{ "id": "e", "state": "open" }, { "id": "p", "state": "decomposed" }, { "id": "n", "state": "open", "parent": "p" }],
+      "edges": [["e", "p"]],
+      "add": [["n", "e"]],
+      "cyclic": true
+    },
+    {
+      "name": "through a part, which inherits the edge added to its parent",
+      "tasks": [{ "id": "p", "state": "decomposed" }, { "id": "n", "state": "open", "parent": "p" }, { "id": "e", "state": "open" }],
+      "edges": [["e", "n"]],
+      "add": [["p", "e"]],
+      "cyclic": true
+    },
+    {
+      "name": "among the new edges alone",
+      "tasks": [{ "id": "a", "state": "open" }, { "id": "b", "state": "open" }],
+      "edges": [],
+      "add": [["a", "b"], ["b", "a"]],
+      "cyclic": true
+    }
+  ]
+}
