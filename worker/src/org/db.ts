@@ -9,10 +9,31 @@ export interface OrgCall {
   now: number;
 }
 
+/**
+ * Whether an event of each type can make a task ready for someone who is waiting: a task is new, is
+ * open again, or has one fewer to wait for. A new event type must say.
+ */
+const READIES: Record<EventType, boolean> = {
+  "task.reported": true,
+  "task.done": true,
+  "task.decomposed": true,
+  "task.failed": true,
+  "task.reopened": true,
+  "task.cancelled": true,
+  "edge.added": false,
+  "lease.issued": false,
+  "lease.extended": false,
+  "lease.released": true,
+  "lease.expired": true,
+  "lease.revoked": true,
+  "report.late": false,
+};
+
 type Row = Record<string, SqlStorageValue>;
 
 export class OrgDb {
   private readonly sql: SqlStorage;
+  private readied = false;
   constructor(sql: SqlStorage) {
     this.sql = sql;
   }
@@ -32,5 +53,13 @@ export class OrgDb {
   /** Append to the event log (PLAN §2.1). */
   event(call: OrgCall, type: EventType, subject: string | null, data: Record<string, unknown> = {}): void {
     this.run("INSERT INTO events (at, actor, type, subject, data_json) VALUES (?, ?, ?, ?, ?)", call.now, call.actor, type, subject, JSON.stringify(data));
+    if (READIES[type]) this.readied = true;
+  }
+
+  /** Whether an event since the last time this was asked may have made work ready. */
+  takeReadied(): boolean {
+    const was = this.readied;
+    this.readied = false;
+    return was;
   }
 }

@@ -74,8 +74,9 @@ export class OrgDO extends DurableObject {
       if (!(e instanceof DryRun)) throw e;
       reply = e.reply;
     }
-    // A call that did something may have made work ready: waiting asks look again.
-    if (reply.ok && !dryRun && reply.wait === undefined) this.wake();
+    // Asked even when the changes were rolled back, so they do not count for the next call.
+    const readied = this.db.takeReadied();
+    if (readied && reply.ok && !dryRun) this.wakePolls();
     return reply;
   }
 
@@ -89,25 +90,33 @@ export class OrgDO extends DurableObject {
       ensureOrganization(this.db, call);
       revokeLeases(this.db, call, worker);
     });
-    this.wake();
+    this.db.takeReadied();
+    // Every poll, since the worker's own must end though nothing became ready.
+    this.wakePolls();
     await this.schedule();
   }
 
-  private wake(): void {
+  /** Waiting asks look again. */
+  private wakePolls(): void {
     for (const p of this.polls) p.wake();
   }
 
   /** Lease expiry (PLAN §5.0: time per lease runs on the object's alarm). */
   override async alarm(): Promise<void> {
     this.ctx.storage.transactionSync(() => onAlarm(this.db, Date.now()));
-    this.wake();
+    if (this.db.takeReadied()) this.wakePolls();
     await this.schedule();
   }
 
+  /**
+   * An alarm no later than the next expiry. Writing it is billed, so one that is early enough
+   * stays: when it runs with nothing due (the lease was extended or ended), it sets the next.
+   */
   private async schedule(): Promise<void> {
     const at = nextExpiry(this.db);
-    if (at === null) await this.ctx.storage.deleteAlarm();
-    else await this.ctx.storage.setAlarm(at);
+    if (at === null) return;
+    const set = await this.ctx.storage.getAlarm();
+    if (set === null || set > at) await this.ctx.storage.setAlarm(at);
   }
 }
 

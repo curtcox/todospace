@@ -1,9 +1,10 @@
 // ask_for_work inside the organization's object (worker/src/org/work.ts) and through the app:
 // leases issued and resumed, WIP limits, capabilities, and the long poll.
-import { SELF } from "cloudflare:test";
+import { SELF, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { ASK_LIMITS } from "@todospace/spec";
 import { withMembers } from "../members.ts";
+import type { OrgDO } from "../../src/durable/organization.ts";
 import { insertTasks, type NewTask } from "../../src/org/graph.ts";
 import { issueLease } from "../../src/org/leases.ts";
 import { myLeases } from "../../src/org/views.ts";
@@ -86,6 +87,36 @@ describe("ask_for_work", () => {
     expect(released.ok).toBe(true);
     expect(await waiting).toMatchObject({ outcome: "task", resumed: false, task: { id: t }, lease: { fence: 2 } });
     expect(Date.now() - started).toBeLessThan(5000);
+  });
+});
+
+describe("waiting asks", () => {
+  it("look again only after a call that may have made work ready", async () => {
+    const org = newOrg();
+    await seed(org, [{ title: "Held" }]);
+    const held = await reply(org, "first", "ask_for_work", {});
+    if (held.outcome !== "task") throw new Error("no task");
+    const on = { lease: held.lease.id, fence: held.lease.fence };
+    let looks = 0;
+    const waiting = runInDurableObject(stubOf(org), async (o: OrgDO) => {
+      const poll = { actor: "second", over: false, wake: () => (looks += 1) };
+      (o as unknown as { polls: Set<typeof poll> }).polls.add(poll);
+      const looksAfter = async (f: () => Promise<unknown>) => {
+        const before = looks;
+        await f();
+        return looks - before;
+      };
+      const call = (actor: string) => ({ org, actor, now: Date.now() });
+      return {
+        read: await looksAfter(() => o.run("get_outstanding", call("ana"), { organization: org }, false)),
+        heartbeat: await looksAfter(() => o.run("heartbeat", call("first"), { organization: org, ...on }, false)),
+        dryRun: await looksAfter(() => o.run("report_needed", call("ana"), { organization: org, tasks: [{ title: "Dry" }] }, true)),
+        readAfterDryRun: await looksAfter(() => o.run("get_outstanding", call("ana"), { organization: org }, false)),
+        release: await looksAfter(() => o.run("release", call("first"), { organization: org, ...on }, false)),
+        report: await looksAfter(() => o.run("report_needed", call("ana"), { organization: org, tasks: [{ title: "New" }] }, false)),
+      };
+    });
+    expect(await waiting).toEqual({ read: 0, heartbeat: 0, dryRun: 0, readAfterDryRun: 0, release: 1, report: 1 });
   });
 });
 

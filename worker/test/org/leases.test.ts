@@ -8,7 +8,7 @@ import type { OrgDb } from "../../src/org/db.ts";
 import { insertTasks } from "../../src/org/graph.ts";
 import { expireLeases, findLease, heartbeat, issueLease, releaseLease } from "../../src/org/leases.ts";
 import { onAlarm } from "../../src/org/ops.ts";
-import { inOrg, newOrg, stubOf } from "./harness.ts";
+import { inOrg, newOrg, run, stubOf } from "./harness.ts";
 
 const taskRow = (db: OrgDb, id: string) => db.one<{ state: string; fence: number; attempts: number; not_before: number | null }>("SELECT state, fence, attempts, not_before FROM tasks WHERE id = ?", id);
 const eventTypes = (db: OrgDb) => db.all<{ type: string }>("SELECT type FROM events ORDER BY seq").map((e) => e.type);
@@ -73,7 +73,7 @@ describe("leases", () => {
     });
   });
 
-  it("sets its alarm for the next expiry after each call, and the alarm expires what is due", async () => {
+  it("sets its alarm for the next expiry, and the alarm expires what is due", async () => {
     const org = newOrg();
     const g = await inOrg(org, (db, call) => issueLease(db, { ...call, now: Date.now() }, insertTasks(db, call, [{ title: "T" }])[0] ?? ""));
     // The object sets its alarm after each call: make one (a refused heartbeat changes nothing).
@@ -92,6 +92,27 @@ describe("leases", () => {
       expect(findLease(db, g.id)).toBeNull();
       expect(eventTypes(db)).toContain("lease.expired");
     });
+  });
+
+  it("leaves an alarm that is early enough alone, and moves one that is late", async () => {
+    const org = newOrg();
+    const [first = "", second = ""] = await inOrg(org, (db, call) => insertTasks(db, call, [{ title: "Long", est: { p50: 1 } }, { title: "Short", est: { p50: 0.05 } }]));
+    const now = Date.now();
+    const long = await inOrg(org, (db, call) => issueLease(db, { ...call, now }, first));
+    const alarmAfter = async (call: () => Promise<unknown>) => {
+      await call();
+      return runInDurableObject(stubOf(org), (_o, state) => state.storage.getAlarm());
+    };
+    const beat = (at: number) => () => run(org, "ana", "heartbeat", { lease: long.id, fence: 1 }, { now: at });
+    const set = await alarmAfter(() => run(org, "ana", "get_outstanding", {}));
+    expect(set).toBe(Date.parse(long.expires_at));
+    // A heartbeat moves the expiry later; the alarm stays, and would set the next when it runs.
+    expect(await alarmAfter(beat(now + 60_000))).toBe(set);
+    expect(await runDurableObjectAlarm(stubOf(org))).toBe(true);
+    expect(await runInDurableObject(stubOf(org), (_o, state) => state.storage.getAlarm())).toBe((set ?? 0) + 60_000);
+    // A shorter lease needs it sooner.
+    const short = await inOrg(org, (db, call) => issueLease(db, { ...call, now }, second));
+    expect(await alarmAfter(() => run(org, "ana", "get_outstanding", {}))).toBe(Date.parse(short.expires_at));
   });
 
   it("rolls back a dry run but keeps its reply", async () => {
