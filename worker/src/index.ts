@@ -1,5 +1,9 @@
-import { app } from "./app.ts";
+import { OPERATIONS } from "@todospace/spec";
 import type { Env } from "./env.ts";
+import { createApp } from "./http.ts";
+import { HANDLERS } from "./ops/index.ts";
+
+export const app = createApp({ operations: OPERATIONS, handlers: HANDLERS });
 
 export default {
   fetch: (request, env, ctx) => app.fetch(request, env, ctx),

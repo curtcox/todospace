@@ -17,5 +17,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/v1/*", "/mcp", "/dev/*", "/.well-known/*", "/llms.txt", "/health"]
   },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "todospace-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
   "observability": { "enabled": true }
 }

@@ -7,6 +7,8 @@ export type Environment = (typeof ENVIRONMENTS)[number];
 export interface Env {
   ENVIRONMENT: Environment;
   PUBLIC_URL: string;
+  /** The global directory (PLAN §6.1). */
+  DB: D1Database;
   ASSETS?: Fetcher;
 }
 
