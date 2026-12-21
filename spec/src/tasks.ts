@@ -62,6 +62,24 @@ export type LeasePolicy = { -readonly [K in keyof typeof LEASE_POLICY_DEFAULTS]:
 export const LEASE_REFUSALS = ["no_lease", "stale_fence", "expired", "not_your_lease"] as const;
 export type LeaseRefusal = (typeof LEASE_REFUSALS)[number];
 
+/**
+ * Work-in-progress limits an organization's wip policy can change (PLAN §5.7): a worker holds
+ * per_worker leases at once unless its ask says max_tasks, which is capped at per_worker_max.
+ */
+export const WIP_POLICY_DEFAULTS = { per_worker: 1, per_worker_max: 4 } as const;
+export type WipPolicy = { -readonly [K in keyof typeof WIP_POLICY_DEFAULTS]: number };
+
+/** What ask_for_work answers (PLAN §3.1): a closed set, so "nothing to do" is an answer, not an error. */
+export const ASK_OUTCOMES = ["task", "try_again_later"] as const;
+export type AskOutcome = (typeof ASK_OUTCOMES)[number];
+
+/** Why ask_for_work says to try again later (PLAN §3.1). */
+export const TRY_AGAIN_REASONS = ["no_ready_work", "no_matching_capability", "wip_limit_reached", "outside_availability", "organization_paused", "rate_limited"] as const;
+export type TryAgainReason = (typeof TRY_AGAIN_REASONS)[number];
+
+/** How long ask_for_work may hold a request (REST, PLAN §3.1), and when to ask again by default. */
+export const ASK_LIMITS = { max_wait_s: 25, retry_after_s: 30 } as const;
+
 /** Importance on the small closed scale (PLAN §2.3). */
 export const IMPORTANCE = { min: 1, max: 5, default: 3 } as const;
 

@@ -4,7 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type Schema } from "./schema.ts";
 import type { Scope } from "./actions.ts";
-import { ID_PREFIXES, type IdKind } from "./tasks.ts";
+import { ASK_LIMITS, ID_PREFIXES, type IdKind } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /** One operation. I is its input's type, read from its schema; P whether it is public. */
@@ -55,6 +55,27 @@ export const OPERATIONS = [
   }),
 
   // ---- Worker (PLAN §3)
+  op({
+    name: "ask_for_work",
+    method: "POST",
+    path: "/v1/organizations/{organization}/work/ask",
+    summary: "Ask for a task: a lease on the best ready task you can do, or try_again_later with when and why. At your WIP limit, a lease you hold comes back instead (resumed)",
+    scope: "work:ask",
+    input: s.obj({
+      organization,
+      "queues?": s.arr(s.str({ minLength: 1, maxLength: 64 }), { minItems: 1, maxItems: 50, description: "Only tasks in these queues" }),
+      "status?": s.obj({
+        "capabilities?": s.arr(s.str({ minLength: 1, maxLength: 64 }), { maxItems: 100, description: "What you can do now; a task is yours only if you offer everything it needs" }),
+        "available_until?": s.time({ description: "When you stop taking work" }),
+        "max_tasks?": s.int({ minimum: 1, description: "Your own WIP limit; the organization's wip policy caps it" }),
+        "load?": s.num({ minimum: 0, maximum: 1, description: "A hint: how busy you are, 0 to 1" }),
+        "max_effort_h?": s.num({ minimum: 0, description: "Only tasks estimated to take at most this many hours" }),
+        "note?": s.str({ maxLength: 2000 }),
+      }),
+      "wait_s?": s.int({ minimum: 0, maximum: ASK_LIMITS.max_wait_s, description: "Hold the request up to this long for work to become ready" }),
+    }),
+    tags: ["work"],
+  }),
   op({
     name: "heartbeat",
     method: "POST",

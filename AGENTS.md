@@ -16,7 +16,9 @@ spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, 
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
            runner), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
            vendor behind an adapter), src/durable (one Durable Object per organization),
-           src/org (the code it runs: the only SQL on an organization's tables), test/ (Miniflare)
+           src/org (the code it runs: the only SQL on an organization's tables), src/analysis
+           (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
+           organization's tables)
 ui/        Preact + signals website, built by Vite into worker/public
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)

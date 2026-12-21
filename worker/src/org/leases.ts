@@ -46,6 +46,12 @@ export function requireLease(db: OrgDb, call: OrgCall, id: string, fence: number
   throw new ApiError(reason === "not_your_lease" ? "forbidden" : "lease_lost", MESSAGES[reason], { reason, lease: id });
 }
 
+/** The live leases a worker holds. */
+export const heldBy = (db: OrgDb, worker: string): Lease[] => db.all<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker = ?`, worker);
+
+/** What a worker is told about a lease it holds. */
+export const grantFor = (db: OrgDb, lease: Lease): LeaseGrant => grantOf(lease, terms(db, lease.task_id));
+
 function terms(db: OrgDb, taskId: string): LeaseTerms {
   const est = db.one<{ p50: number | null; p90: number | null }>("SELECT est_p50_h AS p50, est_p90_h AS p90 FROM tasks WHERE id = ?", taskId);
   return leaseTerms(est ?? {}, leasePolicy(db));

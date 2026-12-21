@@ -8,6 +8,7 @@ import type { HandlersFor } from "./types.ts";
 
 export const HANDLERS: HandlersFor<KnownOperation> = {
   whoami,
+  ask_for_work: orgHandler("ask_for_work"),
   heartbeat: orgHandler("heartbeat"),
   release: orgHandler("release"),
 };

@@ -1,0 +1,115 @@
+{
+  "about": "What ask_for_work gives a worker (PLAN §3.1, §5.5, §5.7). A candidate is an open task with every prerequisite met; it is ready once not_before (ms) has passed. A worker past its available_until is told outside_availability. A worker holding as many leases as its limit gets back the one held longest. Otherwise it gets the best ready task in its queues whose needs it offers (case-insensitively) and whose p50 estimate, if any, fits max_effort_h: the most important, then the oldest, then the lowest id. With none, it is told no_matching_capability if a ready task it could fit is held back only by capabilities, else no_ready_work, and to retry when the next task it could do becomes ready, at least 1 s and at most retry_after_s (30) away.",
+  "cases": [
+    {
+      "name": "nothing at all",
+      "ask": { "now": 1000000, "offered": [], "limit": 1 },
+      "held": [],
+      "candidates": [],
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
+    },
+    {
+      "name": "the most important, then the oldest",
+      "ask": { "now": 1000000, "offered": [], "limit": 1 },
+      "held": [],
+      "candidates": [
+        { "id": "tsk_a", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_b", "queue": "default", "needs": "", "importance": 4, "created_at": 30, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_c", "queue": "default", "needs": "", "importance": 4, "created_at": 20, "est_p50_h": null, "not_before": null }
+      ],
+      "choice": { "kind": "lease", "task": "tsk_c" }
+    },
+    {
+      "name": "needs must be offered; names match in any case",
+      "ask": { "now": 1000000, "offered": ["TS"], "limit": 1 },
+      "held": [],
+      "candidates": [
+        { "id": "tsk_a", "queue": "default", "needs": "gpu,ts", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_b", "queue": "default", "needs": "ts", "importance": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
+      ],
+      "choice": { "kind": "lease", "task": "tsk_b" }
+    },
+    {
+      "name": "ready work held back only by capabilities",
+      "ask": { "now": 1000000, "offered": ["ts"], "limit": 1 },
+      "held": [],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "choice": { "kind": "wait", "reason": "no_matching_capability", "retry_after_s": 30 }
+    },
+    {
+      "name": "only the queues asked for",
+      "ask": { "now": 1000000, "offered": [], "queues": ["docs"], "limit": 1 },
+      "held": [],
+      "candidates": [
+        { "id": "tsk_a", "queue": "build", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_b", "queue": "docs", "needs": "", "importance": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
+      ],
+      "choice": { "kind": "lease", "task": "tsk_b" }
+    },
+    {
+      "name": "too big for max_effort_h; an unestimated task fits",
+      "ask": { "now": 1000000, "offered": [], "max_effort_h": 2, "limit": 1 },
+      "held": [],
+      "candidates": [
+        { "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": 3, "not_before": null },
+        { "id": "tsk_b", "queue": "default", "needs": "", "importance": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
+      ],
+      "choice": { "kind": "lease", "task": "tsk_b" }
+    },
+    {
+      "name": "nothing that fits is no ready work",
+      "ask": { "now": 1000000, "offered": [], "max_effort_h": 2, "limit": 1 },
+      "held": [],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": 3, "not_before": null }],
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
+    },
+    {
+      "name": "retry when the next task becomes ready",
+      "ask": { "now": 1000000, "offered": [], "limit": 1 },
+      "held": [],
+      "candidates": [
+        { "id": "tsk_a", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1012500 },
+        { "id": "tsk_b", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1020000 }
+      ],
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 13 }
+    },
+    {
+      "name": "a later task this worker can't do sets no retry time",
+      "ask": { "now": 1000000, "offered": [], "limit": 1 },
+      "held": [],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1005000 }],
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
+    },
+    {
+      "name": "a task ready at now itself is ready",
+      "ask": { "now": 1000000, "offered": [], "limit": 1 },
+      "held": [],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1000000 }],
+      "choice": { "kind": "lease", "task": "tsk_a" }
+    },
+    {
+      "name": "at the limit, the lease held longest comes back",
+      "ask": { "now": 1000000, "offered": [], "limit": 2 },
+      "held": [
+        { "lease": "ls_b", "issued_at": 50 },
+        { "lease": "ls_a", "issued_at": 40 }
+      ],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "choice": { "kind": "resume", "lease": "ls_a" }
+    },
+    {
+      "name": "under the limit, something new",
+      "ask": { "now": 1000000, "offered": [], "limit": 2 },
+      "held": [{ "lease": "ls_a", "issued_at": 40 }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "choice": { "kind": "lease", "task": "tsk_a" }
+    },
+    {
+      "name": "past available_until",
+      "ask": { "now": 1000000, "offered": [], "available_until": 1000000, "limit": 1 },
+      "held": [{ "lease": "ls_a", "issued_at": 40 }],
+      "candidates": [],
+      "choice": { "kind": "wait", "reason": "outside_availability", "retry_after_s": 30 }
+    }
+  ]
+}

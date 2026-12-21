@@ -51,6 +51,8 @@ export const s = {
   int: (o: Opts = {}): Schema<number> => ({ type: "integer", ...o }),
   num: (o: Opts = {}): Schema<number> => ({ type: "number", ...o }),
   bool: (o: Opts = {}): Schema<boolean> => ({ type: "boolean", ...o }),
+  /** A moment as RFC 3339 text with a zone, which Date.parse reads: the pattern is what validation checks. */
+  time: (o: Opts = {}): Schema<string> => ({ type: "string", format: "date-time", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$", ...o }),
   arr: <T>(items: Schema<T>, o: Opts = {}): Schema<T[]> => ({ type: "array", items, ...o }),
   enum: <const V extends readonly string[]>(values: V, o: Opts = {}): Schema<V[number]> => ({ type: "string", enum: values, ...o }),
   /** An object; keys ending in "?" are optional. */
