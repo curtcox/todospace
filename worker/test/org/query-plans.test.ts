@@ -1,0 +1,110 @@
+// Every query the organization's operations run, checked with EXPLAIN QUERY PLAN (PLAN §5.1): none
+// may scan a whole table, unless it is listed below with why it must read every row, nor sort all
+// its matches to return a page. Scanning tasks_ready is allowed: it holds only the ready tasks. A workload
+// that calls each operation, with each filter, records the queries; a new query that scans fails
+// here, so an index is added with the query that needs it.
+import { env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { OPEN_VIEWS, TASK_STATES, type InputOf, type OrgOperationName } from "@todospace/spec";
+import { Waiting } from "../../src/org/answers.ts";
+import type { OrgDO } from "../../src/durable/organization.ts";
+import type { Env } from "../../src/env.ts";
+import { OrgDb, type OrgCall } from "../../src/org/db.ts";
+import { nextExpiry } from "../../src/org/leases.ts";
+import { dispatch, ensureOrganization, onAlarm } from "../../src/org/ops.ts";
+
+const orgs = (env as unknown as Env).ORG;
+
+/** An operation's input without the organization, kept per variant of a tagged input. */
+type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends unknown ? Omit<I, "organization"> : never) : never;
+
+/** Queries that read every row of a table, and why that is what they are for. */
+const WHOLE_TABLE: Record<string, string> = {
+  "SELECT id FROM organization": "the organization table has one row",
+  "SELECT state, COUNT(*) AS n FROM tasks GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
+  "FROM leases l JOIN tasks t ON t.id = l.task_id ORDER BY l.issued_at": "get_outstanding lists every live lease",
+  "FROM tasks ORDER BY id DESC LIMIT ?": "list_tasks without filters reads one page, newest first, along the primary key",
+};
+
+/** An OrgDb that remembers each query and its arguments. */
+class RecordingDb extends OrgDb {
+  readonly seen = new Map<string, SqlStorageValue[]>();
+  override all<T extends Record<string, SqlStorageValue>>(query: string, ...args: SqlStorageValue[]): T[] {
+    this.seen.set(query, args);
+    return super.all<T>(query, ...args);
+  }
+  override run(query: string, ...args: SqlStorageValue[]): void {
+    this.seen.set(query, args);
+    super.run(query, ...args);
+  }
+}
+
+describe("query plans", () => {
+  it("no operation scans a whole table, except where listed", async () => {
+    await runInDurableObject(orgs.get(orgs.idFromName("org_plans")), (_o: OrgDO, state) => {
+      const db = new RecordingDb(state.storage.sql);
+      let now = Date.now();
+      const call = (actor: string): OrgCall => ({ org: "org_plans", actor, now: (now += 1000) });
+      ensureOrganization(db, call("ana"));
+      const op = <N extends OrgOperationName>(name: N, actor: string, input: Body<N>): Record<string, any> => {
+        const a = dispatch(db, name, call(actor), { organization: "org_plans", ...input });
+        return (a instanceof Waiting ? a.value : a) as Record<string, any>;
+      };
+
+      // Work to do: a chain, a capability, a queue, a later task.
+      op("report_needed", "ana", {
+        tasks: [
+          { key: "a", title: "A", importance: 5 },
+          { key: "b", title: "B", after: ["a"], queue: "docs" },
+          { title: "C", needs: ["ts"] },
+          { title: "Later", not_before: new Date(now + 3_600_000).toISOString() },
+        ],
+      });
+      // Done; decomposed, keeping the first part; failed; released; a late report.
+      const first = op("ask_for_work", "bot", {});
+      op("heartbeat", "bot", { lease: first.lease.id, fence: first.lease.fence, progress: 0.5 });
+      op("report_done", "bot", { lease: first.lease.id, fence: first.lease.fence, outcome: "done" });
+      op("report_done", "bot", { lease: first.lease.id, fence: first.lease.fence, outcome: "done" });
+      const second = op("ask_for_work", "bot", { queues: ["docs"], status: { capabilities: ["ts"], max_effort_h: 4 } });
+      op("report_done", "bot", { lease: second.lease.id, fence: second.lease.fence, outcome: "decomposed", parts: [{ key: "p", title: "P1" }, { title: "P2", after: ["p"] }], keep_first: true });
+      const part = op("list_my_leases", "bot", {}).leases[0];
+      op("report_done", "bot", { lease: part.lease.id, fence: part.lease.fence, outcome: "failed", failure: { class: "bug" } });
+      const third = op("ask_for_work", "eve", { status: { capabilities: ["ts"], max_tasks: 2 } });
+      op("ask_for_work", "eve", { status: { max_tasks: 1 } });
+      op("release", "eve", { lease: third.lease.id, fence: third.lease.fence, reason: "later" });
+      op("ask_for_work", "eve", { status: { available_until: new Date(now - 1).toISOString() } });
+      // Expiry.
+      const fourth = op("ask_for_work", "mo", { status: { capabilities: ["ts"] } });
+      expect(fourth.outcome).toBe("task");
+      now += 24 * 3_600_000;
+      onAlarm(db, now);
+      nextExpiry(db);
+      // Every read, with every filter.
+      op("get_outstanding", "mia", {});
+      op("list_tasks", "mia", {});
+      op("list_tasks", "mia", { queue: "docs" });
+      for (const s of TASK_STATES) op("list_tasks", "mia", { state: s });
+      for (const v of OPEN_VIEWS) op("list_tasks", "mia", { view: v, queue: "docs" });
+      const page = op("list_tasks", "mia", { limit: 1 });
+      op("list_tasks", "mia", { queue: "docs", after: page.next, limit: 2 });
+
+      const scans: string[] = [];
+      const flat = (q: string) => q.replace(/\s+/g, " ").trim();
+      for (const [query, args] of db.seen) {
+        if (/^\s*INSERT/i.test(query)) continue;
+        if (Object.keys(WHOLE_TABLE).some((q) => flat(query).includes(q))) continue;
+        const plan = state.storage.sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`, ...args).toArray();
+        for (const { detail } of plan) {
+          // SCAN reads a whole table or index; SEARCH uses one. A partial index holds only its own rows.
+          if (/^SCAN /.test(detail) && !/USING (COVERING )?INDEX tasks_ready\b/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
+          // Sorting every match to return one page: the order should come from an index.
+          if (/TEMP B-TREE FOR ORDER BY/.test(detail) && /\bLIMIT\b/i.test(query)) scans.push(`${detail}\n    in ${flat(query)}`);
+        }
+      }
+      expect(scans).toEqual([]);
+      // The listed exceptions are still queries the operations run.
+      const queries = [...db.seen.keys()].map(flat).join("\n");
+      for (const q of Object.keys(WHOLE_TABLE)) expect(queries, q).toContain(q);
+    });
+  });
+});

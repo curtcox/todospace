@@ -120,6 +120,14 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- as edges marked with the ancestor they came from, so finishing a task updates every waiter alike.
   ALTER TABLE edges ADD COLUMN via TEXT;
   `,
+  `
+  -- list_tasks pages newest first (by id) within a state or a queue (PLAN §5.1; the query plans
+  -- are checked in worker/test/org/query-plans.test.ts). An index holds no data of its own, so
+  -- the one on state alone, which the new one covers, goes.
+  CREATE INDEX tasks_state_id ON tasks (state, id);
+  CREATE INDEX tasks_queue_id ON tasks (queue, id);
+  DROP INDEX tasks_state;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

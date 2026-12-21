@@ -103,7 +103,7 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
 export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
   const byState = new Map(db.all<{ state: TaskState; n: number }>("SELECT state, COUNT(*) AS n FROM tasks GROUP BY state").map((r) => [r.state, r.n]));
   const counts = OPEN_VIEWS.map((v) => `SUM(CASE WHEN ${viewSql(v, call.now)} THEN 1 ELSE 0 END) AS ${v}`).join(", ");
-  const open = db.one<Record<OpenView, number | null>>(`SELECT ${counts} FROM tasks`);
+  const open = db.one<Record<OpenView, number | null>>(`SELECT ${counts} FROM tasks WHERE state = 'open'`);
   const by_queue = db.all<{ queue: string; open: number; ready: number }>(
     `SELECT queue, COUNT(*) AS open, SUM(CASE WHEN ${viewSql("ready", call.now)} THEN 1 ELSE 0 END) AS ready FROM tasks WHERE state = 'open' GROUP BY queue ORDER BY queue`,
   );

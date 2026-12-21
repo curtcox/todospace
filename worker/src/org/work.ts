@@ -12,7 +12,8 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
   const policy = wipPolicy(db);
   const held = heldBy(db, call.actor);
   const candidates = db.all<Candidate & Record<string, number | string | null>>(
-    "SELECT id, queue, needs, importance, created_at, est_p50_h, not_before FROM tasks WHERE state = 'open' AND unmet = 0",
+    // The partial index holds exactly these rows; without statistics the planner would read every open task.
+    "SELECT id, queue, needs, importance, created_at, est_p50_h, not_before FROM tasks INDEXED BY tasks_ready WHERE state = 'open' AND unmet = 0",
   );
   const choice = chooseWork(
     {

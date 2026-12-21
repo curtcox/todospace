@@ -149,8 +149,9 @@ fixes what it flags, or after.
 - [x] report_done (done, decomposed, failed) and report_needed, idempotent ^report who:claude needs:ts,tests after:ask done:2026-12-21
   PLAN §3.3 and §3.4. Decomposition is atomic; parts may keep the first lease.
   report_done and report_needed in worker/src/org/report.ts, with the new-task schema declared once in spec (NEW_TASK, used for report_needed's tasks and report_done's parts). done finishes the task and frees what waited; decomposed creates the parts atomically (each inherits the task's queue, needs and importance unless it gives its own) and, with keep_first, leases the first part if it is ready; failed keeps the failure and reopens the task after the backoff. A late report (ended lease or stale fence) from the worker that ran the attempt is refused with lease_lost and kept on the attempt (late_report_json, a report.late event): handlers can answer Kept, a refusal whose writes commit. Fields for another outcome are refused. Both accept dry_run; retries with an Idempotency-Key get the first reply (tested through the app). Not yet: Tasklines text input (^tasklines-bridge), duplicate detection (PLAN §5.9), queue grants and intake rules (PLAN §5.8).
-- [ ] Indexes: ready by capability signature, state, queue, parent, worker, due, tags, FTS5 ^indexes who:claude needs:ts after:schema
+- [x] Indexes: ready by capability signature, state, queue, parent, worker, due, tags, FTS5 ^indexes who:claude needs:ts after:schema done:2026-12-21
   PLAN §5.1.
+  Done for the queries that exist, with a check that keeps it so: worker/test/org/query-plans.test.ts runs every organization operation (each outcome, filter, late report and expiry) through a recording database and fails on any full table scan not listed with its reason (one-row organization, counts by state, every live lease, an unfiltered page along the primary key), or a sort of every match behind a LIMIT. It found the open-view counts reading every task (now only open ones) and list_tasks by queue scanning; a third migration adds (state, id) and (queue, id), dropping (state), which the first covers. ask_for_work names its partial index of ready tasks, which the planner skipped without statistics. A probe undoing the count fix fails the test. The rest of PLAN §5.1 waits for the queries that use it: the probe by capability signature for ^scoring, and due, tags, reporter and FTS5 for ^search.
 - [ ] CLI generated from the operation list, with `todospace work -- <command>` ^cli who:claude needs:ts after:report
   PLAN §8.4.
 
@@ -191,7 +192,9 @@ fixes what it flags, or after.
 ## Phase 4. Analysis
 
 - [ ] Scoring policy with stored explanations and dry run ^scoring who:claude needs:ts,tests after:indexes
-  PLAN §5.3.
+  PLAN §5.3. With the stored score, ask_for_work's probe of ready tasks by capability signature (PLAN §5.1), in place of reading every ready task.
+- [ ] search_tasks over title, body and notes with FTS5, and list filters by due, tag and reporter, each with its index ^search who:claude needs:ts after:indexes
+  PLAN §5.1 and §9. Also first-pass duplicate detection (PLAN §5.9). worker/test/org/query-plans.test.ts checks the new queries.
 - [ ] Capabilities: granted, declared and demonstrated, with a vocabulary and aliases ^capabilities who:claude needs:ts after:ask
   PLAN §5.5.
 - [ ] Rules for system-created tasks: decompose, review, investigate, root cause, repeat ^rules who:claude needs:ts,tests after:report,q-system-tasks
