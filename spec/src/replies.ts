@@ -4,12 +4,11 @@
 // the client's call() returns them, so none of these can drift apart.
 import { s, type Infer, type Schema } from "./schema.ts";
 import { PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
-import { INVITATION_CODE_SCHEMA, ORGANIZATION_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
+import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
 import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
-/** A principal's id: a worker, a reporter. */
-const principalId = s.str({ minLength: 1, description: "A principal" });
+const principalId = PRINCIPAL_ID;
 const count = s.int({ minimum: 0 });
 
 /** whoami: the caller. */
@@ -104,11 +103,23 @@ export type OrganizationView = Infer<typeof ORGANIZATION_VIEW>;
 export const MY_ORGANIZATIONS_REPLY = s.obj({ organizations: s.arr(ORGANIZATION_VIEW) });
 
 export const INVITATION_REPLY = s.obj({
+  id: INVITATION_ID,
   code: { ...INVITATION_CODE_SCHEMA, description: "Shown only now: pass it to the one you invite, who accepts it with accept_invitation" },
   roles,
   expires_at: s.time(),
 });
 
-export const MEMBERS_REPLY = s.obj({
-  members: s.arr(s.obj({ principal: principalId, display_name: s.str(), kind: s.enum(PRINCIPAL_KINDS), roles, joined_at: s.time() })),
-});
+/** One member of an organization. */
+export const MEMBER = s.obj({ principal: principalId, display_name: s.str(), kind: s.enum(PRINCIPAL_KINDS), roles, joined_at: s.time() });
+export type Member = Infer<typeof MEMBER>;
+
+export const MEMBERS_REPLY = s.obj({ members: s.arr(MEMBER) });
+
+export const REMOVE_MEMBER_REPLY = s.obj({ removed: principalId });
+
+/** An invitation not yet accepted, as owners see it: never its code. */
+export const INVITATION_VIEW = s.obj({ id: INVITATION_ID, roles, created_by: principalId, created_at: s.time(), expires_at: s.time() });
+
+export const INVITATIONS_REPLY = s.obj({ invitations: s.arr(INVITATION_VIEW) });
+
+export const REVOKE_INVITATION_REPLY = s.obj({ revoked: INVITATION_ID });

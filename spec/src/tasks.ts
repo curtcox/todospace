@@ -124,5 +124,5 @@ export const EVENT_TYPES = [
 export type EventType = (typeof EVENT_TYPES)[number];
 
 /** Id prefixes: ids are a prefix and a ULID, so a pasted id says what it names. */
-export const ID_PREFIXES = { organization: "org_", task: "tsk_", lease: "ls_", alert: "alr_" } as const;
+export const ID_PREFIXES = { organization: "org_", task: "tsk_", lease: "ls_", alert: "alr_", invitation: "ivt_" } as const;
 export type IdKind = keyof typeof ID_PREFIXES;

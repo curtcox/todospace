@@ -1,23 +1,38 @@
-// The organization's members, and invitations for new ones (PLAN §8.1, owner settings). Owners
-// only: the server refuses everyone else (admin:members).
+// The organization's members, and invitations for new ones (PLAN §7, owner settings). Owners
+// only: the server refuses everyone else (admin:members), and keeps every organization an owner.
 import { useSignal } from "@preact/signals";
-import { INVITATION_LIMITS, ROLES, type ReplyOf, type Role } from "@todospace/spec";
+import { INVITATION_LIMITS, ROLES, type Member, type ReplyOf, type Role } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { errorText, relative } from "./forms.ts";
-import { client, newKey, org } from "./session.ts";
+import { client, me, newKey, org } from "./session.ts";
 
-type Member = ReplyOf<"list_members">["members"][number];
 type Invitation = ReplyOf<"invite_member">;
+type OpenInvitation = ReplyOf<"list_invitations">["invitations"][number];
+
+/** Roles with one added or taken away, in ROLES' order. */
+const toggled = (roles: readonly Role[], r: Role, on: boolean): Role[] => ROLES.filter((x) => (x === r ? on : roles.includes(x)));
 
 export function Members() {
   const members = useSignal<Member[]>([]);
+  const invitations = useSignal<OpenInvitation[]>([]);
   const said = useSignal("");
   const load = async () => {
     try {
-      members.value = (await client.value.call("list_members", { organization: org.value })).members;
+      const [m, i] = await Promise.all([client.value.call("list_members", { organization: org.value }), client.value.call("list_invitations", { organization: org.value })]);
+      members.value = m.members;
+      invitations.value = i.invitations;
     } catch (e) {
       said.value = errorText(e);
     }
+  };
+  /** Run a change, say what went wrong if it did, and show the list as it now is. */
+  const change = async (what: () => Promise<string>) => {
+    try {
+      said.value = await what();
+    } catch (e) {
+      said.value = errorText(e);
+    }
+    await load();
   };
   useEffect(() => {
     void load();
@@ -28,6 +43,48 @@ export function Members() {
       <Invite onInvite={load} say={(t) => (said.value = t)} />
       {said.value && <p class="said" role="status">{said.value}</p>}
       <section class="panel">
+        <h2>Open invitations</h2>
+        {invitations.value.length === 0 ? (
+          <p class="quiet">None: every code made has been used, has expired or was revoked.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Invitation</th>
+                <th>Roles</th>
+                <th>Made</th>
+                <th>Expires</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {invitations.value.map((i) => (
+                <tr key={i.id}>
+                  <td class="id">{i.id}</td>
+                  <td>{i.roles.join(", ")}</td>
+                  <td>{relative(i.created_at, now)}</td>
+                  <td>{new Date(i.expires_at).toLocaleString()}</td>
+                  <td>
+                    <button
+                      type="button"
+                      class="quiet"
+                      onClick={() =>
+                        void change(async () => {
+                          await client.value.call("revoke_invitation", { organization: org.value, invitation: i.id }, { idempotencyKey: newKey() });
+                          return `Revoked ${i.id}: its code no longer works.`;
+                        })
+                      }
+                    >
+                      Revoke
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      <section class="panel">
         <h2>Members</h2>
         <table>
           <thead>
@@ -36,20 +93,12 @@ export function Members() {
               <th>Kind</th>
               <th>Roles</th>
               <th>Joined</th>
+              <th />
             </tr>
           </thead>
           <tbody>
             {members.value.map((m) => (
-              <tr key={m.principal}>
-                <td>
-                  {m.display_name}
-                  <br />
-                  <small class="id">{m.principal}</small>
-                </td>
-                <td>{m.kind}</td>
-                <td>{m.roles.join(", ")}</td>
-                <td>{relative(m.joined_at, now)}</td>
-              </tr>
+              <MemberRow key={m.principal} member={m} you={m.principal === me.value?.id} now={now} change={change} />
             ))}
           </tbody>
         </table>
@@ -58,11 +107,65 @@ export function Members() {
   );
 }
 
+function MemberRow({ member: m, you, now, change }: { member: Member; you: boolean; now: number; change: (what: () => Promise<string>) => Promise<void> }) {
+  const confirming = useSignal(false);
+  const setRoles = (roles: Role[]) =>
+    change(async () => {
+      await client.value.call("set_member_roles", { organization: org.value, principal: m.principal, roles }, { idempotencyKey: newKey() });
+      return `${m.display_name} is now ${roles.join(", ")}.`;
+    });
+  const remove = () =>
+    change(async () => {
+      await client.value.call("remove_member", { organization: org.value, principal: m.principal }, { idempotencyKey: newKey() });
+      return `Removed ${m.display_name}.`;
+    });
+  return (
+    <tr>
+      <td>
+        {m.display_name}
+        {you && " (you)"}
+        <br />
+        <small class="id">{m.principal}</small>
+      </td>
+      <td>{m.kind}</td>
+      <td>
+        {ROLES.map((r) => (
+          <label class="check" key={r}>
+            <input
+              type="checkbox"
+              checked={m.roles.includes(r)}
+              disabled={m.roles.length === 1 && m.roles.includes(r)}
+              onChange={(e) => void setRoles(toggled(m.roles, r, e.currentTarget.checked))}
+            />{" "}
+            {r}
+          </label>
+        ))}
+      </td>
+      <td>{relative(m.joined_at, now)}</td>
+      <td>
+        {confirming.value ? (
+          <>
+            <button type="button" onClick={() => void remove()}>
+              Remove {m.display_name}
+            </button>{" "}
+            <button type="button" class="quiet" onClick={() => (confirming.value = false)}>
+              Keep
+            </button>
+          </>
+        ) : (
+          <button type="button" class="quiet" onClick={() => (confirming.value = true)}>
+            Remove
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
 function Invite({ onInvite, say }: { onInvite: () => Promise<void>; say: (text: string) => void }) {
   const roles = useSignal<Role[]>(["worker"]);
   const hours = useSignal(String(INVITATION_LIMITS.default_h));
   const made = useSignal<Invitation | null>(null);
-  const toggle = (r: Role, on: boolean) => (roles.value = on ? [...roles.value, r] : roles.value.filter((x) => x !== r));
   const invite = async (e: Event) => {
     e.preventDefault();
     try {
@@ -79,7 +182,7 @@ function Invite({ onInvite, say }: { onInvite: () => Promise<void>; say: (text: 
       <div class="fields">
         {ROLES.map((r) => (
           <label class="check" key={r}>
-            <input type="checkbox" checked={roles.value.includes(r)} onChange={(e) => toggle(r, e.currentTarget.checked)} /> {r}
+            <input type="checkbox" checked={roles.value.includes(r)} onChange={(e) => (roles.value = toggled(roles.value, r, e.currentTarget.checked))} /> {r}
           </label>
         ))}
         <label>

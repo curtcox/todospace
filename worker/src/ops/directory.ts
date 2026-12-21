@@ -2,7 +2,7 @@
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
 import { INVITATION_LIMITS } from "@todospace/spec";
-import { accept, createOrganization, invite, members, myOrganizations, type Joiner } from "../directory.ts";
+import { accept, createOrganization, invite, members, myOrganizations, openInvitations, removeMember, revokeInvitation, setRoles, type Joiner } from "../directory.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { HandlerOf } from "./types.ts";
 
@@ -19,3 +19,17 @@ export const invite_member: HandlerOf<"invite_member"> = async ({ env, principal
 export const accept_invitation: HandlerOf<"accept_invitation"> = async ({ env, principal, now }, { code }) => accept(env.DB, code, joiner(principal), now);
 
 export const list_members: HandlerOf<"list_members"> = async ({ env }, { organization }) => ({ members: await members(env.DB, organization) });
+
+export const list_invitations: HandlerOf<"list_invitations"> = async ({ env, now }, { organization }) => ({ invitations: await openInvitations(env.DB, organization, now) });
+
+export const revoke_invitation: HandlerOf<"revoke_invitation"> = async ({ env, now }, { organization, invitation }) => {
+  await revokeInvitation(env.DB, organization, invitation, now);
+  return { revoked: invitation };
+};
+
+export const set_member_roles: HandlerOf<"set_member_roles"> = async ({ env }, { organization, principal, roles }) => setRoles(env.DB, organization, principal, roles);
+
+export const remove_member: HandlerOf<"remove_member"> = async ({ env }, { organization, principal }) => {
+  await removeMember(env.DB, organization, principal);
+  return { removed: principal };
+};

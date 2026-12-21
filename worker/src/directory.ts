@@ -2,7 +2,7 @@
 // these tables (eslint: todospace/table-owner). The runner asks it whether a caller belongs to the
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
-import { INVITATION_CODE, ROLES, ROLE_SCOPES, isPrincipalKind, qualify, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
+import { INVITATION_CODE, ROLES, ROLE_SCOPES, isPrincipalKind, qualify, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
 import type { Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
@@ -16,6 +16,13 @@ const iso = (ms: number) => new Date(ms).toISOString();
 /** Roles as the tables keep them: sorted and comma-joined. */
 const joinRoles = (roles: readonly Role[]): string => [...new Set(roles)].sort().join(",");
 const splitRoles = (text: string): Role[] => text.split(",").flatMap((r) => ROLES.filter((known) => known === r));
+
+/** The role an organization must always have someone in. */
+const OWNER = "owner" satisfies Role;
+/** SQL: whether a kept roles column includes the owner role. */
+const holdsOwner = (column: string) => `(',' || ${column} || ',') LIKE '%,${OWNER},%'`;
+/** SQL, binding organization and principal: whether someone else in the organization is an owner. */
+const ANOTHER_OWNER = `EXISTS (SELECT 1 FROM memberships o WHERE o.organization = ? AND o.principal <> ? AND ${holdsOwner("o.roles")})`;
 
 /** The roles a principal holds in an organization, or null when it is not a member (or there is no such organization). */
 async function rolesIn(db: D1Database, organization: string, principal: string): Promise<Role[] | null> {
@@ -48,9 +55,9 @@ export async function addMember(db: D1Database, organization: string, who: Joine
 export async function createOrganization(db: D1Database, owner: Joiner, name: string, now: number, id = newId("organization", now)): Promise<OrganizationView> {
   await db.batch([
     db.prepare("INSERT INTO organizations (id, name, created_by, created_at) VALUES (?, ?, ?, ?)").bind(id, name, owner.id, now),
-    db.prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner.id, joinRoles(["owner"]), owner.displayName, owner.kind, now),
+    db.prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner.id, joinRoles([OWNER]), owner.displayName, owner.kind, now),
   ]);
-  return { id, name, roles: ["owner"], created_at: iso(now) };
+  return { id, name, roles: [OWNER], created_at: iso(now) };
 }
 
 type OrgRow = { id: string; name: string; roles: string; created_at: number };
@@ -71,11 +78,12 @@ const newCode = (): string => INVITATION_CODE.prefix + randomDigits(INVITATION_C
 /** A single-use invitation to the organization with these roles. Only its hash is kept. */
 export async function invite(db: D1Database, organization: string, by: string, roles: readonly Role[], expiresAt: number, now: number): Promise<ReplyOf<"invite_member">> {
   const code = newCode();
+  const id = newId("invitation", now);
   await db
-    .prepare("INSERT INTO invitations (code_hash, organization, roles, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(await sha256Hex(code), organization, joinRoles(roles), by, now, expiresAt)
+    .prepare("INSERT INTO invitations (id, code_hash, organization, roles, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256Hex(code), organization, joinRoles(roles), by, now, expiresAt)
     .run();
-  return { code, roles: splitRoles(joinRoles(roles)), expires_at: iso(expiresAt) };
+  return { id, code, roles: splitRoles(joinRoles(roles)), expires_at: iso(expiresAt) };
 }
 
 /**
@@ -108,13 +116,64 @@ export async function accept(db: D1Database, code: string, who: Joiner, now: num
   return toView(row);
 }
 
-/** An organization's members, by when they joined. */
-export async function members(db: D1Database, organization: string): Promise<ReplyOf<"list_members">["members"]> {
+/** Invitations not yet accepted that still work, oldest first. */
+export async function openInvitations(db: D1Database, organization: string, now: number): Promise<ReplyOf<"list_invitations">["invitations"]> {
   const { results } = await db
-    .prepare("SELECT principal, display_name, kind, roles, joined_at FROM memberships WHERE organization = ? ORDER BY joined_at, principal")
-    .bind(organization)
-    .all<{ principal: string; display_name: string; kind: string; roles: string; joined_at: number }>();
-  return results.map((m) => ({ principal: m.principal, display_name: m.display_name, kind: kindOf(m.kind), roles: splitRoles(m.roles), joined_at: iso(m.joined_at) }));
+    .prepare("SELECT id, roles, created_by, created_at, expires_at FROM invitations WHERE organization = ? AND accepted_by IS NULL AND expires_at > ? ORDER BY created_at, id")
+    .bind(organization, now)
+    .all<{ id: string; roles: string; created_by: string; created_at: number; expires_at: number }>();
+  return results.map((r) => ({ id: r.id, roles: splitRoles(r.roles), created_by: r.created_by, created_at: iso(r.created_at), expires_at: iso(r.expires_at) }));
+}
+
+/** Revoke an invitation not yet accepted: it expires now. */
+export async function revokeInvitation(db: D1Database, organization: string, id: string, now: number): Promise<void> {
+  const r = await db
+    .prepare("UPDATE invitations SET expires_at = ? WHERE id = ? AND organization = ? AND accepted_by IS NULL AND expires_at > ?")
+    .bind(now, id, organization, now)
+    .run();
+  if (!r.meta.changes) throw new ApiError("not_found", `${organization} has no open invitation ${id}`, { reason: "invitation_unknown" });
+}
+
+type MemberRow = { principal: string; display_name: string; kind: string; roles: string; joined_at: number };
+const MEMBER_COLUMNS = "principal, display_name, kind, roles, joined_at";
+const toMember = (m: MemberRow): Member => ({ principal: m.principal, display_name: m.display_name, kind: kindOf(m.kind), roles: splitRoles(m.roles), joined_at: iso(m.joined_at) });
+
+/** An organization's members, by when they joined. */
+export async function members(db: D1Database, organization: string): Promise<Member[]> {
+  const { results } = await db.prepare(`SELECT ${MEMBER_COLUMNS} FROM memberships WHERE organization = ? ORDER BY joined_at, principal`).bind(organization).all<MemberRow>();
+  return results.map(toMember);
+}
+
+/** Why a change to a member wrote nothing: there is no such member, or it would leave no owner. */
+async function refuseChange(db: D1Database, organization: string, principal: string): Promise<never> {
+  if ((await rolesIn(db, organization, principal)) === null) {
+    throw new ApiError("not_found", `${principal} is not a member of ${organization}`, { reason: "no_such_member" });
+  }
+  throw new ApiError("conflict", `${organization} would have no ${OWNER}: make someone else one first`, { reason: "last_owner" });
+}
+
+/**
+ * Give a member these roles. One statement, so two owners demoting each other at once cannot
+ * both succeed: the organization always keeps an owner.
+ */
+export async function setRoles(db: D1Database, organization: string, principal: string, roles: readonly Role[]): Promise<Member> {
+  const r = await db
+    .prepare(`UPDATE memberships SET roles = ? WHERE organization = ? AND principal = ? AND (? OR ${ANOTHER_OWNER})`)
+    .bind(joinRoles(roles), organization, principal, roles.includes(OWNER) ? 1 : 0, organization, principal)
+    .run();
+  if (!r.meta.changes) return refuseChange(db, organization, principal);
+  const row = await db.prepare(`SELECT ${MEMBER_COLUMNS} FROM memberships WHERE organization = ? AND principal = ?`).bind(organization, principal).first<MemberRow>();
+  if (!row) throw new Error(`set the roles of ${principal} in ${organization}, who has no row`);
+  return toMember(row);
+}
+
+/** Remove a member, unless that would leave the organization without an owner. */
+export async function removeMember(db: D1Database, organization: string, principal: string): Promise<void> {
+  const r = await db
+    .prepare(`DELETE FROM memberships WHERE organization = ? AND principal = ? AND (NOT ${holdsOwner("roles")} OR ${ANOTHER_OWNER})`)
+    .bind(organization, principal, organization, principal)
+    .run();
+  if (!r.meta.changes) await refuseChange(db, organization, principal);
 }
 
 /** A kind read back from the table, which its CHECK keeps to the closed set. */

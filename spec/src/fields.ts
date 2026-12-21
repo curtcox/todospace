@@ -15,6 +15,12 @@ export const capabilityName = (o: { description?: string } = {}): Schema<string>
 /** A task's id. */
 export const TASK_ID = idOf("task", "A task");
 
+/** A principal's id: a worker, a reporter, a member. */
+export const PRINCIPAL_ID = s.str({ minLength: 1, description: "A principal" });
+
+/** An invitation's id, which owners see and revoke it by; not its code. */
+export const INVITATION_ID = idOf("invitation", "An invitation");
+
 /** The input field naming the organization an operation acts in (the runner checks membership). */
 export const ORGANIZATION_FIELD = "organization" satisfies IdKind;
 

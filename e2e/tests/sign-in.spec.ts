@@ -1,7 +1,7 @@
 // Signing in with local mode's credentials, choosing an organization, and keeping the session
 // across reloads.
 import { expect, test } from "@playwright/test";
-import { newOrg, panel, signIn, uniqueName } from "./helpers.ts";
+import { agent, newOrg, panel, signIn, uniqueName } from "./helpers.ts";
 
 test("signs in, makes an organization, switches away and back, and signs out", async ({ page }) => {
   await page.goto("/");
@@ -69,4 +69,33 @@ test("an owner invites someone, who joins with the code once", async ({ page, br
 
   await page.reload();
   await expect(panel(page, "Members").getByRole("row", { name: /dee .*manager/ })).toBeVisible();
+});
+
+test("an owner changes a member's roles, revokes a code, and removes the member", async ({ page }) => {
+  const org = await newOrg(["dee"]);
+  await signIn(page, "ana", org, "/members");
+  const row = panel(page, "Members").getByRole("row", { name: /local:dee/ });
+  await row.getByLabel("manager").check();
+  await expect(page.getByText("dee is now manager, worker.")).toBeVisible();
+  await expect(row.getByLabel("manager")).toBeChecked();
+
+  // Ana is the only owner: the server refuses, and the page shows the roles as they are.
+  await panel(page, "Members").getByRole("row", { name: /local:ana/ }).getByLabel("worker").check();
+  await panel(page, "Members").getByRole("row", { name: /local:ana/ }).getByLabel("owner").uncheck();
+  await expect(page.getByText(/would have no owner/)).toBeVisible();
+  await expect(panel(page, "Members").getByRole("row", { name: /local:ana/ }).getByLabel("owner")).toBeChecked();
+
+  await panel(page, "Invite someone").getByRole("button", { name: "Make a code" }).click();
+  const code = (await page.locator("code.invitation").textContent()) ?? "";
+  const open = panel(page, "Open invitations");
+  await open.getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText(/its code no longer works/)).toBeVisible();
+  await expect(open).toContainText("None");
+  await expect(agent("eli").call("accept_invitation", { code })).rejects.toMatchObject({ code: "not_found" });
+
+  await row.getByRole("button", { name: "Remove" }).click();
+  await row.getByRole("button", { name: "Remove dee" }).click();
+  await expect(page.getByText("Removed dee.")).toBeVisible();
+  await expect(panel(page, "Members").getByRole("row", { name: /local:dee/ })).toHaveCount(0);
+  await expect(agent("dee").call("list_tasks", { organization: org.id })).rejects.toMatchObject({ code: "not_a_member" });
 });

@@ -67,7 +67,7 @@ describe("invitations", () => {
   it("let one person join with the roles named, once", async () => {
     const org = await newOrg("ana");
     const inv = await call("ana", "POST", `/v1/organizations/${org}/invitations`, { roles: ["worker", "manager"], expires_in_h: 2 });
-    expect(inv.body).toEqual({ code: expect.stringMatching(/^inv_[0-9A-Z]{32}$/), roles: ["manager", "worker"], expires_at: expect.any(String) });
+    expect(inv.body).toEqual({ id: expect.stringMatching(/^ivt_/), code: expect.stringMatching(/^inv_[0-9A-Z]{32}$/), roles: ["manager", "worker"], expires_at: expect.any(String) });
 
     const joined = await call("bo", "POST", "/v1/invitations/accept", { code: inv.body.code });
     expect(joined.body).toMatchObject({ id: org, name: "Acme", roles: ["manager", "worker"] });
@@ -94,5 +94,72 @@ describe("invitations", () => {
     const now = Date.now();
     const old = await invite(db, org, "local:ana", ["worker"], now + 1000, now);
     await expect(accept(db, old.code, { id: "local:cy", kind: "human", displayName: "cy" }, now + 1000)).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+
+describe("owners", () => {
+  const member = (org: string, principal: string) => `/v1/organizations/${org}/members/${encodeURIComponent(principal)}`;
+
+  it("list open invitations without their codes, and revoke one so its code stops working", async () => {
+    const org = await newOrg("ana");
+    const kept = await call("ana", "POST", `/v1/organizations/${org}/invitations`, { roles: ["worker"] });
+    const revoked = await call("ana", "POST", `/v1/organizations/${org}/invitations`, { roles: ["manager"] });
+    expect(kept.body.id).toMatch(/^ivt_[0-9A-Z]{26}$/);
+    const listed = await call("ana", "GET", `/v1/organizations/${org}/invitations`);
+    expect(listed.body.invitations.map((i: { id: string }) => i.id)).toEqual([kept.body.id, revoked.body.id]);
+    expect(JSON.stringify(listed.body)).not.toContain(kept.body.code);
+
+    expect((await call("ana", "DELETE", `/v1/organizations/${org}/invitations/${revoked.body.id}`)).body).toEqual({ revoked: revoked.body.id });
+    expect((await call("bo", "POST", "/v1/invitations/accept", { code: revoked.body.code })).status).toBe(404);
+    expect((await call("ana", "DELETE", `/v1/organizations/${org}/invitations/${revoked.body.id}`)).status).toBe(404);
+    expect((await call("ana", "GET", `/v1/organizations/${org}/invitations`)).body.invitations.map((i: { id: string }) => i.id)).toEqual([kept.body.id]);
+
+    // Another organization's owner cannot revoke it, even knowing its id.
+    const other = await newOrg("eve");
+    expect((await call("eve", "DELETE", `/v1/organizations/${other}/invitations/${kept.body.id}`)).status).toBe(404);
+    expect((await call("bo", "POST", "/v1/invitations/accept", { code: kept.body.code })).status).toBe(200);
+  });
+
+  it("change a member's roles, and the change applies to their next call", async () => {
+    const org = await newOrg("ana");
+    await join("ana", org, "bo", ["worker"]);
+    expect((await call("bo", "POST", `/v1/organizations/${org}/work/ask`, {})).status).toBe(200);
+    const r = await call("ana", "PUT", `${member(org, "local:bo")}/roles`, { roles: ["manager", "manager"] });
+    expect(r.body).toMatchObject({ principal: "local:bo", roles: ["manager"] });
+    expect((await call("bo", "POST", `/v1/organizations/${org}/work/ask`, {})).status).toBe(403);
+    expect((await call("ana", "PUT", `${member(org, "local:nobody")}/roles`, { roles: ["worker"] })).body.error).toMatchObject({ code: "not_found", reason: "no_such_member" });
+  });
+
+  it("remove a member, whose calls are refused from then on", async () => {
+    const org = await newOrg("ana");
+    await join("ana", org, "bo", ["worker"]);
+    expect((await call("ana", "DELETE", member(org, "local:bo"))).body).toEqual({ removed: "local:bo" });
+    expect((await call("bo", "GET", `/v1/organizations/${org}/tasks`)).body.error).toMatchObject({ code: "not_a_member" });
+    expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [] });
+    expect((await call("ana", "DELETE", member(org, "local:bo"))).status).toBe(404);
+  });
+
+  it("always leave the organization an owner", async () => {
+    const org = await newOrg("ana");
+    for (const r of [await call("ana", "PUT", `${member(org, "local:ana")}/roles`, { roles: ["worker"] }), await call("ana", "DELETE", member(org, "local:ana"))]) {
+      expect(r.status).toBe(409);
+      expect(r.body.error).toMatchObject({ code: "conflict", reason: "last_owner" });
+    }
+    await join("ana", org, "cy", ["owner"]);
+    expect((await call("ana", "PUT", `${member(org, "local:ana")}/roles`, { roles: ["worker"] })).body).toMatchObject({ roles: ["worker"] });
+    expect((await call("cy", "DELETE", member(org, "local:cy"))).status).toBe(409);
+    expect((await call("cy", "DELETE", member(org, "local:ana"))).status).toBe(200);
+  });
+
+  it("are the only ones who manage members", async () => {
+    const org = await newOrg("ana");
+    await join("ana", org, "mia", ["manager"]);
+    for (const [method, path, body] of [
+      ["GET", `/v1/organizations/${org}/invitations`, undefined],
+      ["PUT", `${member(org, "local:ana")}/roles`, { roles: ["worker"] }],
+      ["DELETE", member(org, "local:ana"), undefined],
+    ] as const) {
+      expect((await call("mia", method, path, body)).body.error).toMatchObject({ code: "forbidden", reason: "role_lacks_scope" });
+    }
   });
 });

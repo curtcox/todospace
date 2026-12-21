@@ -4,8 +4,8 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
-import { INVITATION_CODE_SCHEMA, ORGANIZATION_FIELD, ORGANIZATION_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
-import { ASK_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBERS_REPLY, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
+import { ASK_REPLY, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type ReportOutcome } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
@@ -142,7 +142,28 @@ export const OPERATIONS = [
       "expires_in_h?": s.int({ minimum: 1, maximum: INVITATION_LIMITS.max_h, description: `Hours until the code stops working; default ${String(INVITATION_LIMITS.default_h)}` }),
     }),
     reply: INVITATION_REPLY,
-    links: { accept_invitation: { code: "/code" } },
+    links: { accept_invitation: { code: "/code" }, revoke_invitation: { invitation: "/id" } },
+    tags: ["directory"],
+  }),
+  op({
+    name: "list_invitations",
+    method: "GET",
+    path: "/v1/organizations/{organization}/invitations",
+    summary: "Invitations not yet accepted, and not expired or revoked: their ids and roles, never their codes",
+    scope: "admin:members",
+    input: s.obj({ organization }),
+    reply: INVITATIONS_REPLY,
+    tags: ["directory"],
+    readOnly: true,
+  }),
+  op({
+    name: "revoke_invitation",
+    method: "DELETE",
+    path: "/v1/organizations/{organization}/invitations/{invitation}",
+    summary: "Revoke an invitation not yet accepted, so its code no longer works",
+    scope: "admin:members",
+    input: s.obj({ organization, invitation: INVITATION_ID }),
+    reply: REVOKE_INVITATION_REPLY,
     tags: ["directory"],
   }),
   op({
@@ -165,6 +186,26 @@ export const OPERATIONS = [
     reply: MEMBERS_REPLY,
     tags: ["directory"],
     readOnly: true,
+  }),
+  op({
+    name: "set_member_roles",
+    method: "PUT",
+    path: "/v1/organizations/{organization}/members/{principal}/roles",
+    summary: "Give a member these roles in place of theirs. An organization always keeps an owner",
+    scope: "admin:members",
+    input: s.obj({ organization, principal: PRINCIPAL_ID, roles: s.arr(s.enum(ROLES), { minItems: 1, maxItems: ROLES.length, description: "What the member may do from now on" }) }),
+    reply: MEMBER,
+    tags: ["directory"],
+  }),
+  op({
+    name: "remove_member",
+    method: "DELETE",
+    path: "/v1/organizations/{organization}/members/{principal}",
+    summary: "Remove a member. Their calls are refused from now on, and leases they hold lapse when they expire. An organization always keeps an owner",
+    scope: "admin:members",
+    input: s.obj({ organization, principal: PRINCIPAL_ID }),
+    reply: REMOVE_MEMBER_REPLY,
+    tags: ["directory"],
   }),
 
   // ---- Worker (PLAN §3)
