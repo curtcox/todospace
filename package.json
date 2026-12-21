@@ -11,12 +11,13 @@
     "dev": "pnpm --filter @todospace/ui build && pnpm --filter @todospace/worker dev",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "lint": "eslint --max-warnings 0 spec/src worker/src worker/test ui/src cli/src scripts/eslint",
+    "lint": "eslint --max-warnings 0 spec/src worker/src worker/test ui/src cli/src scripts/src scripts/eslint",
     "check:boundaries": "depcruise --config .dependency-cruiser.cjs spec/src worker/src ui/src cli/src scripts/src",
-    "check:arch": "pnpm run check:boundaries && pnpm run lint",
+    "check:arch": "pnpm run check:boundaries && pnpm run lint && pnpm run check:repo",
     "check:tasks": "npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md",
     "check": "pnpm run check:arch && pnpm typecheck && pnpm test && pnpm run check:tasks",
-    "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts"
+    "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
+    "check:repo": "node --experimental-strip-types --no-warnings scripts/src/main.ts"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",

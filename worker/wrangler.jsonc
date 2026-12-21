@@ -2,7 +2,7 @@
 // described by instance files kept outside this repository (PLAN §6.4,
 // examples/instance.example.json); `todospace instance render` builds their Wrangler configs.
 {
-  "$schema": "../node_modules/wrangler/config-schema.json",
+  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "todospace",
   "main": "src/index.ts",
   "compatibility_date": "2025-11-01",
