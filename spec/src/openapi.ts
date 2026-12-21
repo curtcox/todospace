@@ -1,4 +1,5 @@
-import { ERRORS } from "./errors.ts";
+import { AUTH_SUMMARY, DISCOVERY_PATHS, SERVICE_SUMMARY } from "./about.ts";
+import { ERROR_BODY_SCHEMA } from "./errors.ts";
 import { qualify } from "./actions.ts";
 import type { Operation } from "./operations.ts";
 import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, RESERVED_PARAMS, acceptsDryRun, acceptsIdempotencyKey, isBodyless, pathParams } from "./wire.ts";
@@ -42,27 +43,17 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
     info: {
       title: "todospace",
       version: opts.version,
-      description: "Hosted task service: workers ask for and report work, managers watch, and each organization's system orders and monitors it. Every operation is also an MCP tool at /mcp.",
+      description: `${SERVICE_SUMMARY} Every operation is also an MCP tool at ${DISCOVERY_PATHS.mcp}.`,
       license: { name: "MIT" },
     },
     servers: [{ url: opts.serverUrl }],
     paths,
     components: {
       securitySchemes: {
-        dba: { type: "http", scheme: "DBA", description: "devicebasedauth.org device credential with a DPoP proof header, or a Bearer access or connector token" },
+        dba: { type: "http", scheme: "DBA", description: AUTH_SUMMARY },
       },
       schemas: {
-        Error: {
-          type: "object",
-          required: ["error"],
-          properties: {
-            error: {
-              type: "object",
-              required: ["code", "message"],
-              properties: { code: { type: "string", enum: Object.keys(ERRORS) }, message: { type: "string" }, reason: { type: "string" } },
-            },
-          },
-        },
+        Error: ERROR_BODY_SCHEMA,
       },
     },
   };
