@@ -5,30 +5,34 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-21
-- **Phase:** planning. Nothing is built.
+- **Phase:** planning; owner decisions recorded 2026-12-21. Nothing is built.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
 
-## Decisions needed first
+## Decisions
 
-- [ ] Decide whether todospace is a generic shared service or declares a deviation from PRINCIPLES §8.2 ^q-ecosystem who:curt needs:decide
-  PLAN §1 and §16 Q1.
-- [ ] Decide the payer model: one payer per workspace, or each worker pays ^q-payer who:curt needs:decide
-  PLAN §10 and §16 Q2.
-- [ ] Decide whether public workspaces exist ^q-public who:curt needs:decide
-  PLAN §16 Q3.
-- [ ] Decide whether system-created tasks start open or proposed ^q-system-tasks who:curt needs:decide
-  PLAN §5.8 and §16 Q5.
-- [ ] Choose the domain and the Cloudflare account for the first instance ^q-domain who:curt needs:decide,ops
-  PLAN §16 Q7.
-- [ ] Choose the MCP implementation: official SDK on Workers or cloudmail's hand-written server ^q-mcp who:curt needs:decide
-  PLAN §8.3 and §16 Q8.
+PLAN §16. Open questions that don't block early phases are listed there, not here.
+
+- [x] Generic shared service; one system per organization, not one global system ^q-ecosystem who:curt needs:decide done:2026-12-21
+  PLAN §1 and §16 D1.
+- [x] One payer per organization ^q-payer who:curt needs:decide done:2026-12-21
+  PLAN §10 and §16 D2.
+- [x] Public organizations exist, and reporting work always costs the reporter or payer ^q-public who:curt needs:decide done:2026-12-21
+  PLAN §2.5 and §16 D3.
+- [x] System-created tasks are workable at once ^q-system-tasks who:curt needs:decide done:2026-12-21
+  PLAN §5.8 and §16 D4.
+- [x] todospace.org on the owner's usual Cloudflare account ^q-domain who:curt needs:decide done:2026-12-21
+  PLAN §6.4 and §16 D5.
+- [x] A custom MCP server, hand-written as in cloudmail and extended with streaming ^q-mcp who:curt needs:decide done:2026-12-21
+  PLAN §8.3 and §16 D6.
+- [x] File upstream issues only; make no changes in other repositories ^q-upstream who:curt needs:decide done:2026-12-21
+  PLAN §13 and §16 D7.
 
 ## Phase 0. Scaffold
 
 - [ ] Add an MIT LICENSE and an AGENTS.md that links PRINCIPLES and lists deviations ^agents who:claude needs:docs
-- [ ] pnpm workspace with spec, worker, ui and cli packages; TypeScript, ESLint and dependency-cruiser ^scaffold who:claude needs:ts after:agents
+- [ ] pnpm organization with spec, worker, ui and cli packages; TypeScript, ESLint and dependency-cruiser ^scaffold who:claude needs:ts after:agents
 - [ ] CI: lint, typecheck, tests and `tasklines check --strict` on TASKS.md ^ci who:claude needs:ci after:scaffold
 - [ ] Copy cloudmail's one-operation-list pattern: operations.ts, the operation runner, REST generation, OpenAPI ^oplist who:claude needs:ts after:scaffold
   PLAN §9. Keep it close enough to cloudmail's that it can later move to a shared package.
@@ -38,9 +42,9 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 
 ## Phase 1. Core queue
 
-- [ ] WorkspaceDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist
+- [ ] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist
   PLAN §2 and §6.1. Every closed set declared once in spec, with a test against SQL CHECK constraints.
-- [ ] Directory in D1: workspaces, memberships, invitations ^directory who:claude needs:ts after:schema
+- [ ] Directory in D1: organizations, memberships, invitations ^directory who:claude needs:ts after:schema
 - [ ] Readiness: unmet-dependency counts, cycle refusal, parts inherit dependencies ^readiness who:claude needs:ts,tests after:schema
   PLAN §5.2. Vectors in spec/vectors/readiness.json.
 - [ ] Leases with fences, heartbeats and expiry by DO alarm ^leases who:claude needs:ts,tests after:schema
@@ -56,8 +60,8 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 
 ## Phase 2. Surfaces
 
-- [ ] MCP server at /mcp with tools filtered by permission, resources and prompts ^mcp who:claude needs:ts after:report,q-mcp
-  PLAN §8.3.
+- [ ] Custom MCP server at /mcp: tools filtered by permission, resources, prompts, SSE streaming for waits and notifications ^mcp who:claude needs:ts after:report,q-mcp
+  PLAN §8.3. Conformance test against the MCP spec's examples; check with real clients.
 - [ ] Website: worker console and a basic manager view ^ui-basic who:claude needs:ts after:report
   PLAN §8.1.
 - [ ] WebMCP registration for operations marked webmcp ^webmcp who:claude needs:ts after:ui-basic
@@ -70,12 +74,16 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
   PLAN §7.
 - [ ] Register the todospace audience with DBA ^dba-register who:curt needs:ops after:dba,q-domain
 - [ ] Roles kept by todospace, intersected with the DBA grant ^roles who:claude needs:ts after:dba,q-ecosystem
-- [ ] tally meter in the WorkspaceDO, budgets, per-member caps ^tally who:claude needs:ts after:report,q-payer
-  PLAN §10.
+- [ ] PayerDO per paying account with the tally meter; reserve from the OrgDO; budgets and per-member caps ^tally who:claude needs:ts after:report,q-payer
+  PLAN §6.1 and §10.
 - [ ] Cost model, price generator and CI margin checks; GET /v1/prices ^prices who:claude needs:ts,ci after:tally
 - [ ] Register todospace with tally and store TALLY_KEY ^tally-register who:curt needs:ops after:tally
-- [ ] First staging deployment ^staging who:curt needs:ops after:dba-register,tally-register,instances
-- [ ] Dogfood: import this TASKS.md into a staging workspace and work it with Claude Code sessions ^dogfood who:curt needs:ops after:staging,mcp
+- [ ] Public organizations: visibility, cached public views, outsider reports paid by the reporter, reporter limits and blocks ^public-orgs who:claude needs:ts after:tally,roles,q-public
+  PLAN §2.5.
+- [ ] Keep the todospace.org instance file outside the repository; set up the zone and a staging subdomain ^instance-org who:curt needs:ops after:instances
+  PLAN §6.4.
+- [ ] First staging deployment on todospace.org ^staging who:curt needs:ops after:dba-register,tally-register,instance-org
+- [ ] Dogfood: import this TASKS.md into a staging organization and work it with Claude Code sessions ^dogfood who:curt needs:ops after:staging,mcp
   PLAN §12.
 
 ## Phase 4. Analysis
@@ -108,25 +116,28 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 - [ ] Python SDK with the work loop ^sdk-py who:claude after:report
 - [ ] HashBin evidence, audit snapshots and exports ^hashbin who:claude needs:ts after:dba
 - [ ] Serve 256t-app.json and answer #r1. pick and report ^ecosystem-citizen who:claude needs:ts after:ui-basic
-- [ ] Workspace export in a documented schema ^export who:claude needs:ts after:report
+- [ ] Organization export in a documented schema ^export who:claude needs:ts after:report
 
 ## Phase 7. Hardening
 
-- [ ] Shard large workspaces by queue ^sharding who:claude needs:ts after:ask
-- [ ] Load tests for claims per second per workspace ^load-tests who:claude needs:tests after:ask
+- [ ] Shard large organizations by queue ^sharding who:claude needs:ts after:ask
+- [ ] Load tests for claims per second per organization ^load-tests who:claude needs:tests after:ask
 - [ ] Reconcile meters against the Cloudflare invoice ^reconcile who:curt needs:ops after:prices
 - [ ] Security review ^security who:claude needs:ts after:dba,report
 - [ ] Verify the self-hosting guide on a fresh account ^self-host who:curt needs:ops after:staging
 
-## Upstream gaps
+## Upstream issues to file
 
-PLAN §13. Filed or proposed in the other repositories.
+PLAN §13. Decided 2026-12-21: file an issue in each repository and make no changes there. Tick each
+when the issue is filed, with its link in the note.
 
-- [ ] DBA: list registered third-party sites in discovery, /mcp/all and agent keys #external ^up-dba-sites
-- [ ] DBA: allow task event types in site events #external ^up-dba-events
-- [ ] DBA: organizations, or attribute claims for capabilities #external ^up-dba-orgs
-- [ ] tally: team allowances and a shared price generator #external ^up-tally
-- [ ] cronly: signed run-completion events #external ^up-cronly-events
-- [ ] SubEtha: headless alert setup by device or MCP #external ^up-subetha-headless
-- [ ] Tasklines: a namespaced extension field convention #external ^up-tasklines
-- [ ] Extract cloudmail's operation-list generator into a shared package #external ^up-oplist
+- [ ] File in curtcox/device-based-auth: list registered third-party sites in discovery, /mcp/all and agent keys #external ^up-dba-sites who:claude needs:docs
+- [ ] File in curtcox/device-based-auth: allow task event types in site events #external ^up-dba-events who:claude needs:docs
+- [ ] File in curtcox/device-based-auth: organizations, or attribute claims for capabilities #external ^up-dba-orgs who:claude needs:docs
+- [ ] File in curtcox/device-based-auth: list todospace in the frames' sites #external ^up-dba-frames who:claude needs:docs
+- [ ] File in curtcox/tally: team allowances and a shared price generator #external ^up-tally who:claude needs:docs
+- [ ] File in curtcox/cronly: signed run-completion events #external ^up-cronly-events who:claude needs:docs
+- [ ] File in curtcox/subetha: headless alert setup by device or MCP #external ^up-subetha-headless who:claude needs:docs
+- [ ] File in curtcox/todo: a namespaced extension field convention for Tasklines #external ^up-tasklines who:claude needs:docs
+- [ ] File in curtcox/cloudmail: extract the operation-list generator into a shared package #external ^up-oplist who:claude needs:docs
+- [ ] File in curtcox/Tools-for-pages-with-state-in-URL-fragments: add todospace to PRINCIPLES §8.1 and a Fragment Kit connector #external ^up-fragkit who:claude needs:docs

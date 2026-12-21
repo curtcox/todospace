@@ -10,18 +10,27 @@ A hosted task-management system for three actors:
   keeps indexes, dependencies, ordering, leases, capabilities, WIP limits and history. It creates
   follow-up tasks, watches for trouble and alerts managers.
 
+The brief describes one system. todospace hosts **many**: each **organization** is a tenant with its
+own system, meaning its own tasks, members, payer, policies, analysis and alerts. Nothing is ranked,
+forecast or alerted across organizations, and there is no global system.
+
 It runs on Cloudflare. It uses the 256t ecosystem services for identity (devicebasedauth.org, "DBA"),
 money (tally), time (cronly), messaging (SubEtha) and content (HashBin and 256t), and the
 Tasklines format from Todo. It provides a website, REST, MCP, WebMCP, a CLI, an SDK and agent
 plugins, all generated from **one operation list**.
 
-**Status:** plan only (2026-12-21). Nothing is built. Work is tracked in [TASKS.md](TASKS.md)
-(Tasklines). The questions that most change the plan are in [§16](#16-open-questions).
+**Status:** plan only. Nothing is built. Work is tracked in [TASKS.md](TASKS.md) (Tasklines). The
+owner's decisions of 2026-12-21 are recorded in [§16](#16-decisions-and-open-questions), with the
+questions still open.
 
 **Names used here.** "Crony" in the brief is **cronly** (cronly.org). "todos" is **Todo**
 (curtcox/todo) and its **Tasklines** format and `tasklines` CLI. Todo is a static app, not a hosted
-service, which matters for §13. "todospace.example" stands for whatever domain an instance uses:
-domains are configuration (PRINCIPLES §3.2).
+service, which matters for §13.
+
+**Instance.** The hosted instance is **todospace.org**, on the owner's usual Cloudflare account.
+The code stays generic: domains are configuration (PRINCIPLES §3.2), so examples and tests use
+`example.com`, and the todospace.org instance file lives with the owner, not in this repository
+(§6.4).
 
 ---
 
@@ -42,7 +51,7 @@ domains are configuration (PRINCIPLES §3.2).
 13. [Gaps in the 256t services](#13-gaps-in-the-256t-services)
 14. [Repository layout and engineering conventions](#14-repository-layout-and-engineering-conventions)
 15. [Phases](#15-phases)
-16. [Open questions](#16-open-questions)
+16. [Decisions and open questions](#16-decisions-and-open-questions)
 
 ---
 
@@ -54,21 +63,22 @@ MIT licence, a written spec with conformance vectors, providers behind adapters,
 no third-party accounts, self-hosting, a user export, prepaid reserve-then-settle pricing through
 tally inside the 15–50% margin band, immutable `/v1/`, typed errors, and DBA as the identity layer.
 
-**Is todospace a "shared service"?** PRINCIPLES §8.2 admits a new shared service only when it is
-*generic*: "its API knows nothing about any particular app's document types". A task queue with
-leases, dependencies and capabilities is arguably generic: a task is opaque text plus fields, much
-as a SubEtha message is. But todospace is also an end-user product with opinions (scoring,
-forecasting, auto-created tasks). The proposal is:
+**todospace is a generic shared service** (decided 2026-12-21). PRINCIPLES §8.2 admits a new
+shared service only when it is *generic*: "its API knows nothing about any particular app's
+document types". A task queue with leases, dependencies and capabilities is generic: a task is
+opaque text plus fields, much as a SubEtha message is. Its opinions (scoring, forecasting,
+auto-created tasks) are kept generic like this:
 
 - The **core** (tasks, edges, leases, capabilities, events) is a generic, specced service with
   vectors. Its API knows no app's document types. Task bodies are opaque Markdown, plus typed
   attachments by CID.
-- The **policies** (scoring, auto-task rules, detectors) are data that each workspace can see and
+- The **policies** (scoring, auto-task rules, detectors) are data that each organization can see and
   change, not hidden behaviour.
 - The **website** is a client of the public operation list, with no private routes.
 
-If the owner prefers otherwise, the alternative is to declare a deviation in `AGENTS.md`
-(PRINCIPLES §13). See [Q1](#16-open-questions).
+So no deviation from §8.2 is declared. todospace must still meet every §8.3 requirement of a
+shared service: spec and vectors, adapters, self-hosting, prices, immutable versions and typed
+errors. Fragment Kit should be able to reach it like the other services (§13).
 
 **Design rules specific to todospace:**
 
@@ -84,7 +94,7 @@ If the owner prefers otherwise, the alternative is to declare a deviation in `AG
 3. **Every write is idempotent and fenced.** Workers retry, networks drop. A completion carries the
    lease's fencing token, so a stale worker cannot complete a task that was given to someone else.
 4. **Multi-tenant from day one.** cloudmail's lesson: it has no `account_id`, and adding tenancy
-   later is the expensive part. Every row and every route is scoped to a workspace.
+   later is the expensive part. Every row and every route is scoped to an organization.
 5. **One operation list.** No surface-only routes. The UI, MCP, WebMCP, CLI and SDK all call the
    same operations, so they cannot drift.
 
@@ -92,25 +102,25 @@ If the owner prefers otherwise, the alternative is to declare a deviation in `AG
 
 ## 2. Domain model
 
-All entities live inside a **workspace**: a tenant with its own tasks, members, policies, payer
-and alert topic. A workspace may have **queues**, which are named partitions such as `build`,
+All entities live inside an **organization**: a tenant with its own tasks, members, policies, payer,
+alert topic and system (one OrgDO, §6.1). An organization may have **queues**, which are named partitions such as `build`,
 `docs` and `ops`. A queue groups tasks for capability defaults, WIP limits and DBA resource
-scoping (`queue:<ws>/<queue>`).
+scoping (`queue:<org>/<queue>`).
 
 ### 2.1 Entities
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| **Workspace** | `ws_id`, name, owner `acct`, payer `acct`, policies, alert topic, created | The DBA owner account pays for it through tally (§10). |
-| **Member** | `ws_id`, principal (DBA `acct`, or a device `dk` for a single agent), roles (`owner`, `manager`, `worker`), display name, kind (`human`/`agent`/`workload`) | DBA has no organizations, so todospace owns membership (§7, §13). |
+| **Organization** | `org_id`, name, visibility (`private`/`public`), owner `acct`, payer `acct`, policies, alert topic, created | One payer per organization pays for it through tally (§10). Public organizations: §2.5. |
+| **Member** | `org_id`, principal (DBA `acct`, or a device `dk` for a single agent), roles (`owner`, `manager`, `worker`), display name, kind (`human`/`agent`/`workload`) | DBA has no organizations, so todospace owns membership (§7, §13). |
 | **Worker profile** | member, declared capabilities, granted capabilities, demonstrated capabilities, WIP limit, availability (now/until, weekly window plus time zone), last seen, reliability stats | Declared on each ask; granted by an owner; demonstrated from history. |
-| **Task** | `task_id` (ULID), `ws_id`, queue, title, body (Markdown, opaque), state, `needs` (capabilities), importance, value curve, due, estimate (distribution), risk, origin, parent, `created_by`, `reported_by`, tags, external refs, evidence refs, `version` | §2.2–§2.4. |
+| **Task** | `task_id` (ULID), `org_id`, queue, title, body (Markdown, opaque), state, `needs` (capabilities), importance, value curve, due, estimate (distribution), risk, origin, parent, `created_by`, `reported_by`, tags, external refs, evidence refs, `version` | §2.2–§2.4. |
 | **Edge** | from, to, kind (`after` FS, plus `start-after` SS later), lag | Dependency graph. Cycles are refused on insert. |
 | **Lease** | `lease_id`, task, worker, issued, expires, heartbeat, `fence` (monotonic per task), attempt number | One live lease per task (contention is impossible by construction, §6.2). |
 | **Attempt** | task, worker, lease, start, end, outcome (`done`, `decomposed`, `failed`, `released`, `expired`, `revoked`), effort reported, notes, evidence | The history behind estimates, forecasts and assignment quality. |
-| **Event** | seq, ws, time, actor, type, subject, data | Append-only. The source of every view, webhook and export. |
-| **Alert** | id, ws, detector, severity, subject, dedup key, state (`open`, `acked`, `resolved`, `muted`), first/last seen, count, explanation | Delivered through SubEtha (§5.10). |
-| **Policy** | ws, kind (`scoring`, `rule`, `detector`, `wip`, `lease`), versioned JSON | Data, not code. Every change is an event. |
+| **Event** | seq, org, time, actor, type, subject, data | Append-only. The source of every view, webhook and export. |
+| **Alert** | id, org, detector, severity, subject, dedup key, state (`open`, `acked`, `resolved`, `muted`), first/last seen, count, explanation | Delivered through SubEtha (§5.10). |
+| **Policy** | org, kind (`scoring`, `rule`, `detector`, `wip`, `lease`), versioned JSON | Data, not code. Every change is an event. |
 
 ### 2.2 Task states
 
@@ -136,7 +146,7 @@ scoping (`queue:<ws>/<queue>`).
 The brief asks for ordering by "the relationship between task completion time and task
 benefits". Each task carries:
 
-- `importance`: a value on a small closed scale (1–5), or a number in workspace-defined
+- `importance`: a value on a small closed scale (1–5), or a number in organization-defined
   **value units**.
 - `value_curve`: how value changes with completion time. It comes from a closed set, so it can be
   computed and explained:
@@ -162,6 +172,24 @@ Each attempt records the actual effort, which recalibrates the estimates (§5.4)
 
 ---
 
+### 2.5 Public organizations
+
+Decided 2026-12-21: public organizations exist, and **reporting work always costs money**, even
+for outsiders.
+
+| | Private organization | Public organization |
+|---|---|---|
+| Read tasks, outstanding work, forecasts | Members only | Anyone. Anonymous web views come from cached snapshots, paid by the organization as rent (`public_org_month`). Signed-in API reads by non-members are metered to the reader. |
+| Report work (`report_needed`) | Members, paid by the organization's payer | Members, paid by the payer. **Anyone else signed in with DBA, paid from their own tally allowance** (`task_report`). No allowance means `402` with a top-up link. |
+| Work (`ask_for_work`) | Members with the worker role | Members by default. The owner may open chosen queues to any signed-in worker (`open_work`); those leases are paid by the payer. |
+| Storage rent of reported tasks | Payer | Payer: the tasks are in its queues. Owners can cap outsider reports per reporter and per day, and block reporters. |
+
+- Paying to report is also the main spam control: it costs a little to report, and nothing to read.
+- Outsider reports go through the same intake rules (§5.8). They are workable at once by default.
+  An owner can add a rule with the trigger `reporter: outsider` that adds a review task first.
+- Everything in a public organization is visible, so the report form and API warn before
+  submitting, and credential-shaped text is refused (§11).
+
 ## 3. Worker protocol
 
 Each call below is an operation (§9), so it is the same over REST, MCP, CLI and SDK. All writes
@@ -173,7 +201,7 @@ take an `Idempotency-Key`.
 
 ```jsonc
 {
-  "workspace": "ws_…",          // optional when the worker belongs to one workspace
+  "organization": "org_…",          // optional when the worker belongs to one organization
   "queues": ["build", "docs"],  // optional filter
   "status": {                   // all optional
     "capabilities": ["ts", "tests", "gpu"],  // offered now; at most what is granted (§5.5)
@@ -193,8 +221,8 @@ take an `Idempotency-Key`.
 |---|---|---|
 | `task`: work to do | 200 | `{outcome:"task", lease:{id, fence, expires, heartbeat_every_s}, task:{…, why}, resumed: bool}`. `resumed: true` means a task the worker already holds (§5.7): an existing lease comes back **before** any new one. `why` explains the choice (§5.3). |
 | `auth_failure` | 401 / 403 | `code` ∈ `unauthenticated`, `credential_revoked`, `not_a_member`, `forbidden_queue`, `step_up_required` (with DBA's challenge), `workload_refused` |
-| `try_again_later` | 200 (`outcome`) | `{outcome:"try_again_later", retry_after_s, reason, wake}`. `reason` ∈ `no_ready_work`, `no_matching_capability`, `wip_limit_reached`, `outside_availability`, `workspace_paused`, `rate_limited`. `wake` names a SubEtha topic and filter to subscribe to instead of polling (§8.6). |
-| `payment_required` | 402 | The workspace payer's allowance is exhausted. Carries tally's `topup_url`. |
+| `try_again_later` | 200 (`outcome`) | `{outcome:"try_again_later", retry_after_s, reason, wake}`. `reason` ∈ `no_ready_work`, `no_matching_capability`, `wip_limit_reached`, `outside_availability`, `organization_paused`, `rate_limited`. `wake` names a SubEtha topic and filter to subscribe to instead of polling (§8.6). |
+| `payment_required` | 402 | The organization payer's allowance is exhausted. Carries tally's `topup_url`. |
 | `unavailable` | 503 | Fail closed (ledger or dependency down). Carries `retry_after_s`. |
 
 `try_again_later` is a normal answer, not an error, so agents don't treat "nothing to do" as a
@@ -230,7 +258,7 @@ failure.
 
 ```jsonc
 {
-  "workspace": "ws_…",
+  "organization": "org_…",
   "tasks": [{
     "key": "a",                          // local key, for edges within this call
     "title": "…", "body": "…",
@@ -299,13 +327,13 @@ SubEtha subscription, §5.10), and `export` (§8.9).
 
 | Trigger | Mechanism | What runs |
 |---|---|---|
-| Worker interaction (ask, report, heartbeat) | Synchronously in the workspace DO's transaction | Incremental: update in-degree counts, the ready index, scores of affected tasks, leases and WIP; intake rules. Must stay O(affected), with a budget per request. |
+| Worker interaction (ask, report, heartbeat) | Synchronously in the organization DO's transaction | Incremental: update in-degree counts, the ready index, scores of affected tasks, leases and WIP; intake rules. Must stay O(affected), with a budget per request. |
 | Worker or manager interaction (heavy follow-ups) | DO enqueues work into a debounced DO alarm (≈2–10 s) | Rescore subgraph, detectors on changed entities, forecast invalidation. |
 | Manager interaction | On request | Forecasts and explanations, cached by graph version. |
 | Time: per lease | **DO alarm** (ms precision) | Lease expiry, requeue, attempt counting. |
-| Time: per workspace | DO alarm, every N minutes while the workspace is active | Aging, value-curve changes (deadlines approaching), stale-work detectors, alert re-evaluation, tally `meter.flush()`. |
-| Time: coarse and user-visible | **cronly jobs** calling `POST /v1/workspaces/{ws}/system/run` with a DBA-signed credential | Nightly recalibration, the weekly digest, full graph checks. Dogfoods cronly, and gives owners visible schedules and run logs (§12). |
-| Time: safety net | One Workers Cron Trigger | Wakes any workspace whose alarm is missing (alarms are durable, but this is cheap insurance). |
+| Time: per organization | DO alarm, every N minutes while the organization is active | Aging, value-curve changes (deadlines approaching), stale-work detectors, alert re-evaluation, tally `meter.flush()`. |
+| Time: coarse and user-visible | **cronly jobs** calling `POST /v1/organizations/{org}/system/run` with a DBA-signed credential | Nightly recalibration, the weekly digest, full graph checks. Dogfoods cronly, and gives owners visible schedules and run logs (§12). |
+| Time: safety net | One Workers Cron Trigger | Wakes any organization whose alarm is missing (alarms are durable, but this is cheap insurance). |
 | External events | SubEtha webhook or cronly webhook into `/v1/integrations/*` | E.g. a GitHub PR merged, so the task is done; a CI failure, so a task is reported. |
 
 Why not cronly for everything: cronly's floor is one run a minute per job at about 84 µ$ a run,
@@ -314,7 +342,7 @@ cronly is used where its visibility is the point.
 
 ### 5.1 Indexes
 
-All indexes are in the workspace DO's SQLite, maintained in the same transaction as the write:
+All indexes are in the organization DO's SQLite, maintained in the same transaction as the write:
 
 - `ready_by_capability`: ready tasks keyed by **capability signature** (sorted `needs`) and
   score, so `ask_for_work` is a few index probes over the signatures the worker covers, not a
@@ -324,7 +352,7 @@ All indexes are in the workspace DO's SQLite, maintained in the same transaction
 - **FTS5** over title, body and notes, for search and first-pass duplicate detection.
 - Later: **Vectorize** embeddings for "similar tasks" (duplicates, estimate neighbours). Opt-in
   and metered, because it calls a model (PRINCIPLES §11).
-- Global (D1): the directory of workspaces, memberships by principal, and external-ref routing.
+- Global (D1): the directory of organizations, memberships by principal, and external-ref routing.
 
 ### 5.2 Dependencies
 
@@ -334,7 +362,7 @@ All indexes are in the workspace DO's SQLite, maintained in the same transaction
   error.
 - Parts inherit their parent's dependencies (Tasklines' rule). A decomposed parent satisfies
   `after:` only when every part finishes.
-- Dependencies on another workspace's tasks, or on outside events, are **external edges**
+- Dependencies on another organization's tasks, or on outside events, are **external edges**
   satisfied by an event (`satisfy_external`, or a webhook rule).
 - Derived: the **downstream weight** of each task (the effort it transitively unblocks) and the
   critical path, both used for ordering and forecasts.
@@ -354,7 +382,7 @@ score = (cost_of_delay(now) × (1 + β · downstream_weight) + aging) / expected
 - `aging` keeps low-priority work from starving.
 - The scarcity adjustment gives a worker with rare capabilities the tasks only they can do,
   before common ones.
-- The weights are a workspace **scoring policy** (data, versioned, with dry-run: "what would the
+- The weights are an organization **scoring policy** (data, versioned, with dry-run: "what would the
   top 20 be under this policy?").
 - Assignment picks, among tasks the worker can do, the best score, subject to WIP (§5.7),
   affinity (a worker who did the parent or a sibling gets a small bonus) and exclusions (a
@@ -365,7 +393,7 @@ score = (cost_of_delay(now) × (1 + β · downstream_weight) + aging) / expected
 - Every lease, heartbeat and outcome is an event, and attempts are aggregated per worker × queue ×
   capability signature: success rate, actual vs estimated effort, lease expiries, time to first
   heartbeat.
-- **Estimate calibration:** a per-workspace (and per-worker) ratio of actual to estimate, so
+- **Estimate calibration:** a per-organization (and per-worker) ratio of actual to estimate, so
   forecasts correct for optimistic reporters.
 - **Assignment quality:** later, tasks may be matched to workers with a better record on similar
   work (a contextual bandit with exploration). It starts as simple affinity and exclusion rules
@@ -380,7 +408,7 @@ score = (cost_of_delay(now) × (1 + β · downstream_weight) + aging) / expected
 - **Demonstrated:** derived from history, shown to managers and used for tie-breaks. It never
   widens the granted set by itself.
 - Matching: `task.needs ⊆ offered`. Capability names are case-insensitive strings, like
-  Tasklines' `needs:` and `can:`. A workspace can declare a vocabulary with aliases and
+  Tasklines' `needs:` and `can:`. An organization can declare a vocabulary with aliases and
   implications (`ts` implies `js`).
 - Detector: **unassignable** tasks, needing something no active worker has.
 
@@ -401,7 +429,7 @@ score = (cost_of_delay(now) × (1 + β · downstream_weight) + aging) / expected
 
 - Per-worker WIP limit: default 1, set by policy and the worker's `max_tasks`. `ask_for_work`
   returns an **existing** lease first (`resumed: true`), and gives a new one only under the limit.
-- Per-queue and per-workspace WIP limits.
+- Per-queue and per-organization WIP limits.
 - **Finish before starting:** a policy option prefers ready parts of parents that are already in
   progress, so a decomposed task gets finished instead of half-done siblings piling up.
 - Managers see WIP age: the oldest leases, and parents with many open parts.
@@ -421,7 +449,7 @@ timer. Defaults:
 | Repeating task (`every:`) done | The next instance | None. |
 
 Guards against runaway generation: system-created tasks are marked `origin: system:<rule>`; a
-rule never fires on a task its own rule created (depth 1, configurable); per-workspace rate
+rule never fires on a task its own rule created (depth 1, configurable); per-organization rate
 limits; and every rule has a dry-run report.
 
 ### 5.9 Monitoring (detectors)
@@ -441,20 +469,20 @@ its output feeds alerts:
   bursts of reports from one worker, a worker completing tasks implausibly fast, reports from a
   credential just before it was revoked.
 - **Money:** the payer's allowance running low (from tally), and spend rate against the
-  workspace budget.
+  organization budget.
 
 ### 5.10 Alerting
 
 - An **alert** is the open condition from a detector, deduplicated by `(detector, subject)`. It
   has `open → acked → resolved` (automatic when the condition clears) and `muted` (until a time).
-- Delivery: each workspace has a **SubEtha topic** (`@<owner>/todospace_<ws>_alerts`).
+- Delivery: each organization has a **SubEtha topic** (`@<owner>/todospace_<org>_alerts`).
   todospace publishes with priority from severity, tags, a click URL to the alert page, and an
   ack action. Managers subscribe with their own endpoints and **escalation** (push now, SMS after
   60 s, voice after 3 minutes if nobody acks), so SubEtha does escalation and the topic owner pays
   for delivery.
 - Acks flow both ways: an ack in SubEtha (`POST /v1/ack`, an SMS reply or a voice key) reaches
   todospace via webhook and acks the alert. An ack in todospace calls SubEtha's ack.
-- Also in the website's alert inbox, the MCP resource `todospace://ws/<ws>/alerts`, outgoing
+- Also in the website's alert inbox, the MCP resource `todospace://org/<org>/alerts`, outgoing
   webhooks (Standard Webhooks), and a daily digest (a cronly job).
 
 ### 5.11 Optional AI assistance (opt-in)
@@ -464,7 +492,7 @@ decomposition for the decompose task. Under PRINCIPLES §11 they are a separate,
 feature. The cost is reserved before every call, through DBA's Claude broker (as cronly does), and
 the output is normalized into closed sets (`risk ∈ {low, medium, high}`, `duplicate_of: id|null`).
 It is **advisory**: it becomes a field with `source: model`, or a suggestion attached to a task,
-never an action by itself. See [Q6](#16-open-questions).
+never an action by itself. See [§16](#16-decisions-and-open-questions).
 
 ---
 
@@ -475,9 +503,10 @@ never an action by itself. See [Q6](#16-open-questions).
 | Component | Cloudflare piece | Role |
 |---|---|---|
 | API Worker | Worker (Hono, TypeScript) | Routing, auth (DBA verify), the operation runner (validation, idempotency, dry run, metering, audit), MCP endpoint, static assets. |
-| **WorkspaceDO** | SQLite-backed Durable Object, one per workspace | **Source of truth** for tasks, edges, leases, attempts, events, alerts, policies, indexes and the tally meter. Serialized writes make claims atomic: two workers can never get the same task. Alarms drive leases and analysis. |
-| DirectoryDB | D1 | Workspaces, memberships by principal, invitations, external-ref routing, the idempotency index for cross-workspace calls, and public metadata. Small, read-mostly. |
-| WorkerRouterDO (phase 3) | DO per principal | For a worker in several workspaces, answers "ask anywhere" by fanning out to its workspaces in priority order, and holds its long-poll waits. |
+| **OrgDO** | SQLite-backed Durable Object, one per organization | **Source of truth** for tasks, edges, leases, attempts, events, alerts, policies, indexes and the tally meter. Serialized writes make claims atomic: two workers can never get the same task. Alarms drive leases and analysis. |
+| DirectoryDB | D1 | Organizations, memberships by principal, invitations, external-ref routing, the idempotency index for cross-organization calls, and public metadata. Small, read-mostly. |
+| WorkerRouterDO (phase 3) | DO per principal | For a worker in several organizations, answers "ask anywhere" by fanning out to its organizations in priority order, and holds its long-poll waits. |
+| **PayerDO** | SQLite DO, one per paying DBA account | Holds that account's **tally meter** (tally's client must live in the DO that owns the account). An organization's payer has one, and so does each outsider who reports into a public organization (§2.5). The OrgDO reserves through the PayerDO before a paid write, then commits or releases. |
 | Archive | R2 (private) | Event log segments older than N days, exports, private attachments. |
 | Side effects | Queues | Outgoing SubEtha publishes, webhooks, HashBin snapshots and cronly management calls, retried with idempotency keys. Never inside a DO transaction. |
 | Metrics | Workers Analytics Engine | Request and latency telemetry and cost reconciliation. Not the product's own analytics, which come from events. |
@@ -486,11 +515,11 @@ never an action by itself. See [Q6](#16-open-questions).
 
 ### 6.2 Consistency and scale
 
-- One DO per workspace gives strict serializability for claims, which is how the plan satisfies
-  "minimize contention": there is none to resolve. The cost is a ceiling per workspace (on the
+- One DO per organization gives strict serializability for claims, which is how the plan satisfies
+  "minimize contention": there is none to resolve. The cost is a ceiling per organization (on the
   order of 500–1,000 writes a second, and DO SQLite up to 10 GB). Plenty for teams and agent
   fleets of hundreds.
-- **When a workspace outgrows one DO** (gap, phase 7): shard by queue (`WorkspaceDO` becomes a
+- **When an organization outgrows one DO** (gap, phase 7): shard by queue (`OrgDO` becomes a
   coordinator plus `QueueDO`s), with cross-queue edges as external edges.
 - Long-polling: `ask_for_work` with `wait_s` parks on the DO, which wakes waiters on each new ready
   task (a WebSocket hibernation-style waiter list), so waiting costs nothing in compute. MCP
@@ -515,7 +544,12 @@ As PRINCIPLES §3.3 requires, every provider sits behind an interface in `worker
 
 As in cloudmail: `wrangler.jsonc` holds local mode only. Real deployments are rendered from
 instance files (`examples/instance.example.json`: domain, account, resource prefix, D1 id,
-providers, owner). Only `example.com` and `.test` appear in the repository.
+providers, owner). Only `example.com` and `.test` appear in the code, examples and tests.
+
+The hosted instance is **todospace.org** on the owner's usual Cloudflare account, with a staging
+instance on a subdomain. The owner keeps its instance file (account id, zone, resource ids) outside
+this repository and deploys with `pnpm build --instance <file>`. The README and docs may name
+todospace.org as the hosted instance, as cronly's do for cronly.org.
 
 ---
 
@@ -532,22 +566,24 @@ providers, owner). Only `example.com` and `.test` appear in the repository.
 
   | Action | Who | Resource examples |
   |---|---|---|
-  | `todospace:work:ask`, `todospace:work:report` | workers | `ws:<ws>/*`, `queue:<ws>/build` |
-  | `todospace:tasks:report` | workers, CI, integrations | `queue:<ws>/*` |
-  | `todospace:tasks:read` | managers, workers | `ws:<ws>/*` |
-  | `todospace:alerts:ack` | managers | `ws:<ws>` |
-  | `todospace:admin:members`, `…:admin:policies`, `…:admin:billing` | owners | `ws:<ws>` |
-  | `todospace:system:run` | the cronly job credential | `ws:<ws>` |
+  | `todospace:work:ask`, `todospace:work:report` | workers | `org:<org>/*`, `queue:<org>/build` |
+  | `todospace:tasks:report` | workers, CI, integrations | `queue:<org>/*` |
+  | `todospace:tasks:read` | managers, workers | `org:<org>/*` |
+  | `todospace:alerts:ack` | managers | `org:<org>` |
+  | `todospace:admin:members`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
+  | `todospace:system:run` | the cronly job credential | `org:<org>` |
   | `todospace:account:read` | the DBA cross-site summary | none |
 
+- **Public organizations:** non-members get `todospace:tasks:read` and `todospace:tasks:report` on
+  `org:<org>/*` by default when they sign in, and pay for their own reports (§2.5).
 - **Roles live in todospace** because DBA has no organizations (§13). The effective permission is
   the **intersection** of the DBA grant (what this device may do) and the membership role (what
-  this principal may do in this workspace), as in cloudmail.
+  this principal may do in this organization), as in cloudmail.
 - **Agents are members too**, with `kind: agent`. An owner can enroll an agent device with
   `dba enroll --aud <todospace host> --action todospace:work:*`, or issue a fleet enrollment token
   for many agents with fixed grants. Agent-reported tasks can be held for review by policy.
 - **Step-up:** owner-only changes (policies, members, billing) use DBA gates (`require.step_up`).
-  Workspaces can mark queues whose completions need a human gate, which DBA supports with the
+  Organizations can mark queues whose completions need a human gate, which DBA supports with the
   `owner`, `webauthn` and `group` kinds.
 - **Revocation:** offline verification with JWKS and status lists (free, at most 60 s stale),
   plus the revocation webhook for immediate lease release. Online `authorize` (18 µ$) is used only
@@ -582,21 +618,29 @@ A Preact SPA, with the same operations as everyone else:
 ### 8.2 REST
 
 `/v1/…` JSON, with idempotency keys on writes, `?dry_run=1` quotes, typed errors, `/v1/openapi.json`,
-`/llms.txt`, and SSE event streams (`GET /v1/workspaces/{ws}/events?since=`) for dashboards and
+`/llms.txt`, and SSE event streams (`GET /v1/organizations/{org}/events?since=`) for dashboards and
 integrations.
 
 ### 8.3 MCP
 
 Streamable HTTP at `/mcp`. Tools are filtered by the caller's effective permissions, with
 readOnly, destructive and idempotent hints, and DBA connector OAuth. Resources:
-`todospace://ws/<ws>/summary`, `…/alerts`, `…/task/<id>`. Prompts: "work loop" (ask, do, report)
+`todospace://org/<org>/summary`, `…/alerts`, `…/task/<id>`. Prompts: "work loop" (ask, do, report)
 and "triage" for managers. For waiting, `ask_for_work` supports an MCP **task** (long-running
 call) where the client supports it, and otherwise returns `try_again_later` with a SubEtha wake
 topic that the agent can `wait_for_message` on.
 
-Unlike cloudmail's hand-written single-response MCP, use the official MCP TypeScript SDK's
-Streamable HTTP server if it runs on Workers. Server-to-client notifications (`listChanged`,
-resource updates) are worth having here (§13, [Q8](#16-open-questions)).
+**A custom MCP server** (decided 2026-12-21), hand-written like cloudmail's: JSON-RPC over
+Streamable HTTP, generated from the operation list, with no SDK dependency. todospace extends
+cloudmail's design in two places:
+
+- POST responses may be an SSE stream, so `ask_for_work` can wait for work inside a call and send
+  progress notifications.
+- An optional `GET /mcp` stream carries server-to-client notifications (`notifications/resources/updated`
+  for a subscribed task or alert list).
+
+The server keeps a conformance test against the MCP spec's examples and is checked with real
+clients (Claude Code, Claude Desktop and the MCP Inspector) before each release.
 
 ### 8.4 CLI: `todospace`
 
@@ -618,7 +662,7 @@ resource updates) are worth having here (§13, [Q8](#16-open-questions)).
 
 ### 8.6 Events out
 
-- Workspace events go to outgoing webhooks (Standard Webhooks signatures) and to optional SubEtha
+- Organization events go to outgoing webhooks (Standard Webhooks signatures) and to optional SubEtha
   topics: alerts (§5.10), and **work-available** topics per queue or capability signature
   (`…_work_<queue>`). These carry wake-up hints only, never task bodies, so a worker idles on a
   cheap subscription and then calls `ask_for_work`.
@@ -653,7 +697,7 @@ resource updates) are worth having here (§13, [Q8](#16-open-questions)).
 
 ### 8.9 Import, export and Tasklines mapping
 
-- **Export everything** (PRINCIPLES §3.1.1): workspace JSON (tasks, edges, attempts, events,
+- **Export everything** (PRINCIPLES §3.1.1): organization JSON (tasks, edges, attempts, events,
   policies, alerts) as a documented schema. It can be published to HashBin as a CID for the
   cross-service export bundle.
 - **Tasklines mapping.** Status boxes: `[ ]` open, `[/]` leased, `[x]` done, `[-]` cancelled.
@@ -675,21 +719,23 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `history`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
-| Owner | `create_workspace`, `update_workspace`, `invite_member`, `set_member_roles`, `remove_member`, `set_capabilities`, `create_queue`, `set_policy` (dry-run), `list_policies`, `pause_workspace`, `set_budget`, `get_usage`, `export_workspace`, `import_tasks`, `delete_workspace` |
+| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `remove_member`, `set_capabilities`, `create_queue`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |
 
 Note the brief's rule: managers **don't** create or assign work. Owners administer the
-workspace. Edits to tasks come from reporters, owners and the system.
+organization. Edits to tasks come from reporters, owners and the system.
 
 ---
 
 ## 10. Money: metering and prices
 
-- The workspace **payer** (a DBA account) gives todospace an allowance in tally. The meter lives
-  in the WorkspaceDO (`createMeter` / `localMeter` inside the DO transaction; `meter.flush()` from
-  the alarm). Every paid operation reserves first and settles to actual (PRINCIPLES §4.1.3), so an
+- **One payer per organization** (decided 2026-12-21): a DBA account that gives todospace an
+  allowance in tally and pays for everything in the organization, except outsider reports in
+  public organizations, which the reporter pays (§2.5).
+- Each paying account's meter lives in its **PayerDO** (`createMeter`; `meter.flush()` from the
+  alarm). Every paid operation reserves first and settles to actual (PRINCIPLES §4.1.3), so an
   exhausted allowance returns `402` with tally's `topup_url`.
 - Per-member monthly caps are kept by todospace, since tally has no team allowances (§13).
 - Candidate SKUs, priced from a checked-in cost model with the cronly-style generator and CI
@@ -698,6 +744,7 @@ workspace. Edits to tasks come from reporters, owners and the system.
     report), `read` (per manager or worker read operation; batched reads are cheap);
   - `task_month` (rent per stored open task per month; finished tasks move to cheaper archived
     rent, PRINCIPLES §4.1.4);
+  - `public_org_month` (rent for a public organization's cached public views);
   - `forecast` (per fresh simulation, scaled by graph size);
   - `alert_publish` (pass-through of SubEtha's publish price; delivery is paid by the topic
     owner);
@@ -705,7 +752,7 @@ workspace. Edits to tasks come from reporters, owners and the system.
   - `export`.
 - `GET /v1/prices` is machine-readable and labelled by operator and platform. Fixed costs are
   published, and the top-up fee is tally's.
-- Hard caps: Cloudflare billing alerts, a per-workspace budget, fail-closed when a price is
+- Hard caps: Cloudflare billing alerts, a per-organization budget, fail-closed when a price is
   missing, and a loss budget stated in `docs/business/`.
 
 ---
@@ -718,12 +765,13 @@ workspace. Edits to tasks come from reporters, owners and the system.
   stated work. The prompt-injection detector flags; it does not rewrite.
 - **Secrets never stored:** credential-shaped strings in task text are refused, or redacted with a
   visible marker (PRINCIPLES §5.7 and §10.5).
-- **Confidentiality:** task content is private to the workspace. Nothing private goes to HashBin
-  unencrypted. SubEtha messages carry ids and titles at most (owners can choose "ids only").
-- **Rate limits** per principal and per workspace. Report bursts are limited and flagged.
+- **Confidentiality:** task content in a private organization is private to it. Public
+  organizations are visible to everyone, and say so wherever work is reported. Nothing private goes
+  to HashBin unencrypted. SubEtha messages carry ids and titles at most (owners can choose "ids only").
+- **Rate limits** per principal and per organization. Report bursts are limited and flagged.
 - **Fencing and idempotency** everywhere (§3). **Audit**: every operation is an event with the
   credential id and device key.
-- **Deletion:** workspace delete is soft for 30 days (with an export offered first), then hard.
+- **Deletion:** organization delete is soft for 30 days (with an export offered first), then hard.
   Personal data in events is limited to principal ids and display names.
 
 ---
@@ -733,7 +781,7 @@ workspace. Edits to tasks come from reporters, owners and the system.
 | Use | How |
 |---|---|
 | **Tasklines** | `TASKS.md` in this repository from day one, checked in CI with `npx --yes github:curtcox/todo#v0.1.0 check --strict`. |
-| **todospace tracks itself** | From phase 3, todospace's own development tasks are imported from `TASKS.md` into a hosted workspace. Claude Code sessions are workers (through the plugin, §8.7), and the owner is the manager. `TASKS.md` is kept in sync with the Tasklines bridge, so the repository stays readable without the service. |
+| **todospace tracks itself** | From phase 3, todospace's own development tasks are imported from `TASKS.md` into a hosted organization. Claude Code sessions are workers (through the plugin, §8.7), and the owner is the manager. `TASKS.md` is kept in sync with the Tasklines bridge, so the repository stays readable without the service. |
 | **DBA** | All sign-in. Agent devices enrolled as workers. CI deploys with `setup-dba` workload credentials (no stored Cloudflare or tally secrets where DBA can stand in). |
 | **tally** | All money. |
 | **cronly** | Coarse system jobs (§5.0), the daily digest, and operator chores (price reconciliation reminders, quarterly price review), each as a todospace task. |
@@ -745,19 +793,23 @@ workspace. Edits to tasks come from reporters, owners and the system.
 
 ## 13. Gaps in the 256t services
 
-Found by reading the repositories on 2026-12-21. Each gap has a workaround in this plan and, where
-it belongs upstream, a task in [TASKS.md](TASKS.md) marked `#external`.
+Found by reading the repositories on 2026-12-21. Each gap has a workaround in this plan. Where the
+fix belongs upstream, **todospace files an issue and does not make the change** (decided
+2026-12-21). Each issue to file is a task in [TASKS.md](TASKS.md) marked `#external`.
 
 ### Ecosystem and naming
 
 - **There is no hosted "todos" service.** Todo is a static app plus the `tasklines` CLI. todospace
   becomes the hosted piece, so the boundary needs to be clear (Todo is the editor and format;
   todospace is the queue).
-- **PRINCIPLES §8.2's "generic" rule** may not admit todospace as a shared service as-is ([Q1](#16-open-questions)).
+- **todospace is a new shared service** (§1), so the ecosystem must learn about it:
+  PRINCIPLES §8.1 lists the current services, Fragment Kit's `createServices` has no todospace
+  connector, and DBA's frames list only the default sites. Until those change, apps reach
+  todospace by URL and `#r1.` only.
 
 ### DBA (devicebasedauth.org)
 
-- **No organizations or teams.** A DBA account has one owner. todospace must keep workspaces,
+- **No organizations or teams.** A DBA account has one owner. todospace must keep organizations,
   members and roles itself. Vendor-org checks (`require.github` team) are online-only, and the
   GitHub App for them is not registered yet (DBA `D23`).
 - **No attribute claims.** A credential cannot carry "capabilities: gpu, ts". The workarounds are
@@ -773,7 +825,7 @@ it belongs upstream, a task in [TASKS.md](TASKS.md) marked `#external`.
 
 ### tally
 
-- **No team or organization allowances.** One payer per workspace. Per-member caps are kept by
+- **No team or organization allowances.** One payer per organization. Per-member caps are kept by
   todospace. No split billing, and balance transfers are open (`tally/TASKS.md`).
 - **No shared price generator**: each service copies cronly's. A shared package would help every
   new service.
@@ -832,7 +884,7 @@ it belongs upstream, a task in [TASKS.md](TASKS.md) marked `#external`.
 
 ```
 spec/             operations.ts, schemas, closed sets, errors.json, vectors/*.json, client.ts
-worker/           Hono app, ops/*, durable/workspace.ts, providers/*, analysis/*, migrations/
+worker/           Hono app, ops/*, durable/organization.ts, providers/*, analysis/*, migrations/
   analysis/       scoring, forecast (Monte Carlo), detectors, rules: pure functions with vectors
 ui/               Preact website (dashboard, task page, worker console, settings), WebMCP
 cli/              todospace CLI, work loop, stdio MCP bridge, Tasklines sync
@@ -869,13 +921,14 @@ Each phase ends with something usable. Details and dependencies are in [TASKS.md
 
 0. **Scaffold.** Licence, AGENTS.md, CI (lint, typecheck, tests, Tasklines check), the operation-list
    generator copied from cloudmail, local mode, the instance-file renderer.
-1. **Core queue (local mode).** Workspaces, members, tasks, edges, leases with fences and DO-alarm
+1. **Core queue (local mode).** Organizations, members, tasks, edges, leases with fences and DO-alarm
    expiry, `ask_for_work` / `heartbeat` / `release` / `report_done` / `report_needed`, events,
    indexes, WIP. REST plus CLI. Vectors for readiness and claiming.
 2. **Surfaces.** MCP (with connector OAuth), the website's worker console and basic manager view,
    WebMCP, TypeScript SDK, `todospace work`, OpenAPI and `llms.txt`.
 3. **Real identity and money.** DBA audience registration, verifier, revocation webhook, roles; tally
-   meter, prices, budget; first staging deployment. **Start dogfooding** (§12).
+   meters in PayerDOs, prices, budget; public organizations with paid outsider reports; first
+   staging deployment on todospace.org. **Start dogfooding** (§12).
 4. **Analysis.** Scoring policy with explanations, capability matching (granted, declared,
    demonstrated), intake and outcome rules (decompose, review, investigate), detectors, alerts.
 5. **Managers.** Outstanding work views, Monte Carlo forecasts, the alert inbox, SubEtha alert topics
@@ -887,28 +940,34 @@ Each phase ends with something usable. Details and dependencies are in [TASKS.md
 
 ---
 
-## 16. Open questions
+## 16. Decisions and open questions
 
-These change the design. The ones in **bold** block phase 0 or 1.
+### 16.1 Decided (owner, 2026-12-21)
 
-1. **Ecosystem status:** is todospace a generic shared service (with the core/policy split in §1),
-   or an app-like product with a declared deviation from PRINCIPLES §8.2?
-2. **Tenancy and payer:** one payer per workspace (proposed), or should each worker's own DBA
-   account pay for its own asks? The second is fairer for open workspaces, but harder to explain.
-3. **Who can see what:** are workspaces always private, or should public workspaces exist
-   (open-source projects letting anyone report and anyone, with a grant, work)?
-4. Human workers: how much should the website serve people doing work (a full worker console), vs
-   mostly agents and scripts?
-5. Task creation by the system: should system-created tasks start `open` and workable at once (the
-   proposal), or wait in a `proposed` state for an owner to accept them? The brief says managers
-   don't create work, so the default is `open`, with the guards in §5.8.
-6. Opt-in AI assistance (§5.11): wanted at all in the first year? Whose model: DBA's Claude broker
-   billed to the workspace payer (proposed), or the workspace's own key?
-7. Domain name and first deployment target (a Cloudflare account and zone), for the instance file.
-8. MCP implementation: the official SDK on Workers (proposed, for server-to-client notifications),
-   or cloudmail's hand-written single-response server for consistency?
-9. Upstream work: should this project also make the upstream changes in §13 (DBA third-party
-   discovery and `task.*` site events, a shared operation-list package, a Tasklines extension
-   convention), or only file them?
-10. Integrations beyond GitHub: Linear, Jira or GitHub Issues sync in or out? Todo rejected two-way
-    sync with issue trackers; todospace could own it, but it's a lot of surface.
+| # | Question | Decision | Where |
+|---|---|---|---|
+| D1 | Generic shared service, or a deviation from PRINCIPLES §8.2? | **Generic shared service.** The brief's single "system" becomes one system per **organization**, not one global system. | §1, §2 |
+| D2 | Who pays? | **One payer per organization.** | §10 |
+| D3 | Public organizations? | **Yes.** Users still pay to report work, outsiders included. | §2.5 |
+| D4 | System-created tasks: workable at once, or proposed? | **Workable at once**, with the guards in §5.8. | §5.8 |
+| D5 | Domain and account | **todospace.org**, on the owner's usual Cloudflare account. | §6.4 |
+| D6 | MCP implementation | **Custom server**, hand-written as in cloudmail, extended with streaming. | §8.3 |
+| D7 | Upstream changes | **File issues only.** Don't make changes in other repositories. | §13 |
+
+### 16.2 Still open
+
+None of these block phases 0 to 2. Each has a default the plan uses until it is decided.
+
+1. **Human workers:** how much should the website serve people doing work (a full worker
+   console), vs mostly agents and scripts? *Default:* a simple worker console in phase 2.
+2. **Opt-in AI assistance (§5.11):** wanted at all in the first year? Whose model: DBA's Claude
+   broker billed to the payer, or the organization's own key? *Default:* not before phase 7, and
+   through DBA's broker.
+3. **Integrations beyond GitHub:** Linear, Jira or GitHub Issues sync in or out? Todo rejected
+   two-way sync with issue trackers; todospace could own it, but it's a lot of surface.
+   *Default:* GitHub Actions only (§8.7).
+4. **Public reads:** are anonymous views of public organizations paid as rent by the organization
+   (the default in §2.5), or should anonymous reading need a sign-in so the reader pays?
+5. **Open work in public organizations:** should anyone signed in be able to *work* tasks in an
+   opened queue (`open_work`, off by default), and should those leases be paid by the payer (the
+   default) or by the worker?
