@@ -4,7 +4,7 @@
 export function parseJsonc(text: string): unknown {
   let out = "";
   for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
+    const c = text.charAt(i);
     if (c === '"') {
       let j = i + 1;
       while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
@@ -20,3 +20,6 @@ export function parseJsonc(text: string): unknown {
   }
   return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
 }
+
+/** JSON.parse, typed as what it is: a value not yet checked. */
+export const parseJson = (text: string): unknown => JSON.parse(text);

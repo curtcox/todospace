@@ -38,7 +38,6 @@ export const MEASURES: Record<string, { what: string; at: (ctx: Context) => stri
     what: "type assertions (x as T or <T>x, not as const)",
     at: nodes((n) => (ts.isAsExpression(n) && !ts.isConstTypeReference(n.type)) || ts.isTypeAssertionExpression(n)),
   },
-  nonNullAssertions: { what: "non-null assertions (x!)", at: nodes(ts.isNonNullExpression) },
   suppressions: {
     what: "eslint-disable and @ts- suppression comments",
     at: (ctx) =>

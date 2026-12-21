@@ -136,6 +136,12 @@ export type JsonValue = string | number | boolean | null | readonly JsonValue[] 
 /** A JSON object: not null, not a list. */
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** A guard for a closed set of strings: whether a string is one of them. */
+export const oneOf =
+  <T extends string>(values: readonly T[]) =>
+  (x: string): x is T =>
+    values.some((v) => v === x);
+
 /**
  * The keys of an object literal declared in this repository, typed as its keys. The one place
  * Object.keys is narrowed: such objects carry no keys beyond their declared type.
@@ -192,7 +198,8 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
       if (!Array.isArray(v)) { problems.push({ path: at, message: "must be a list" }); break; }
       if (schema.minItems !== undefined && v.length < schema.minItems) problems.push({ path: at, message: `must have at least ${schema.minItems} items` });
       if (schema.maxItems !== undefined && v.length > schema.maxItems) problems.push({ path: at, message: `must have at most ${schema.maxItems} items` });
-      if (schema.items) v = v.map((x, i) => { const r = validate(schema.items!, x, opts, `${path}[${i}]`); problems.push(...r.problems); return r.value; });
+      const items = schema.items;
+      if (items) v = v.map((x, i) => { const r = validate(items, x, opts, `${path}[${i}]`); problems.push(...r.problems); return r.value; });
       break;
     }
     case "object": {
@@ -202,14 +209,13 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
       for (const k of schema.required ?? []) if (obj[k] === undefined) problems.push({ path: path ? `${path}.${k}` : k, message: "is required" });
       for (const [k, x] of Object.entries(obj)) {
         if (x === undefined) continue;
-        const ps = schema.properties?.[k];
-        const extra = typeof schema.additionalProperties === "object" ? schema.additionalProperties : null;
-        if (!ps && !extra) {
+        const field = schema.properties?.[k] ?? (typeof schema.additionalProperties === "object" ? schema.additionalProperties : undefined);
+        if (!field) {
           if (schema.additionalProperties === false) problems.push({ path: path ? `${path}.${k}` : k, message: "is not a known field" });
           else out[k] = x;
           continue;
         }
-        const r = validate((ps ?? extra)!, x, opts, path ? `${path}.${k}` : k);
+        const r = validate(field, x, opts, path ? `${path}.${k}` : k);
         problems.push(...r.problems);
         out[k] = r.value;
       }

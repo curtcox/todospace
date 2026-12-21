@@ -1,5 +1,6 @@
 // The DBA action namespace, scopes and roles (PLAN §7). One source for these closed sets.
 import { SERVICE_NAME } from "./about.ts";
+import { oneOf } from "./schema.ts";
 
 /** DBA namespace: grants name actions as `todospace:<scope>`. */
 export const NAMESPACE = SERVICE_NAME;
@@ -47,7 +48,7 @@ export const ROLE_SCOPES: Record<Role, readonly Scope[]> = {
 export const PRINCIPAL_KINDS = ["human", "agent", "workload"] as const;
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
-export const isPrincipalKind = (x: string): x is PrincipalKind => (PRINCIPAL_KINDS as readonly string[]).includes(x);
-export const isScope = (x: string): x is Scope => (SCOPES as readonly string[]).includes(x);
+export const isPrincipalKind = oneOf(PRINCIPAL_KINDS);
+export const isScope = oneOf(SCOPES);
 export const isSystemOnly = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.systemOnly === true;
 export const qualify = (scope: Scope): string => `${NAMESPACE}:${scope}`;

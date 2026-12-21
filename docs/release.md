@@ -40,7 +40,7 @@ Options for Schemathesis go after `--`: `pnpm run fuzz -- --max-examples 500`.
 
 Read the review's output. For each change:
 
-- **Ratchet rises** (type assertions, non-null assertions, suppressions): can the new one go? If it
+- **Ratchet rises** (type assertions, suppressions): can the new one go? If it
   must stay, is it the single documented place for its reason (like the handler-erasure points),
   rather than one of several?
 - **Accepted repeats and coincidences**: does each still mean two different things? If two of them

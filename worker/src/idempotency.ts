@@ -4,7 +4,7 @@
 //
 // Two identical requests arriving at the same moment can both run here. Writes inside an
 // organization will be made exactly-once by its Durable Object's transaction (phase 1).
-import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, validate } from "@todospace/spec";
+import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, parseJson, validate } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
 
@@ -28,7 +28,7 @@ export function d1IdempotencyStore(db: D1Database): IdempotencyStore {
         .prepare("SELECT operation, request_hash, response_json FROM idempotency WHERE principal = ? AND key = ? AND created_at > ?")
         .bind(principal, key, now - IDEMPOTENCY_TTL_MS)
         .first<{ operation: string; request_hash: string; response_json: string }>();
-      return row ? { operation: row.operation, requestHash: row.request_hash, response: JSON.parse(row.response_json) as unknown } : null;
+      return row ? { operation: row.operation, requestHash: row.request_hash, response: parseJson(row.response_json) } : null;
     },
     async put(principal, key, reply, now) {
       await db
@@ -45,8 +45,8 @@ function canonicalJson(v: unknown): string {
   if (isRecord(v)) {
     return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(",")}}`;
   }
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- TypeScript says string, but JSON.stringify(undefined) is undefined
-  return JSON.stringify(v) ?? "null";
+  // JSON.stringify(undefined) is undefined, not text.
+  return v === undefined ? "null" : JSON.stringify(v);
 }
 
 export const requestHash = (operation: string, input: unknown): Promise<string> => sha256Hex(`${operation}\n${canonicalJson(input)}`);

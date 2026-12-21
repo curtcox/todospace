@@ -101,7 +101,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   deployment.
 - **Exceptions are reviewed and only shrink.** A literal repeated across files, or a closed-set
   value written as a plain string, fails `check:repo`: name it once, or list it in
-  `scripts/accepted.json` with its reason. Type assertions, non-null assertions, suppression
+  `scripts/accepted.json` with its reason. Type assertions, suppression
   comments (each `eslint-disable` needs a reason) and accepted entries are counted in
   `scripts/ratchet.json`: raising a count is a reviewed change, and a lower count must be recorded.
 - **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and

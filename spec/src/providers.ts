@@ -1,7 +1,7 @@
 // Which implementation backs each outside service (PLAN §6.3). `local` stand-ins need no accounts
 // and record what they would have sent; they are refused outside local and test environments.
 // The others are the real 256t services, built in later phases.
-import { keysOf } from "./schema.ts";
+import { keysOf, oneOf } from "./schema.ts";
 
 export const PROVIDER_CHOICES = {
   ledger: ["local", "tally"],
@@ -12,7 +12,7 @@ export const PROVIDER_CHOICES = {
 
 export type ProviderKind = keyof typeof PROVIDER_CHOICES;
 export const PROVIDER_KINDS = keysOf(PROVIDER_CHOICES);
-export const isProviderKind = (x: string): x is ProviderKind => (PROVIDER_KINDS as readonly string[]).includes(x);
+export const isProviderKind = oneOf(PROVIDER_KINDS);
 export type ProviderChoice<K extends ProviderKind> = (typeof PROVIDER_CHOICES)[K][number];
 /** Every provider name, of any kind: the closed set the repository checks see. */
 export type ProviderChoiceName = ProviderChoice<ProviderKind>;

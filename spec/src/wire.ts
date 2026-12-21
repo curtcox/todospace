@@ -2,7 +2,7 @@
 // builds requests with it, the Worker reads them with it and OpenAPI describes it, so the three
 // cannot drift: path templates, what goes in the query or the body, how text becomes typed values,
 // and the parameters every operation reserves beside its own input.
-import { coerceString, keysOf, s, type JsonSchema } from "./schema.ts";
+import { coerceString, keysOf, oneOf, s, type JsonSchema } from "./schema.ts";
 
 export const HTTP_METHODS = ["GET", "POST", "PATCH", "PUT", "DELETE"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
@@ -20,7 +20,7 @@ export interface WireShape {
 const PARAM = /\{(\w+)\}/g;
 
 /** The names of a path template's parameters, in order. */
-export const pathParams = (path: string): string[] => [...path.matchAll(PARAM)].map((m) => m[1]!);
+export const pathParams = (path: string): string[] => [...path.matchAll(PARAM)].map((m) => m[1] ?? "");
 
 /** A path template with its parameters filled from values (URL-encoded); returns the values left over. */
 export function fillPath(path: string, values: Record<string, unknown>): { path: string; rest: Record<string, unknown> } {
@@ -61,7 +61,7 @@ export function pathMatcher(path: string): (p: string) => Record<string, string>
   return (p) => {
     const m = re.exec(p);
     if (!m) return null;
-    return Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1]!)]));
+    return Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1] ?? "")]));
   };
 }
 
@@ -78,7 +78,7 @@ export function toQuery(values: Record<string, unknown>, into: URLSearchParams):
 /** One query parameter as a typed value: lists from every occurrence, scalars from the last. */
 export function fromQuery(schema: JsonSchema | undefined, params: URLSearchParams, key: string): unknown {
   const vs = params.getAll(key);
-  const text = schema?.type === "array" ? vs.join(",") : vs[vs.length - 1]!;
+  const text = schema?.type === "array" ? vs.join(",") : (vs.at(-1) ?? "");
   return fromText(schema, text);
 }
 
@@ -93,7 +93,7 @@ export const RESERVED_PARAMS = {
 } as const satisfies Record<string, JsonSchema>;
 export type ReservedParam = keyof typeof RESERVED_PARAMS;
 export const RESERVED_PARAM_NAMES = keysOf(RESERVED_PARAMS);
-export const isReservedParam = (k: string): k is ReservedParam => (RESERVED_PARAM_NAMES as readonly string[]).includes(k);
+export const isReservedParam = oneOf(RESERVED_PARAM_NAMES);
 /** The reserved parameters as one object schema, every one optional, as the runner validates them. */
 export const RESERVED_SCHEMA = s.obj(Object.fromEntries(RESERVED_PARAM_NAMES.map((k) => [`${k}?`, RESERVED_PARAMS[k]])));
 

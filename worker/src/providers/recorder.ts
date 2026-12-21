@@ -1,7 +1,7 @@
 // What the local stand-ins would have sent, kept in D1 so it survives between requests in
 // `wrangler dev` and can be read at GET /dev/recordings (local mode only). This file owns the
 // dev_recordings table.
-import type { ProviderKind } from "@todospace/spec";
+import { parseJson, type ProviderKind } from "@todospace/spec";
 
 interface Recording {
   seq: number;
@@ -27,7 +27,7 @@ export function d1Recorder(db: D1Database, now: () => number = Date.now): Record
         ? db.prepare("SELECT seq, provider, action, payload_json, created_at FROM dev_recordings WHERE provider = ? ORDER BY seq").bind(provider)
         : db.prepare("SELECT seq, provider, action, payload_json, created_at FROM dev_recordings ORDER BY seq");
       const { results } = await q.all<{ seq: number; provider: ProviderKind; action: string; payload_json: string; created_at: number }>();
-      return results.map((r) => ({ seq: r.seq, provider: r.provider, action: r.action, payload: JSON.parse(r.payload_json) as unknown, created_at: r.created_at }));
+      return results.map((r) => ({ seq: r.seq, provider: r.provider, action: r.action, payload: parseJson(r.payload_json), created_at: r.created_at }));
     },
     async clear() {
       await db.prepare("DELETE FROM dev_recordings").run();

@@ -5,7 +5,7 @@
 // Modelled on cloudmail's spec/src/instance.ts (MIT, same author).
 import { deployedEnvironment } from "./environments.ts";
 import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
-import { s, validate, type SchemaProblem } from "./schema.ts";
+import { oneOf, s, validate, type SchemaProblem } from "./schema.ts";
 
 /** Names that hold secrets: set them with `wrangler secret put`, never in an instance file. */
 export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
@@ -13,7 +13,7 @@ export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
 /** Variables the renderer sets from the instance file's own fields. */
 export const RENDERED_VARS = ["ENVIRONMENT", "PUBLIC_URL", "OWNER_DBA_ACCOUNT", ...PROVIDER_KINDS.map((k) => PROVIDER_VARS[k])] as const;
 export type RenderedVar = (typeof RENDERED_VARS)[number];
-const isRenderedVar = (k: string): k is RenderedVar => (RENDERED_VARS as readonly string[]).includes(k);
+const isRenderedVar = oneOf(RENDERED_VARS);
 
 /** Deployed providers: the local stand-ins serve only local mode and tests. */
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Object.fromEntries cannot keep a mapped type; the filter builds exactly this one

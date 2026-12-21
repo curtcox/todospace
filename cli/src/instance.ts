@@ -53,13 +53,14 @@ export const instanceSchemaText = () => `${JSON.stringify(instanceJsonSchema(), 
 function options(argv: string[], names: string[]): { opts: Record<string, string>; rest: string[] } {
   const opts: Record<string, string> = {};
   const rest: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
+  const queue = [...argv];
+  for (let a = queue.shift(); a !== undefined; a = queue.shift()) {
     const m = /^--([\w-]+)(?:=(.*))?$/s.exec(a);
-    if (m && names.includes(m[1]!)) {
-      const v = m[2] ?? argv[++i];
-      if (v === undefined) throw new Error(`--${m[1]} needs a value`);
-      opts[m[1]!] = v;
+    const name = m?.[1];
+    if (name !== undefined && names.includes(name)) {
+      const v = m?.[2] ?? queue.shift();
+      if (v === undefined) throw new Error(`--${name} needs a value`);
+      opts[name] = v;
     } else rest.push(a);
   }
   return { opts, rest };
