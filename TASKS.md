@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-21
-- **Phase:** planning; owner decisions recorded 2026-12-21. Nothing is built.
+- **Phase:** 0 (scaffold) in progress.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -31,7 +31,8 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 
 ## Phase 0. Scaffold
 
-- [ ] Add an MIT LICENSE and an AGENTS.md that links PRINCIPLES and lists deviations ^agents who:claude needs:docs
+- [x] Add an MIT LICENSE and an AGENTS.md that links PRINCIPLES and lists deviations ^agents who:claude needs:docs done:2026-12-21
+  LICENSE (MIT), AGENTS.md (map, commands, conventions, principles, no deviations), CLAUDE.md pointing to it.
 - [ ] pnpm organization with spec, worker, ui and cli packages; TypeScript, ESLint and dependency-cruiser ^scaffold who:claude needs:ts after:agents
 - [ ] CI: lint, typecheck, tests and `tasklines check --strict` on TASKS.md ^ci who:claude needs:ci after:scaffold
 - [ ] Copy cloudmail's one-operation-list pattern: operations.ts, the operation runner, REST generation, OpenAPI ^oplist who:claude needs:ts after:scaffold
