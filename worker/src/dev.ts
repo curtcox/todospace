@@ -2,7 +2,7 @@
 // pretend balance. Answer 404 outside local and test environments. These are developer tools, not
 // operations: nothing an agent needs in a deployment.
 import type { Hono } from "hono";
-import { PROVIDER_KINDS, type ProviderKind } from "@todospace/spec";
+import { PROVIDER_KINDS, isProviderKind, isRecord } from "@todospace/spec";
 import { allowsLocalDev } from "./env.ts";
 import { ApiError, errorResponse } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
@@ -17,10 +17,10 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
 
   app.get("/dev/recordings", async (c) => {
     const provider = c.req.query("provider");
-    if (provider !== undefined && !(PROVIDER_KINDS as string[]).includes(provider)) {
+    if (provider !== undefined && !isProviderKind(provider)) {
       return errorResponse(new ApiError("validation_failed", `provider must be one of ${PROVIDER_KINDS.join(", ")}`));
     }
-    return c.json({ recordings: await d1Recorder(c.env.DB).list(provider as ProviderKind | undefined) });
+    return c.json({ recordings: await d1Recorder(c.env.DB).list(provider) });
   });
 
   // Clears what the stand-ins recorded and the pretend ledger: a fresh start for a local run.
@@ -31,8 +31,8 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
   });
 
   app.put("/dev/ledger/:payer", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { microdollars?: unknown } | null;
-    const amount = body?.microdollars;
+    const body: unknown = await c.req.json().catch(() => null);
+    const amount = isRecord(body) ? body.microdollars : undefined;
     if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 0) {
       return errorResponse(new ApiError("validation_failed", "microdollars must be a whole, non-negative number"));
     }

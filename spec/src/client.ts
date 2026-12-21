@@ -62,6 +62,7 @@ export function createClient(opts: ClientOptions) {
       if (!type.includes("application/json")) {
         throw new TodospaceError(res.status, { error: { code: res.ok ? "internal" : "unavailable", message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
       }
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's reply, typed by the caller; errors are checked below
       const body = (await res.json()) as T & { error?: { code: string; message: string } };
       if (!res.ok) throw new TodospaceError(res.status, body);
       return body;

@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { instanceJsonSchema, parseJsonc, renderWrangler, validateInstance, type Instance, type RenderPaths, type WranglerBase } from "@todospace/spec";
+import { InvalidInstance, assertInstance, instanceJsonSchema, parseJsonc, renderWrangler, type Instance, type RenderPaths, type WranglerBase } from "@todospace/spec";
 import type { Io } from "./io.ts";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -14,14 +14,19 @@ export function readInstance(file: string): Instance {
   try {
     value = parseJsonc(readFileSync(file, "utf8"));
   } catch (e) {
-    throw new Error(`can't read ${file}: ${(e as Error).message}`);
+    throw new Error(`can't read ${file}: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const problems = validateInstance(value);
-  if (problems.length) throw new Error(`${file} is not a valid instance file:\n${problems.map((p) => `  ${p.path} ${p.message}`).join("\n")}`);
-  return value as Instance;
+  try {
+    assertInstance(value);
+  } catch (e) {
+    if (e instanceof InvalidInstance) throw new Error(`${file} is not a valid instance file:\n${e.problems.map((p) => `  ${p.path} ${p.message}`).join("\n")}`);
+    throw e;
+  }
+  return value;
 }
 
 export function readBase(): WranglerBase {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- this repository's own wrangler.jsonc, which Wrangler checks
   return parseJsonc(readFileSync(join(WORKER, "wrangler.jsonc"), "utf8")) as WranglerBase;
 }
 

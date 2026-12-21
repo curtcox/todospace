@@ -2,7 +2,7 @@
 // builds requests with it, the Worker reads them with it and OpenAPI describes it, so the three
 // cannot drift: path templates, what goes in the query or the body, how text becomes typed values,
 // and the parameters every operation reserves beside its own input.
-import { coerceString, s, type JsonSchema } from "./schema.ts";
+import { coerceString, keysOf, s, type JsonSchema } from "./schema.ts";
 
 export const HTTP_METHODS = ["GET", "POST", "PATCH", "PUT", "DELETE"] as const;
 export type HttpMethod = (typeof HTTP_METHODS)[number];
@@ -77,7 +77,7 @@ export const RESERVED_PARAMS = {
   dry_run: s.bool({ description: "Report what the call would do without doing it" }),
 } as const satisfies Record<string, JsonSchema>;
 export type ReservedParam = keyof typeof RESERVED_PARAMS;
-export const RESERVED_PARAM_NAMES = Object.keys(RESERVED_PARAMS) as ReservedParam[];
+export const RESERVED_PARAM_NAMES = keysOf(RESERVED_PARAMS);
 export const isReservedParam = (k: string): k is ReservedParam => (RESERVED_PARAM_NAMES as readonly string[]).includes(k);
 /** The reserved parameters as one object schema, every one optional, as the runner validates them. */
 export const RESERVED_SCHEMA = s.obj(Object.fromEntries(RESERVED_PARAM_NAMES.map((k) => [`${k}?`, RESERVED_PARAMS[k]])));

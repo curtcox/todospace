@@ -5,7 +5,7 @@
 // Modelled on cloudmail's spec/src/instance.ts (MIT, same author).
 import { deployedEnvironment } from "./environments.ts";
 import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
-import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
+import { s, validate, type SchemaProblem } from "./schema.ts";
 
 /** Names that hold secrets: set them with `wrangler secret put`, never in an instance file. */
 export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
@@ -16,11 +16,12 @@ export type RenderedVar = (typeof RENDERED_VARS)[number];
 const isRenderedVar = (k: string): k is RenderedVar => (RENDERED_VARS as readonly string[]).includes(k);
 
 /** Deployed providers: the local stand-ins serve only local mode and tests. */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Object.fromEntries cannot keep a mapped type; the filter builds exactly this one
 export const DEPLOYED_PROVIDERS = Object.fromEntries(PROVIDER_KINDS.map((k) => [k, PROVIDER_CHOICES[k].filter((c) => c !== "local")])) as { [K in ProviderKind]: Exclude<(typeof PROVIDER_CHOICES)[K][number], "local">[] };
 
 const name = (description: string) => s.str({ minLength: 1, maxLength: 63, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", description });
 
-export const INSTANCE_ENV_SCHEMA: JsonSchema = s.obj({
+export const INSTANCE_ENV_SCHEMA = s.obj({
   worker: name("The Worker's name"),
   production: s.bool({ description: "A production environment; otherwise staging" }),
   host: s.str({ maxLength: 253, pattern: "^[a-z0-9.-]+\\.[a-z]{2,}$", description: "Host name for the site, API and MCP server, served as a custom domain" }),
@@ -30,13 +31,13 @@ export const INSTANCE_ENV_SCHEMA: JsonSchema = s.obj({
   d1_id: s.str({ pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", description: "The D1 database id `wrangler d1 create` printed" }),
   providers: s.obj(Object.fromEntries(PROVIDER_KINDS.map((k) => [k, s.enum(DEPLOYED_PROVIDERS[k])])), { description: "The service behind each provider adapter (PLAN §6.3)" }),
   "owner?": s.str({ maxLength: 200, description: "The DBA account that may claim the instance (empty until you know it)" }),
-  "vars?": s.obj({}, { additionalProperties: s.str({ maxLength: 2000 }), description: "Other non-secret variables, such as DBA_ISSUER" }),
+  "vars?": s.record(s.str({ maxLength: 2000 }), { description: "Other non-secret variables, such as DBA_ISSUER" }),
 });
 
-export const INSTANCE_SCHEMA: JsonSchema = s.obj({
+export const INSTANCE_SCHEMA = s.obj({
   "$schema?": s.str(),
   "description?": s.str({ maxLength: 500 }),
-  environments: s.obj({}, { additionalProperties: INSTANCE_ENV_SCHEMA, description: "Environments by name, such as production and staging" }),
+  environments: s.record(INSTANCE_ENV_SCHEMA, { description: "Environments by name, such as production and staging" }),
 });
 
 export interface InstanceEnv {
@@ -59,7 +60,7 @@ export function validateInstance(value: unknown): SchemaProblem[] {
   const r = validate(INSTANCE_SCHEMA, value);
   if (r.problems.length) return r.problems;
   const problems: SchemaProblem[] = [];
-  const envs = (value as Instance).environments;
+  const envs = r.value.environments;
   if (!Object.keys(envs).length) problems.push({ path: "environments", message: "must name at least one environment" });
   const seen = new Map<string, string>();
   for (const [envName, e] of Object.entries(envs)) {
@@ -104,10 +105,24 @@ export function instanceResources(e: InstanceEnv) {
   return { d1: e.prefix };
 }
 
+/** Thrown for a value that is not a valid instance file, with every problem. */
+export class InvalidInstance extends Error {
+  readonly problems: SchemaProblem[];
+  constructor(problems: SchemaProblem[]) {
+    super(`invalid instance file: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
+    this.problems = problems;
+  }
+}
+
+/** Throws InvalidInstance unless the value is a valid instance file. */
+export function assertInstance(value: unknown): asserts value is Instance {
+  const problems = validateInstance(value);
+  if (problems.length) throw new InvalidInstance(problems);
+}
+
 /** A complete Wrangler config for one environment of an instance. Throws on an invalid instance. */
 export function renderWrangler(instance: Instance, envName: string, base: WranglerBase, paths: RenderPaths): Record<string, unknown> {
-  const problems = validateInstance(instance);
-  if (problems.length) throw new Error(`invalid instance file: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
+  assertInstance(instance);
   const e = instance.environments[envName];
   if (!e) throw new Error(`no environment ${envName}; the file has ${Object.keys(instance.environments).join(", ")}`);
   const r = instanceResources(e);

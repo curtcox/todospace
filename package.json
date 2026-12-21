@@ -19,6 +19,7 @@
     "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts"
   },
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@types/node": "^22.10.0",
     "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",

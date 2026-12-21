@@ -65,10 +65,22 @@ export const s = {
     }
     return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false, ...o };
   },
+  /** An object whose every value matches one schema, under any key. */
+  record: <T>(values: Schema<T>, o: Opts = {}): Schema<Record<string, T>> => ({ type: "object", additionalProperties: values, ...o }),
   any: (o: Opts = {}): Schema<unknown> => ({ ...o }),
 };
 
 export interface SchemaProblem { path: string; message: string }
+
+/** A JSON object: not null, not a list. */
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * The keys of an object literal declared in this repository, typed as its keys. The one place
+ * Object.keys is narrowed: such objects carry no keys beyond their declared type.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Object.keys of our own literals has exactly their keys
+export const keysOf = <T extends object>(o: T): (keyof T & string)[] => Object.keys(o) as (keyof T & string)[];
 
 /**
  * A value that arrived as text (a query or path parameter) in the type its schema declares:
@@ -118,9 +130,9 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
       break;
     }
     case "object": {
-      if (typeof v !== "object" || v === null || Array.isArray(v)) { problems.push({ path: at, message: "must be an object" }); break; }
+      if (!isRecord(v)) { problems.push({ path: at, message: "must be an object" }); break; }
       const out: Record<string, unknown> = {};
-      const obj = v as Record<string, unknown>;
+      const obj = v;
       for (const k of schema.required ?? []) if (obj[k] === undefined) problems.push({ path: path ? `${path}.${k}` : k, message: "is required" });
       for (const [k, x] of Object.entries(obj)) {
         if (x === undefined) continue;
@@ -142,5 +154,6 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
       break;
   }
   // The one place a value becomes its schema's type: every check above has passed when problems is empty.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- validation above is what makes this the schema's type
   return { value: v as T, problems };
 }

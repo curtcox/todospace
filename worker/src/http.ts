@@ -78,7 +78,7 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
     app.on(op.method, routerPath(op.path), async (c) => {
       try {
         const principal = await authenticate(c.env, c.req.raw);
-        const { raw, reserved } = await readRequest(op, c.req.raw, c.req.param() as Record<string, string>);
+        const { raw, reserved } = await readRequest(op, c.req.raw, c.req.param());
         const result = await runOperation(op, handler, raw, {
           reserved,
           env: c.env,
@@ -89,7 +89,7 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
           idempotency: idempotency(c.env),
         });
         if (result instanceof Response) return result;
-        return c.json(result as object, 200, { "cache-control": "no-store" });
+        return Response.json(result, { headers: { "cache-control": "no-store" } });
       } catch (e) {
         return errorResponse(e);
       }

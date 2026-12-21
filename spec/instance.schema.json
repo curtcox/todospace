@@ -13,7 +13,6 @@
     },
     "environments": {
       "type": "object",
-      "properties": {},
       "additionalProperties": {
         "type": "object",
         "properties": {
@@ -101,7 +100,6 @@
           },
           "vars": {
             "type": "object",
-            "properties": {},
             "additionalProperties": {
               "type": "string",
               "maxLength": 2000

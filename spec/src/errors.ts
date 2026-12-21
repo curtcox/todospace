@@ -1,10 +1,10 @@
 import errors from "../errors.json" with { type: "json" };
-import { s, type Infer } from "./schema.ts";
+import { keysOf, s, type Infer } from "./schema.ts";
 
 /** Every error code any surface can return (AGENTS.md: errors are typed). */
 export type ErrorCode = keyof typeof errors;
 export const ERRORS: Record<ErrorCode, { status: number; title: string }> = errors;
-export const ERROR_CODES = Object.keys(errors) as ErrorCode[];
+export const ERROR_CODES = keysOf(errors);
 
 /**
  * The body of every error (REST, MCP tool errors and CLI output), published as is in OpenAPI.

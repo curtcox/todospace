@@ -1,5 +1,6 @@
 // AGENTS.md conventions that a linter can check. Runs on workspace TypeScript sources through
 // typescript-eslint's projectService (no build step).
+import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import tseslint from "typescript-eslint";
 
 const bareFetch = [
@@ -33,6 +34,9 @@ const uiBareFetch = [
 
 export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "worker/src/vendor/**", "build/**"] },
+  // A disable comment must say why, and one that no longer suppresses anything fails.
+  { linterOptions: { reportUnusedDisableDirectives: "error" } },
+  { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts"] },
   {
     files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts"],
     languageOptions: {
@@ -46,6 +50,13 @@ export default tseslint.config(
         { considerDefaultExhaustiveForUnions: false, requireDefaultForNonUnion: false },
       ],
       "@typescript-eslint/no-floating-promises": "error",
+      // docs/checks.md: assertions the type checker cannot verify, and checks it says are redundant.
+      // The ones that remain are disabled where they stand, each with its reason.
+      "@typescript-eslint/no-unsafe-type-assertion": "error",
+      "@typescript-eslint/no-unnecessary-type-assertion": "error",
+      "@typescript-eslint/no-unnecessary-condition": "error",
+      "@eslint-community/eslint-comments/require-description": ["error", { ignore: [] }],
+      "@eslint-community/eslint-comments/no-unused-disable": "off",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },

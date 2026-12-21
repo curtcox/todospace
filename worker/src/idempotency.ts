@@ -4,7 +4,7 @@
 //
 // Two identical requests arriving at the same moment can both run here. Writes inside an
 // organization will be made exactly-once by its Durable Object's transaction (phase 1).
-import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, validate } from "@todospace/spec";
+import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, validate } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -41,9 +41,10 @@ export function d1IdempotencyStore(db: D1Database): IdempotencyStore {
 /** JSON with object keys sorted, so equal inputs hash equally whatever their key order. */
 export function canonicalJson(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
-  if (v && typeof v === "object") {
-    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  if (isRecord(v)) {
+    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(",")}}`;
   }
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- TypeScript says string, but JSON.stringify(undefined) is undefined
   return JSON.stringify(v) ?? "null";
 }
 

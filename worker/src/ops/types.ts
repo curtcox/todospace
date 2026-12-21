@@ -40,4 +40,5 @@ export type ErasedHandler = (ctx: OpCtx, input: unknown) => Promise<unknown>;
  * it calls a handler: exactly what HandlersFor promises each one.
  */
 export const eraseHandlers = <O extends Operation>(handlers: HandlersFor<O>): Readonly<Partial<Record<string, ErasedHandler>>> =>
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the documented erasure point above
   handlers as unknown as Readonly<Partial<Record<string, ErasedHandler>>>;
