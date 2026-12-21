@@ -3,17 +3,17 @@ import { expect, test } from "@playwright/test";
 import { agent, newOrg, panel, signIn } from "./helpers.ts";
 
 test("shows open work by view and state, who holds what, and the tasks, filtered", async ({ page }) => {
-  const org = newOrg();
+  const org = await newOrg(["bot", "mia"]);
   const ana = agent("ana");
   await ana.call("report_needed", {
-    organization: org,
+    organization: org.id,
     tasks: [
       { key: "a", title: "Ready one", queue: "docs" },
       { title: "Blocked one", after: ["a"] },
       { title: "Held one", importance: 5 },
     ],
   });
-  const asked = await agent("bot").call("ask_for_work", { organization: org });
+  const asked = await agent("bot").call("ask_for_work", { organization: org.id });
   expect(asked.outcome).toBe("task");
 
   await signIn(page, "mia", org, "/manage");

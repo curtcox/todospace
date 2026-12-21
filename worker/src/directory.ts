@@ -18,7 +18,7 @@ const joinRoles = (roles: readonly Role[]): string => [...new Set(roles)].sort()
 const splitRoles = (text: string): Role[] => text.split(",").flatMap((r) => ROLES.filter((known) => known === r));
 
 /** The roles a principal holds in an organization, or null when it is not a member (or there is no such organization). */
-export async function rolesIn(db: D1Database, organization: string, principal: string): Promise<Role[] | null> {
+async function rolesIn(db: D1Database, organization: string, principal: string): Promise<Role[] | null> {
   const row = await db.prepare("SELECT roles FROM memberships WHERE organization = ? AND principal = ?").bind(organization, principal).first<{ roles: string }>();
   return row ? splitRoles(row.roles) : null;
 }

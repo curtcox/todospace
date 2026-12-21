@@ -3,7 +3,7 @@
 import { signal } from "@preact/signals";
 import { keysOf } from "@todospace/spec";
 
-export const PAGES = { "/": "Home", "/work": "Work", "/manage": "Manage" } as const;
+export const PAGES = { "/": "Home", "/work": "Work", "/manage": "Manage", "/members": "Members" } as const;
 export type Page = keyof typeof PAGES;
 
 const known = (p: string): Page => keysOf(PAGES).find((k) => k === p) ?? "/";

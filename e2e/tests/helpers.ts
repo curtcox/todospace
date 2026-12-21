@@ -1,7 +1,7 @@
 // What the end-to-end tests share: a fresh organization each, signing in through the page, the
 // page's regions, and a client for setting up work the way an agent would.
 import { expect, type Locator, type Page } from "@playwright/test";
-import { ID_PREFIXES, LOCALDEV_SCHEME, createClient, type TodospaceClient } from "@todospace/spec";
+import { LOCALDEV_SCHEME, createClient, type Role, type TodospaceClient } from "@todospace/spec";
 
 /** The server global-setup.ts started. */
 function baseUrl(): string {
@@ -10,18 +10,32 @@ function baseUrl(): string {
   return url;
 }
 
-/** An organization no other test uses. */
-export const newOrg = (): string => `${ID_PREFIXES.organization}e2e${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
-
 /** A client calling as the named principal, as an agent or script would. */
 export const agent = (name: string): TodospaceClient => createClient({ baseUrl: baseUrl(), headers: { authorization: `${LOCALDEV_SCHEME} ${name}` } });
 
-export async function signIn(page: Page, name: string, organization: string, path = "/work"): Promise<void> {
+/** An organization no other test uses, by its id and its (unique) name. */
+export type Org = { id: string; name: string };
+
+/** A name no other test uses. */
+export const uniqueName = (what: string): string => `${what} ${crypto.randomUUID().slice(0, 8)}`;
+
+/** A new organization that ana owns, which each of the others joins by invitation with the roles given. */
+export async function newOrg(others: readonly string[] = [], roles: Role[] = ["worker"]): Promise<Org> {
+  const { id, name } = await agent("ana").call("create_organization", { name: uniqueName("E2E") });
+  for (const other of others) {
+    const { code } = await agent("ana").call("invite_member", { organization: id, roles });
+    await agent(other).call("accept_invitation", { code });
+  }
+  return { id, name };
+}
+
+/** Sign in through the page and choose the organization, landing on the path. */
+export async function signIn(page: Page, name: string, org: Org, path = "/work"): Promise<void> {
   await page.goto(path);
   await page.getByLabel("Name").fill(name);
-  await page.getByLabel("Organization").fill(organization);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText(`${name} in ${organization}`)).toBeVisible();
+  await panel(page, "Your organizations").getByRole("button", { name: org.name }).click();
+  await expect(page.getByText(`${name} in ${org.name}`)).toBeVisible();
 }
 
 /** A panel (form, section or article) by its heading. */

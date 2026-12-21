@@ -576,6 +576,9 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
 
 - **Public organizations:** non-members get `todospace:tasks:read` and `todospace:tasks:report` on
   `org:<org>/*` by default when they sign in, and pay for their own reports (§2.5).
+- **Organizations and members begin explicitly** (§16 D8): `create_organization` makes the
+  caller the owner of a new `org_<ULID>`, and others join by accepting an owner's single-use
+  invitation (`invite_member`, `accept_invitation`), kept in D1 as the code's hash only.
 - **Roles live in todospace** because DBA has no organizations (§13). The effective permission is
   the **intersection** of the DBA grant (what this device may do) and the membership role (what
   this principal may do in this organization), as in cloudmail.
@@ -965,6 +968,7 @@ Each phase ends with something usable. Details and dependencies are in [TASKS.md
 | D5 | Domain and account | **todospace.org**, on the owner's usual Cloudflare account. | §6.4 |
 | D6 | MCP implementation | **Custom server**, hand-written as in cloudmail, extended with streaming. | §8.3 |
 | D7 | Upstream changes | **File issues only.** Don't make changes in other repositories. | §13 |
+| D8 | How organizations and memberships begin | **Explicitly.** `create_organization` makes one (the server picks `org_<ULID>`; the caller is its owner), the same in local mode and deployed. People join only by an **invitation they accept**: an owner's `invite_member` makes a single-use code with roles and an expiry, and the invitee calls `accept_invitation`. Every organization operation checks membership first. | §7 |
 
 ### 16.2 Still open
 

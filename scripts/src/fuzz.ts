@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ASK_LIMITS, DISCOVERY_PATHS, LOCALDEV_SCHEME } from "@todospace/spec";
+import { ASK_LIMITS, DISCOVERY_PATHS, LOCALDEV_SCHEME, createClient } from "@todospace/spec";
 import { ROOT, run, startLocalWorker } from "./local-worker.ts";
 
 const requirements = join(ROOT, "scripts/fuzz/requirements.txt");
@@ -22,11 +22,26 @@ const ST_OPTIONS = [
   "--no-color",
 ];
 
-/** The passes, in order: each operation alone, then chains along the links. */
+/** Who the fuzz calls as. */
+const PRINCIPAL = "fuzz";
+const AUTHORIZATION = `${LOCALDEV_SCHEME} ${PRINCIPAL}`;
+
+/** The passes, in order: each operation alone, then chains along the links (with stateful.toml's settings). */
 const PASSES = [
-  { phases: "examples,coverage,fuzzing", config: [] },
-  { phases: "stateful", config: ["--config-file", join(ROOT, "scripts/fuzz/stateful.toml")] },
+  { phases: "examples,coverage,fuzzing", settings: null },
+  { phases: "stateful", settings: join(ROOT, "scripts/fuzz/stateful.toml") },
 ];
+
+/**
+ * A pass's Schemathesis settings, written to .cache: every operation in an organization calls in
+ * one the fuzz principal owns, or nearly all would be refused as not_a_member.
+ */
+function configFile(organization: string, settings: string | null, n: number): string {
+  const file = join(dirname(venv), `fuzz-${n}.toml`);
+  const pinned = `[parameters]\n"path.organization" = ${JSON.stringify(organization)}\n\n`;
+  writeFileSync(file, pinned + (settings === null ? "" : readFileSync(settings, "utf8")));
+  return file;
+}
 
 /** The virtualenv, rebuilt whenever the pinned requirements change. */
 function ensureVenv(): void {
@@ -44,11 +59,12 @@ const worker = await startLocalWorker();
 let status = 1;
 try {
   const extra = process.argv.slice(2).filter((a) => a !== "--");
-  // Two passes: each operation alone, then chains of calls along the OpenAPI links, with its own
-  // settings (stateful.toml). Schemathesis keeps its example database in its working directory:
-  // run it in .cache too.
-  for (const pass of PASSES) {
-    const r = spawnSync(st, [...pass.config, "run", `${worker.base}${DISCOVERY_PATHS.openapi}`, "--url", worker.base, "-H", `Authorization: ${LOCALDEV_SCHEME} fuzz`, ...ST_OPTIONS, "--phases", pass.phases, ...extra], { stdio: "inherit", cwd: dirname(venv) });
+  const owner = createClient({ baseUrl: worker.base, headers: { authorization: AUTHORIZATION } });
+  const { id } = await owner.call("create_organization", { name: "Fuzz" });
+  // Schemathesis keeps its example database in its working directory: run it in .cache too.
+  for (const [n, pass] of PASSES.entries()) {
+    const config = configFile(id, pass.settings, n);
+    const r = spawnSync(st, ["--config-file", config, "run", `${worker.base}${DISCOVERY_PATHS.openapi}`, "--url", worker.base, "-H", `Authorization: ${AUTHORIZATION}`, ...ST_OPTIONS, "--phases", pass.phases, ...extra], { stdio: "inherit", cwd: dirname(venv) });
     status = r.status ?? 1;
     if (status !== 0) break;
   }

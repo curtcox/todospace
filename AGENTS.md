@@ -17,11 +17,13 @@ spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, 
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
            runner), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
            vendor behind an adapter), src/durable (one Durable Object per organization),
-           src/org (the code it runs: the only SQL on an organization's tables), src/analysis
+           src/org (the code it runs: the only SQL on an organization's tables),
+           src/directory.ts (D1: organizations, memberships, invitations), src/analysis
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
            organization's tables)
 ui/        Preact website with signals, built by Vite into worker/public: the worker console
-           (src/work.tsx) and manager view (src/manage.tsx), every call through spec's client;
+           (src/work.tsx), manager view (src/manage.tsx), choosing or making an organization
+           (src/organizations.tsx) and members (src/members.tsx), every call through spec's client;
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
@@ -84,7 +86,9 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in
   `reason`, never in `code`.
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization
-  (PLAN §1, rule 4).
+  (PLAN §1, rule 4). An operation that runs in one is marked `runsIn: "organization"` and takes
+  it as a path parameter; the runner checks membership, and that a role gives the scope, before
+  the handler runs (worker/src/directory.ts `requireMember`).
 - **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.

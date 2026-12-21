@@ -1,10 +1,12 @@
-// The site's shell: sign-in, the page links, and the page.
+// The site's shell: sign-in, choosing an organization, the page links, and the page.
 import { useSignal } from "@preact/signals";
-import { ID_PREFIXES, SPEC_VERSION } from "@todospace/spec";
+import { ROLE_SCOPES, SPEC_VERSION, type Role, type Scope } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { Manage } from "./manage.tsx";
+import { Members } from "./members.tsx";
+import { Organizations } from "./organizations.tsx";
 import { PAGES, go, page, type Page } from "./route.ts";
-import { me, resume, session, signIn, signOut } from "./session.ts";
+import { current, leaveOrganization, me, resume, session, signIn, signOut } from "./session.ts";
 import { Work } from "./work.tsx";
 
 export function App() {
@@ -12,33 +14,44 @@ export function App() {
     void resume();
   }, []);
   const who = me.value;
+  const here = current.value;
+  const pages: Page[] = here && grants(here.roles, "admin:members") ? ["/work", "/manage", "/members"] : ["/work", "/manage"];
   return (
     <>
       <header>
         <strong>todospace</strong>
-        {who && (
+        {who && here && (
           <nav>
-            {(["/work", "/manage"] satisfies Page[]).map((p) => (
+            {pages.map((p) => (
               <PageLink key={p} to={p} />
             ))}
           </nav>
         )}
         {who && (
           <span class="who">
-            {who.display_name} in {session.value.organization}{" "}
+            {who.display_name}
+            {here && ` in ${here.name}`}{" "}
+            {here && (
+              <button class="quiet" type="button" onClick={leaveOrganization}>
+                Switch
+              </button>
+            )}{" "}
             <button class="quiet" type="button" onClick={signOut}>
               Sign out
             </button>
           </span>
         )}
       </header>
-      <main>{who ? <Signed /> : <SignIn />}</main>
+      <main>{!who ? <SignIn /> : !here ? <Organizations /> : <Signed />}</main>
       <footer>
         <small>Contract {SPEC_VERSION}</small>
       </footer>
     </>
   );
 }
+
+/** Whether any of these roles carries the scope. */
+const grants = (roles: readonly Role[], scope: Scope) => roles.some((r) => ROLE_SCOPES[r].includes(scope));
 
 /** A link to one of the site's pages, followed without reloading. */
 function PageLink({ to }: { to: Page }) {
@@ -62,6 +75,8 @@ function Signed() {
       return <Work />;
     case "/manage":
       return <Manage />;
+    case "/members":
+      return <Members />;
     case "/":
       return (
         <section class="panel">
@@ -81,26 +96,18 @@ function Signed() {
 
 function SignIn() {
   const name = useSignal(session.value.name);
-  const organization = useSignal(session.value.organization || `${ID_PREFIXES.organization}demo`);
   const said = useSignal("");
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (!organization.value.startsWith(ID_PREFIXES.organization)) {
-      said.value = `An organization id starts with ${ID_PREFIXES.organization}.`;
-      return;
-    }
-    said.value = (await signIn({ name: name.value.trim(), organization: organization.value.trim() })) ?? "";
+    said.value = (await signIn(name.value.trim())) ?? "";
   };
   return (
     <form class="panel" onSubmit={submit}>
       <h1>This needs done and what can I do?</h1>
-      <p>In local mode, sign in with any name. An organization is made the first time it is used.</p>
+      <p>In local mode, sign in with any name. Then choose an organization, make one, or join one.</p>
       <div class="fields">
         <label>
           Name <input required autoComplete="username" value={name.value} onInput={(e) => (name.value = e.currentTarget.value)} />
-        </label>
-        <label>
-          Organization <input required value={organization.value} onInput={(e) => (organization.value = e.currentTarget.value)} />
         </label>
       </div>
       {said.value && <p class="said" role="alert">{said.value}</p>}

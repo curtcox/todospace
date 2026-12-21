@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { agent, askForWork, newOrg, panel, reportNew, said, signIn } from "./helpers.ts";
 
 test("reports a task, is given it, and reports it done", async ({ page }) => {
-  const org = newOrg();
+  const org = await newOrg();
   await signIn(page, "ana", org);
   await expect(page.getByText("You hold no leases.")).toBeVisible();
 
@@ -21,13 +21,13 @@ test("reports a task, is given it, and reports it done", async ({ page }) => {
   await expect(said(page)).toContainText("“Write the release notes” is done.");
   await expect(page.getByText("You hold no leases.")).toBeVisible();
 
-  const done = await agent("ana").call("list_tasks", { organization: org, state: "done" });
+  const done = await agent("ana").call("list_tasks", { organization: org.id, state: "done" });
   expect(done.tasks.map((t) => t.title)).toEqual(["Write the release notes"]);
 });
 
 test("decomposes a task into parts and keeps the first", async ({ page }) => {
-  const org = newOrg();
-  await agent("ana").call("report_needed", { organization: org, tasks: [{ title: "Ship the website" }] });
+  const org = await newOrg();
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Ship the website" }] });
   await signIn(page, "ana", org);
   await askForWork(page);
 
@@ -38,13 +38,13 @@ test("decomposes a task into parts and keeps the first", async ({ page }) => {
   await expect(said(page)).toContainText("“Ship the website” is now 2 parts; you hold the first.");
   await expect(panel(page, "Build it")).toBeVisible();
 
-  const blocked = await agent("ana").call("list_tasks", { organization: org, view: "blocked" });
+  const blocked = await agent("ana").call("list_tasks", { organization: org.id, view: "blocked" });
   expect(blocked.tasks.map((t) => [t.title, t.unmet])).toEqual([["Deploy it", 1]]);
 });
 
 test("reports a failure, and gives a task back", async ({ page }) => {
-  const org = newOrg();
-  await agent("ana").call("report_needed", { organization: org, tasks: [{ title: "Flaky", importance: 5 }, { title: "Other" }] });
+  const org = await newOrg();
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Flaky", importance: 5 }, { title: "Other" }] });
   await signIn(page, "ana", org);
 
   await askForWork(page);
@@ -60,13 +60,13 @@ test("reports a failure, and gives a task back", async ({ page }) => {
   await expect(said(page)).toContainText("Gave back “Other”.");
   await expect(page.getByText("You hold no leases.")).toBeVisible();
 
-  const open = await agent("ana").call("list_tasks", { organization: org, view: "ready" });
+  const open = await agent("ana").call("list_tasks", { organization: org.id, view: "ready" });
   expect(open.tasks.map((t) => t.title)).toEqual(["Other"]);
 });
 
 test("gives work only to a worker who offers what it needs, and never to two at once", async ({ page, browser }) => {
-  const org = newOrg();
-  await agent("ana").call("report_needed", { organization: org, tasks: [{ title: "Type the API", needs: ["ts"] }] });
+  const org = await newOrg(["bo"]);
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Type the API", needs: ["ts"] }] });
   await signIn(page, "ana", org);
   await askForWork(page);
   await expect(said(page)).toContainText("needs capabilities you did not offer");
@@ -81,7 +81,7 @@ test("gives work only to a worker who offers what it needs, and never to two at 
 });
 
 test("says what was wrong with a report the server refuses", async ({ page }) => {
-  await signIn(page, "ana", newOrg());
+  await signIn(page, "ana", await newOrg());
   const form = panel(page, "Report work that needs doing");
   await form.getByLabel("Title").fill("Waits for nothing");
   await form.getByLabel("After").fill("tsk_nosuchtask");
