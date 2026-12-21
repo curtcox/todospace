@@ -74,9 +74,10 @@ boundary is kept only by convention. Do these before phase 1 multiplies them.
 - [x] Providers chosen from a declarative registry ^provider-registry who:claude needs:ts,tests after:env-vars done:2026-12-21
   `{ kind: { choice: factory } }`, typed by ProviderChoice<K> as HANDLERS is by OperationName, so a provider choice without an implementation does not compile. Replaces the procedural checks in providers() and providerChoice().
   Done: worker/src/providers/index.ts keeps a REGISTRY typed by ProviderChoice<K>: each choice maps to a factory or NOT_BUILT, so a choice added in spec without an entry does not compile (checked by adding one). providerChoice returns the typed choice; the provider-selection tests pass unchanged.
-- [/] One owner for each local-mode table ^dev-tables who:claude needs:ts,tests
+- [x] One owner for each local-mode table ^dev-tables who:claude needs:ts,tests done:2026-12-21
   worker/src/dev.ts writes dev_ledger directly and the recorder's clear() deletes the ledger's tables. The local ledger owns dev_ledger and dev_reservations (set a balance, reset); dev.ts and the recorder go through it. worker/test/setup.ts takes its table list from the migrations instead of a list of its own.
-- [ ] Closed sets in SQL CHECK constraints tested against spec ^sql-closed-sets who:claude needs:ts,tests
+  Done: worker/src/providers/local.ts owns dev_ledger and dev_reservations and offers localLedgerAdmin (setBalance, balance, reset); dev.ts and the provider tests use it instead of SQL. The recorder clears only dev_recordings; DELETE /dev/recordings still resets both, now explicitly. worker/test/setup.ts reads its table list from the migrations.
+- [/] Closed sets in SQL CHECK constraints tested against spec ^sql-closed-sets who:claude needs:ts,tests
   dev_recordings.provider repeats PROVIDER_KINDS, and the reservation states exist only in SQL. Declare the states once and add the test PLAN §14 promises, so ^schema starts with it.
 - [ ] run_worker_first tested against the app's routes ^worker-first who:claude needs:tests
   worker/wrangler.jsonc lists /v1/*, /mcp, /dev/*, /llms.txt and /health a second time. A test fails when createApp registers a top-level route the list misses.

@@ -6,6 +6,7 @@ import { PROVIDER_KINDS, type ProviderKind } from "@todospace/spec";
 import { allowsLocalDev } from "./env.ts";
 import { ApiError, errorResponse } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
+import { localLedgerAdmin } from "./providers/local.ts";
 import { d1Recorder } from "./providers/recorder.ts";
 
 export function registerDevRoutes(app: Hono<AppEnv>): void {
@@ -22,8 +23,10 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
     return c.json({ recordings: await d1Recorder(c.env.DB).list(provider as ProviderKind | undefined) });
   });
 
+  // Clears what the stand-ins recorded and the pretend ledger: a fresh start for a local run.
   app.delete("/dev/recordings", async (c) => {
     await d1Recorder(c.env.DB).clear();
+    await localLedgerAdmin(c.env.DB).reset();
     return c.json({ cleared: true });
   });
 
@@ -33,7 +36,7 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
     if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 0) {
       return errorResponse(new ApiError("validation_failed", "microdollars must be a whole, non-negative number"));
     }
-    await c.env.DB.prepare("INSERT OR REPLACE INTO dev_ledger (payer, balance) VALUES (?, ?)").bind(c.req.param("payer"), amount).run();
+    await localLedgerAdmin(c.env.DB).setBalance(c.req.param("payer"), amount);
     return c.json({ payer: c.req.param("payer"), balance: amount });
   });
 }

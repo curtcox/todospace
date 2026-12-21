@@ -4,6 +4,7 @@ import { computeCid } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { ApiError } from "../src/errors.ts";
 import { providers } from "../src/providers/index.ts";
+import { localLedgerAdmin } from "../src/providers/local.ts";
 import { isPrivateHost, providerFetch } from "../src/providers/http.ts";
 import { d1Recorder } from "../src/providers/recorder.ts";
 
@@ -46,8 +47,7 @@ describe("the local ledger", () => {
     await ledger.commit("r2", 20); // 60 back
     expect(await ledger.reserve({ payer: "acct_b", id: "r4", sku: "lease", microdollars: 80 })).toEqual({ ok: true });
     await ledger.release("r4"); // 80 back
-    const row = await testEnv.DB.prepare("SELECT balance FROM dev_ledger WHERE payer = 'acct_b'").first<{ balance: number }>();
-    expect(row?.balance).toBe(80);
+    expect(await localLedgerAdmin(testEnv.DB).balance("acct_b")).toBe(80);
   });
 
   it("treats a repeated reservation id as the same reservation", async () => {
@@ -55,8 +55,7 @@ describe("the local ledger", () => {
     const { ledger } = providers(testEnv);
     await ledger.reserve({ payer: "acct_c", id: "r5", sku: "lease", microdollars: 60 });
     expect(await ledger.reserve({ payer: "acct_c", id: "r5", sku: "lease", microdollars: 60 })).toEqual({ ok: true });
-    const row = await testEnv.DB.prepare("SELECT balance FROM dev_ledger WHERE payer = 'acct_c'").first<{ balance: number }>();
-    expect(row?.balance).toBe(40);
+    expect(await localLedgerAdmin(testEnv.DB).balance("acct_c")).toBe(40);
   });
 
   it("refuses to settle above the reservation", async () => {
@@ -86,8 +85,10 @@ describe("dev routes", () => {
     expect(only.recordings).toEqual([]);
     expect((await SELF.fetch("https://todospace.test/dev/recordings?provider=nope")).status).toBe(422);
     expect((await SELF.fetch("https://todospace.test/dev/ledger/x", { method: "PUT", body: JSON.stringify({ microdollars: -1 }) })).status).toBe(422);
+    await localLedgerAdmin(testEnv.DB).setBalance("acct_e", 5);
     await SELF.fetch("https://todospace.test/dev/recordings", { method: "DELETE" });
     expect(((await (await SELF.fetch("https://todospace.test/dev/recordings")).json()) as { recordings: unknown[] }).recordings).toEqual([]);
+    expect(await localLedgerAdmin(testEnv.DB).balance("acct_e")).toBeNull();
   });
 });
 

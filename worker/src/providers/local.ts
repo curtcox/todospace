@@ -1,6 +1,7 @@
 // Local stand-ins (PLAN §6.3): no accounts, no network. Each records what it would have done.
 // The local ledger allows everything unless a payer has a balance set (PUT /dev/ledger/{payer}),
-// so tests and local runs can see an allowance run out.
+// so tests and local runs can see an allowance run out. This file owns the dev_ledger and
+// dev_reservations tables: everything else reaches them through localLedgerAdmin.
 import { computeCid } from "@todospace/spec";
 import type { Recorder } from "./recorder.ts";
 import type { Content, Ledger, Messaging, Scheduler } from "./types.ts";
@@ -41,6 +42,32 @@ export function localLedger(db: D1Database, rec: Recorder): Ledger {
         db.prepare("UPDATE dev_ledger SET balance = balance + ? WHERE payer = ?").bind(res.microdollars, res.payer),
       ]);
       await rec.record("ledger", "release", { id });
+    },
+  };
+}
+
+/** Local mode's controls for the pretend ledger: the /dev routes and tests use these, never its tables. */
+export interface LocalLedgerAdmin {
+  /** Give a payer this many micro-dollars; payers without a balance are unlimited. */
+  setBalance(payer: string, microdollars: number): Promise<void>;
+  /** A payer's balance, or null when it is unlimited. */
+  balance(payer: string): Promise<number | null>;
+  /** Forget every balance and reservation. */
+  reset(): Promise<void>;
+}
+
+export function localLedgerAdmin(db: D1Database): LocalLedgerAdmin {
+  return {
+    async setBalance(payer, microdollars) {
+      if (!Number.isInteger(microdollars) || microdollars < 0) throw new Error("balances are whole, non-negative micro-dollars");
+      await db.prepare("INSERT OR REPLACE INTO dev_ledger (payer, balance) VALUES (?, ?)").bind(payer, microdollars).run();
+    },
+    async balance(payer) {
+      const row = await db.prepare("SELECT balance FROM dev_ledger WHERE payer = ?").bind(payer).first<{ balance: number }>();
+      return row?.balance ?? null;
+    },
+    async reset() {
+      await db.batch([db.prepare("DELETE FROM dev_ledger"), db.prepare("DELETE FROM dev_reservations")]);
     },
   };
 }
