@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-21
-- **Phase:** 0 (scaffold) done; architecture cleanup next, then 1 (core queue).
+- **Phase:** 0 (scaffold) and the architecture cleanup done; 1 (core queue) next, with the checks that would have caught the cleanup's issues.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -86,8 +86,9 @@ boundary is kept only by convention. Do these before phase 1 multiplies them.
 - [x] The error schema and the service's description written once ^shared-text who:claude needs:ts done:2026-12-21
   spec/src/openapi.ts writes the Error schema by hand beside ErrorBody, and the service and auth descriptions are repeated in openapi.ts and llms.txt.
   Done: spec/src/errors.ts declares ERROR_BODY_SCHEMA, which OpenAPI publishes and ErrorBody is inferred from; worker/test/app.test.ts validates real error replies against it. spec/src/about.ts holds the service and auth summaries, the untrusted-text warning and the discovery paths that http.ts serves; llmsTxt moved to spec/src/llms.ts beside openApi.
-- [/] The UI's fetch rule names a file that exists ^ui-fetch-rule who:claude needs:ts
+- [x] The UI's fetch rule names a file that exists ^ui-fetch-rule who:claude needs:ts done:2026-12-21
   eslint.config.mjs exempts ui/src/transport.ts, which does not exist, while AGENTS.md says the UI calls operations through spec's client. Make them agree.
+  Done: eslint.config.mjs no longer exempts the missing ui/src/transport.ts; fetch is refused everywhere in ui/src, and the message points to spec's createClient, which takes the headers and fetch the UI needs (checked with a throwaway file calling fetch: lint fails).
 
 ## Checks that would have caught these
 

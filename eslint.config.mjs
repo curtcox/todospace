@@ -27,7 +27,7 @@ const envComparison = [
 const uiBareFetch = [
   {
     selector: "CallExpression[callee.name='fetch']",
-    message: "AGENTS.md (One operation list): the UI calls operations through ui/src/transport.ts.",
+    message: "AGENTS.md (One operation list): the UI calls operations through @todospace/spec's createClient (pass it headers or fetch; never call fetch here).",
   },
 ];
 
@@ -60,7 +60,6 @@ export default tseslint.config(
   },
   {
     files: ["ui/src/**/*.{ts,tsx}"],
-    ignores: ["ui/src/transport.ts"],
     rules: { "no-restricted-syntax": ["error", ...uiBareFetch] },
   },
 );
