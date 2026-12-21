@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../src/cli.ts";
-import { INSTANCE_SCHEMA_PATH, instanceSchemaText, parseJsonc, REPO_ROOT } from "../src/instance.ts";
+import { parseJsonc } from "@todospace/spec";
+import { INSTANCE_SCHEMA_PATH, instanceSchemaText, REPO_ROOT } from "../src/instance.ts";
 
 const EXAMPLE = join(REPO_ROOT, "examples/instance.example.json");
 

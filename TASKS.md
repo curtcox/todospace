@@ -80,9 +80,10 @@ boundary is kept only by convention. Do these before phase 1 multiplies them.
 - [x] Closed sets in SQL CHECK constraints tested against spec ^sql-closed-sets who:claude needs:ts,tests done:2026-12-21
   dev_recordings.provider repeats PROVIDER_KINDS, and the reservation states exist only in SQL. Declare the states once and add the test PLAN §14 promises, so ^schema starts with it.
   Done: RESERVATION_STATES in spec/src/providers.ts; the local ledger binds typed states instead of writing them into SQL. worker/test/closed-sets.test.ts compares every CHECK (… IN …) in the migrations with its spec set and fails on a CHECK with no entry (checked by dropping a value from a migration). ^schema adds its columns to SPEC_SETS there.
-- [/] run_worker_first tested against the app's routes ^worker-first who:claude needs:tests
+- [x] run_worker_first tested against the app's routes ^worker-first who:claude needs:tests done:2026-12-21
   worker/wrangler.jsonc lists /v1/*, /mcp, /dev/*, /llms.txt and /health a second time. A test fails when createApp registers a top-level route the list misses.
-- [ ] The error schema and the service's description written once ^shared-text who:claude needs:ts
+  Done: worker/test/routes.test.ts fails when the app registers a route wrangler.jsonc's run_worker_first does not reach (checked by dropping /llms.txt). vitest.config.ts passes the list in as TEST_RUN_WORKER_FIRST; parseJsonc moved from the CLI to spec/src/jsonc.ts so both use one parser.
+- [/] The error schema and the service's description written once ^shared-text who:claude needs:ts
   spec/src/openapi.ts writes the Error schema by hand beside ErrorBody, and the service and auth descriptions are repeated in openapi.ts and llms.txt.
 - [ ] The UI's fetch rule names a file that exists ^ui-fetch-rule who:claude needs:ts
   eslint.config.mjs exempts ui/src/transport.ts, which does not exist, while AGENTS.md says the UI calls operations through spec's client. Make them agree.

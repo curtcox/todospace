@@ -2,33 +2,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { instanceJsonSchema, renderWrangler, validateInstance, type Instance, type RenderPaths, type WranglerBase } from "@todospace/spec";
+import { instanceJsonSchema, parseJsonc, renderWrangler, validateInstance, type Instance, type RenderPaths, type WranglerBase } from "@todospace/spec";
 import type { Io } from "./io.ts";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const WORKER = join(REPO_ROOT, "worker");
 export const INSTANCE_SCHEMA_PATH = join(REPO_ROOT, "spec", "instance.schema.json");
-
-/** Parse JSON with // and /* comments and trailing commas (wrangler.jsonc), leaving strings alone. */
-export function parseJsonc(text: string): unknown {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]!;
-    if (c === '"') {
-      let j = i + 1;
-      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
-      out += text.slice(i, j + 1);
-      i = j;
-    } else if (c === "/" && text[i + 1] === "/") {
-      while (i < text.length && text[i] !== "\n") i++;
-      out += "\n";
-    } else if (c === "/" && text[i + 1] === "*") {
-      i = text.indexOf("*/", i + 2) + 1;
-      if (i === 0) break;
-    } else out += c;
-  }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
-}
 
 export function readInstance(file: string): Instance {
   let value: unknown;

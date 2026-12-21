@@ -9,6 +9,7 @@ export * from "./environments.ts";
 export * from "./client.ts";
 export * from "./errors.ts";
 export * from "./instance.ts";
+export * from "./jsonc.ts";
 export * from "./openapi.ts";
 export * from "./operations.ts";
 export * from "./providers.ts";
