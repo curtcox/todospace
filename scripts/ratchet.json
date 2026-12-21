@@ -1,7 +1,7 @@
 {
-  "typeAssertions": 15,
+  "typeAssertions": 16,
   "nonNullAssertions": 10,
-  "suppressions": 7,
+  "suppressions": 8,
   "acceptedRepeats": 3,
-  "closedSetCoincidences": 2
+  "closedSetCoincidences": 3
 }

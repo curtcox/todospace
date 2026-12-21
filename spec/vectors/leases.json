@@ -1,0 +1,34 @@
+{
+  "about": "Leases (PLAN §5.6), under the default lease policy unless a case gives one. terms: ttl_s is the estimate's p90 hours × 3600 × factor (a lone p50 gets p90 = 2 × p50), rounded and clamped to [min_s, max_s], or default_s with no estimate; heartbeat_every_s is a third of it. refusals: why a call naming a lease and fence is refused, or null; the worker is checked first, then the fence, then expiry (a lease expires at expires_at itself). expiry: leases past expires_at, earliest first. backoff: the wait after the n-th expiry or failure, backoff_base_s doubling, capped at backoff_max_s. Times are ms since the epoch.",
+  "defaults": { "factor": 2, "min_s": 300, "max_s": 28800, "default_s": 3600, "backoff_base_s": 60, "backoff_max_s": 3600 },
+  "terms": [
+    { "name": "no estimate", "est": {}, "ttl_s": 3600, "heartbeat_every_s": 1200 },
+    { "name": "p90 × factor", "est": { "p50": 0.5, "p90": 1 }, "ttl_s": 7200, "heartbeat_every_s": 2400 },
+    { "name": "a lone p50 gets the default spread", "est": { "p50": 0.5 }, "ttl_s": 7200, "heartbeat_every_s": 2400 },
+    { "name": "clamped up to the minimum", "est": { "p90": 0.01 }, "ttl_s": 300, "heartbeat_every_s": 100 },
+    { "name": "clamped down to the maximum", "est": { "p90": 40 }, "ttl_s": 28800, "heartbeat_every_s": 9600 },
+    { "name": "a policy's own factor", "est": { "p90": 1 }, "policy": { "factor": 1.5 }, "ttl_s": 5400, "heartbeat_every_s": 1800 }
+  ],
+  "refusals": [
+    { "name": "the holder, with the current fence, in time", "lease": { "worker": "ana", "fence": 3, "expires_at": 2000 }, "call": { "actor": "ana", "fence": 3 }, "now": 1999, "refusal": null },
+    { "name": "no live lease", "lease": null, "call": { "actor": "ana", "fence": 3 }, "now": 1000, "refusal": "no_lease" },
+    { "name": "an older fence", "lease": { "worker": "ana", "fence": 3, "expires_at": 2000 }, "call": { "actor": "ana", "fence": 2 }, "now": 1000, "refusal": "stale_fence" },
+    { "name": "someone else's lease", "lease": { "worker": "ana", "fence": 3, "expires_at": 2000 }, "call": { "actor": "bo", "fence": 3 }, "now": 1000, "refusal": "not_your_lease" },
+    { "name": "expired, before the alarm has run", "lease": { "worker": "ana", "fence": 3, "expires_at": 2000 }, "call": { "actor": "ana", "fence": 3 }, "now": 2000, "refusal": "expired" }
+  ],
+  "expiry": [
+    {
+      "name": "only those past expires_at, earliest first",
+      "now": 2000,
+      "leases": [{ "id": "l1", "expires_at": 2500 }, { "id": "l2", "expires_at": 2000 }, { "id": "l3", "expires_at": 1500 }],
+      "expired": ["l3", "l2"]
+    }
+  ],
+  "backoff": [
+    { "n": 1, "delay_s": 60 },
+    { "n": 2, "delay_s": 120 },
+    { "n": 4, "delay_s": 480 },
+    { "n": 7, "delay_s": 3600 },
+    { "n": 20, "delay_s": 3600 }
+  ]
+}

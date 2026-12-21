@@ -12,7 +12,8 @@
       "worker": "The worker/ folder, not the worker role."
     },
     "worker/src/providers/local.ts": {
-      "commit": "The local ledger's recorded commit action, not an evidence kind."
+      "commit": "The local ledger's recorded commit action, not an evidence kind.",
+      "release": "The local ledger's recorded release action, not the release operation."
     }
   }
 }

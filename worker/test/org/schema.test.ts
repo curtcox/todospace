@@ -1,9 +1,9 @@
 // The organization's Durable Object: its schema is applied once, in full, and enforces its sets.
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { OrgDO } from "../src/durable/organization.ts";
-import type { Env } from "../src/env.ts";
-import { ORG_MIGRATIONS, ORG_TABLES, migrate } from "../src/org/schema.ts";
+import type { OrgDO } from "../../src/durable/organization.ts";
+import type { Env } from "../../src/env.ts";
+import { ORG_MIGRATIONS, ORG_TABLES, migrate } from "../../src/org/schema.ts";
 
 const orgs = (env as unknown as Env).ORG;
 const fresh = () => orgs.get(orgs.idFromName(`org_${crypto.randomUUID()}`));

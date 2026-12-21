@@ -138,8 +138,9 @@ fixes what it flags, or after.
 - [x] Readiness: unmet-dependency counts, cycle refusal, parts inherit dependencies ^readiness who:claude needs:ts,tests after:schema done:2026-12-21
   PLAN §5.2. Vectors in spec/vectors/readiness.json.
   Done: the definition is pure, in worker/src/analysis/readiness.ts (readiness: unmet counts, ready/blocked/later views, rollups; findCycle over prerequisites, inherited prerequisites and decomposed-to-part waits, expanding an edge added to a parent to its parts). It is checked against spec/vectors/readiness.json (6 readiness cases, 6 cycle cases; a cycle vector says only whether adding is cyclic, and the test checks any reported path is a real one). The OrgDO keeps the counts incrementally in worker/src/org/graph.ts: insertTasks (keys or ids, parts only under a decomposed task, inherited edges copied as rows marked via, cycles refused and rolled back), finishTask (done or cancelled satisfy; waiters decremented; parents roll up), decompose. checkGraph is the nightly full check (PLAN §5.0); a 120-step random history agrees with it, and dropping the waiter update fails three tests. A dependency-cruiser rule keeps analysis/ pure.
-- [ ] Leases with fences, heartbeats and expiry by DO alarm ^leases who:claude needs:ts,tests after:schema
+- [x] Leases with fences, heartbeats and expiry by DO alarm ^leases who:claude needs:ts,tests after:schema done:2026-12-21
   PLAN §5.6. Vectors for stale-fence refusal and expiry.
+  Pure terms, refusals and backoff in worker/src/analysis/leases.ts (vectors in spec/vectors/leases.json); the object's side in worker/src/org/leases.ts; heartbeat and release operations forward to the OrgDO, which replies in JSON text and sets its alarm for the next expiry after each call. Tests in worker/test/org/, which now owns the organization's tables with worker/src/org/.
 - [ ] ask_for_work with its closed set of outcomes, WIP limits and resuming held leases ^ask who:claude needs:ts,tests after:readiness,leases,typed-ctx,wire
   PLAN §3.1 and §5.7. Long-poll with wait_s.
 - [ ] report_done (done, decomposed, failed) and report_needed, idempotent ^report who:claude needs:ts,tests after:ask

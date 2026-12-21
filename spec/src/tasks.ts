@@ -39,6 +39,29 @@ export type ValueCurveKind = (typeof VALUE_CURVE_KINDS)[number];
 /** A task's value curve unless its reporter gives one: constant value, gently aging. */
 export const DEFAULT_VALUE_CURVE: { kind: ValueCurveKind } = { kind: "standard" };
 
+/** A single-point estimate gets this spread: p90 = p50 × ratio (PLAN §2.4). */
+export const DEFAULT_P90_RATIO = 2;
+
+/**
+ * Lease terms an organization's lease policy can change (PLAN §5.6): the time-to-live is the
+ * estimate's p90 × factor, clamped, or default_s with no estimate; a worker heartbeats three times
+ * per time-to-live. After an expiry or a failure the task waits backoff_base_s, doubling with each
+ * one, up to backoff_max_s.
+ */
+export const LEASE_POLICY_DEFAULTS = {
+  factor: 2,
+  min_s: 300,
+  max_s: 8 * 3600,
+  default_s: 3600,
+  backoff_base_s: 60,
+  backoff_max_s: 3600,
+} as const;
+export type LeasePolicy = { -readonly [K in keyof typeof LEASE_POLICY_DEFAULTS]: number };
+
+/** Why a lease call is refused (PLAN §3.3: a stale fence gets lease_lost). */
+export const LEASE_REFUSALS = ["no_lease", "stale_fence", "expired", "not_your_lease"] as const;
+export type LeaseRefusal = (typeof LEASE_REFUSALS)[number];
+
 /** Importance on the small closed scale (PLAN §2.3). */
 export const IMPORTANCE = { min: 1, max: 5, default: 3 } as const;
 

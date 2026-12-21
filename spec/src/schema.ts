@@ -72,6 +72,9 @@ export const s = {
 
 export interface SchemaProblem { path: string; message: string }
 
+/** A value JSON can carry: what operations return. */
+export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue | undefined };
+
 /** A JSON object: not null, not a list. */
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 

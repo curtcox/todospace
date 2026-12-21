@@ -3,8 +3,11 @@
 // compile (AGENTS.md: one operation list).
 import type { KnownOperation } from "@todospace/spec";
 import { whoami } from "./meta.ts";
+import { orgHandler } from "./org.ts";
 import type { HandlersFor } from "./types.ts";
 
 export const HANDLERS: HandlersFor<KnownOperation> = {
   whoami,
+  heartbeat: orgHandler("heartbeat"),
+  release: orgHandler("release"),
 };

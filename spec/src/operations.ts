@@ -4,6 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type Schema } from "./schema.ts";
 import type { Scope } from "./actions.ts";
+import { ID_PREFIXES, type IdKind } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /** One operation. I is its input's type, read from its schema; P whether it is public. */
@@ -34,6 +35,11 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
 export const defineOperation = <N extends string, I, P extends boolean = false>(o: Operation<N, I, P>): Operation<N, I, P> => o;
 const op = defineOperation;
 
+/** An id of the given kind: its prefix and a ULID (or, for organizations until the directory exists, a name). */
+const id = (kind: IdKind, description: string) => s.str({ pattern: `^${ID_PREFIXES[kind]}[0-9A-Za-z_-]{1,64}$`, description });
+const organization = id("organization", "The organization");
+const lease = { organization, lease: id("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
+
 export const OPERATIONS = [
   // ---- Meta
   op({
@@ -47,12 +53,35 @@ export const OPERATIONS = [
     readOnly: true,
     webmcp: true,
   }),
+
+  // ---- Worker (PLAN §3)
+  op({
+    name: "heartbeat",
+    method: "POST",
+    path: "/v1/organizations/{organization}/leases/{lease}/heartbeat",
+    summary: "Extend a lease: it lasts its time-to-live from now. Send one every heartbeat_every_s",
+    scope: "work:ask",
+    input: s.obj({ ...lease, "progress?": s.num({ minimum: 0, maximum: 1, description: "How far along, 0 to 1" }), "note?": s.str({ maxLength: 2000 }) }),
+    tags: ["work"],
+  }),
+  op({
+    name: "release",
+    method: "POST",
+    path: "/v1/organizations/{organization}/leases/{lease}/release",
+    summary: "Give a leased task back without failing it; it is open again at once",
+    scope: "work:ask",
+    input: s.obj({ ...lease, "reason?": s.str({ maxLength: 2000 }) }),
+    tags: ["work"],
+  }),
 ] as const;
 
 export type KnownOperation = (typeof OPERATIONS)[number];
 export type OperationName = KnownOperation["name"];
 /** The validated input of a named operation. */
 export type InputOf<N extends OperationName> = Infer<Extract<KnownOperation, { name: N }>["input"]>;
+
+/** Operations on one organization: their input names it, and its Durable Object runs them. */
+export type OrgOperationName = { [N in OperationName]: InputOf<N> extends { organization: string } ? N : never }[OperationName];
 
 export const OPERATION_BY_NAME: ReadonlyMap<string, Operation> = new Map(OPERATIONS.map((o) => [o.name, o]));
 

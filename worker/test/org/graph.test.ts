@@ -2,11 +2,11 @@
 // (worker/src/analysis/readiness.ts), through the full graph check.
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { OrgDO } from "../src/durable/organization.ts";
-import type { Env } from "../src/env.ts";
-import { readiness } from "../src/analysis/readiness.ts";
-import { OrgDb, type OrgCall } from "../src/org/db.ts";
-import { checkGraph, decompose, finishTask, insertTasks, snapshot } from "../src/org/graph.ts";
+import type { OrgDO } from "../../src/durable/organization.ts";
+import type { Env } from "../../src/env.ts";
+import { readiness } from "../../src/analysis/readiness.ts";
+import { OrgDb, type OrgCall } from "../../src/org/db.ts";
+import { checkGraph, decompose, finishTask, insertTasks, snapshot } from "../../src/org/graph.ts";
 
 const orgs = (env as unknown as Env).ORG;
 

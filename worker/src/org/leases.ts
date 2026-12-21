@@ -1,0 +1,150 @@
+// Leases inside the organization (PLAN §5.6): one live lease per task, each with a fresh fence;
+// every call on a lease checks its fence; heartbeats extend it; expired ones return their task to
+// open after a backoff. Each lease is an attempt, kept after the lease ends. The rules themselves
+// are worker/src/analysis/leases.ts.
+import type { AttemptOutcome, LeaseRefusal } from "@todospace/spec";
+import { expired, leaseTerms, refuseLease, retryDelay_s, type LeaseTerms } from "../analysis/leases.ts";
+import { ApiError } from "../errors.ts";
+import type { OrgCall, OrgDb } from "./db.ts";
+import { newId } from "./ids.ts";
+import { leasePolicy } from "./policies.ts";
+
+export interface Lease {
+  id: string;
+  task_id: string;
+  worker: string;
+  fence: number;
+  issued_at: number;
+  heartbeat_at: number;
+  expires_at: number;
+}
+
+/** What a worker is told about its lease (PLAN §3.1). */
+export type LeaseGrant = {
+  id: string;
+  fence: number;
+  expires_at: string;
+  heartbeat_every_s: number;
+};
+
+const LEASE_COLUMNS = "id, task_id, worker, fence, issued_at, heartbeat_at, expires_at";
+const MESSAGES: Record<LeaseRefusal, string> = {
+  no_lease: "this lease has ended",
+  stale_fence: "a newer lease on this task exists",
+  expired: "this lease has expired",
+  not_your_lease: "this lease belongs to another worker",
+};
+
+export const findLease = (db: OrgDb, id: string): Lease | null => db.one<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE id = ?`, id) ?? null;
+
+/** The live lease a call names, or the refusal: lease_lost (PLAN §3.3), or forbidden for another worker's. */
+export function requireLease(db: OrgDb, call: OrgCall, id: string, fence: number): Lease {
+  const lease = findLease(db, id);
+  const refusal = refuseLease(lease, { fence, actor: call.actor }, call.now);
+  if (refusal === null && lease !== null) return lease;
+  const reason = refusal ?? "no_lease";
+  throw new ApiError(reason === "not_your_lease" ? "forbidden" : "lease_lost", MESSAGES[reason], { reason, lease: id });
+}
+
+function terms(db: OrgDb, taskId: string): LeaseTerms {
+  const est = db.one<{ p50: number | null; p90: number | null }>("SELECT est_p50_h AS p50, est_p90_h AS p90 FROM tasks WHERE id = ?", taskId);
+  return leaseTerms(est ?? {}, leasePolicy(db));
+}
+
+export const grantOf = (lease: Pick<Lease, "id" | "fence" | "expires_at">, t: LeaseTerms): LeaseGrant => ({
+  id: lease.id,
+  fence: lease.fence,
+  expires_at: new Date(lease.expires_at).toISOString(),
+  heartbeat_every_s: t.heartbeat_every_s,
+});
+
+/** Lease an open task to the calling worker: a fresh fence, and a new attempt. */
+export function issueLease(db: OrgDb, call: OrgCall, taskId: string): LeaseGrant {
+  const task = db.one<{ fence: number; attempts: number }>("SELECT fence, attempts FROM tasks WHERE id = ? AND state = 'open'", taskId);
+  if (task === undefined) throw new ApiError("conflict", `${taskId} is not open`, { reason: "not_open" });
+  const t = terms(db, taskId);
+  const lease = { id: newId("lease", call.now), fence: task.fence + 1, expires_at: call.now + t.ttl_s * 1000 };
+  db.run("UPDATE tasks SET state = 'leased', fence = ?, attempts = attempts + 1, updated_at = ?, version = version + 1 WHERE id = ?", lease.fence, call.now, taskId);
+  db.run(`INSERT INTO leases (${LEASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`, lease.id, taskId, call.actor, lease.fence, call.now, call.now, lease.expires_at);
+  db.run(
+    "INSERT INTO attempts (lease_id, task_id, worker, number, fence, started_at) VALUES (?, ?, ?, ?, ?, ?)",
+    lease.id,
+    taskId,
+    call.actor,
+    task.attempts + 1,
+    lease.fence,
+    call.now,
+  );
+  db.event(call, "lease.issued", taskId, { lease: lease.id, fence: lease.fence, expires_at: lease.expires_at });
+  return grantOf(lease, t);
+}
+
+/** Extend a lease by its time-to-live from now (PLAN §3.2). */
+export function heartbeat(db: OrgDb, call: OrgCall, id: string, fence: number, progress?: { progress?: number; note?: string }): LeaseGrant {
+  const lease = requireLease(db, call, id, fence);
+  const t = terms(db, lease.task_id);
+  const expires_at = call.now + t.ttl_s * 1000;
+  db.run("UPDATE leases SET heartbeat_at = ?, expires_at = ? WHERE id = ?", call.now, expires_at, id);
+  db.event(call, "lease.extended", lease.task_id, { lease: id, expires_at, ...progress });
+  return grantOf({ ...lease, expires_at }, t);
+}
+
+export interface AttemptReport {
+  effort_h?: number;
+  notes?: string;
+  evidence?: unknown;
+  failure?: unknown;
+}
+
+/** End a lease: it is no longer live, and its attempt records how it ended. The caller moves the task on. */
+export function endLease(db: OrgDb, call: OrgCall, lease: Lease, outcome: AttemptOutcome, report: AttemptReport = {}): void {
+  db.run("DELETE FROM leases WHERE id = ?", lease.id);
+  db.run(
+    "UPDATE attempts SET ended_at = ?, outcome = ?, effort_h = ?, notes = ?, evidence_json = ?, failure_json = ? WHERE lease_id = ?",
+    call.now,
+    outcome,
+    report.effort_h ?? null,
+    report.notes ?? null,
+    report.evidence === undefined ? null : JSON.stringify(report.evidence),
+    report.failure === undefined ? null : JSON.stringify(report.failure),
+    lease.id,
+  );
+}
+
+/** Back to open; after an expiry or a failure, not before the backoff for that many (PLAN §5.6). */
+export function reopen(db: OrgDb, call: OrgCall, taskId: string, opts: { backoff: boolean }): void {
+  let notBefore: number | null = null;
+  if (opts.backoff) {
+    const n = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM attempts WHERE task_id = ? AND outcome IN ('expired', 'failed')", taskId)?.n ?? 1;
+    notBefore = call.now + retryDelay_s(n, leasePolicy(db)) * 1000;
+  }
+  db.run("UPDATE tasks SET state = 'open', not_before = ?, updated_at = ?, version = version + 1 WHERE id = ?", notBefore, call.now, taskId);
+}
+
+/** Give a task back without failing it (PLAN §3.2). */
+export function releaseLease(db: OrgDb, call: OrgCall, id: string, fence: number, reason?: string): { released: true } {
+  const lease = requireLease(db, call, id, fence);
+  endLease(db, call, lease, "released", { notes: reason });
+  reopen(db, call, lease.task_id, { backoff: false });
+  db.event(call, "lease.released", lease.task_id, { lease: id, ...(reason !== undefined ? { reason } : {}) });
+  return { released: true };
+}
+
+/** Expire every lease past its time (the object's alarm runs this). Returns the expired lease ids. */
+export function expireLeases(db: OrgDb, call: OrgCall): string[] {
+  const live = db.all<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE expires_at <= ?`, call.now);
+  const ids = expired(live, call.now);
+  for (const id of ids) {
+    const lease = live.find((l) => l.id === id);
+    if (lease === undefined) continue;
+    endLease(db, call, lease, "expired");
+    reopen(db, call, lease.task_id, { backoff: true });
+    db.event(call, "lease.expired", lease.task_id, { lease: id, worker: lease.worker });
+  }
+  return ids;
+}
+
+/** When the next lease expires, for the object's alarm; null with none live. */
+export function nextExpiry(db: OrgDb): number | null {
+  return db.one<{ at: number | null }>("SELECT MIN(expires_at) AS at FROM leases")?.at ?? null;
+}

@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 import todospace from "./scripts/eslint/rules.mjs";
 
 /** The organization's own tables (worker/src/org/schema.ts): only the code its Durable Object runs, and the schema's test. */
-const ORG_TABLE_OWNERS = ["worker/src/org/", "worker/test/org-schema.test.ts"];
+const ORG_TABLE_OWNERS = ["worker/src/org/", "worker/test/org/"];
 
 /** Each table and the module (or folder) whose SQL may name it (docs/checks.md: ownership). */
 const TABLE_OWNERS = {
