@@ -2,6 +2,7 @@
 // (AGENTS.md: environment checks), never by comparing ENVIRONMENT directly; what each environment
 // allows is declared in @todospace/spec (environments.ts).
 import { RENDERED_VARS, environmentDefinition, type Environment, type ProviderVars } from "@todospace/spec";
+import type { OrgDO } from "./durable/organization.ts";
 
 /** Which implementation backs each outside service comes from ProviderVars (LEDGER_PROVIDER and the rest; default local). */
 export interface Env extends ProviderVars {
@@ -9,6 +10,8 @@ export interface Env extends ProviderVars {
   PUBLIC_URL: string;
   /** The global directory (PLAN §6.1). */
   DB: D1Database;
+  /** One Durable Object per organization, named by its id (PLAN §6.1). */
+  ORG: DurableObjectNamespace<OrgDO>;
   ASSETS?: Fetcher;
   /** The DBA account that may claim a deployed instance (rendered from its instance file). */
   OWNER_DBA_ACCOUNT?: string;

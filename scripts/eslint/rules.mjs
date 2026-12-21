@@ -9,24 +9,30 @@ const repoPath = (context) => relative(context.cwd, context.filename).split(sep)
 /** @param {string} table */
 const namedInSql = (table) => new RegExp(`\\b(?:FROM|INTO|UPDATE|TABLE|JOIN)\\s+${table}\\b`, "i");
 
+/** @param {string} file @param {string} owner a file, or a folder ending in / */
+const owns = (file, owner) => (owner.endsWith("/") ? file.startsWith(owner) : file === owner);
+
 /**
- * Each D1 table's SQL lives in one module; everything else reaches the table through it.
- * Options: { table: owning file }. Only text where SQL names a table counts, so a module or test
- * named like a table is not flagged.
+ * Each table's SQL lives in its owning module (or folder); everything else reaches the table
+ * through it. Options: { table: owner or [owners] }, each owner a file or a folder ending in /.
+ * Only text where SQL names a table counts, so a module or test named like a table is not flagged.
  * @type {import("eslint").Rule.RuleModule}
  */
 const tableOwner = {
   meta: {
     type: "problem",
     docs: { description: "SQL naming a table appears only in that table's owning module" },
-    schema: [{ type: "object", additionalProperties: { type: "string" } }],
+    schema: [{ type: "object", additionalProperties: { anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] } }],
     messages: { owned: "table {{table}} is owned by {{owner}}: reach it through that module" },
   },
   create(context) {
-    /** @type {Record<string, string>} */
+    /** @type {Record<string, string | string[]>} */
     const owners = context.options[0] ?? {};
     const file = repoPath(context);
-    const tables = Object.entries(owners).filter(([, owner]) => owner !== file).map(([table, owner]) => ({ table, owner, re: namedInSql(table) }));
+    const tables = Object.entries(owners)
+      .map(([table, owner]) => ({ table, list: typeof owner === "string" ? [owner] : owner }))
+      .filter(({ list }) => !list.some((o) => owns(file, o)))
+      .map(({ table, list }) => ({ table, owner: list.join(" or "), re: namedInSql(table) }));
     /** @param {import("eslint").Rule.Node} node @param {string} text */
     const check = (node, text) => {
       for (const t of tables) if (t.re.test(text)) context.report({ node, messageId: "owned", data: { table: t.table, owner: t.owner } });

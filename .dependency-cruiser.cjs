@@ -37,6 +37,20 @@ module.exports = {
       to: { path: "^worker/src/vendor/" },
     },
     {
+      name: "org-only-through-its-object",
+      comment: "PLAN §6.1: an organization's data changes only inside its Durable Object, so the rest of the Worker calls it there (types may be shared).",
+      severity: "error",
+      from: { path: "^worker/src", pathNot: "^worker/src/(org|durable)/" },
+      to: { path: "^worker/src/org/", dependencyTypesNot: ["type-only"] },
+    },
+    {
+      name: "org-runs-inside-its-object",
+      comment: "PLAN §6.1: organization code runs inside its Durable Object, so it uses neither the HTTP app, the runner, auth nor providers.",
+      severity: "error",
+      from: { path: "^worker/src/org/" },
+      to: { path: "^worker/src/", pathNot: "^worker/src/(org|analysis)/|^worker/src/errors\\.ts$|^worker/src/respond\\.ts$" },
+    },
+    {
       name: "no-circular",
       comment: "Import cycles hide architecture (cloudmail found 15 late; PLAN §14).",
       severity: "error",

@@ -1,13 +1,18 @@
 {
   "repeats": {
     "strings": {
-      "worker": "Three unrelated meanings: the worker role (actions.ts ROLES), the Worker script name in instance collisions (instance.ts), and the worker/ folder (cli/src/instance.ts)."
+      "worker": "Three unrelated meanings: the worker role (actions.ts ROLES), the Worker script name in instance collisions (instance.ts), and the worker/ folder (cli/src/instance.ts).",
+      "released": "Two sets share the word: a ledger reservation state (providers.ts RESERVATION_STATES) and an attempt outcome (tasks.ts ATTEMPT_OUTCOMES).",
+      "commit": "Two meanings: an evidence kind (tasks.ts EVIDENCE_KINDS) and the local ledger's recorded commit action (providers/local.ts)."
     },
     "regexes": {}
   },
   "closedSetCoincidences": {
     "cli/src/instance.ts": {
       "worker": "The worker/ folder, not the worker role."
+    },
+    "worker/src/providers/local.ts": {
+      "commit": "The local ledger's recorded commit action, not an evidence kind."
     }
   }
 }

@@ -4,12 +4,16 @@ import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import tseslint from "typescript-eslint";
 import todospace from "./scripts/eslint/rules.mjs";
 
-/** Each D1 table and the one module whose SQL may name it (docs/checks.md: ownership). */
+/** The organization's own tables (worker/src/org/schema.ts): only the code its Durable Object runs, and the schema's test. */
+const ORG_TABLE_OWNERS = ["worker/src/org/", "worker/test/org-schema.test.ts"];
+
+/** Each table and the module (or folder) whose SQL may name it (docs/checks.md: ownership). */
 const TABLE_OWNERS = {
   idempotency: "worker/src/idempotency.ts",
   dev_recordings: "worker/src/providers/recorder.ts",
   dev_ledger: "worker/src/providers/local.ts",
   dev_reservations: "worker/src/providers/local.ts",
+  ...Object.fromEntries(["organization", "tasks", "edges", "leases", "attempts", "events", "alerts", "policies", "schema_migrations"].map((t) => [t, ORG_TABLE_OWNERS])),
 };
 /** Where the operation list becomes routes, and local mode's dev routes. */
 const ROUTE_FILES = ["worker/src/http.ts", "worker/src/dev.ts"];

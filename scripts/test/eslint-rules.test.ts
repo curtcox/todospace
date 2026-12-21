@@ -14,10 +14,14 @@ tester.run("table-owner", todospace.rules["table-owner"], {
     { code: `db.prepare("SELECT * FROM dev_ledger")`, filename: at("worker/src/providers/local.ts"), options: [{ dev_ledger: "worker/src/providers/local.ts" }] },
     { code: `import { x } from "./idempotency.ts"; describe("idempotency", () => {});`, filename: at("worker/src/run.ts"), options: [{ idempotency: "worker/src/idempotency.ts" }] },
     { code: "db.prepare(`DELETE FROM ${t}`)", filename: at("worker/test/setup.ts"), options: [{ dev_ledger: "worker/src/providers/local.ts" }] },
+    { code: `sql.exec("SELECT id FROM tasks")`, filename: at("worker/src/org/ask.ts"), options: [{ tasks: ["worker/src/org/", "worker/test/org.test.ts"] }] },
+    { code: `sql.exec("SELECT id FROM tasks")`, filename: at("worker/test/org.test.ts"), options: [{ tasks: ["worker/src/org/", "worker/test/org.test.ts"] }] },
   ],
   invalid: [
     { code: `db.prepare("INSERT OR REPLACE INTO dev_ledger (payer) VALUES (?)")`, filename: at("worker/src/dev.ts"), options: [{ dev_ledger: "worker/src/providers/local.ts" }], errors: [{ messageId: "owned" }] },
     { code: "db.prepare(`update dev_ledger set balance = 0`)", filename: at("worker/test/x.test.ts"), options: [{ dev_ledger: "worker/src/providers/local.ts" }], errors: [{ messageId: "owned" }] },
+    { code: `sql.exec("UPDATE tasks SET state = 'done'")`, filename: at("worker/src/ops/work.ts"), options: [{ tasks: ["worker/src/org/"] }], errors: [{ messageId: "owned", data: { table: "tasks", owner: "worker/src/org/" } }] },
+    { code: `sql.exec("SELECT id FROM tasks")`, filename: at("worker/src/organizer.ts"), options: [{ tasks: ["worker/src/org/"] }], errors: [{ messageId: "owned" }] },
   ],
 });
 

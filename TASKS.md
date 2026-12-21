@@ -130,8 +130,9 @@ fixes what it flags, or after.
 
 ## Phase 1. Core queue
 
-- [ ] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets
+- [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
   PLAN §2 and §6.1. Every closed set declared once in spec, with a test against SQL CHECK constraints.
+  Done: spec/src/tasks.ts declares the work model's closed sets (task states, attempt outcomes, edge kinds, value curves, failure classes, evidence kinds, alert states and severities, policy kinds, event types, id prefixes). worker/src/org/schema.ts holds the OrgDO's migrations, applied once at start in worker/src/durable/organization.ts (bound as ORG; rendered instances carry it, checked by wrangler deploy --dry-run). Tables: organization, tasks, edges, leases (live only, one per task), attempts (one per lease, with any late report), events, alerts, policies. CHECKs on the stable sets are tested against spec in closed-sets.test.ts; event types are typed but not CHECKed, since they grow and a CHECK changes only by rebuilding the log. Boundaries: only worker/src/org/ (and the schema test) may name these tables (table-owner now takes folders), other Worker code reaches org code only through its Durable Object, and org code imports no HTTP, runner, auth or providers (dependency-cruiser). No membership check yet: ^directory adds it.
 - [ ] Directory in D1: organizations, memberships, invitations ^directory who:claude needs:ts after:schema
 - [ ] Readiness: unmet-dependency counts, cycle refusal, parts inherit dependencies ^readiness who:claude needs:ts,tests after:schema
   PLAN §5.2. Vectors in spec/vectors/readiness.json.

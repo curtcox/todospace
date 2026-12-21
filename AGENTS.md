@@ -13,9 +13,10 @@ comes from devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md) and th
 spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, CLI, OpenAPI),
            wire.ts (how a call travels over HTTP: paths, query, body, reserved params), schema
            helpers, closed sets, errors.json, instance file schema, typed client
-worker/    the Worker: src/app.ts (dispatch from the operation list), src/run.ts (the operation
+worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
            runner), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
-           vendor behind an adapter), src/durable, test/ (Miniflare)
+           vendor behind an adapter), src/durable (one Durable Object per organization),
+           src/org (the code it runs: the only SQL on an organization's tables), test/ (Miniflare)
 ui/        Preact + signals website, built by Vite into worker/public
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)

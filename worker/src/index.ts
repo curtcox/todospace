@@ -3,6 +3,8 @@ import type { Env } from "./env.ts";
 import { createApp } from "./http.ts";
 import { HANDLERS } from "./ops/index.ts";
 
+export { OrgDO } from "./durable/organization.ts";
+
 export const app = createApp({ operations: OPERATIONS, handlers: HANDLERS });
 
 export default {
