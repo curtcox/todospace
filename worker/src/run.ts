@@ -1,5 +1,6 @@
 // The operation runner: the one path every call takes, whatever the surface (REST now, MCP next).
-// Authentication result in, then scope check, dry run, validation, idempotency and the handler.
+// Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
+// check of its reply.
 import { RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
 import { holds, type Principal } from "./auth/principal.ts";
 import type { Env } from "./env.ts";
@@ -21,6 +22,19 @@ export interface RunOptions {
 
 function refuseProblems(problems: SchemaProblem[]): void {
   if (problems.length) throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems });
+}
+
+/**
+ * A reply its schema does not allow is the server's mistake, not the caller's: it is never sent,
+ * in any environment, so clients can rely on the published schemas. A Response (restOnly
+ * operations) carries its own content.
+ */
+function checkReply(op: Operation, result: unknown): void {
+  if (result instanceof Response) return;
+  const { problems } = validate(op.reply, result);
+  if (problems.length) {
+    throw new ApiError("internal", `${op.name} produced a reply its schema does not allow`, { reason: "reply_invalid", problems });
+  }
 }
 
 export async function runOperation(op: Operation, handler: ErasedHandler, raw: Record<string, unknown>, o: RunOptions): Promise<unknown> {
@@ -53,6 +67,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   const ctx: OpCtx = { env: o.env, principal, now, dryRun, via: o.via, req: o.req };
   const result = await handler(ctx, value);
+  checkReply(op, result);
 
   if (keyed) await o.idempotency.put(principal.id, key, { operation: op.name, requestHash: hash, response: result }, now);
   return result;

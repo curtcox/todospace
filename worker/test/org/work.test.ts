@@ -8,6 +8,7 @@ import type { Env } from "../../src/env.ts";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { insertTasks, type NewTask } from "../../src/org/graph.ts";
 import { ensureOrganization } from "../../src/org/ops.ts";
+import { parseReply } from "./replies.ts";
 
 const orgs = (env as unknown as Env).ORG;
 const newOrg = () => `org_${crypto.randomUUID()}`;
@@ -28,8 +29,7 @@ type Ask = Omit<InputOf<"ask_for_work">, "organization">;
 async function ask(org: string, actor: string, input: Ask = {}): Promise<Record<string, unknown>> {
   const reply = await stubOf(org).run("ask_for_work", { org, actor, now: Date.now() }, { organization: org, ...input }, false);
   if (!reply.ok) throw new Error(reply.error.message);
-  const value: unknown = JSON.parse(reply.json);
-  return value as Record<string, unknown>;
+  return parseReply("ask_for_work", reply.json);
 }
 
 describe("ask_for_work", () => {

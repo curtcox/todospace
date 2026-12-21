@@ -2,17 +2,17 @@
 // before the real operations exist.
 import { env, createExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { acceptsDryRun, defineOperation as op, requestFor, s } from "@todospace/spec";
+import { acceptsDryRun, defineOperation as op, requestFor, s, type Operation } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { createApp } from "../src/http.ts";
 import type { HandlersFor } from "../src/ops/types.ts";
 
 const ops = [
-  op({ name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), tags: ["t"], readOnly: true }),
-  op({ name: "make_thing", method: "POST", path: "/v1/things", summary: "Make a thing", scope: "tasks:report", input: s.obj({ title: s.str({ minLength: 1 }), "count?": s.int() }), tags: ["t"], dryRun: true }),
-  op({ name: "rename_thing", method: "PATCH", path: "/v1/things/{id}", summary: "Rename", scope: "tasks:report", input: s.obj({ id: s.str(), title: s.str() }), tags: ["t"] }),
-  op({ name: "bump", method: "POST", path: "/v1/counters/{n}", summary: "Bump", scope: "tasks:report", input: s.obj({ n: s.int(), "by?": s.int() }), tags: ["t"], dryRun: true }),
-  op({ name: "ping", method: "GET", path: "/v1/ping", summary: "Ping", scope: null, public: true, input: s.obj({}), tags: ["t"], readOnly: true }),
+  op({ name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), reply: s.any(), tags: ["t"], readOnly: true }),
+  op({ name: "make_thing", method: "POST", path: "/v1/things", summary: "Make a thing", scope: "tasks:report", input: s.obj({ title: s.str({ minLength: 1 }), "count?": s.int() }), reply: s.any(), tags: ["t"], dryRun: true }),
+  op({ name: "rename_thing", method: "PATCH", path: "/v1/things/{id}", summary: "Rename", scope: "tasks:report", input: s.obj({ id: s.str(), title: s.str() }), reply: s.any(), tags: ["t"] }),
+  op({ name: "bump", method: "POST", path: "/v1/counters/{n}", summary: "Bump", scope: "tasks:report", input: s.obj({ n: s.int(), "by?": s.int() }), reply: s.any(), tags: ["t"], dryRun: true }),
+  op({ name: "ping", method: "GET", path: "/v1/ping", summary: "Ping", scope: null, public: true, input: s.obj({}), reply: s.obj({ pong: s.lit(true), who: s.nullable(s.str()) }), tags: ["t"], readOnly: true }),
 ] as const;
 type SampleOp = (typeof ops)[number];
 
@@ -52,6 +52,18 @@ describe("handler types (checked by pnpm typecheck)", () => {
       ping: async (ctx) => ctx.principal.id,
     };
     expect(Object.keys(typed)).toHaveLength(4);
+  });
+});
+
+describe("replies", () => {
+  it("are checked against the operation's reply schema: a reply it does not allow is never sent", async () => {
+    const ping = ops.find((o) => o.name === "ping")!;
+    // @ts-expect-error pong must be true: the reply's type comes from its schema
+    const app = createApp({ operations: [ping], handlers: { ping: async () => ({ pong: false, who: null }) } });
+    const res = await app.fetch(new Request("https://todospace.test/v1/ping"), env as unknown as Env, createExecutionContext());
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as { error: Record<string, unknown> };
+    expect(body.error).toMatchObject({ code: "internal", reason: "reply_invalid", problems: [{ path: "pong", message: "must be true" }] });
   });
 });
 
@@ -225,9 +237,10 @@ describe("idempotency", () => {
 });
 
 describe("the client and the REST surface agree (spec/src/wire.ts)", () => {
-  // Every handler echoes its input; built in a loop, so typed here by hand.
-  const echoHandlers = Object.fromEntries(ops.map((o) => [o.name, async (ctx: { dryRun: boolean }, input: unknown) => ({ input, dry_run: ctx.dryRun })])) as unknown as HandlersFor<SampleOp>;
-  const echo = createApp({ operations: ops, handlers: echoHandlers });
+  // Every handler echoes its input, so these operations are untyped and any reply is allowed.
+  const echoOps: Operation[] = ops.map((o) => ({ ...o, reply: s.any() }));
+  const echoHandlers: HandlersFor<Operation> = Object.fromEntries(ops.map((o) => [o.name, async (ctx: { dryRun: boolean }, input: unknown) => ({ input, dry_run: ctx.dryRun })]));
+  const echo = createApp({ operations: echoOps, handlers: echoHandlers });
   const cases: [string, Record<string, unknown>][] = [
     ["get_thing", { id: "a b/c?", n: 3, tags: ["x", "y"] }],
     ["get_thing", { id: "1" }],

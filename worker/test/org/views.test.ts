@@ -4,6 +4,7 @@ import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { OPEN_VIEWS, type InputOf, type OrgOperationName, type ReplyOf } from "@todospace/spec";
 import type { Env } from "../../src/env.ts";
+import { parseReply } from "./replies.ts";
 
 const orgs = (env as unknown as Env).ORG;
 const newOrg = () => `org_${crypto.randomUUID()}`;
@@ -13,7 +14,7 @@ type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends 
 async function call<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>): Promise<ReplyOf<N>> {
   const r = await orgs.get(orgs.idFromName(org)).run(name, { org, actor, now: Date.now() }, { organization: org, ...body }, false);
   if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
-  return JSON.parse(r.json) as ReplyOf<N>;
+  return parseReply(name, r.json);
 }
 
 /** Four tasks: a ready one in docs, a blocked one, a later one, and one leased by bot. */

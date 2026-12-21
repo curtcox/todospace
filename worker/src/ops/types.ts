@@ -1,4 +1,4 @@
-import type { Infer, KnownOperation, Operation, OperationName, ReplyOf } from "@todospace/spec";
+import type { Infer, KnownOperation, Operation, OperationName } from "@todospace/spec";
 import type { Env } from "../env.ts";
 import type { Principal } from "../auth/principal.ts";
 
@@ -21,15 +21,12 @@ export type Handler<I = never, C extends OpCtx = OpCtx, R = unknown> = (ctx: C, 
 /** A principal for every operation except public ones, which anonymous callers may use. */
 type CtxFor<O extends Operation> = true extends O["public"] ? OpCtx : OpCtx<Principal>;
 
-/** What a handler answers: its reply type (spec/src/replies.ts) for todospace's own operations. */
-type ReplyFor<O extends Operation> = O["name"] extends OperationName ? ReplyOf<O["name"]> : unknown;
-
 /**
- * The handler table for a list of operations: each handler takes its own operation's input type,
- * read from the operation's schema, and a principal unless the operation is public, and answers
- * its reply type. A missing handler, or one for the wrong input or reply, does not compile.
+ * The handler table for a list of operations: each handler takes its own operation's input type
+ * and answers its reply type, both read from the operation's schemas, and has a principal unless
+ * the operation is public. A missing handler, or one for the wrong input or reply, does not compile.
  */
-export type HandlersFor<O extends Operation> = { [K in O as K["name"]]: Handler<Infer<K["input"]>, CtxFor<K>, ReplyFor<K>> };
+export type HandlersFor<O extends Operation> = { [K in O as K["name"]]: Handler<Infer<K["input"]>, CtxFor<K>, Infer<K["reply"]>> };
 
 /** The handler for one of todospace's own operations. */
 export type HandlerOf<N extends OperationName> = HandlersFor<KnownOperation>[N];
@@ -40,7 +37,8 @@ export type ErasedHandler = (ctx: OpCtx, input: unknown) => Promise<unknown>;
 /**
  * The one place handler types are erased. Sound because the runner validates the input against
  * the operation's schema, and refuses anonymous callers to operations that are not public, before
- * it calls a handler: exactly what HandlersFor promises each one.
+ * it calls a handler: exactly what HandlersFor promises each one. It checks the reply against the
+ * reply schema after.
  */
 export const eraseHandlers = <O extends Operation>(handlers: HandlersFor<O>): Readonly<Partial<Record<string, ErasedHandler>>> =>
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the documented erasure point above

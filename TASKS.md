@@ -165,7 +165,7 @@ fixes what it flags, or after.
 - [ ] WebMCP registration for operations marked webmcp ^webmcp who:claude needs:ts after:ui-basic
 - [ ] TypeScript SDK with a worker() loop helper ^sdk-ts who:claude needs:ts after:report
 - [ ] Playwright end-to-end tests against wrangler dev ^e2e who:claude needs:tests after:ui-basic
-- [ ] Reply schemas: each operation's reply declared with s.* in spec ^reply-schemas who:claude needs:ts after:ui-basic
+- [/] Reply schemas: each operation's reply declared with s.* in spec ^reply-schemas who:claude needs:ts after:ui-basic
   spec/src/replies.ts types every reply, so the Worker and the client agree at compile time, but nothing checks replies at run time and OpenAPI publishes none. Declare them as schemas, infer the types from them, publish them with OpenAPI links, and turn on Schemathesis's response checks and stateful phase.
 
 ## Phase 3. Identity, money and first deployment

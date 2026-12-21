@@ -8,6 +8,7 @@ import type { Env } from "../../src/env.ts";
 import { OrgDb } from "../../src/org/db.ts";
 import { checkGraph } from "../../src/org/graph.ts";
 import { onAlarm } from "../../src/org/ops.ts";
+import { parseReply } from "./replies.ts";
 
 const orgs = (env as unknown as Env).ORG;
 const newOrg = () => `org_${crypto.randomUUID()}`;
@@ -22,7 +23,7 @@ type Reply = { ok: boolean; value: Record<string, any>; code?: string; kept?: bo
 async function call<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number } = {}): Promise<Reply> {
   const r = await stubOf(org).run(name, { org, actor, now: opts.now ?? Date.now() }, { organization: org, ...body }, opts.dryRun ?? false);
   if (!r.ok) return { ok: false, value: JSON.parse(r.error.detail_json) as Record<string, any>, code: r.error.code, kept: r.kept === true };
-  return { ok: true, value: JSON.parse(r.json) as Record<string, any> };
+  return { ok: true, value: parseReply(name, r.json) as Record<string, any> };
 }
 
 async function report(org: string, tasks: Body<"report_needed">["tasks"]): Promise<string[]> {

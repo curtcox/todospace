@@ -2,8 +2,7 @@
 // CLI and SDK users call operations by name and get typed errors. Works in browsers, Workers and
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
 import type { ErrorCode } from "./errors.ts";
-import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName } from "./operations.ts";
-import type { ReplyOf } from "./replies.ts";
+import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName, type ReplyOf } from "./operations.ts";
 import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {

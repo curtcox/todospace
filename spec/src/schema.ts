@@ -1,9 +1,10 @@
-// A small JSON Schema subset: enough to describe every operation's input once, publish it as
-// OpenAPI and MCP tool schemas, and validate requests the same way on every surface.
+// A small JSON Schema subset: enough to describe every operation's input and reply once, publish
+// them as OpenAPI and MCP tool schemas, and validate requests and replies the same way on every
+// surface.
 // Adapted from cloudmail's spec/src/schema.ts (MIT).
 
 export type JsonSchema = {
-  type?: "string" | "integer" | "number" | "boolean" | "object" | "array";
+  type?: "string" | "integer" | "number" | "boolean" | "object" | "array" | "null";
   description?: string;
   enum?: readonly (string | number)[];
   const?: unknown;
@@ -54,6 +55,9 @@ type Opts = Omit<JsonSchema, "type">;
 export type TaggedOf<K extends string, B extends Record<string, Schema>, V extends Record<string, Record<string, Schema>>> = {
   [T in keyof V & string]: Simplify<ObjectOf<B> & { [_ in K]: T } & ObjectOf<V[T]>>;
 }[keyof V & string];
+
+/** The JSON Schema type of a literal value. */
+const typeLiteral = (v: string | number | boolean): JsonSchema["type"] => (typeof v === "string" ? "string" : typeof v === "boolean" ? "boolean" : Number.isInteger(v) ? "integer" : "number");
 
 /** Matches nothing: a field one variant of a tagged object must leave out. */
 const NOTHING: JsonSchema = { not: {} };
@@ -112,6 +116,13 @@ export const s = {
       ...o,
     };
   },
+  /** An object with exactly the given keys (a closed set's values), each matching one schema. */
+  keyed: <const K extends readonly string[], T>(keys: K, values: Schema<T>, o: Opts = {}): Schema<{ [_ in K[number]]: T }> =>
+    ({ type: "object", properties: Object.fromEntries(keys.map((k) => [k, values])), required: [...keys], additionalProperties: false, ...o }),
+  /** Exactly this value. */
+  lit: <const V extends string | number | boolean>(value: V, o: Opts = {}): Schema<V> => ({ type: typeLiteral(value), const: value, ...o }),
+  /** A value matching the schema, or null. */
+  nullable: <T>(schema: Schema<T>, o: Opts = {}): Schema<T | null> => ({ oneOf: [schema, { type: "null" }], ...o }),
   /** An object whose every value matches one schema, under any key. */
   record: <T>(values: Schema<T>, o: Opts = {}): Schema<Record<string, T>> => ({ type: "object", additionalProperties: values, ...o }),
   any: (o: Opts = {}): Schema<unknown> => ({ ...o }),
@@ -173,6 +184,9 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
       break;
     case "boolean":
       if (typeof v !== "boolean") problems.push({ path: at, message: "must be true or false" });
+      break;
+    case "null":
+      if (v !== null) problems.push({ path: at, message: "must be null" });
       break;
     case "array": {
       if (!Array.isArray(v)) { problems.push({ path: at, message: "must be a list" }); break; }

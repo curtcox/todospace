@@ -35,3 +35,19 @@ describe("strings", () => {
     expect(validate(s.str({ pattern: "^.{3}$" }), bold).problems).toEqual([]);
   });
 });
+
+describe("literals, nullable values and keyed objects", () => {
+  it("accept exactly what they declare", () => {
+    expect(validate(s.lit(true), true).problems).toEqual([]);
+    expect(validate(s.lit(true), false).problems).toEqual([{ path: "(input)", message: "must be true" }]);
+    expect(s.lit(3)).toEqual({ type: "integer", const: 3 });
+    const maybe = s.nullable(s.int({ minimum: 1 }));
+    expect(validate(maybe, null).problems).toEqual([]);
+    expect(validate(maybe, 2).problems).toEqual([]);
+    expect(validate(maybe, 0).problems).toEqual([{ path: "(input)", message: "must be at least 1" }]);
+    const counts = s.keyed(["a", "b"] as const, s.int());
+    expect(validate(counts, { a: 1, b: 2 }).problems).toEqual([]);
+    expect(validate(counts, { a: 1 }).problems).toEqual([{ path: "b", message: "is required" }]);
+    expect(validate(counts, { a: 1, b: 2, c: 3 }).problems).toEqual([{ path: "c", message: "is not a known field" }]);
+  });
+});

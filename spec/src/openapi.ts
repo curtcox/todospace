@@ -4,7 +4,6 @@ import { qualify } from "./actions.ts";
 import type { Operation } from "./operations.ts";
 import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, JSON_MEDIA_TYPE, RESERVED_PARAMS, type ReservedParam, acceptsDryRun, acceptsIdempotencyKey, isBodyless, pathParams } from "./wire.ts";
 
-/** The OpenAPI 3.1 document for a list of operations. */
 /** Error answers by status class, each naming its codes from errors.json. */
 const ERROR_RESPONSES = Object.fromEntries(
   (["4XX", "5XX"] as const).map((range) => {
@@ -13,6 +12,31 @@ const ERROR_RESPONSES = Object.fromEntries(
   }),
 );
 
+/**
+ * An operation's reply links (operations.ts) as OpenAPI links: each field from the reply, by JSON
+ * pointer; shared path parameters from the request. Fields the target reads from its path or
+ * query are parameters, the rest its body.
+ */
+function linksOf(o: Operation, ops: readonly Operation[]): Record<string, unknown> {
+  const links: Record<string, unknown> = {};
+  for (const [target, fields] of Object.entries(o.links ?? {})) {
+    const to = ops.find((x) => x.name === target);
+    if (!to) continue;
+    const toParams = pathParams(to.path);
+    const parameters: Record<string, string> = {};
+    for (const p of toParams) if (pathParams(o.path).includes(p)) parameters[p] = `$request.path.${p}`;
+    const body: Record<string, string> = {};
+    for (const [field, pointer] of Object.entries(fields)) {
+      const expr = `$response.body#${pointer}`;
+      if (toParams.includes(field) || isBodyless(to)) parameters[field] = expr;
+      else body[field] = expr;
+    }
+    links[target] = { operationId: target, ...(Object.keys(parameters).length ? { parameters } : {}), ...(Object.keys(body).length ? { requestBody: body } : {}) };
+  }
+  return links;
+}
+
+/** The OpenAPI 3.1 document for a list of operations. */
 export function openApi(ops: readonly Operation[], opts: { serverUrl: string; version: string }): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const o of ops) {
@@ -40,7 +64,11 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
       ...(o.readOnly ? { "x-todospace-read-only": true } : {}),
       ...(o.destructive ? { "x-todospace-destructive": true } : {}),
       responses: {
-        200: { description: "OK" },
+        200: {
+          description: "OK",
+          content: { [JSON_MEDIA_TYPE]: { schema: o.reply } },
+          ...(o.links ? { links: linksOf(o, ops) } : {}),
+        },
         ...ERROR_RESPONSES,
       },
       security: o.public ? [{}, { dba: [] }] : [{ dba: [] }],

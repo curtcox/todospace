@@ -2,13 +2,22 @@
 // and (unless restOnly) as an MCP tool; the website registers the WebMCP-marked ones; the CLI and
 // the OpenAPI document are generated from this list. The Worker's handler table is typed by
 // OperationName, so an operation without a handler does not compile.
-import { s, type Infer, type Schema } from "./schema.ts";
+import { s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import type { Scope } from "./actions.ts";
-import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type IdKind, type ReportOutcome } from "./tasks.ts";
+import { TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
+import { ASK_REPLY, LEASE_GRANT, ME, MY_LEASES_REPLY, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type ReportOutcome } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
-/** One operation. I is its input's type, read from its schema; P whether it is public. */
-export interface Operation<N extends string = string, I = unknown, P extends boolean = boolean> {
+/**
+ * Calls a reply makes possible, for clients that follow them (OpenAPI links): for each operation
+ * it leads to, that operation's input fields and where in the reply each comes from, as a JSON
+ * pointer. Path parameters both operations share (the organization) are passed on without listing.
+ */
+export type ReplyLinks = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/** One operation. I is its input's type and R its reply's, read from their schemas; P whether it is public. */
+export interface Operation<N extends string = string, I = unknown, P extends boolean = boolean, R = unknown> {
   name: N;
   method: HttpMethod;
   /** Path with {param} placeholders; params are part of the input. */
@@ -19,6 +28,9 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   /** Answers anonymous callers too (scope must be null). */
   public?: P;
   input: Schema<I>;
+  /** What it answers. The runner checks every reply against it. */
+  reply: Schema<R>;
+  links?: ReplyLinks;
   tags: readonly string[];
   readOnly?: boolean;
   /** Can lose data. */
@@ -31,17 +43,17 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   webmcp?: boolean;
 }
 
-/** Declare an operation, keeping its name, input type and whether it is public. */
-export const defineOperation = <N extends string, I, P extends boolean = false>(o: Operation<N, I, P>): Operation<N, I, P> => o;
+/** Declare an operation, keeping its name, input and reply types and whether it is public. */
+export const defineOperation = <N extends string, I, R, P extends boolean = false>(o: Operation<N, I, P, R>): Operation<N, I, P, R> => o;
 const op = defineOperation;
 
-/** An id of the given kind: its prefix and a ULID (or, for organizations until the directory exists, a name). */
-const id = (kind: IdKind, description: string) => s.str({ pattern: `^${ID_PREFIXES[kind]}[0-9A-Za-z_-]{1,64}$`, description });
-const organization = id("organization", "The organization");
-const lease = { organization, lease: id("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
-const capability = s.str({ minLength: 1, maxLength: 64 });
-const task = id("task", "A task");
-const queue = s.str({ pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "A queue" });
+const organization = idOf("organization", "The organization");
+const lease = { organization, lease: idOf("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
+const capability = capabilityName();
+const task = TASK_ID;
+const queue = queueName();
+/** ask_for_work's lease, for the calls made on it. */
+const ON_LEASE = { lease: "/lease/id", fence: "/lease/fence" };
 
 /** How many items a list operation returns. */
 export const LIST_LIMITS = { default: 50, max: 200 } as const;
@@ -79,6 +91,7 @@ export const OPERATIONS = [
     summary: "Who the caller is: principal id, kind, display name and the scopes this credential holds",
     scope: null,
     input: s.obj({}),
+    reply: ME,
     tags: ["account"],
     readOnly: true,
     webmcp: true,
@@ -104,6 +117,8 @@ export const OPERATIONS = [
       }),
       "wait_s?": s.int({ minimum: 0, maximum: ASK_LIMITS.max_wait_s, description: "Hold the request up to this long for work to become ready" }),
     }),
+    reply: ASK_REPLY,
+    links: { heartbeat: ON_LEASE, release: ON_LEASE, report_done: ON_LEASE },
     tags: ["work"],
   }),
   op({
@@ -129,6 +144,7 @@ export const OPERATIONS = [
         failed: { failure: s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "Why" }) },
       } satisfies Record<ReportOutcome, unknown>,
     ),
+    reply: REPORT_DONE_REPLY,
     tags: ["work"],
     dryRun: true,
   }),
@@ -139,6 +155,7 @@ export const OPERATIONS = [
     summary: "Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id",
     scope: "tasks:report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
+    reply: REPORT_NEEDED_REPLY,
     tags: ["work"],
     dryRun: true,
   }),
@@ -149,6 +166,7 @@ export const OPERATIONS = [
     summary: "The leases you hold, with their tasks: what to carry on with after a restart",
     scope: "work:ask",
     input: s.obj({ organization }),
+    reply: MY_LEASES_REPLY,
     tags: ["work"],
     readOnly: true,
   }),
@@ -159,6 +177,7 @@ export const OPERATIONS = [
     summary: "Extend a lease: it lasts its time-to-live from now. Send one every heartbeat_every_s",
     scope: "work:ask",
     input: s.obj({ ...lease, "progress?": s.num({ minimum: 0, maximum: 1, description: "How far along, 0 to 1" }), "note?": s.str({ maxLength: 2000 }) }),
+    reply: LEASE_GRANT,
     tags: ["work"],
   }),
   op({
@@ -168,6 +187,7 @@ export const OPERATIONS = [
     summary: "Give a leased task back without failing it; it is open again at once",
     scope: "work:ask",
     input: s.obj({ ...lease, "reason?": s.str({ maxLength: 2000 }) }),
+    reply: RELEASE_REPLY,
     tags: ["work"],
   }),
 
@@ -186,6 +206,7 @@ export const OPERATIONS = [
       "limit?": s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` }),
       "after?": task,
     }),
+    reply: TASK_LIST_REPLY,
     tags: ["manage"],
     readOnly: true,
   }),
@@ -196,6 +217,7 @@ export const OPERATIONS = [
     summary: "Outstanding work: tasks by state, open tasks by view and queue, and who holds which lease",
     scope: "tasks:read",
     input: s.obj({ organization }),
+    reply: OUTSTANDING,
     tags: ["manage"],
     readOnly: true,
   }),
@@ -205,6 +227,14 @@ export type KnownOperation = (typeof OPERATIONS)[number];
 export type OperationName = KnownOperation["name"];
 /** The validated input of a named operation. */
 export type InputOf<N extends OperationName> = Infer<Extract<KnownOperation, { name: N }>["input"]>;
+type ReplySchemaOf<N extends OperationName> = Infer<Extract<KnownOperation, { name: N }>["reply"]>;
+
+/** Every reply is JSON, which is what the REST surface sends: a reply schema that is not does not compile. */
+type JsonReplies<T extends Record<OperationName, JsonValue>> = T;
+export type Replies = JsonReplies<{ [N in OperationName]: ReplySchemaOf<N> }>;
+
+/** What a named operation answers: JSON (Replies checks it), which Extract lets generic code see. */
+export type ReplyOf<N extends OperationName> = Extract<ReplySchemaOf<N>, JsonValue>;
 
 /** Operations on one organization: their input names it, and its Durable Object runs them. */
 export type OrgOperationName = { [N in OperationName]: InputOf<N> extends { organization: string } ? N : never }[OperationName];
@@ -232,6 +262,30 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);
     for (const r of RESERVED_PARAM_NAMES) if (o.input.properties?.[r]) problems.push(`${o.name}: ${r} is reserved for every operation; leave it out of the input`);
     if (o.webmcp && o.restOnly) problems.push(`${o.name}: a restOnly operation cannot be a WebMCP tool`);
+    if (o.reply.type !== undefined && o.reply.type !== "object") problems.push(`${o.name}: the reply is an object schema`);
+    for (const [target, fields] of Object.entries(o.links ?? {})) {
+      const to = ops.find((x) => x.name === target);
+      if (!to) { problems.push(`${o.name}: links to unknown operation ${target}`); continue; }
+      for (const [field, pointer] of Object.entries(fields)) {
+        if (!to.input.properties?.[field]) problems.push(`${o.name}: links to ${target}.${field}, which is not in its input`);
+        if (!atPointer(o.reply, pointer)) problems.push(`${o.name}: link to ${target}.${field} reads ${pointer}, which its reply does not have`);
+      }
+    }
   }
   return problems;
+}
+
+/** One step into a schema: a list's item or an object's field, looking through oneOf (nullable). */
+const step = (at: JsonSchema, key: string): JsonSchema | undefined =>
+  (at.type === "array" && /^\d+$/.test(key) ? at.items : at.properties?.[key]) ?? at.oneOf?.map((v) => step(v, key)).find((v) => v !== undefined);
+
+/** The schema of the value at a JSON pointer into values of a schema, if it has one there. */
+export function atPointer(schema: JsonSchema, pointer: string): JsonSchema | null {
+  if (!pointer.startsWith("/")) return null;
+  let at: JsonSchema | undefined = schema;
+  for (const raw of pointer.slice(1).split("/")) {
+    at = step(at, raw.replace(/~1/g, "/").replace(/~0/g, "~"));
+    if (!at) return null;
+  }
+  return at;
 }

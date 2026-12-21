@@ -5,6 +5,7 @@ import {
   OPERATIONS,
   ROLE_SCOPES,
   SCOPES,
+  atPointer,
   checkOperations,
   isSystemOnly,
   openApi,
@@ -23,6 +24,7 @@ const sample: Operation = {
   summary: "A task",
   scope: "tasks:read",
   input: s.obj({ org: s.str(), task: s.str(), "fields?": s.arr(s.str()) }),
+  reply: s.obj({ id: s.str(), lease: s.nullable(s.obj({ id: s.str(), fence: s.int() })) }),
   tags: ["tasks"],
   readOnly: true,
 };
@@ -41,6 +43,8 @@ describe("the operation list", () => {
       { ...sample, name: "write_by_get", readOnly: false },
       { ...sample, name: "public_with_scope", path: "/v1/p", public: true },
       { ...sample, name: "reserved", path: "/v1/r", input: s.obj({ dry_run: s.bool() }) },
+      { ...sample, name: "list_reply", path: "/v1/l", reply: s.arr(s.str()) },
+      { ...sample, name: "bad_links", path: "/v1/b", links: { nowhere: {}, bad_links: { nope: "/id", task: "/missing" } } },
     ];
     const problems = checkOperations(bad).join("\n");
     expect(problems).toContain("Bad-Name: names are snake_case");
@@ -49,6 +53,17 @@ describe("the operation list", () => {
     expect(problems).toContain("write_by_get: GET operations are readOnly");
     expect(problems).toContain("public_with_scope: a public operation has no scope");
     expect(problems).toContain("reserved: dry_run is reserved for every operation");
+    expect(problems).toContain("list_reply: the reply is an object schema");
+    expect(problems).toContain("bad_links: links to unknown operation nowhere");
+    expect(problems).toContain("bad_links: links to bad_links.nope, which is not in its input");
+    expect(problems).toContain("bad_links: link to bad_links.task reads /missing, which its reply does not have");
+  });
+
+  it("finds a reply's fields by JSON pointer, through lists and nullable objects", () => {
+    expect(atPointer(sample.reply, "/lease/fence")).toEqual({ type: "integer" });
+    expect(atPointer(s.obj({ xs: s.arr(s.obj({ a: s.str() })) }), "/xs/0/a")).toEqual({ type: "string" });
+    expect(atPointer(sample.reply, "/lease/nope")).toBeNull();
+    expect(atPointer(sample.reply, "lease")).toBeNull();
   });
 });
 
@@ -116,6 +131,18 @@ describe("OpenAPI", () => {
     expect(get.parameters!.map((p) => `${p.in}:${p.name}`)).toEqual(["path:org", "path:task", "query:fields", "query:dry_run"]);
     const post = doc.paths["/v1/orgs/{org}/tasks/{task}/notes"]!.post!;
     expect(post.parameters!.map((p) => p.name)).toContain("Idempotency-Key");
+  });
+
+  it("publishes each reply's schema, and its links: shared path parameters from the request, fields from the reply", () => {
+    const lease = { ...sample, name: "take", method: "POST" as const, readOnly: false, path: "/v1/orgs/{org}/take", links: { touch: { task: "/id", fence: "/lease/fence" } } };
+    const touch = { ...sample, name: "touch", method: "POST" as const, readOnly: false, path: "/v1/orgs/{org}/tasks/{task}/touch", input: s.obj({ org: s.str(), task: s.str(), fence: s.int() }) };
+    const doc = openApi([lease, touch], { serverUrl: "https://todospace.test", version: "0.0.0" }) as { paths: Record<string, Record<string, { responses: Record<string, { content?: unknown; links?: unknown }> }>> };
+    const ok = doc.paths["/v1/orgs/{org}/take"]!.post!.responses["200"]!;
+    expect(ok.content).toEqual({ "application/json": { schema: sample.reply } });
+    expect(ok.links).toEqual({
+      touch: { operationId: "touch", parameters: { org: "$request.path.org", task: "$response.body#/id" }, requestBody: { fence: "$response.body#/lease/fence" } },
+    });
+    expect(doc.paths["/v1/orgs/{org}/tasks/{task}/touch"]!.post!.responses["200"]!.links).toBeUndefined();
   });
 
   it("advertises dry_run exactly where the runner accepts it: reads and writes marked dryRun", () => {
