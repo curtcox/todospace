@@ -121,8 +121,9 @@ fixes what it flags, or after.
   docs/checks.md: nothing to find while only whoami exists; worth it once phase 1 adds writes. A pinned virtualenv against `wrangler dev` with a LocalDev credential.
 - [ ] Answer 405 for an unsupported method on a known path ^method-405 who:claude needs:ts,tests after:tools-survey
   Found by Schemathesis in the survey: TRACE /v1/me answers 404 not_found. Answer 405 with an Allow header, from the operation list.
-- [ ] A ratchet on type assertions and accepted repeats ^tools-ratchet who:claude needs:ci after:tools-ts-strict,tools-dup
+- [x] A ratchet on type assertions and accepted repeats ^tools-ratchet who:claude needs:ci after:tools-ts-strict,tools-dup done:2026-12-21
   For what can't be zero yet: counts kept in the repository, and CI fails when one rises. Measure assertions from the AST (scripts/survey/casts.mjs: 28 `as` and 10 `!` at head); type-coverage does not tell the baseline and head apart.
+  Done as scripts/src/ratchet.ts, run by check:repo, with the counts in scripts/ratchet.json: 15 type assertions, 10 non-null assertions, 7 suppression comments, 1 accepted repeat, 1 accepted coincidence, measured from the AST of the product sources. A rise fails and lists every instance; a fall fails until the file is lowered, so gains are kept. Probed with a new cast and a stale count. docs/checks.md has an As adopted section; AGENTS.md describes the scripts package, check:repo and the exceptions files; the scripts/survey prototypes are removed (kept in git history at f71a918).
 - [ ] Release checklist with the slow checks and an architecture review before each release ^release-checks who:claude needs:docs,ci after:tools-fuzz,tools-dead-refs,tools-dup
   There is no release process yet. Write docs/release.md: `pnpm check`, Schemathesis, knip (configured with test entries), the ratchet lists, and a review of new duplication and boundary exceptions since the last release. The owner runs it.
 

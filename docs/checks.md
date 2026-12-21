@@ -13,7 +13,7 @@ Each candidate ran against two checkouts:
 - **Head:** after the cleanup (`39722e6`). What remains there is what adopting the tool costs now.
 
 Off-the-shelf tools ran with their recommended settings. Where no tool existed, a prototype was
-written; they are in [`scripts/survey/`](../scripts/survey), for the adoption tasks to build on.
+written (in `scripts/survey/` at commit `f71a918`, removed once the checks below replaced them).
 
 ## Results
 
@@ -77,17 +77,26 @@ ratchet lists.
 
 Dropped: jscpd, sonarjs, Spectral, type-coverage.
 
-## Notes for the adoption tasks
+## As adopted
 
-- `no-unnecessary-condition` wrongly flags `JSON.stringify(v) ?? "null"` (worker/src/idempotency.ts):
-  TypeScript types `JSON.stringify` as always returning a string, but it returns undefined for
-  undefined. Keep the fallback with a comment.
-- In flat-config ESLint, a later `no-restricted-syntax` entry replaces an earlier one for the same
-  files, so generate one rule per file (every table except those it owns), as the prototype does.
-- Match table names only after FROM, INTO, UPDATE, TABLE or JOIN: the bare name `idempotency` is
-  also a module name.
+Everything below runs in `pnpm run check:arch`, which CI runs.
+
+| Check | Where | What adopting it found and changed |
+|---|---|---|
+| Assertion and condition rules (^tools-ts-strict) | eslint.config.mjs | 18 unsafe assertions: most replaced by type guards (`isRecord`, `isScope`, `isPrincipalKind`, `isProviderKind`, `assertInstance`); 7 remain, each disabled where it stands with its reason. Disable comments need a reason, and an unused one fails. |
+| Ownership (^tools-ownership) | `todospace/table-owner`, `todospace/route-owner` in scripts/eslint/rules.mjs | Clean. Custom rules, not generated `no-restricted-syntax`, which a later config would replace. The table rule covers worker/test too. |
+| Config paths (^tools-dead-refs) | scripts/src/dead-refs.ts | One dead reference: wrangler.jsonc's `$schema` named a root `node_modules/wrangler` pnpm never makes. Build output under .gitignore passes; install paths must exist; a folder named before it exists is listed with the task that creates it, until that task closes. |
+| Repeated literals (^tools-dup) | scripts/src/dup.ts on scripts/src/literals.ts | 8 repeats; 7 named once (`apiJson` so worker answers are never cached, `noRoute`, `LOCALDEV_SCHEME`, `SERVICE_NAME`, `JSON_MEDIA_TYPE`), 1 accepted. Uses the TypeScript checker: a literal the compiler ties to a literal union is a use, not a copy. |
+| Closed-set literals (^tools-closed-set-lint) | scripts/src/closed-sets.ts | 8 findings; 7 typed (the client's fallback error codes, `LOCAL_DEFAULT_KIND`, `LOCAL_PROVIDER`), 1 coincidence accepted. A repository check rather than an ESLint rule: it shares the duplicate check's scanner, and finds the sets from spec's exported types, so none are listed by hand. |
+| OpenAPI lint (^tools-contract) | scripts/src/contract.ts | 2 warnings, both fixed: the licence identifier, and 4XX/5XX responses generated from errors.json. Runs Redocly's library in process, so its CLI's telemetry never starts. |
+| Ratchet (^tools-ratchet) | scripts/src/ratchet.ts, scripts/ratchet.json | 15 type assertions, 10 non-null assertions, 7 suppressions, 1 accepted repeat, 1 accepted coincidence. A rise or a fall fails until the file says so. |
+
+Exceptions for the two literal checks are in `scripts/accepted.json`, each with its reason; an
+entry no longer needed fails, as does a count that no longer matches.
+
+## Notes for the release checks
+
 - knip needs test files as entries and a fix for loading worker/vitest.config.ts (it resolves
   `./migrations` from the wrong directory).
-- Redocly sends usage telemetry by default; turn it off in CI.
 - Schemathesis is a Python tool: run it from a pinned virtualenv against `wrangler dev`, with a
   LocalDev credential (`-H "Authorization: LocalDev ana"`).

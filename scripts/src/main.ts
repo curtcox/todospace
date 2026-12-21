@@ -5,6 +5,7 @@ import { closedSetLint } from "./closed-sets.ts";
 import { contract } from "./contract.ts";
 import { deadRefs } from "./dead-refs.ts";
 import { dup } from "./dup.ts";
+import { ratchet } from "./ratchet.ts";
 import { readRepo, type Repo } from "./repo.ts";
 
 /** Each check returns its problems; none means it passed. */
@@ -13,6 +14,7 @@ const CHECKS: Record<string, (repo: Repo) => string[] | Promise<string[]>> = {
   dup,
   "closed-sets": closedSetLint,
   contract,
+  ratchet,
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");

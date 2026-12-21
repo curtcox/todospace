@@ -19,7 +19,8 @@ worker/    the Worker: src/app.ts (dispatch from the operation list), src/run.ts
 ui/        Preact + signals website, built by Vite into worker/public
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
-scripts/   repository checks; survey/ holds prototypes from docs/checks.md, not run by CI
+scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
+           (eslint/), and the reviewed exceptions: accepted.json and ratchet.json
 docs/      checks.md: which tools catch which problems, and which were adopted
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -31,7 +32,8 @@ pnpm install
 pnpm typecheck
 pnpm test             # spec, CLI and worker tests (Miniflare: no Cloudflare account needed)
 pnpm dev              # build the UI, then wrangler dev on http://localhost:8787 (local mode)
-pnpm run check:arch   # dependency boundaries + eslint
+pnpm run check:arch   # dependency boundaries + eslint + check:repo
+pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
 pnpm todospace <op> --flags   # the CLI, from source
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
@@ -54,8 +56,11 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   for something an agent could use. The UI calls operations through `@todospace/spec`'s client,
   like any agent. Handlers are typed from their operation's schema (`HandlerOf<"name">`): never
   cast their input, and don't re-check what the runner guarantees (a principal, unless public).
+  Routes are registered only in `worker/src/http.ts` and `worker/src/dev.ts`, and each D1 table's
+  SQL only in the module that owns it (`TABLE_OWNERS` in eslint.config.mjs).
 - **One source for closed sets.** Vocabularies (scopes, roles, task states, outcomes, error codes)
-  live in `@todospace/spec`. Switches over them must be exhaustive (checked by eslint).
+  live in `@todospace/spec`, as exported string-literal union types. Switches over them must be
+  exhaustive (eslint), and a value written as a plain string fails `check:repo`: type it.
 - **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in
   `reason`, never in `code`.
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization
@@ -70,6 +75,11 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   (PLAN §11).
 - **Status claims describe remote state** (PRINCIPLES §13.3): a prepared artifact is not a
   deployment.
+- **Exceptions are reviewed and only shrink.** A literal repeated across files, or a closed-set
+  value written as a plain string, fails `check:repo`: name it once, or list it in
+  `scripts/accepted.json` with its reason. Type assertions, non-null assertions, suppression
+  comments (each `eslint-disable` needs a reason) and accepted entries are counted in
+  `scripts/ratchet.json`: raising a count is a reviewed change, and a lower count must be recorded.
 - **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and
   why each was adopted or dropped. Before adding a tool, or after a review finds a problem no check
   caught, add it there.
