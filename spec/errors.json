@@ -1,0 +1,17 @@
+{
+  "bad_request": { "status": 400, "title": "The request is malformed or missing something" },
+  "validation_failed": { "status": 422, "title": "The request is well formed but its content is invalid" },
+  "unauthenticated": { "status": 401, "title": "No valid credential was presented" },
+  "credential_revoked": { "status": 401, "title": "The credential was revoked by its owner" },
+  "step_up_required": { "status": 401, "title": "This needs a fresh confirmation from the credential's owner" },
+  "forbidden": { "status": 403, "title": "The credential or role does not allow this" },
+  "not_found": { "status": 404, "title": "No such resource" },
+  "conflict": { "status": 409, "title": "The resource changed, or the request conflicts with an earlier one" },
+  "lease_lost": { "status": 409, "title": "The lease expired or was given to another worker" },
+  "payment_required": { "status": 402, "title": "The payer's allowance does not cover this" },
+  "too_large": { "status": 413, "title": "The request is too large" },
+  "rate_limited": { "status": 429, "title": "A rate limit was reached; retry later" },
+  "internal": { "status": 500, "title": "Unexpected server error" },
+  "not_implemented": { "status": 501, "title": "This operation is planned but not built yet" },
+  "unavailable": { "status": 503, "title": "A dependency is unavailable; retry later" }
+}

@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import {
+  ERRORS,
+  OPERATIONS,
+  ROLE_SCOPES,
+  SCOPES,
+  checkOperations,
+  openApi,
+  pathMatcher,
+  requestFor,
+  s,
+  validate,
+  type Operation,
+} from "../src/index.ts";
+
+const sample: Operation = {
+  name: "get_task",
+  method: "GET",
+  path: "/v1/orgs/{org}/tasks/{task}",
+  summary: "A task",
+  scope: "tasks:read",
+  input: s.obj({ org: s.str(), task: s.str(), "fields?": s.arr(s.str()) }),
+  tags: ["tasks"],
+  readOnly: true,
+};
+
+describe("the operation list", () => {
+  it("has no mistakes", () => {
+    expect(checkOperations(OPERATIONS)).toEqual([]);
+  });
+
+  it("catches mistakes", () => {
+    const bad: Operation[] = [
+      { ...sample, name: "Bad-Name" },
+      { ...sample, name: "dup" },
+      { ...sample, name: "dup", path: "/v1/other" },
+      { ...sample, name: "missing_param", path: "/v1/orgs/{org}/x/{nope}" },
+      { ...sample, name: "write_by_get", readOnly: false },
+      { ...sample, name: "public_with_scope", path: "/v1/p", public: true },
+    ];
+    const problems = checkOperations(bad).join("\n");
+    expect(problems).toContain("Bad-Name: names are snake_case");
+    expect(problems).toContain("dup: duplicate name");
+    expect(problems).toContain("missing_param: path param nope");
+    expect(problems).toContain("write_by_get: GET operations are readOnly");
+    expect(problems).toContain("public_with_scope: a public operation has no scope");
+  });
+});
+
+describe("paths and requests", () => {
+  it("matches path params", () => {
+    expect(pathMatcher(sample.path)("/v1/orgs/o1/tasks/t%2F2")).toEqual({ org: "o1", task: "t/2" });
+    expect(pathMatcher(sample.path)("/v1/orgs/o1/tasks")).toBeNull();
+  });
+
+  it("builds requests: params in the path, the rest in the query for GET", () => {
+    const r = requestFor(sample, { org: "o1", task: "t 2", fields: ["a", "b"] }, "https://todospace.test", { dryRun: true });
+    expect(r).toEqual({ method: "GET", url: "https://todospace.test/v1/orgs/o1/tasks/t%202?fields=a%2Cb&dry_run=1" });
+  });
+
+  it("puts the rest in a JSON body otherwise", () => {
+    const post: Operation = { ...sample, method: "POST", readOnly: false };
+    const r = requestFor(post, { org: "o1", task: "t2", note: "hi" }, "https://todospace.test/base/");
+    expect(r).toEqual({ method: "POST", url: "https://todospace.test/base/v1/orgs/o1/tasks/t2", body: '{"note":"hi"}' });
+  });
+});
+
+describe("validation", () => {
+  it("coerces query strings and reports every problem", () => {
+    const schema = s.obj({ n: s.int({ minimum: 1 }), flag: s.bool(), tags: s.arr(s.str()), "opt?": s.str() });
+    expect(validate(schema, { n: "3", flag: "true", tags: "a,b" }, { coerce: true })).toEqual({ value: { n: 3, flag: true, tags: ["a", "b"] }, problems: [] });
+    const bad = validate(schema, { n: 0, flag: "yes", extra: 1 });
+    expect(bad.problems.map((p) => p.path).sort()).toEqual(["extra", "flag", "n", "tags"]);
+  });
+});
+
+describe("closed sets", () => {
+  it("roles hold only known scopes, and only the system holds system:run", () => {
+    for (const scopes of Object.values(ROLE_SCOPES)) {
+      for (const sc of scopes) expect(SCOPES).toContain(sc);
+      expect(scopes).not.toContain("system:run");
+    }
+  });
+
+  it("error statuses are HTTP errors", () => {
+    for (const { status } of Object.values(ERRORS)) expect(status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe("OpenAPI", () => {
+  it("describes every operation once", () => {
+    const doc = openApi([sample, { ...sample, name: "add_note", method: "POST", readOnly: false, path: "/v1/orgs/{org}/tasks/{task}/notes" }], { serverUrl: "https://todospace.test", version: "0.0.0" }) as {
+      paths: Record<string, Record<string, { operationId: string; parameters?: { name: string; in: string }[]; requestBody?: unknown }>>;
+    };
+    const get = doc.paths["/v1/orgs/{org}/tasks/{task}"]!.get!;
+    expect(get.operationId).toBe("get_task");
+    expect(get.parameters!.map((p) => `${p.in}:${p.name}`)).toEqual(["path:org", "path:task", "query:fields"]);
+    const post = doc.paths["/v1/orgs/{org}/tasks/{task}/notes"]!.post!;
+    expect(post.parameters!.map((p) => p.name)).toContain("Idempotency-Key");
+  });
+});
