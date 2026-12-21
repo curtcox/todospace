@@ -37,13 +37,31 @@ const MESSAGES: Record<LeaseRefusal, string> = {
 
 export const findLease = (db: OrgDb, id: string): Lease | null => db.one<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE id = ?`, id) ?? null;
 
-/** The live lease a call names, or the refusal: lease_lost (PLAN §3.3), or forbidden for another worker's. */
-export function requireLease(db: OrgDb, call: OrgCall, id: string, fence: number): Lease {
+/** The live lease a call names, or why not: lease_lost (PLAN §3.3), or forbidden for another worker's. */
+export function checkLease(db: OrgDb, call: OrgCall, id: string, fence: number): { ok: true; lease: Lease } | { ok: false; refused: ApiError } {
   const lease = findLease(db, id);
   const refusal = refuseLease(lease, { fence, actor: call.actor }, call.now);
-  if (refusal === null && lease !== null) return lease;
+  if (refusal === null && lease !== null) return { ok: true, lease };
   const reason = refusal ?? "no_lease";
-  throw new ApiError(reason === "not_your_lease" ? "forbidden" : "lease_lost", MESSAGES[reason], { reason, lease: id });
+  return { ok: false, refused: new ApiError(reason === "not_your_lease" ? "forbidden" : "lease_lost", MESSAGES[reason], { reason, lease: id }) };
+}
+
+export function requireLease(db: OrgDb, call: OrgCall, id: string, fence: number): Lease {
+  const r = checkLease(db, call, id, fence);
+  if (!r.ok) throw r.refused;
+  return r.lease;
+}
+
+/**
+ * Keep a report that came too late on the attempt it was for (PLAN §3.3), if the caller ran that
+ * attempt. Returns whether it was kept.
+ */
+export function keepLateReport(db: OrgDb, call: OrgCall, leaseId: string, report: unknown): boolean {
+  const attempt = db.one<{ task_id: string; worker: string }>("SELECT task_id, worker FROM attempts WHERE lease_id = ?", leaseId);
+  if (attempt?.worker !== call.actor) return false;
+  db.run("UPDATE attempts SET late_report_json = ? WHERE lease_id = ?", JSON.stringify({ at: call.now, report }), leaseId);
+  db.event(call, "report.late", attempt.task_id, { lease: leaseId });
+  return true;
 }
 
 /** The live leases a worker holds. */
@@ -117,14 +135,15 @@ export function endLease(db: OrgDb, call: OrgCall, lease: Lease, outcome: Attemp
   );
 }
 
-/** Back to open; after an expiry or a failure, not before the backoff for that many (PLAN §5.6). */
-export function reopen(db: OrgDb, call: OrgCall, taskId: string, opts: { backoff: boolean }): void {
+/** Back to open; after an expiry or a failure, not before the backoff for that many (PLAN §5.6). Returns that time. */
+export function reopen(db: OrgDb, call: OrgCall, taskId: string, opts: { backoff: boolean }): number | null {
   let notBefore: number | null = null;
   if (opts.backoff) {
     const n = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM attempts WHERE task_id = ? AND outcome IN ('expired', 'failed')", taskId)?.n ?? 1;
     notBefore = call.now + retryDelay_s(n, leasePolicy(db)) * 1000;
   }
   db.run("UPDATE tasks SET state = 'open', not_before = ?, updated_at = ?, version = version + 1 WHERE id = ?", notBefore, call.now, taskId);
+  return notBefore;
 }
 
 /** Give a task back without failing it (PLAN §3.2). */

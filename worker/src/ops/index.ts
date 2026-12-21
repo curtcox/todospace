@@ -11,4 +11,6 @@ export const HANDLERS: HandlersFor<KnownOperation> = {
   ask_for_work: orgHandler("ask_for_work"),
   heartbeat: orgHandler("heartbeat"),
   release: orgHandler("release"),
+  report_done: orgHandler("report_done"),
+  report_needed: orgHandler("report_needed"),
 };

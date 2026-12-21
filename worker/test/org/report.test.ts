@@ -1,0 +1,191 @@
+// report_done and report_needed inside the organization's object (worker/src/org/report.ts) and
+// through the app: outcomes, decomposition, late reports, dry runs and idempotent retries.
+import { SELF, env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { IDEMPOTENCY_HEADER, LEASE_POLICY_DEFAULTS, type InputOf, type OrgOperationName } from "@todospace/spec";
+import type { OrgDO } from "../../src/durable/organization.ts";
+import type { Env } from "../../src/env.ts";
+import { OrgDb } from "../../src/org/db.ts";
+import { checkGraph } from "../../src/org/graph.ts";
+import { onAlarm } from "../../src/org/ops.ts";
+
+const orgs = (env as unknown as Env).ORG;
+const newOrg = () => `org_${crypto.randomUUID()}`;
+const stubOf = (org: string) => orgs.get(orgs.idFromName(org));
+const inOrg = <T>(org: string, f: (db: OrgDb) => T): Promise<T> => runInDurableObject(stubOf(org), (_o: OrgDO, state) => f(new OrgDb(state.storage.sql)));
+
+type Body<N extends OrgOperationName> = Omit<InputOf<N>, "organization">;
+type Reply = { ok: boolean; value: Record<string, any>; code?: string; kept?: boolean };
+
+/** Call an operation on the organization's object as the given worker. */
+async function call<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number } = {}): Promise<Reply> {
+  const r = await stubOf(org).run(name, { org, actor, now: opts.now ?? Date.now() }, { organization: org, ...body }, opts.dryRun ?? false);
+  if (!r.ok) return { ok: false, value: JSON.parse(r.error.detail_json) as Record<string, any>, code: r.error.code, kept: r.kept === true };
+  return { ok: true, value: JSON.parse(r.json) as Record<string, any> };
+}
+
+async function report(org: string, tasks: Body<"report_needed">["tasks"]): Promise<string[]> {
+  const r = await call(org, "ana", "report_needed", { tasks });
+  return (r.value.created as { id: string }[]).map((c) => c.id);
+}
+
+/** Ask for work and return the lease. */
+async function lease(org: string, actor: string, opts: { capabilities?: string[]; now?: number } = {}): Promise<{ id: string; fence: number; task: string }> {
+  const r = await call(org, actor, "ask_for_work", { status: { capabilities: opts.capabilities ?? [] } }, opts.now !== undefined ? { now: opts.now } : {});
+  expect(r.value.outcome).toBe("task");
+  return { id: r.value.lease.id, fence: r.value.lease.fence, task: r.value.task.id };
+}
+
+const stateOf = (org: string, id: string) => inOrg(org, (db) => db.one<{ state: string }>("SELECT state FROM tasks WHERE id = ?", id)?.state);
+
+describe("report_needed", () => {
+  it("creates tasks with dependencies by key, and a dry run creates nothing", async () => {
+    const org = newOrg();
+    const dry = await call(org, "ana", "report_needed", { tasks: [{ title: "A" }] }, { dryRun: true });
+    expect(dry.value.created).toHaveLength(1);
+    expect(await inOrg(org, (db) => db.all("SELECT id FROM tasks"))).toEqual([]);
+
+    const r = await call(org, "ana", "report_needed", {
+      tasks: [
+        { key: "b", title: "B", after: ["a"], not_before: "2026-12-21T00:00:00Z", value_curve: { kind: "deadline", due: "2027-01-05T00:00:00Z" } },
+        { key: "a", title: "A", queue: "docs", needs: ["Docs"], est: { p50: 2, p90: 6 }, tags: ["#bug"] },
+      ],
+    });
+    expect(r.value.created).toEqual([expect.objectContaining({ key: "b" }), expect.objectContaining({ key: "a" })]);
+    const [b, a] = (r.value.created as { id: string }[]).map((c) => c.id);
+    expect(await inOrg(org, (db) => db.one("SELECT unmet, not_before, value_curve_json FROM tasks WHERE id = ?", b ?? ""))).toEqual({
+      unmet: 1,
+      not_before: Date.parse("2026-12-21T00:00:00Z"),
+      value_curve_json: JSON.stringify({ kind: "deadline", due: "2027-01-05T00:00:00Z" }),
+    });
+    expect(await inOrg(org, (db) => db.one("SELECT queue, needs, est_p90_h, tags_json FROM tasks WHERE id = ?", a ?? ""))).toEqual({ queue: "docs", needs: "docs", est_p90_h: 6, tags_json: '["#bug"]' });
+  });
+
+  it("refuses a cycle and unknown references", async () => {
+    const org = newOrg();
+    expect(await call(org, "ana", "report_needed", { tasks: [{ key: "a", title: "A", after: ["b"] }, { key: "b", title: "B", after: ["a"] }] })).toMatchObject({ ok: false, code: "conflict", kept: false });
+    expect(await call(org, "ana", "report_needed", { tasks: [{ title: "A", after: ["nope"] }] })).toMatchObject({ ok: false, code: "validation_failed" });
+    expect(await inOrg(org, (db) => db.all("SELECT id FROM tasks"))).toEqual([]);
+  });
+});
+
+describe("report_done", () => {
+  it("done: the task is finished, the attempt keeps the report, and what waited is ready", async () => {
+    const org = newOrg();
+    const [t = "", u = ""] = await report(org, [{ key: "t", title: "T" }, { title: "U", after: ["t"] }]);
+    const l = await lease(org, "bot");
+    expect(l.task).toBe(t);
+    const evidence = [{ kind: "commit" as const, ref: "abc123" }];
+    expect((await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "done", effort_h: 1.5, notes: "fine", evidence })).value).toEqual({ outcome: "done", task: t });
+    expect(await stateOf(org, t)).toBe("done");
+    expect(await inOrg(org, (db) => db.one("SELECT outcome, effort_h, notes, evidence_json FROM attempts WHERE lease_id = ?", l.id))).toEqual({ outcome: "done", effort_h: 1.5, notes: "fine", evidence_json: JSON.stringify(evidence) });
+    expect((await lease(org, "bot")).task).toBe(u);
+  });
+
+  it("decomposed: parts inherit, the first can be kept, and the task rolls up when they finish", async () => {
+    const org = newOrg();
+    const [t = ""] = await report(org, [{ title: "Big", queue: "build", needs: ["ts"], importance: 4 }]);
+    const l = await lease(org, "bot", { capabilities: ["ts"] });
+    const r = await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "decomposed", keep_first: true, parts: [{ key: "a", title: "A" }, { title: "B", after: ["a"], importance: 2 }] });
+    expect(r.value).toMatchObject({ outcome: "decomposed", task: t, lease: { fence: 1 } });
+    const [a = "", b = ""] = r.value.parts as string[];
+    expect(await inOrg(org, (db) => db.all("SELECT title, queue, needs, importance, parent, state FROM tasks WHERE parent = ? ORDER BY title", t))).toEqual([
+      { title: "A", queue: "build", needs: "ts", importance: 4, parent: t, state: "leased" },
+      { title: "B", queue: "build", needs: "ts", importance: 2, parent: t, state: "open" },
+    ]);
+    expect(await stateOf(org, t)).toBe("decomposed");
+
+    const kept = r.value.lease as { id: string; fence: number };
+    await call(org, "bot", "report_done", { lease: kept.id, fence: kept.fence, outcome: "done" });
+    const lb = await lease(org, "bot", { capabilities: ["ts"] });
+    expect(lb.task).toBe(b);
+    await call(org, "bot", "report_done", { lease: lb.id, fence: lb.fence, outcome: "done" });
+    expect(await stateOf(org, t)).toBe("done");
+    expect(await stateOf(org, a)).toBe("done");
+    expect(await inOrg(org, (db) => checkGraph(db, Date.now()))).toEqual([]);
+  });
+
+  it("failed: the task reopens after the backoff, and the failure is kept", async () => {
+    const org = newOrg();
+    const [t = ""] = await report(org, [{ title: "T" }]);
+    const l = await lease(org, "bot");
+    const now = Date.now();
+    const r = await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "failed", failure: { class: "environment", detail: "no network" } }, { now });
+    expect(r.value).toEqual({ outcome: "failed", task: t, not_before: new Date(now + LEASE_POLICY_DEFAULTS.backoff_base_s * 1000).toISOString() });
+    expect(await stateOf(org, t)).toBe("open");
+    expect(await inOrg(org, (db) => db.one("SELECT outcome, failure_json FROM attempts WHERE lease_id = ?", l.id))).toEqual({ outcome: "failed", failure_json: JSON.stringify({ class: "environment", detail: "no network" }) });
+    expect(await call(org, "bot", "ask_for_work", {})).toMatchObject({ value: { outcome: "try_again_later", reason: "no_ready_work" } });
+  });
+
+  it("keeps a late report on its attempt, refused as lease_lost, and changes nothing else", async () => {
+    const org = newOrg();
+    const [t = ""] = await report(org, [{ title: "T" }]);
+    const l = await lease(org, "bot");
+    const expiry = Date.now() + LEASE_POLICY_DEFAULTS.default_s * 1000;
+    await inOrg(org, (db) => onAlarm(db, expiry));
+
+    expect(await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "done", notes: "late" })).toEqual({ ok: false, code: "lease_lost", kept: true, value: { reason: "no_lease", lease: l.id } });
+    expect(await stateOf(org, t)).toBe("open");
+    const attempt = await inOrg(org, (db) => db.one<{ outcome: string; late_report_json: string }>("SELECT outcome, late_report_json FROM attempts WHERE lease_id = ?", l.id));
+    expect(attempt?.outcome).toBe("expired");
+    expect(JSON.parse(attempt?.late_report_json ?? "null")).toMatchObject({ report: { outcome: "done", notes: "late" } });
+    expect(await inOrg(org, (db) => db.all("SELECT type FROM events WHERE type = 'report.late'"))).toHaveLength(1);
+
+    // Another worker's report on that lease is refused and not kept.
+    expect(await call(org, "eve", "report_done", { lease: l.id, fence: l.fence, outcome: "done" })).toMatchObject({ ok: false, code: "lease_lost", kept: false });
+    // On a live lease, another worker is forbidden; a stale fence is late.
+    const l2 = await lease(org, "bot", { now: expiry + LEASE_POLICY_DEFAULTS.backoff_max_s * 1000 });
+    expect(await call(org, "eve", "report_done", { lease: l2.id, fence: l2.fence, outcome: "done" })).toMatchObject({ ok: false, code: "forbidden", kept: false });
+    expect(await call(org, "bot", "report_done", { lease: l2.id, fence: l2.fence - 1, outcome: "done" })).toMatchObject({ ok: false, code: "lease_lost", kept: true, value: { reason: "stale_fence" } });
+    expect(await stateOf(org, t)).toBe("leased");
+  });
+
+  it("refuses fields that belong to another outcome, and a dry run changes nothing", async () => {
+    const org = newOrg();
+    const [t = ""] = await report(org, [{ title: "T" }]);
+    const l = await lease(org, "bot");
+    const base = { lease: l.id, fence: l.fence };
+    for (const body of [
+      { ...base, outcome: "done" as const, parts: [{ title: "P" }] },
+      { ...base, outcome: "done" as const, failure: { class: "bug" as const } },
+      { ...base, outcome: "failed" as const, keep_first: true },
+      { ...base, outcome: "decomposed" as const },
+      { ...base, outcome: "failed" as const },
+    ]) {
+      expect(await call(org, "bot", "report_done", body), JSON.stringify(body)).toMatchObject({ ok: false, code: "validation_failed" });
+    }
+    expect((await call(org, "bot", "report_done", { ...base, outcome: "done" }, { dryRun: true })).value).toEqual({ outcome: "done", task: t });
+    expect(await stateOf(org, t)).toBe("leased");
+  });
+});
+
+describe("reports through the app", () => {
+  const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+    SELF.fetch(`https://todospace.test${path}`, {
+      method: "POST",
+      headers: { authorization: "LocalDev bot-1", "x-localdev-kind": "agent", "x-localdev-scopes": "work:ask,work:report,tasks:report", "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it("answers a retried report_needed with the first reply, creating the tasks once", async () => {
+    const org = newOrg();
+    const key = { [IDEMPOTENCY_HEADER]: `k-${crypto.randomUUID()}` };
+    const first = await post(`/v1/organizations/${org}/tasks`, { tasks: [{ title: "Once" }] }, key);
+    expect(first.status).toBe(200);
+    const again = await post(`/v1/organizations/${org}/tasks`, { tasks: [{ title: "Once" }] }, key);
+    expect(await again.json()).toEqual(await first.json());
+    expect(await inOrg(org, (db) => db.all("SELECT title FROM tasks"))).toEqual([{ title: "Once" }]);
+  });
+
+  it("reports a leased task done, and answers 409 to a late report", async () => {
+    const org = newOrg();
+    await post(`/v1/organizations/${org}/tasks`, { tasks: [{ title: "T" }] });
+    const asked = (await (await post(`/v1/organizations/${org}/work/ask`, {})).json()) as { lease: { id: string; fence: number } };
+    const path = `/v1/organizations/${org}/leases/${asked.lease.id}/report`;
+    const done = await post(path, { fence: asked.lease.fence, outcome: "done" });
+    expect(done.status).toBe(200);
+    const late = await post(path, { fence: asked.lease.fence, outcome: "done" });
+    expect(late.status).toBe(409);
+    expect(await late.json()).toMatchObject({ error: { code: "lease_lost", reason: "no_lease" } });
+  });
+});

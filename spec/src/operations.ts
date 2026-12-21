@@ -4,7 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type Schema } from "./schema.ts";
 import type { Scope } from "./actions.ts";
-import { ASK_LIMITS, ID_PREFIXES, type IdKind } from "./tasks.ts";
+import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, IMPORTANCE, REPORT_OUTCOMES, VALUE_CURVE_KINDS, type IdKind } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /** One operation. I is its input's type, read from its schema; P whether it is public. */
@@ -39,6 +39,32 @@ const op = defineOperation;
 const id = (kind: IdKind, description: string) => s.str({ pattern: `^${ID_PREFIXES[kind]}[0-9A-Za-z_-]{1,64}$`, description });
 const organization = id("organization", "The organization");
 const lease = { organization, lease: id("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
+const capability = s.str({ minLength: 1, maxLength: 64 });
+const task = id("task", "A task");
+
+/** A task to create (PLAN §3.4): in report_needed, and as a part in report_done. */
+export const NEW_TASK = s.obj({
+  "key?": s.str({ minLength: 1, maxLength: 64, description: "A local name, so other tasks in the same call can wait for this one" }),
+  title: s.str({ minLength: 1, maxLength: 200 }),
+  "body?": s.str({ maxLength: 20000 }),
+  "queue?": s.str({ pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "Default: default, or a part's parent's queue" }),
+  "needs?": s.arr(capability, { maxItems: 20, description: "Capabilities a worker must offer to be given this task" }),
+  "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
+  "value_curve?": s.obj({
+    kind: s.enum(VALUE_CURVE_KINDS),
+    "due?": s.time({ description: "deadline: full value until then" }),
+    "start_by?": s.time({ description: "decay: value falls after then" }),
+    "from?": s.time({ description: "window: valuable from then" }),
+    "until?": s.time({ description: "window: valuable until then" }),
+  }),
+  "not_before?": s.time({ description: "Not ready before then" }),
+  "est?": s.obj({ p50: s.num({ minimum: 0, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, description: "Hours, rarely over" }) }),
+  "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),
+  "parent?": task,
+  "related_to?": task,
+  "tags?": s.arr(s.str({ minLength: 1, maxLength: 64 }), { maxItems: 20 }),
+});
+export type NewTaskInput = Infer<typeof NEW_TASK>;
 
 export const OPERATIONS = [
   // ---- Meta
@@ -65,7 +91,7 @@ export const OPERATIONS = [
       organization,
       "queues?": s.arr(s.str({ minLength: 1, maxLength: 64 }), { minItems: 1, maxItems: 50, description: "Only tasks in these queues" }),
       "status?": s.obj({
-        "capabilities?": s.arr(s.str({ minLength: 1, maxLength: 64 }), { maxItems: 100, description: "What you can do now; a task is yours only if you offer everything it needs" }),
+        "capabilities?": s.arr(capability, { maxItems: 100, description: "What you can do now; a task is yours only if you offer everything it needs" }),
         "available_until?": s.time({ description: "When you stop taking work" }),
         "max_tasks?": s.int({ minimum: 1, description: "Your own WIP limit; the organization's wip policy caps it" }),
         "load?": s.num({ minimum: 0, maximum: 1, description: "A hint: how busy you are, 0 to 1" }),
@@ -75,6 +101,35 @@ export const OPERATIONS = [
       "wait_s?": s.int({ minimum: 0, maximum: ASK_LIMITS.max_wait_s, description: "Hold the request up to this long for work to become ready" }),
     }),
     tags: ["work"],
+  }),
+  op({
+    name: "report_done",
+    method: "POST",
+    path: "/v1/organizations/{organization}/leases/{lease}/report",
+    summary: "Report a leased task done, decomposed into parts, or failed. A late report (stale fence, ended lease) gets lease_lost and is kept for review",
+    scope: "work:report",
+    input: s.obj({
+      ...lease,
+      outcome: s.enum(REPORT_OUTCOMES),
+      "effort_h?": s.num({ minimum: 0, description: "Hours spent" }),
+      "evidence?": s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 }),
+      "notes?": s.str({ maxLength: 20000 }),
+      "parts?": s.arr(NEW_TASK, { minItems: 1, maxItems: 100, description: "decomposed: the parts; each inherits the task's queue, needs and importance unless it gives its own" }),
+      "keep_first?": s.bool({ description: "decomposed: lease the first part to you, if it is ready" }),
+      "failure?": s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "failed: why" }),
+    }),
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "report_needed",
+    method: "POST",
+    path: "/v1/organizations/{organization}/tasks",
+    summary: "Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id",
+    scope: "tasks:report",
+    input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
+    tags: ["work"],
+    dryRun: true,
   }),
   op({
     name: "heartbeat",

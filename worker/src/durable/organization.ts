@@ -44,14 +44,14 @@ export class OrgDO extends DurableObject {
     return reply;
   }
 
-  /** One transaction. A dry run's changes are rolled back, as are a refused call's; the reply is kept. */
+  /** One transaction. A dry run's changes are rolled back, as are a refused call's unless it says to keep them; the reply is kept. */
   private runOnce(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean): OrgReply {
     let reply: OrgReply;
     try {
       reply = this.ctx.storage.transactionSync(() => {
         ensureOrganization(this.db, call);
         const r = toReply(() => dispatch(this.db, name, call, input));
-        if (dryRun || !r.ok) throw new DryRun(r);
+        if (dryRun || (!r.ok && r.kept !== true)) throw new DryRun(r);
         return r;
       });
     } catch (e) {

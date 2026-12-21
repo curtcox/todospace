@@ -83,6 +83,10 @@ export const ASK_LIMITS = { max_wait_s: 25, retry_after_s: 30 } as const;
 /** Importance on the small closed scale (PLAN §2.3). */
 export const IMPORTANCE = { min: 1, max: 5, default: 3 } as const;
 
+/** What a worker can report about its lease (PLAN §3.3): attempt outcomes a worker chooses. */
+export const REPORT_OUTCOMES = ["done", "decomposed", "failed"] as const satisfies readonly AttemptOutcome[];
+export type ReportOutcome = (typeof REPORT_OUTCOMES)[number];
+
 /** Why an attempt failed (PLAN §3.3). */
 export const FAILURE_CLASSES = ["blocked_by_missing_info", "environment", "too_large", "wrong_capability", "bug", "other"] as const;
 export type FailureClass = (typeof FAILURE_CLASSES)[number];

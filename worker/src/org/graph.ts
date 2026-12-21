@@ -2,7 +2,7 @@
 // edges, refusing cycles, and finishing a task, which updates every task waiting for it and rolls
 // up its parent. Each task's unmet count is kept here; worker/src/analysis/readiness.ts defines
 // what it must equal, and a test compares the two.
-import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitySignature, type TaskState } from "@todospace/spec";
+import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, type NewTaskInput, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -26,6 +26,12 @@ export interface NewTask {
   parent?: string;
   related_to?: string;
   tags?: readonly string[];
+}
+
+/** A task as the wire gives it (spec NEW_TASK), with times as ms. */
+export function newTaskFrom(t: NewTaskInput): NewTask {
+  const { not_before, ...rest } = t;
+  return { ...rest, ...(not_before !== undefined ? { not_before: Date.parse(not_before) } : {}) };
 }
 
 const satisfiedList = SATISFIED_STATES.map(() => "?").join(", ");
@@ -144,12 +150,18 @@ export function snapshot(db: OrgDb): Graph {
   };
 }
 
-/** A task's work moves into its parts (PLAN §3.3): it becomes decomposed and waits for them. */
+/**
+ * A task's work moves into its parts (PLAN §3.3): it becomes decomposed and waits for them. Each
+ * part takes the task's queue, needs and importance unless it gives its own.
+ */
 export function decompose(db: OrgDb, call: OrgCall, id: string, parts: readonly NewTask[]): string[] {
   if (parts.length === 0) throw new ApiError("validation_failed", "a decomposition needs at least one part", { reason: "no_parts" });
+  const from = db.one<{ queue: string; needs: string; importance: number }>("SELECT queue, needs, importance FROM tasks WHERE id = ?", id);
+  if (from === undefined) throw new ApiError("not_found", `no task ${id}`);
+  const inherited = { queue: from.queue, needs: capabilitiesOf(from.needs), importance: from.importance };
   db.run("UPDATE tasks SET state = 'decomposed', updated_at = ?, version = version + 1 WHERE id = ?", call.now, id);
   db.event(call, "task.decomposed", id, { parts: parts.length });
-  return insertTasks(db, call, parts.map((p) => ({ ...p, parent: id })));
+  return insertTasks(db, call, parts.map((p) => ({ ...inherited, ...p, parent: id })));
 }
 
 /**
