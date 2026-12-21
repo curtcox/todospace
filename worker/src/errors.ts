@@ -28,6 +28,13 @@ export function errorResponse(e: unknown): Response {
   return apiJson(err.toJSON(), err.status);
 }
 
+/** A path that exists, asked with a method it does not answer: 405, with the Allow header HTTP requires. */
+export function methodNotAllowed(method: string, path: string, allow: readonly string[]): Response {
+  const res = errorResponse(new ApiError("method_not_allowed", `${path} does not answer ${method}; it answers ${allow.join(", ")}`, { allow }));
+  res.headers.set("allow", allow.join(", "));
+  return res;
+}
+
 /** A path this instance does not serve (or serves only in local mode): not_found, reason no_route. */
 export function noRoute(message: string): ApiError {
   return new ApiError("not_found", message, { reason: "no_route" });

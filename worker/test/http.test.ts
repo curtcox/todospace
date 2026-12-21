@@ -37,7 +37,8 @@ function setup() {
     const res = await app.fetch(new Request(`https://todospace.test${path}`, { ...init, headers }), { ...(env as unknown as Env), ...init.envOverride }, createExecutionContext());
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
-  return { call, made: () => made };
+  const raw = (path: string, method: string) => app.fetch(new Request(`https://todospace.test${path}`, { method }), env as unknown as Env, createExecutionContext());
+  return { call, raw, made: () => made };
 }
 
 describe("handler types (checked by pnpm typecheck)", () => {
@@ -124,6 +125,23 @@ describe("input", () => {
     const r = await call("/v1/nope", { as: "ana" });
     expect(r.status).toBe(404);
     expect(r.body.error.reason).toBe("no_route");
+  });
+
+  it("answers a known path asked with another method with 405 and the methods it answers, from the operation list", async () => {
+    const { raw } = setup();
+    const put = await raw("/v1/things/1", "PUT");
+    expect([put.status, put.headers.get("allow")]).toEqual([405, "GET, HEAD, PATCH"]);
+    expect(((await put.json()) as Record<string, any>).error).toMatchObject({ code: "method_not_allowed", allow: ["GET", "HEAD", "PATCH"] });
+    const del = await raw("/v1/ping", "DELETE");
+    expect([del.status, del.headers.get("allow")]).toEqual([405, "GET, HEAD"]);
+  });
+
+  it("answers HEAD where GET is, and 405 where it is not", async () => {
+    const { raw } = setup();
+    const ping = await raw("/v1/ping", "HEAD");
+    expect([ping.status, await ping.text()]).toEqual([200, ""]);
+    const things = await raw("/v1/things", "HEAD");
+    expect([things.status, things.headers.get("allow")]).toEqual([405, "POST"]);
   });
 });
 

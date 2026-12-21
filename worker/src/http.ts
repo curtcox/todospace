@@ -2,11 +2,11 @@
 // document, llms.txt and health (generated in @todospace/spec). The app is a function of its operations and handlers, so tests can
 // drive it with their own.
 import { Hono } from "hono";
-import { DISCOVERY_PATHS, IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, type Operation } from "@todospace/spec";
+import { DISCOVERY_PATHS, IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv, Env } from "./env.ts";
-import { ApiError, errorResponse, noRoute } from "./errors.ts";
+import { ApiError, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
 import { d1IdempotencyStore, type IdempotencyStore } from "./idempotency.ts";
 import { eraseHandlers, type HandlersFor } from "./ops/types.ts";
 import { apiJson } from "./respond.ts";
@@ -97,6 +97,10 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
     });
   }
 
+  // After every operation, so a path's own methods match first.
+  for (const route of routesOf(opts.operations)) {
+    app.all(routerPath(route.path), (c) => methodNotAllowed(c.req.method, route.path, route.allow));
+  }
   app.all("/v1/*", () => errorResponse(noRoute(`no such endpoint; see ${DISCOVERY_PATHS.openapi}`)));
   app.get("*", (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text("The todospace API is running. Build the website with `pnpm --filter @todospace/ui build`.")));
   return app;

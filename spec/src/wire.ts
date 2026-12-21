@@ -39,6 +39,21 @@ export const routerPath = (path: string): string => path.replace(PARAM, ":$1");
 /** A path template with its parameter names erased, so two routes that would collide compare equal. */
 export const routeShape = (path: string): string => path.replace(PARAM, "{}");
 
+/**
+ * Each path the operations use, with the methods it answers: its operations' methods, and HEAD
+ * wherever GET is (HTTP answers HEAD as GET without the body). A 405's Allow header lists these.
+ */
+export function routesOf(ops: readonly Pick<WireShape, "method" | "path">[]): { path: string; allow: string[] }[] {
+  const routes = new Map<string, { path: string; allow: Set<string> }>();
+  for (const o of ops) {
+    const route = routes.get(routeShape(o.path)) ?? { path: o.path, allow: new Set<string>() };
+    route.allow.add(o.method);
+    if (o.method === "GET") route.allow.add("HEAD");
+    routes.set(routeShape(o.path), route);
+  }
+  return [...routes.values()].map((r) => ({ path: r.path, allow: [...r.allow].sort() }));
+}
+
 /** Compile a path template into a matcher returning its params, or null. */
 export function pathMatcher(path: string): (p: string) => Record<string, string> | null {
   const names = pathParams(path);

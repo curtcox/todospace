@@ -10,6 +10,7 @@ import {
   openApi,
   pathMatcher,
   requestFor,
+  routesOf,
   s,
   validate,
   type Operation,
@@ -66,6 +67,18 @@ describe("paths and requests", () => {
     const post: Operation = { ...sample, method: "POST", readOnly: false };
     const r = requestFor(post, { org: "o1", task: "t2", note: "hi" }, "https://todospace.test/base/");
     expect(r).toEqual({ method: "POST", url: "https://todospace.test/base/v1/orgs/o1/tasks/t2", body: '{"note":"hi"}' });
+  });
+
+  it("lists each path's methods once, HEAD wherever GET is, whatever its params are called", () => {
+    const ops = [
+      { method: "PATCH", path: "/v1/things/{thing}" },
+      { method: "GET", path: "/v1/things/{id}" },
+      { method: "POST", path: "/v1/things" },
+    ] as const;
+    expect(routesOf(ops)).toEqual([
+      { path: "/v1/things/{thing}", allow: ["GET", "HEAD", "PATCH"] },
+      { path: "/v1/things", allow: ["POST"] },
+    ]);
   });
 });
 

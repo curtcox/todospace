@@ -55,7 +55,7 @@ Each candidate:
 | knip | none (it does not read lint config paths) | unused `@preact/signals`, providers not yet used by an operation, unused env helpers, test-only exports | similar | Release checklist, not CI: its findings are real but mostly "built ahead of use" until phase 1 |
 | Spectral (`spectral:oas`) | could not run: it fails at start under Node 22 | | | Drop for Redocly |
 | Redocly `lint` (recommended) | none | 2 warnings: licence identifier, no 4xx response listed | 2 | Adopt in CI: cheap proof the published OpenAPI is valid |
-| Schemathesis against `wrangler dev` | none: only `whoami` existed, and the problems lived in machinery only test operations reach | a real bug: an unsupported method on a known path answers 404, not 405 | same | Release checklist once phase 1 adds writes (^report) |
+| Schemathesis against `wrangler dev` | none: only `whoami` existed, and the problems lived in machinery only test operations reach | a real bug: an unsupported method on a known path answers 404, not 405 (fixed: ^method-405) | same | Release checklist once phase 1 adds writes (^report) |
 | type-coverage | not a detector | 98 to 99% on both | | Drop: it does not tell the two apart |
 | Cast count (prototype, AST) | not a detector | 25 `as`, 9 `!` | 28 `as`, 10 `!` | Use as the ratchet's measure |
 
