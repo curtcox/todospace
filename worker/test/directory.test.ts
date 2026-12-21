@@ -2,15 +2,16 @@
 // tenant boundary every operation naming an organization passes.
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { ReplyOf } from "@todospace/spec";
-import { accept, invite } from "../src/directory.ts";
+import { IDEMPOTENCY_HEADER, type ReplyOf } from "@todospace/spec";
+import { accept, createOrganization, invite } from "../src/directory.ts";
+import { keyedWrite, plainWrite, replay } from "../src/idempotency.ts";
 
 const db = (env as unknown as { DB: D1Database }).DB;
 
-async function call(who: string, method: string, path: string, body?: unknown): Promise<{ status: number; body: Record<string, any> }> {
+async function call(who: string, method: string, path: string, body?: unknown, key?: string): Promise<{ status: number; body: Record<string, any> }> {
   const res = await SELF.fetch(`https://todospace.test${path}`, {
     method,
-    headers: { authorization: `LocalDev ${who}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+    headers: { authorization: `LocalDev ${who}`, ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(key !== undefined ? { [IDEMPOTENCY_HEADER]: key } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   return { status: res.status, body: (await res.json()) as Record<string, any> };
@@ -92,8 +93,8 @@ describe("invitations", () => {
     expect((await call("bo", "POST", "/v1/invitations/accept", { code: "inv_00000000000000000000000000000000" })).status).toBe(404);
 
     const now = Date.now();
-    const old = await invite(db, org, "local:ana", ["worker"], now + 1000, now);
-    await expect(accept(db, old.code, { id: "local:cy", kind: "human", displayName: "cy" }, now + 1000)).rejects.toMatchObject({ code: "not_found" });
+    const old = await invite(db, plainWrite(db), org, "local:ana", ["worker"], now + 1000, now);
+    await expect(accept(db, plainWrite(db), old.code, { id: "local:cy", kind: "human", displayName: "cy" }, now + 1000)).rejects.toMatchObject({ code: "not_found" });
   });
 });
 
@@ -193,5 +194,46 @@ describe("owners", () => {
     ] as const) {
       expect((await call("mia", method, path, body)).body.error).toMatchObject({ code: "forbidden", reason: "role_lacks_scope" });
     }
+  });
+});
+
+describe("a write with an Idempotency-Key", () => {
+  const four = <T>(f: () => Promise<T>): Promise<T[]> => Promise.all([f(), f(), f(), f()]);
+
+  it("is made once, though identical requests arrive together, and each gets the one reply", async () => {
+    const made = await four(() => call("ana", "POST", "/v1/organizations", { name: "Acme" }, "make"));
+    const org = made[0]?.body.id as string;
+    expect(made).toEqual(Array(4).fill({ status: 200, body: expect.objectContaining({ id: org }) }));
+    expect((await call("ana", "GET", "/v1/organizations")).body.organizations).toHaveLength(1);
+
+    const invitations = `/v1/organizations/${org}/invitations`;
+    const invited = await four(() => call("ana", "POST", invitations, { roles: ["worker"] }, "invite"));
+    const code = invited[0]?.body.code as string;
+    expect(invited).toEqual(Array(4).fill({ status: 200, body: expect.objectContaining({ code }) }));
+    expect((await call("ana", "GET", invitations)).body.invitations).toHaveLength(1);
+
+    const joined = await four(() => call("bo", "POST", "/v1/invitations/accept", { code }, "join"));
+    expect(joined).toEqual(Array(4).fill({ status: 200, body: expect.objectContaining({ id: org, roles: ["worker"] }) }));
+  });
+
+  it("gets its reply again when the first was lost, even where doing it again would be refused", async () => {
+    const org = await newOrg("ana");
+    await join("ana", org, "bo", ["worker"]);
+    const remove = () => call("ana", "DELETE", `/v1/organizations/${org}/members/${encodeURIComponent("local:bo")}`, undefined, "remove");
+    expect(await remove()).toEqual({ status: 200, body: { removed: "local:bo" } });
+    expect(await remove()).toEqual({ status: 200, body: { removed: "local:bo" } });
+  });
+
+  it("keeps no reply when it was refused, though old replies were deleted along with it", async () => {
+    const org = await newOrg("ana");
+    const old = { key: "k", hash: "h" };
+    const ana = { id: "local:ana", kind: "human", displayName: "ana" } as const;
+    await createOrganization(db, keyedWrite(db, ana.id, "create_organization", old, 0), ana, "Old", 0);
+    expect(await replay(db, ana.id, "create_organization", old, 1)).not.toBeNull();
+    const demote = () => call("ana", "PUT", `/v1/organizations/${org}/members/${encodeURIComponent("local:ana")}/roles`, { roles: ["worker"] }, "demote");
+    expect((await demote()).body.error).toMatchObject({ reason: "last_owner" });
+    expect(await replay(db, ana.id, "create_organization", old, 1)).toBeNull();
+    await join("ana", org, "cy", ["owner"]);
+    expect((await demote()).status).toBe(200);
   });
 });

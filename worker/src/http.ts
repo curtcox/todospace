@@ -5,9 +5,8 @@ import { Hono } from "hono";
 import { DISCOVERY_PATHS, IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerDevRoutes } from "./dev.ts";
-import type { AppEnv, Env } from "./env.ts";
+import type { AppEnv } from "./env.ts";
 import { ApiError, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
-import { d1IdempotencyStore, type IdempotencyStore } from "./idempotency.ts";
 import { eraseHandlers, type HandlersFor } from "./ops/types.ts";
 import { apiJson } from "./respond.ts";
 import { runOperation } from "./run.ts";
@@ -15,8 +14,6 @@ import { runOperation } from "./run.ts";
 export interface AppOptions<O extends Operation> {
   operations: readonly O[];
   handlers: HandlersFor<O>;
-  /** Defaults to the D1 directory. */
-  idempotency?: (env: Env) => IdempotencyStore;
 }
 
 export type { AppEnv } from "./env.ts";
@@ -58,7 +55,6 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
 
 export function createApp<O extends Operation>(opts: AppOptions<O>) {
   const app = new Hono<AppEnv>();
-  const idempotency = opts.idempotency ?? ((env: Env) => d1IdempotencyStore(env.DB));
 
   app.onError((e) => errorResponse(e));
   app.use("*", async (c, next) => {
@@ -87,7 +83,6 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
           via: "rest",
           req: c.req.raw,
           idempotencyKey: c.req.header(IDEMPOTENCY_HEADER) ?? null,
-          idempotency: idempotency(c.env),
         });
         if (result instanceof Response) return result;
         return apiJson(result);

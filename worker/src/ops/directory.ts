@@ -10,32 +10,29 @@ import type { HandlerOf } from "./types.ts";
 const HOUR_MS = 3_600_000;
 const joiner = (p: Principal): Joiner => ({ id: p.id, kind: p.kind, displayName: p.displayName });
 
-export const create_organization: HandlerOf<"create_organization"> = async ({ env, principal, now }, { name }) => createOrganization(env.DB, joiner(principal), name.trim(), now);
+export const create_organization: HandlerOf<"create_organization"> = async ({ env, write, principal, now }, { name }) => createOrganization(env.DB, write, joiner(principal), name.trim(), now);
 
 export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await myOrganizations(env.DB, principal.id) });
 
-export const invite_member: HandlerOf<"invite_member"> = async ({ env, principal, now }, i) =>
-  invite(env.DB, i.organization, principal.id, i.roles, now + (i.expires_in_h ?? INVITATION_LIMITS.default_h) * HOUR_MS, now);
+export const invite_member: HandlerOf<"invite_member"> = async ({ env, write, principal, now }, i) =>
+  invite(env.DB, write, i.organization, principal.id, i.roles, now + (i.expires_in_h ?? INVITATION_LIMITS.default_h) * HOUR_MS, now);
 
-export const accept_invitation: HandlerOf<"accept_invitation"> = async ({ env, principal, now }, { code }) => accept(env.DB, code, joiner(principal), now);
+export const accept_invitation: HandlerOf<"accept_invitation"> = async ({ env, write, principal, now }, { code }) => accept(env.DB, write, code, joiner(principal), now);
 
 export const list_members: HandlerOf<"list_members"> = async ({ env }, { organization }) => ({ members: await members(env.DB, organization) });
 
 export const list_invitations: HandlerOf<"list_invitations"> = async ({ env, now }, { organization }) => ({ invitations: await openInvitations(env.DB, organization, now) });
 
-export const revoke_invitation: HandlerOf<"revoke_invitation"> = async ({ env, now }, { organization, invitation }) => {
-  await revokeInvitation(env.DB, organization, invitation, now);
-  return { revoked: invitation };
-};
+export const revoke_invitation: HandlerOf<"revoke_invitation"> = async ({ env, write, now }, { organization, invitation }) => revokeInvitation(env.DB, write, organization, invitation, now);
 
 export const set_member_roles: HandlerOf<"set_member_roles"> = async (ctx, { organization, principal, roles }) => {
-  const member = await setRoles(ctx.env.DB, organization, principal, roles);
+  const member = await setRoles(ctx.env.DB, ctx.write, organization, principal, roles);
   if (!rolesGive(member.roles, "work:ask")) await revokeWorker(ctx, organization, principal);
   return member;
 };
 
 export const remove_member: HandlerOf<"remove_member"> = async (ctx, { organization, principal }) => {
-  await removeMember(ctx.env.DB, organization, principal);
+  const removed = await removeMember(ctx.env.DB, ctx.write, organization, principal);
   await revokeWorker(ctx, organization, principal);
-  return { removed: principal };
+  return removed;
 };

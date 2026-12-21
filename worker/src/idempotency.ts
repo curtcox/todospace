@@ -1,44 +1,43 @@
-// Idempotency-Key handling for writes (PLAN §3, rule 3): reading keys, hashing requests, and keeping
-// replies to the Worker's own operations in D1, per principal and key. Failed calls are not stored,
-// so they can be retried.
-//
-// Two identical requests arriving at the same moment can both run here. An organization's
-// operations do not use this store: its object keeps their replies in the transaction that did the
-// write (worker/src/org/replies.ts), so those are exactly-once.
-import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, parseJson, validate } from "@todospace/spec";
+// Idempotency-Key handling for the Worker's own writes (PLAN §3, rule 3): reading keys, hashing
+// requests, and keeping replies in D1, per principal and key. A reply is kept in the transaction
+// that does the write, so a retry finds it exactly when the write was made: two identical requests
+// at once, or a crash after the commit, never do the work twice. Failed calls are not kept, so they
+// can be retried. An organization's object does the same for the operations it serves
+// (worker/src/org/replies.ts).
+import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, parseJson, validate, type JsonValue } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
-import { REPLAY_TTL_MS, requireSameRequest, type FirstRequest } from "./replay.ts";
+import { REPLAY_TTL_MS, requireSameRequest, type KeyedRequest } from "./replay.ts";
 
-interface StoredReply extends FirstRequest {
-  response: unknown;
-}
+/**
+ * Runs a write's statements in one transaction, with its reply. Answers whether the write was made:
+ * whether the last statement changed anything. When it did not, no reply is kept.
+ */
+export type Write = (statements: readonly D1PreparedStatement[], reply: JsonValue) => Promise<boolean>;
 
-export interface IdempotencyStore {
-  get(principal: string, key: string, now: number): Promise<StoredReply | null>;
-  put(principal: string, key: string, reply: StoredReply, now: number): Promise<void>;
-}
+const changed = (r: D1Result | undefined): boolean => (r?.meta.changes ?? 0) > 0;
 
-export function d1IdempotencyStore(db: D1Database): IdempotencyStore {
-  return {
-    async get(principal, key, now) {
-      const row = await db
-        .prepare("SELECT operation, request_hash, response_json FROM idempotency WHERE principal = ? AND key = ? AND created_at > ?")
-        .bind(principal, key, now - REPLAY_TTL_MS)
-        .first<{ operation: string; request_hash: string; response_json: string }>();
-      return row ? { operation: row.operation, requestHash: row.request_hash, response: parseJson(row.response_json) } : null;
-    },
-    async put(principal, key, reply, now) {
-      await db.batch([
-        // Replies too old to replay go: invite_member's hold codes, which are kept nowhere else.
-        db.prepare("DELETE FROM idempotency WHERE created_at <= ?").bind(now - REPLAY_TTL_MS),
-        db
-          .prepare("INSERT OR REPLACE INTO idempotency (principal, key, operation, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-          .bind(principal, key, reply.operation, reply.requestHash, JSON.stringify(reply.response), now),
-      ]);
-    },
+/** A write without an Idempotency-Key: its reply is not kept. */
+export const plainWrite =
+  (db: D1Database): Write =>
+  async (statements) =>
+    changed((await db.batch([...statements])).at(-1));
+
+/** A write by a principal with an Idempotency-Key. It fails, undone, when another request with the key got there first. */
+export const keyedWrite =
+  (db: D1Database, principal: string, operation: string, keyed: KeyedRequest, now: number): Write =>
+  async (statements, reply) => {
+    const results = await db.batch([
+      // Replies too old to replay go: invite_member's hold codes, which are kept nowhere else.
+      db.prepare("DELETE FROM idempotency WHERE created_at <= ?").bind(now - REPLAY_TTL_MS),
+      ...statements,
+      // changes() is what the statement before this one changed.
+      db
+        .prepare("INSERT INTO idempotency (principal, key, operation, request_hash, response_json, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0")
+        .bind(principal, keyed.key, operation, keyed.hash, JSON.stringify(reply), now),
+    ]);
+    return changed(results.at(-1));
   };
-}
 
 /** JSON with object keys sorted, so equal inputs hash equally whatever their key order. */
 function canonicalJson(v: unknown): string {
@@ -58,10 +57,13 @@ export function checkKey(key: string): void {
   }
 }
 
-/** Replays a stored reply, refuses a reused key, or returns null when the call should run. */
-export async function replay(store: IdempotencyStore, principal: string, key: string, operation: string, hash: string, now: number): Promise<{ response: unknown } | null> {
-  const prior = await store.get(principal, key, now);
-  if (!prior) return null;
-  requireSameRequest(prior, operation, hash);
-  return { response: prior.response };
+/** The reply kept for this request, or null when the call should run. Refuses a key used for a different request. */
+export async function replay(db: D1Database, principal: string, operation: string, keyed: KeyedRequest, now: number): Promise<{ response: unknown } | null> {
+  const row = await db
+    .prepare("SELECT operation, request_hash, response_json FROM idempotency WHERE principal = ? AND key = ? AND created_at > ?")
+    .bind(principal, keyed.key, now - REPLAY_TTL_MS)
+    .first<{ operation: string; request_hash: string; response_json: string }>();
+  if (row === null) return null;
+  requireSameRequest({ operation: row.operation, requestHash: row.request_hash }, operation, keyed.hash);
+  return { response: parseJson(row.response_json) };
 }

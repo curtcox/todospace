@@ -6,8 +6,9 @@ import { holds, type Principal } from "./auth/principal.ts";
 import { requireMember } from "./directory.ts";
 import type { Env } from "./env.ts";
 import { ApiError } from "./errors.ts";
-import { checkKey, replay, requestHash, type IdempotencyStore } from "./idempotency.ts";
-import type { ErasedHandler, OpCtx, Via } from "./ops/types.ts";
+import { checkKey, keyedWrite, plainWrite, replay, requestHash, type Write } from "./idempotency.ts";
+import type { ErasedHandler, Via } from "./ops/types.ts";
+import type { KeyedRequest } from "./replay.ts";
 
 export interface RunOptions {
   env: Env;
@@ -17,7 +18,6 @@ export interface RunOptions {
   /** The reserved parameters (spec/src/wire.ts) as the surface received them, apart from the input. */
   reserved: Record<string, unknown>;
   idempotencyKey: string | null;
-  idempotency: IdempotencyStore;
   now?: number;
 }
 
@@ -69,20 +69,34 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.
   if (key !== null && acceptsIdempotencyKey(op)) checkKey(key);
-  const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun && principal !== null;
-  const hash = keyed ? await requestHash(op.name, value) : "";
-  // An organization's object keeps its own replies, in the transaction that does the write.
-  const keptByOrganization = op.runsIn === "organization";
-  const keptHere = keyed && !keptByOrganization;
-  if (keptHere) {
-    const prior = await replay(o.idempotency, principal.id, key, op.name, hash, now);
-    if (prior) return prior.response;
-  }
-
-  const ctx: OpCtx = { env: o.env, principal, now, dryRun, keyed: keyed && keptByOrganization ? { key, hash } : null, via: o.via, req: o.req };
-  const result = await handler(ctx, value);
+  const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun ? { key, hash: await requestHash(op.name, value) } : null;
+  const ctx = { env: o.env, principal, now, dryRun, via: o.via, req: o.req };
+  // The reply to a keyed write is kept by whoever makes the write, in its transaction: an
+  // organization's object, or ctx.write for the Worker's own operations.
+  const result =
+    keyed === null || principal === null || op.runsIn === "organization"
+      ? await handler({ ...ctx, keyed, write: plainWrite(o.env.DB) }, value)
+      : await runKeyed(op, principal, keyed, o.env.DB, now, (write) => handler({ ...ctx, keyed, write }, value));
   checkReply(op, result);
+  return result;
+}
 
-  if (keptHere) await o.idempotency.put(principal.id, key, { operation: op.name, requestHash: hash, response: result }, now);
+/** Run a keyed write the Worker makes: once, however often and however close together it is asked. */
+async function runKeyed(op: Operation, principal: Principal, keyed: KeyedRequest, db: D1Database, now: number, handle: (write: Write) => Promise<unknown>): Promise<unknown> {
+  const first = () => replay(db, principal.id, op.name, keyed, now);
+  const prior = await first();
+  if (prior) return prior.response;
+  const reply = { kept: false };
+  const inner = keyedWrite(db, principal.id, op.name, keyed, now);
+  let result: unknown;
+  try {
+    result = await handle(async (statements, body) => (reply.kept = await inner(statements, body)));
+  } catch (e) {
+    // An identical request at the same moment may have made the write first: this one gets its reply.
+    const winner = await first();
+    if (winner) return winner.response;
+    throw e;
+  }
+  if (!reply.kept) throw new Error(`${op.name} answered an Idempotency-Key without ctx.write, so a retry would run it again`);
   return result;
 }

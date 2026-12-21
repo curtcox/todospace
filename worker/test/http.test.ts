@@ -1,11 +1,11 @@
 // The HTTP surface and the operation runner, driven by sample operations so every path is covered
 // before the real operations exist.
 import { env, createExecutionContext } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { acceptsDryRun, defineOperation as op, requestFor, s, type Operation } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { createApp } from "../src/http.ts";
-import { d1IdempotencyStore } from "../src/idempotency.ts";
+import { keyedWrite, replay } from "../src/idempotency.ts";
 import { REPLAY_TTL_MS } from "../src/replay.ts";
 import type { HandlersFor } from "../src/ops/types.ts";
 
@@ -18,13 +18,21 @@ const ops = [
 ] as const;
 type SampleOp = (typeof ops)[number];
 
+/** A statement that changes something, for sample writes. */
+const writes = (db: D1Database) => db.prepare("INSERT INTO things DEFAULT VALUES");
+beforeAll(async () => {
+  await (env as unknown as Env).DB.exec("CREATE TABLE things (id INTEGER PRIMARY KEY)");
+});
+
 function setup() {
   let made = 0;
   const handlers: HandlersFor<SampleOp> = {
     get_thing: async (_ctx, input) => ({ input }),
     make_thing: async (ctx, input) => {
       if (!ctx.dryRun) made += 1;
-      return { id: made, title: input.title, dry_run: ctx.dryRun };
+      const reply = { id: made, title: input.title, dry_run: ctx.dryRun };
+      if (!ctx.dryRun) await ctx.write([writes(ctx.env.DB)], reply);
+      return reply;
     },
     rename_thing: async (_ctx, input) => input,
     bump: async (_ctx, input) => input,
@@ -228,14 +236,21 @@ describe("idempotency", () => {
   });
 
   it("keeps a reply for a day, then deletes it", async () => {
-    const store = d1IdempotencyStore((env as unknown as Env).DB);
-    const reply = { operation: "make_thing", requestHash: "h", response: { id: 1 } };
-    await store.put("ana", "old", reply, 0);
-    expect(await store.get("ana", "old", REPLAY_TTL_MS - 1)).toEqual(reply);
-    await store.put("ben", "new", reply, REPLAY_TTL_MS);
+    const db = (env as unknown as Env).DB;
+    const keep = (who: string, key: string, now: number) => keyedWrite(db, who, "make_thing", { key, hash: "h" }, now)([writes(db)], { id: 1 });
+    const kept = (who: string, key: string, now: number) => replay(db, who, "make_thing", { key, hash: "h" }, now);
+    await keep("ana", "old", 0);
+    expect(await kept("ana", "old", REPLAY_TTL_MS - 1)).toEqual({ response: { id: 1 } });
+    await keep("ben", "new", REPLAY_TTL_MS);
     // Asked as of the start, so only a deleted row is missing.
-    expect(await store.get("ana", "old", 0)).toBeNull();
-    expect(await store.get("ben", "new", REPLAY_TTL_MS)).toEqual(reply);
+    expect(await kept("ana", "old", 0)).toBeNull();
+    expect(await kept("ben", "new", REPLAY_TTL_MS)).toEqual({ response: { id: 1 } });
+  });
+
+  it("refuses to answer a keyed write whose handler did not keep its reply", async () => {
+    const { call } = setup();
+    const r = await call("/v1/things/1", { method: "PATCH", as: "ana", body: JSON.stringify({ title: "x" }), headers: { "idempotency-key": "k5" } });
+    expect(r.status).toBe(500);
   });
 
   it("refuses malformed keys", async () => {

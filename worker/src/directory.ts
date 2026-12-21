@@ -6,6 +6,7 @@ import { INVITATION_CODE, ROLES, isPrincipalKind, qualify, rolesGive, type Membe
 import type { Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
+import type { Write } from "./idempotency.ts";
 import { newId, randomDigits } from "./ids.ts";
 import { iso } from "./time.ts";
 
@@ -51,12 +52,14 @@ export async function addMember(db: D1Database, organization: string, who: Joine
 }
 
 /** Make an organization with its first owner, in one transaction. The id is new unless given (tests). */
-export async function createOrganization(db: D1Database, owner: Joiner, name: string, now: number, id = newId("organization", now)): Promise<OrganizationView> {
-  await db.batch([
+export async function createOrganization(db: D1Database, write: Write, owner: Joiner, name: string, now: number, id = newId("organization", now)): Promise<OrganizationView> {
+  const view: OrganizationView = { id, name, roles: [OWNER], created_at: iso(now) };
+  const statements = [
     db.prepare("INSERT INTO organizations (id, name, created_by, created_at) VALUES (?, ?, ?, ?)").bind(id, name, owner.id, now),
     db.prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner.id, joinRoles([OWNER]), owner.displayName, owner.kind, now),
-  ]);
-  return { id, name, roles: [OWNER], created_at: iso(now) };
+  ];
+  await write(statements, view);
+  return view;
 }
 
 type OrgRow = { id: string; name: string; roles: string; created_at: number };
@@ -75,44 +78,42 @@ export async function myOrganizations(db: D1Database, principal: string): Promis
 const newCode = (): string => INVITATION_CODE.prefix + randomDigits(INVITATION_CODE.length);
 
 /** A single-use invitation to the organization with these roles. Only its hash is kept. */
-export async function invite(db: D1Database, organization: string, by: string, roles: readonly Role[], expiresAt: number, now: number): Promise<ReplyOf<"invite_member">> {
+export async function invite(db: D1Database, write: Write, organization: string, by: string, roles: readonly Role[], expiresAt: number, now: number): Promise<ReplyOf<"invite_member">> {
   const code = newCode();
   const id = newId("invitation", now);
-  await db
+  const made = { id, code, roles: splitRoles(joinRoles(roles)), expires_at: iso(expiresAt) };
+  const insert = db
     .prepare("INSERT INTO invitations (id, code_hash, organization, roles, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, await sha256Hex(code), organization, joinRoles(roles), by, now, expiresAt)
-    .run();
-  return { id, code, roles: splitRoles(joinRoles(roles)), expires_at: iso(expiresAt) };
+    .bind(id, await sha256Hex(code), organization, joinRoles(roles), by, now, expiresAt);
+  await write([insert], made);
+  return made;
 }
 
 /**
  * Join with an invitation's code. An unknown, expired or used code is not_found, alike, so a
  * guess learns nothing. A member keeps the code unused: it may be meant for someone else.
  */
-export async function accept(db: D1Database, code: string, who: Joiner, now: number): Promise<OrganizationView> {
+export async function accept(db: D1Database, write: Write, code: string, who: Joiner, now: number): Promise<OrganizationView> {
+  const unknown = () => new ApiError("not_found", "no such invitation, or it expired or was used", { reason: "invitation_unknown" });
   const hash = await sha256Hex(code);
-  const invitation = await db
-    .prepare("SELECT organization FROM invitations WHERE code_hash = ? AND accepted_by IS NULL AND expires_at > ?")
+  const offered = await db
+    .prepare("SELECT o.id, o.name, i.roles, o.created_at FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND i.accepted_by IS NULL AND i.expires_at > ?")
     .bind(hash, now)
-    .first<{ organization: string }>();
-  if (!invitation) throw new ApiError("not_found", "no such invitation, or it expired or was used", { reason: "invitation_unknown" });
-  if ((await rolesIn(db, invitation.organization, who.id)) !== null) {
-    throw new ApiError("conflict", `you are already a member of ${invitation.organization}`, { reason: "already_member", organization: invitation.organization });
-  }
-  // Used once: the membership is written only if this call is the one that marked the code used.
-  const [used] = await db.batch([
-    db.prepare("UPDATE invitations SET accepted_by = ?, accepted_at = ? WHERE code_hash = ? AND accepted_by IS NULL AND expires_at > ?").bind(who.id, now, hash, now),
-    db
-      .prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) SELECT organization, ?, roles, ?, ?, ? FROM invitations WHERE code_hash = ? AND accepted_by = ? AND accepted_at = ?")
-      .bind(who.id, who.displayName, who.kind, now, hash, who.id, now),
-  ]);
-  if (!used?.meta.changes) throw new ApiError("not_found", "no such invitation, or it expired or was used", { reason: "invitation_unknown" });
-  const row = await db
-    .prepare("SELECT o.id, o.name, m.roles, o.created_at FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.organization = ? AND m.principal = ?")
-    .bind(invitation.organization, who.id)
     .first<OrgRow>();
-  if (!row) throw new Error(`accepted an invitation to ${invitation.organization}, which has no row`);
-  return toView(row);
+  if (offered === null) throw unknown();
+  if ((await rolesIn(db, offered.id, who.id)) !== null) {
+    throw new ApiError("conflict", `you are already a member of ${offered.id}`, { reason: "already_member", organization: offered.id });
+  }
+  const joined = toView(offered);
+  const statements = [
+    db.prepare("UPDATE invitations SET accepted_by = ?, accepted_at = ? WHERE code_hash = ? AND accepted_by IS NULL AND expires_at > ?").bind(who.id, now, hash, now),
+    // Used once: a member only if the statement before this one marked the code used.
+    db
+      .prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0")
+      .bind(offered.id, who.id, offered.roles, who.displayName, who.kind, now),
+  ];
+  if (!(await write(statements, joined))) throw unknown();
+  return joined;
 }
 
 /** Invitations not yet accepted that still work, oldest first. */
@@ -125,12 +126,13 @@ export async function openInvitations(db: D1Database, organization: string, now:
 }
 
 /** Revoke an invitation not yet accepted: it expires now. */
-export async function revokeInvitation(db: D1Database, organization: string, id: string, now: number): Promise<void> {
-  const r = await db
+export async function revokeInvitation(db: D1Database, write: Write, organization: string, id: string, now: number): Promise<ReplyOf<"revoke_invitation">> {
+  const revoked = { revoked: id };
+  const expire = db
     .prepare("UPDATE invitations SET expires_at = ? WHERE id = ? AND organization = ? AND accepted_by IS NULL AND expires_at > ?")
-    .bind(now, id, organization, now)
-    .run();
-  if (!r.meta.changes) throw new ApiError("not_found", `${organization} has no open invitation ${id}`, { reason: "invitation_unknown" });
+    .bind(now, id, organization, now);
+  if (!(await write([expire], revoked))) throw new ApiError("not_found", `${organization} has no open invitation ${id}`, { reason: "invitation_unknown" });
+  return revoked;
 }
 
 type MemberRow = { principal: string; display_name: string; kind: string; roles: string; joined_at: number };
@@ -155,24 +157,23 @@ async function refuseChange(db: D1Database, organization: string, principal: str
  * Give a member these roles. One statement, so two owners demoting each other at once cannot
  * both succeed: the organization always keeps an owner.
  */
-export async function setRoles(db: D1Database, organization: string, principal: string, roles: readonly Role[]): Promise<Member> {
-  const r = await db
-    .prepare(`UPDATE memberships SET roles = ? WHERE organization = ? AND principal = ? AND (? OR ${ANOTHER_OWNER})`)
-    .bind(joinRoles(roles), organization, principal, roles.includes(OWNER) ? 1 : 0, organization, principal)
-    .run();
-  if (!r.meta.changes) return refuseChange(db, organization, principal);
+export async function setRoles(db: D1Database, write: Write, organization: string, principal: string, roles: readonly Role[]): Promise<Member> {
   const row = await db.prepare(`SELECT ${MEMBER_COLUMNS} FROM memberships WHERE organization = ? AND principal = ?`).bind(organization, principal).first<MemberRow>();
-  if (!row) throw new Error(`set the roles of ${principal} in ${organization}, who has no row`);
-  return toMember(row);
+  if (row === null) return refuseChange(db, organization, principal);
+  const member: Member = { ...toMember(row), roles: splitRoles(joinRoles(roles)) };
+  const update = db
+    .prepare(`UPDATE memberships SET roles = ? WHERE organization = ? AND principal = ? AND (? OR ${ANOTHER_OWNER})`)
+    .bind(joinRoles(roles), organization, principal, roles.includes(OWNER) ? 1 : 0, organization, principal);
+  return (await write([update], member)) ? member : refuseChange(db, organization, principal);
 }
 
 /** Remove a member, unless that would leave the organization without an owner. */
-export async function removeMember(db: D1Database, organization: string, principal: string): Promise<void> {
-  const r = await db
+export async function removeMember(db: D1Database, write: Write, organization: string, principal: string): Promise<ReplyOf<"remove_member">> {
+  const removed = { removed: principal };
+  const remove = db
     .prepare(`DELETE FROM memberships WHERE organization = ? AND principal = ? AND (NOT ${holdsOwner("roles")} OR ${ANOTHER_OWNER})`)
-    .bind(organization, principal, organization, principal)
-    .run();
-  if (!r.meta.changes) await refuseChange(db, organization, principal);
+    .bind(organization, principal, organization, principal);
+  return (await write([remove], removed)) ? removed : refuseChange(db, organization, principal);
 }
 
 /** A kind read back from the table, which its CHECK keeps to the closed set. */
