@@ -9,7 +9,7 @@ import { readAccepted, type Accepted } from "./accepted.ts";
 import { loadSources, type Sources } from "./literals.ts";
 import type { Repo } from "./repo.ts";
 
-export const RATCHET_FILE = "scripts/ratchet.json";
+const RATCHET_FILE = "scripts/ratchet.json";
 
 interface Context {
   sources: Sources;
@@ -30,7 +30,7 @@ const nodes = (hit: (n: ts.Node) => boolean) => (ctx: Context) =>
     }),
   );
 
-const SUPPRESSION = /(?:\/\/|\/\*)\s*(?:eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck)/;
+export const SUPPRESSION = /(?:\/\/|\/\*)\s*(?:eslint-disable|@ts-ignore|@ts-expect-error|@ts-nocheck)/;
 
 /** What is counted, and where each instance is. */
 export const MEASURES: Record<string, { what: string; at: (ctx: Context) => string[] }> = {
@@ -74,7 +74,7 @@ export function compare(counts: Record<string, number>, found: Record<string, st
   return problems;
 }
 
-export function readCounts(root: string): Record<string, number> {
+function readCounts(root: string): Record<string, number> {
   const { value, problems } = validate(s.record(s.int({ minimum: 0 })), JSON.parse(readFileSync(join(root, RATCHET_FILE), "utf8")));
   if (problems.length > 0) throw new Error(`${RATCHET_FILE}: ${problems.map((p) => `${p.path || "/"} ${p.message}`).join("; ")}`);
   return value;

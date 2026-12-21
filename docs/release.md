@@ -1,0 +1,83 @@
+# Releasing todospace
+
+The owner runs this before each release. CI already runs `pnpm check` on every pull request and on
+main; this adds the slower checks, and a review of what the tools cannot judge: whether the
+exceptions made since the last release still hold, and whether the architecture is still clean
+(docs/checks.md says which tool covers what).
+
+A release is a commit on main tagged `release-YYYY-MM-DD` (`release-YYYY-MM-DD.2` for a second one
+that day). The review compares against the latest such tag.
+
+## 1. Start clean
+
+```bash
+git switch main
+git pull
+git status            # nothing to commit
+pnpm install --frozen-lockfile
+```
+
+## 2. Run the automated checks
+
+```bash
+pnpm run release:check
+```
+
+It stops at the first failure. In order:
+
+| Step | What it checks | When it fails |
+|---|---|---|
+| `pnpm check` | What CI runs: boundaries, lint, repository checks, types, tests, TASKS.md | Fix it as you would in CI. |
+| `pnpm run knip` | Unused files, dependencies and exports, with the test files as entries | Delete what is unused, or drop `export` from what only its own file uses. Something kept for a coming task comes back with that task: note it on the task, not in a knip ignore list. |
+| `pnpm run fuzz` | Schemathesis against a fresh local-mode `wrangler dev`: requests generated from the published OpenAPI document, and every answer checked against it (about a minute; needs Python 3.10+) | Each failure prints a `curl` to reproduce it and an `st replay` id (run it in `.cache/`). Fix the cause, in the contract or the code, with a test; never loosen a check or the schema to make it pass. |
+| `pnpm run release:review` | Prints what changed since the last release in the reviewed exceptions: the ratchet's counts, accepted repeats and coincidences, suppression comments added, and the configuration that draws module boundaries | It only reports: step 3 reads it. |
+
+Options for Schemathesis go after `--`: `pnpm run fuzz -- --max-examples 500`.
+`pnpm run release:review <ref>` reviews since another commit or tag.
+
+## 3. Review the exceptions
+
+Read the review's output. For each change:
+
+- **Ratchet rises** (type assertions, non-null assertions, suppressions): can the new one go? If it
+  must stay, is it the single documented place for its reason (like the handler-erasure points),
+  rather than one of several?
+- **Accepted repeats and coincidences**: does each still mean two different things? If two of them
+  are now one meaning, name it once and remove the entry.
+- **Suppression comments**: does each give a reason, and is the reason still true?
+- **Boundary configuration**: did a rule get wider (another table owner, another route file, an
+  allowed import, a planned path) to let a change through? Would the change have been better made
+  inside the module that owns it?
+
+A count or entry that should come down: lower it now (the ratchet keeps gains).
+
+## 4. Review the architecture
+
+The tools catch the patterns they were built for. Read the changes since the last release
+(`git log --stat release-…..HEAD`) and ask:
+
+- Is each constant, closed set and rule declared once, in spec where clients share it, with code
+  deriving from it, rather than written again where it is used?
+- Is behaviour declared as data (the operation list, schemas such as `s.tagged`, policies, tables
+  of handlers) rather than repeated in procedure, such as a check in a handler that the schema
+  could state?
+- Did a fix reach across a module barrier, even one the tools allow: SQL outside its owning
+  module, Worker code into the organization's internals, a special case for one operation in
+  shared machinery (`if (name === …)`)?
+- Is anything built ahead of use that knip cannot see, such as an option nothing sets?
+
+Write what you find as tasks in TASKS.md; fix before releasing what would be hard to undo once
+released (anything in the published contract).
+
+## 5. Checks that arrive with later tasks
+
+- Real MCP clients (Claude Code, Claude Desktop, the MCP Inspector) against the server, once it
+  exists (PLAN §8.3, ^mcp).
+- A staging deployment from the instance file, checked by hand, once instances deploy (PLAN §6.4).
+
+## 6. Tag
+
+```bash
+git tag -a release-YYYY-MM-DD -m "Release YYYY-MM-DD"
+git push origin release-YYYY-MM-DD
+```

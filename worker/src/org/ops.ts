@@ -8,9 +8,9 @@ import { Kept, Waiting, type Answer } from "./answers.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { askForWork } from "./work.ts";
 
-export type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => Answer };
+type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => Answer };
 
-export const ORG_HANDLERS: OrgHandlers = {
+const ORG_HANDLERS: OrgHandlers = {
   ask_for_work: (db, call, i) => {
     const reply = askForWork(db, call, i);
     return reply.outcome === "try_again_later" ? new Waiting(reply, i.wait_s ?? 0, reply.retry_after_s) : reply;

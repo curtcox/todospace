@@ -9,7 +9,7 @@
 //   is ahead, and ready otherwise.
 import { isSatisfied, type OpenView, type TaskState } from "@todospace/spec";
 
-export interface GraphTask {
+interface GraphTask {
   id: string;
   state: TaskState;
   parent?: string | null;

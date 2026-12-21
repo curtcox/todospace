@@ -17,7 +17,7 @@ export class ApiError extends Error {
   }
 }
 
-export function toApiError(e: unknown): ApiError {
+function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
   console.error("unexpected error", e);
   return new ApiError("internal", "unexpected error; it has been logged");

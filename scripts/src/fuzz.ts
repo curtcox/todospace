@@ -72,8 +72,9 @@ run("pnpm", ["--filter", "@todospace/ui", "build"]);
 const state = mkdtempSync(join(tmpdir(), "todospace-fuzz-"));
 const port = await freePort();
 const base = `http://127.0.0.1:${String(port)}`;
-run("pnpm", ["exec", "wrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", state], worker);
-const dev = spawn("pnpm", ["exec", "wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state], { cwd: worker, env: quiet, stdio: ["ignore", "ignore", "inherit"], detached: true });
+// The worker package's own scripts (its dev script runs the same two), with throwaway state.
+run("pnpm", ["run", "migrate:local", "--persist-to", state], worker);
+const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state], { cwd: worker, env: quiet, stdio: ["ignore", "ignore", "inherit"], detached: true });
 let status = 1;
 try {
   await waitForHealth(base, dev);

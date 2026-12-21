@@ -11,7 +11,7 @@ export interface Ledger {
   release(id: string): Promise<void>;
 }
 
-export type Reservation =
+type Reservation =
   | { ok: true }
   | { ok: false; code: "allowance_exhausted"; required_microdollars: number; topup_url: string | null };
 

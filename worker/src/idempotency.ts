@@ -7,9 +7,9 @@
 import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, validate } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
 
-export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
-export interface StoredReply {
+interface StoredReply {
   operation: string;
   requestHash: string;
   response: unknown;
@@ -39,7 +39,7 @@ export function d1IdempotencyStore(db: D1Database): IdempotencyStore {
 }
 
 /** JSON with object keys sorted, so equal inputs hash equally whatever their key order. */
-export function canonicalJson(v: unknown): string {
+function canonicalJson(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
   if (isRecord(v)) {
     return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`).join(",")}}`;

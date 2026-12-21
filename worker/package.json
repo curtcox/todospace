@@ -5,7 +5,9 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "dev": "pnpm run migrate:local && pnpm run serve",
+    "migrate:local": "wrangler d1 migrations apply DB --local",
+    "serve": "wrangler dev",
     "test": "vitest run",
     "typecheck": "tsc -p ."
   },

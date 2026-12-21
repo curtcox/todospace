@@ -126,8 +126,9 @@ fixes what it flags, or after.
 - [x] A ratchet on type assertions and accepted repeats ^tools-ratchet who:claude needs:ci after:tools-ts-strict,tools-dup done:2026-12-21
   For what can't be zero yet: counts kept in the repository, and CI fails when one rises. Measure assertions from the AST (scripts/survey/casts.mjs: 28 `as` and 10 `!` at head); type-coverage does not tell the baseline and head apart.
   Done as scripts/src/ratchet.ts, run by check:repo, with the counts in scripts/ratchet.json: 15 type assertions, 10 non-null assertions, 7 suppression comments, 1 accepted repeat, 1 accepted coincidence, measured from the AST of the product sources. A rise fails and lists every instance; a fall fails until the file is lowered, so gains are kept. Probed with a new cast and a stale count. docs/checks.md has an As adopted section; AGENTS.md describes the scripts package, check:repo and the exceptions files; the scripts/survey prototypes are removed (kept in git history at f71a918).
-- [ ] Release checklist with the slow checks and an architecture review before each release ^release-checks who:claude needs:docs,ci after:tools-fuzz,tools-dead-refs,tools-dup
+- [x] Release checklist with the slow checks and an architecture review before each release ^release-checks who:claude needs:docs,ci after:tools-fuzz,tools-dead-refs,tools-dup done:2026-12-21
   There is no release process yet. Write docs/release.md: `pnpm check`, Schemathesis, knip (configured with test entries), the ratchet lists, and a review of new duplication and boundary exceptions since the last release. The owner runs it.
+  docs/release.md is the checklist the owner runs: start clean; pnpm run release:check (pnpm check, then knip, then pnpm run fuzz, then pnpm run release:review, stopping at the first failure; about 100 s); review the exceptions; review the architecture with the questions from the original review; checks that arrive later (MCP clients, staging); tag release-YYYY-MM-DD. knip runs with its defaults (its Vitest plugin takes tests as entries; worker/vitest.config.ts now resolves paths from its own location) and is clean: 32 exports only their own file used are no longer exported, isProduction is deleted, the root's vitest and the UI's unused @preact/signals are removed (^ui-basic notes it), and the fuzz run calls the worker package's migrate:local and serve scripts instead of wrangler. scripts/src/review.ts lists what changed since the latest release-* tag in scripts/ratchet.json, scripts/accepted.json, suppression comments, and the boundary configuration; its pure parts are tested.
 
 ## Phase 1. Core queue
 
@@ -159,6 +160,7 @@ fixes what it flags, or after.
   PLAN §8.3. Conformance test against the MCP spec's examples; check with real clients.
 - [ ] Website: worker console and a basic manager view ^ui-basic who:claude needs:ts after:report
   PLAN §8.1.
+  Add @preact/signals back to ui/package.json when the UI first uses it: ^release-checks removed it as unused (knip).
 - [ ] WebMCP registration for operations marked webmcp ^webmcp who:claude needs:ts after:ui-basic
 - [ ] TypeScript SDK with a worker() loop helper ^sdk-ts who:claude needs:ts after:report
 - [ ] Playwright end-to-end tests against wrangler dev ^e2e who:claude needs:tests after:ui-basic

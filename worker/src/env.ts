@@ -20,7 +20,6 @@ export interface Env extends ProviderVars {
 // Every variable the instance renderer writes is one the Worker declares.
 RENDERED_VARS satisfies readonly (keyof Env)[];
 
-export const isProduction = (env: Env): boolean => environmentDefinition(env.ENVIRONMENT).production;
 /** Local-mode credentials, provider stand-ins and dev routes work only here (AGENTS.md). */
 export const allowsLocalDev = (env: Env): boolean => environmentDefinition(env.ENVIRONMENT).localDev;
 

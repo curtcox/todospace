@@ -37,7 +37,7 @@ export function newTaskFrom(t: NewTaskInput): NewTask {
 const satisfiedList = SATISFIED_STATES.map(() => "?").join(", ");
 
 /** The graph as the cycle search walks it, read from the tables (edges include inherited ones). */
-export function storedWalk(db: OrgDb): GraphWalk {
+function storedWalk(db: OrgDb): GraphWalk {
   const parts = (id: string) => db.all<{ id: string }>("SELECT id FROM tasks WHERE parent = ?", id).map((r) => r.id);
   return {
     waitsFor: (id) => [...db.all<{ after_id: string }>("SELECT after_id FROM edges WHERE task_id = ?", id).map((r) => r.after_id), ...parts(id)],

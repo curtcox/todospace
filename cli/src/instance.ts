@@ -9,7 +9,7 @@ export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..
 const WORKER = join(REPO_ROOT, "worker");
 export const INSTANCE_SCHEMA_PATH = join(REPO_ROOT, "spec", "instance.schema.json");
 
-export function readInstance(file: string): Instance {
+function readInstance(file: string): Instance {
   let value: unknown;
   try {
     value = parseJsonc(readFileSync(file, "utf8"));
@@ -25,16 +25,16 @@ export function readInstance(file: string): Instance {
   return value;
 }
 
-export function readBase(): WranglerBase {
+function readBase(): WranglerBase {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- this repository's own wrangler.jsonc, which Wrangler checks
   return parseJsonc(readFileSync(join(WORKER, "wrangler.jsonc"), "utf8")) as WranglerBase;
 }
 
 /** The default build directory for an environment's rendered config. */
-export const defaultOut = (env: string) => join(REPO_ROOT, "build", "instances", env);
+const defaultOut = (env: string) => join(REPO_ROOT, "build", "instances", env);
 
 /** Render one environment to <out>/wrangler.jsonc, pointing into this checkout; returns that path. */
-export function renderToDir(file: string, env: string, out = defaultOut(env)): string {
+function renderToDir(file: string, env: string, out = defaultOut(env)): string {
   const instance = readInstance(file);
   const dir = resolve(out);
   const rel = (p: string) => relative(dir, p) || ".";
@@ -50,7 +50,7 @@ export function renderToDir(file: string, env: string, out = defaultOut(env)): s
 export const instanceSchemaText = () => `${JSON.stringify(instanceJsonSchema(), null, 2)}\n`;
 
 /** Pull `--name value` options out of argv; the rest are positional. */
-export function options(argv: string[], names: string[]): { opts: Record<string, string>; rest: string[] } {
+function options(argv: string[], names: string[]): { opts: Record<string, string>; rest: string[] } {
   const opts: Record<string, string> = {};
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {

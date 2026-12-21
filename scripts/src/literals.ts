@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 
 /** The packages whose sources the literal checks read (scripts/ is tooling, tests repeat on purpose). */
-export const PACKAGES = ["spec", "worker", "cli", "ui"] as const;
+const PACKAGES = ["spec", "worker", "cli", "ui"] as const;
 
 export interface Literal {
   /** Repository-relative file. */

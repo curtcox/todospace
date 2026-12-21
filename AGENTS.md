@@ -19,13 +19,14 @@ worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts 
            src/org (the code it runs: the only SQL on an organization's tables), src/analysis
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
            organization's tables)
-ui/        Preact + signals website, built by Vite into worker/public
+ui/        Preact website (signals with ^ui-basic), built by Vite into worker/public
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
            (eslint/), the reviewed exceptions (accepted.json, ratchet.json), and the fuzz run
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt)
-docs/      checks.md: which tools catch which problems, and which were adopted
+docs/      checks.md: which tools catch which problems, and which were adopted; release.md: the
+           checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
 
@@ -39,8 +40,9 @@ pnpm dev              # build the UI, then wrangler dev on http://localhost:8787
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
 pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
-pnpm run fuzz         # before a release: Schemathesis against a fresh local-mode wrangler dev
-                      # (needs Python 3.10+; Schemathesis options after --)
+pnpm run release:check   # before a release (docs/release.md): check, knip, fuzz, release:review
+pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
+                      # Schemathesis options after --)
 pnpm todospace <op> --flags   # the CLI, from source
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts

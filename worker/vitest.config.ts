@@ -1,15 +1,19 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { parseJsonc, type WranglerBase } from "@todospace/spec";
 import { defineConfig } from "vitest/config";
 
+/** A path next to this file, wherever the config is loaded from (vitest, knip). */
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
 export default defineConfig(async () => {
-  const migrations = await readD1Migrations("./migrations");
-  const wrangler = parseJsonc(readFileSync("./wrangler.jsonc", "utf8")) as WranglerBase;
+  const migrations = await readD1Migrations(here("./migrations"));
+  const wrangler = parseJsonc(readFileSync(here("./wrangler.jsonc"), "utf8")) as WranglerBase;
   return {
     plugins: [
       cloudflareTest({
-        wrangler: { configPath: "./wrangler.jsonc" },
+        wrangler: { configPath: here("./wrangler.jsonc") },
         miniflare: {
           bindings: {
             ENVIRONMENT: "test",

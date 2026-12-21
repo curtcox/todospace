@@ -2,8 +2,8 @@ import type { Infer, KnownOperation, Operation, OperationName } from "@todospace
 import type { Env } from "../env.ts";
 import type { Principal } from "../auth/principal.ts";
 
-export const VIAS = ["rest", "mcp"] as const;
-export type Via = (typeof VIAS)[number];
+/** The surface a call came in through. */
+export type Via = "rest" | "mcp";
 
 /** What a handler receives besides its validated input. */
 export interface OpCtx<P extends Principal | null = Principal | null> {

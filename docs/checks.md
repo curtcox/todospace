@@ -72,8 +72,8 @@ In `pnpm check` (so in CI):
 6. The ratchet: assertion count and accepted repeats can fall, never rise (^tools-ratchet).
 7. Later, the untyped closed-set literal rule (^tools-closed-set-lint).
 
-Before each release (^release-checks): knip, Schemathesis against local mode, and a review of the
-ratchet lists.
+Before each release (^release-checks, docs/release.md: `pnpm run release:check`): knip,
+Schemathesis against local mode, and a review of the exceptions made since the last release.
 
 Dropped: jscpd, sonarjs, Spectral, type-coverage.
 
@@ -97,9 +97,19 @@ entry no longer needed fails, as does a count that no longer matches.
 
 ## Notes for the release checks
 
-- knip needs test files as entries and a fix for loading worker/vitest.config.ts (it resolves
-  `./migrations` from the wrong directory).
+docs/release.md is the checklist; `pnpm run release:check` runs its automated steps.
+
+- knip runs with its defaults: its Vitest plugin takes the test files as entries, and
+  worker/vitest.config.ts now resolves its paths from its own location, so knip can load it.
+  Adopting it found 32 exports only their own file used (no longer exported), a dead helper
+  (`isProduction`), and two unused dependencies (the root's `vitest`; `@preact/signals`, which
+  comes back with ^ui-basic). It is clean now, so a new finding is a new change.
 - Schemathesis runs by `pnpm run fuzz`: a hash-pinned virtualenv in `.cache/fuzz-venv`, rebuilt
   when scripts/fuzz/requirements.txt changes (regenerate it with pip-compile --generate-hashes
-  from requirements.in), against `wrangler dev` with throwaway state and a LocalDev credential.
-  Its stateful phase needs OpenAPI links from response schemas, which operations do not declare yet.
+  from requirements.in), against `wrangler dev` (the worker package's migrate:local and serve
+  scripts) with throwaway state and a LocalDev credential. Its stateful phase needs OpenAPI links
+  from response schemas, which operations do not declare yet.
+- `pnpm run release:review` (scripts/src/review.ts) lists what changed in scripts/ratchet.json and
+  scripts/accepted.json, the suppression comments added, and the boundary configuration
+  (.dependency-cruiser.cjs, eslint.config.mjs, scripts/eslint/rules.mjs, scripts/src/dead-refs.ts)
+  since the latest release-* tag.

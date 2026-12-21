@@ -46,7 +46,7 @@ export function checkLease(db: OrgDb, call: OrgCall, id: string, fence: number):
   return { ok: false, refused: new ApiError(reason === "not_your_lease" ? "forbidden" : "lease_lost", MESSAGES[reason], { reason, lease: id }) };
 }
 
-export function requireLease(db: OrgDb, call: OrgCall, id: string, fence: number): Lease {
+function requireLease(db: OrgDb, call: OrgCall, id: string, fence: number): Lease {
   const r = checkLease(db, call, id, fence);
   if (!r.ok) throw r.refused;
   return r.lease;
@@ -75,7 +75,7 @@ function terms(db: OrgDb, taskId: string): LeaseTerms {
   return leaseTerms(est ?? {}, leasePolicy(db));
 }
 
-export const grantOf = (lease: Pick<Lease, "id" | "fence" | "expires_at">, t: LeaseTerms): LeaseGrant => ({
+const grantOf = (lease: Pick<Lease, "id" | "fence" | "expires_at">, t: LeaseTerms): LeaseGrant => ({
   id: lease.id,
   fence: lease.fence,
   expires_at: new Date(lease.expires_at).toISOString(),

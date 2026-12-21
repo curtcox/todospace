@@ -3,7 +3,7 @@
 // dev_recordings table.
 import type { ProviderKind } from "@todospace/spec";
 
-export interface Recording {
+interface Recording {
   seq: number;
   provider: ProviderKind;
   action: string;

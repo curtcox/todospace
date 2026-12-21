@@ -13,7 +13,7 @@ import type { Repo } from "./repo.ts";
  * Folders a config names before they exist, each with the task that creates it. The exemption
  * lasts while that task is open, and the check fails once the folder appears, so it can't go stale.
  */
-export const PLANNED: Record<string, string> = {
+const PLANNED: Record<string, string> = {
   "worker/src/vendor": "dba",
 };
 
@@ -91,7 +91,7 @@ function optionPaths(value: unknown, topLevel: Set<string>): string[] {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.flatMap(strings) : typeof value === "string" ? [value] : [];
 
-export async function eslintRefs(root: string, topLevel: Set<string>): Promise<Ref[]> {
+async function eslintRefs(root: string, topLevel: Set<string>): Promise<Ref[]> {
   const mod: unknown = await import(pathToFileURL(join(root, "eslint.config.mjs")).href);
   const config = isRecord(mod) ? mod.default : undefined;
   if (!Array.isArray(config)) throw new Error("eslint.config.mjs: expected a default export array");
@@ -108,7 +108,7 @@ export async function eslintRefs(root: string, topLevel: Set<string>): Promise<R
   });
 }
 
-export function depcruiseRefs(root: string): Ref[] {
+function depcruiseRefs(root: string): Ref[] {
   const file = ".dependency-cruiser.cjs";
   const config: unknown = createRequire(join(root, "package.json"))(join(root, file));
   if (!isRecord(config)) throw new Error(`${file}: expected an object`);
@@ -129,7 +129,7 @@ export function depcruiseRefs(root: string): Ref[] {
   return refs;
 }
 
-export function wranglerRefs(root: string): Ref[] {
+function wranglerRefs(root: string): Ref[] {
   const file = "worker/wrangler.jsonc";
   const refs: Ref[] = [];
   const walk = (value: unknown, at: string) => {

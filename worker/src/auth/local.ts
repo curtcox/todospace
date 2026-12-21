@@ -6,10 +6,10 @@ import { ApiError } from "../errors.ts";
 import type { Principal } from "./principal.ts";
 
 /** Who a LocalDev principal is unless X-LocalDev-Kind says otherwise. */
-export const LOCAL_DEFAULT_KIND: PrincipalKind = "human";
+const LOCAL_DEFAULT_KIND: PrincipalKind = "human";
 
 /** Everything a person or agent may hold (not the system's own scopes), unless X-LocalDev-Scopes narrows it. */
-export const LOCAL_DEFAULT_SCOPES: readonly Scope[] = GRANTABLE_SCOPES;
+const LOCAL_DEFAULT_SCOPES: readonly Scope[] = GRANTABLE_SCOPES;
 
 export function parseLocalDev(header: string, headers: Headers): Principal {
   const name = header.slice(header.indexOf(" ") + 1).trim();

@@ -7,7 +7,7 @@ import type { Repo } from "./repo.ts";
 import { loadSources, scanLiterals, type Literal } from "./literals.ts";
 
 /** Shorter strings are words ("id", "local") that coincide; closed-set values among them are ^tools-closed-set-lint's. */
-export const MIN_LENGTH = 6;
+const MIN_LENGTH = 6;
 
 /**
  * Values whose repeats are their intended use: error codes are named at each throw (and typed

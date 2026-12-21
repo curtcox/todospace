@@ -30,7 +30,7 @@ const REGISTRY: Registry = {
 const isChoice = <K extends ProviderKind>(kind: K, value: string): value is ProviderChoice<K> => (PROVIDER_CHOICES[kind] as readonly string[]).includes(value);
 
 /** The configured choice for one kind of provider, refusing unknown values and local stand-ins outside local mode. */
-export function providerChoice<K extends ProviderKind>(env: Env, kind: K): ProviderChoice<K> {
+function providerChoice<K extends ProviderKind>(env: Env, kind: K): ProviderChoice<K> {
   const value = env[PROVIDER_VARS[kind]] ?? LOCAL_PROVIDER;
   if (!isChoice(kind, value)) {
     throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} must be one of ${PROVIDER_CHOICES[kind].join(", ")}`, { reason: "bad_provider_config", provider: kind });

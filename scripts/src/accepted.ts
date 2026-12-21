@@ -9,7 +9,7 @@ export const ACCEPTED_FILE = "scripts/accepted.json";
 
 const reasons = s.record(s.str({ minLength: 1 }));
 
-export const ACCEPTED_SCHEMA = s.obj({
+const ACCEPTED_SCHEMA = s.obj({
   /** ^tools-dup: values written as the same literal in more than one file. */
   repeats: s.obj({ strings: reasons, regexes: reasons }),
   /** ^tools-closed-set-lint: by file, plain strings that equal a closed-set value by coincidence. */
