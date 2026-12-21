@@ -1,0 +1,142 @@
+// Instance files (PLAN §6.4). The repository describes todospace, never a deployment: each
+// operator keeps an instance file, in a repository of their own, naming for each environment the
+// Worker, its host, account, resources, providers and owner. `renderWrangler` turns one
+// environment into a complete Wrangler config; `todospace instance render` writes it to disk.
+// Modelled on cloudmail's spec/src/instance.ts (MIT, same author).
+import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
+import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
+
+/** Names that hold secrets: set them with `wrangler secret put`, never in an instance file. */
+export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
+
+/** Variables the renderer sets from the instance file's own fields. */
+export const RENDERED_VARS: readonly string[] = ["ENVIRONMENT", "PUBLIC_URL", "OWNER_DBA_ACCOUNT", ...PROVIDER_KINDS.map((k) => PROVIDER_VARS[k])];
+
+/** Deployed providers: the local stand-ins serve only local mode and tests. */
+export const DEPLOYED_PROVIDERS = Object.fromEntries(PROVIDER_KINDS.map((k) => [k, PROVIDER_CHOICES[k].filter((c) => c !== "local")])) as { [K in ProviderKind]: Exclude<(typeof PROVIDER_CHOICES)[K][number], "local">[] };
+
+const name = (description: string) => s.str({ minLength: 1, maxLength: 63, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", description });
+
+export const INSTANCE_ENV_SCHEMA: JsonSchema = s.obj({
+  worker: name("The Worker's name"),
+  production: s.bool({ description: "A production environment; otherwise staging" }),
+  host: s.str({ maxLength: 253, pattern: "^[a-z0-9.-]+\\.[a-z]{2,}$", description: "Host name for the site, API and MCP server, served as a custom domain" }),
+  "public_url?": s.str({ maxLength: 300, pattern: "^https://", description: "Where people reach this instance, for links in alerts. Defaults to https://<host>" }),
+  account_id: s.str({ pattern: "^[0-9a-f]{32}$", description: "Cloudflare account id" }),
+  prefix: name("Prefix for the D1 database and other resources, so several instances share an account"),
+  d1_id: s.str({ pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", description: "The D1 database id `wrangler d1 create` printed" }),
+  providers: s.obj(Object.fromEntries(PROVIDER_KINDS.map((k) => [k, s.enum(DEPLOYED_PROVIDERS[k])])), { description: "The service behind each provider adapter (PLAN §6.3)" }),
+  "owner?": s.str({ maxLength: 200, description: "The DBA account that may claim the instance (empty until you know it)" }),
+  "vars?": s.obj({}, { additionalProperties: s.str({ maxLength: 2000 }), description: "Other non-secret variables, such as DBA_ISSUER" }),
+});
+
+export const INSTANCE_SCHEMA: JsonSchema = s.obj({
+  "$schema?": s.str(),
+  "description?": s.str({ maxLength: 500 }),
+  environments: s.obj({}, { additionalProperties: INSTANCE_ENV_SCHEMA, description: "Environments by name, such as production and staging" }),
+});
+
+export interface InstanceEnv {
+  worker: string;
+  production: boolean;
+  host: string;
+  public_url?: string;
+  account_id: string;
+  prefix: string;
+  d1_id: string;
+  providers: { [K in ProviderKind]: (typeof DEPLOYED_PROVIDERS)[K][number] };
+  owner?: string;
+  vars?: Record<string, string>;
+}
+
+export interface Instance { description?: string; environments: Record<string, InstanceEnv> }
+
+/** Every problem with an instance file, by path; empty when it can be rendered. */
+export function validateInstance(value: unknown): SchemaProblem[] {
+  const r = validate(INSTANCE_SCHEMA, value);
+  if (r.problems.length) return r.problems;
+  const problems: SchemaProblem[] = [];
+  const envs = (value as Instance).environments;
+  if (!Object.keys(envs).length) problems.push({ path: "environments", message: "must name at least one environment" });
+  const seen = new Map<string, string>();
+  for (const [envName, e] of Object.entries(envs)) {
+    const at = (f: string) => `environments.${envName}.${f}`;
+    if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(envName)) problems.push({ path: `environments.${envName}`, message: "environment names are lowercase letters, digits and dashes" });
+    for (const k of Object.keys(e.vars ?? {})) {
+      if (!/^[A-Z][A-Z0-9_]*$/.test(k)) problems.push({ path: at(`vars.${k}`), message: "variable names are upper case" });
+      if (SECRET_VAR.test(k)) problems.push({ path: at(`vars.${k}`), message: "is a secret: set it with `wrangler secret put`, not in the instance file" });
+      if (RENDERED_VARS.includes(k)) problems.push({ path: at(`vars.${k}`), message: "is set from the instance file's own fields" });
+    }
+    // Two environments in one account must not share a Worker, resources or a host.
+    for (const [key, what] of [[`${e.account_id}/worker/${e.worker}`, "worker"], [`${e.account_id}/prefix/${e.prefix}`, "prefix"], [`host/${e.host}`, "host"]] as const) {
+      const other = seen.get(key);
+      if (other) problems.push({ path: at(what), message: `is the same as ${other}'s` });
+      else seen.set(key, envName);
+    }
+  }
+  return problems;
+}
+
+/** What the renderer takes from the checked-in local config (worker/wrangler.jsonc). */
+export interface WranglerBase {
+  compatibility_date: string;
+  compatibility_flags?: string[];
+  durable_objects?: { bindings: { name: string; class_name: string }[] };
+  migrations?: unknown[];
+  assets?: { directory: string; binding: string; not_found_handling?: string; run_worker_first?: string[] };
+  triggers?: { crons: string[] };
+  observability?: unknown;
+  vars?: Record<string, string>;
+}
+
+/** Paths in the rendered config, relative to where it is written. */
+export interface RenderPaths {
+  main: string;
+  migrations: string;
+  assets: string;
+}
+
+/** The resource names an environment uses, all derived from its prefix. */
+export function instanceResources(e: InstanceEnv) {
+  return { d1: e.prefix };
+}
+
+/** A complete Wrangler config for one environment of an instance. Throws on an invalid instance. */
+export function renderWrangler(instance: Instance, envName: string, base: WranglerBase, paths: RenderPaths): Record<string, unknown> {
+  const problems = validateInstance(instance);
+  if (problems.length) throw new Error(`invalid instance file: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
+  const e = instance.environments[envName];
+  if (!e) throw new Error(`no environment ${envName}; the file has ${Object.keys(instance.environments).join(", ")}`);
+  const r = instanceResources(e);
+  const vars: Record<string, string> = {
+    // Defaults from the local config, without its local-only values.
+    ...Object.fromEntries(Object.entries(base.vars ?? {}).filter(([k]) => !RENDERED_VARS.includes(k))),
+    ...(e.vars ?? {}),
+    ENVIRONMENT: e.production ? "production" : "staging",
+    PUBLIC_URL: e.public_url ?? `https://${e.host}`,
+    OWNER_DBA_ACCOUNT: e.owner ?? "",
+    ...Object.fromEntries(PROVIDER_KINDS.map((k) => [PROVIDER_VARS[k], e.providers[k]])),
+  };
+  return {
+    name: e.worker,
+    account_id: e.account_id,
+    main: paths.main,
+    compatibility_date: base.compatibility_date,
+    ...(base.compatibility_flags ? { compatibility_flags: base.compatibility_flags } : {}),
+    workers_dev: false,
+    preview_urls: false,
+    routes: [{ pattern: e.host, custom_domain: true }],
+    vars,
+    ...(base.assets ? { assets: { ...base.assets, directory: paths.assets } } : {}),
+    ...(base.durable_objects ? { durable_objects: base.durable_objects } : {}),
+    ...(base.migrations ? { migrations: base.migrations } : {}),
+    d1_databases: [{ binding: "DB", database_name: r.d1, database_id: e.d1_id, migrations_dir: paths.migrations }],
+    ...(base.triggers ? { triggers: base.triggers } : {}),
+    ...(base.observability ? { observability: base.observability } : {}),
+  };
+}
+
+/** The instance file schema as a standalone JSON Schema document (spec/instance.schema.json). */
+export function instanceJsonSchema(): Record<string, unknown> {
+  return { $schema: "https://json-schema.org/draft/2020-12/schema", $id: "urn:todospace:schemas:instance", title: "todospace instance file", ...INSTANCE_SCHEMA };
+}

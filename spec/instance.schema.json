@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:todospace:schemas:instance",
+  "title": "todospace instance file",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "environments": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "worker": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+            "description": "The Worker's name"
+          },
+          "production": {
+            "type": "boolean",
+            "description": "A production environment; otherwise staging"
+          },
+          "host": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^[a-z0-9.-]+\\.[a-z]{2,}$",
+            "description": "Host name for the site, API and MCP server, served as a custom domain"
+          },
+          "public_url": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^https://",
+            "description": "Where people reach this instance, for links in alerts. Defaults to https://<host>"
+          },
+          "account_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "Cloudflare account id"
+          },
+          "prefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+            "description": "Prefix for the D1 database and other resources, so several instances share an account"
+          },
+          "d1_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "The D1 database id `wrangler d1 create` printed"
+          },
+          "providers": {
+            "type": "object",
+            "properties": {
+              "ledger": {
+                "type": "string",
+                "enum": [
+                  "tally"
+                ]
+              },
+              "messaging": {
+                "type": "string",
+                "enum": [
+                  "subetha"
+                ]
+              },
+              "scheduler": {
+                "type": "string",
+                "enum": [
+                  "cronly"
+                ]
+              },
+              "content": {
+                "type": "string",
+                "enum": [
+                  "hashbin"
+                ]
+              }
+            },
+            "required": [
+              "ledger",
+              "messaging",
+              "scheduler",
+              "content"
+            ],
+            "additionalProperties": false,
+            "description": "The service behind each provider adapter (PLAN §6.3)"
+          },
+          "owner": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The DBA account that may claim the instance (empty until you know it)"
+          },
+          "vars": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "description": "Other non-secret variables, such as DBA_ISSUER"
+          }
+        },
+        "required": [
+          "worker",
+          "production",
+          "host",
+          "account_id",
+          "prefix",
+          "d1_id",
+          "providers"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Environments by name, such as production and staging"
+    }
+  },
+  "required": [
+    "environments"
+  ],
+  "additionalProperties": false
+}

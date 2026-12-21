@@ -32,6 +32,8 @@ pnpm dev              # build the UI, then wrangler dev on http://localhost:8787
 pnpm run check:arch   # dependency boundaries + eslint
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
 pnpm todospace <op> --flags   # the CLI, from source
+pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
+pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 ```
 
 Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md`.

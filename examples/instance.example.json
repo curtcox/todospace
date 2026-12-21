@@ -1,0 +1,28 @@
+{
+  "$schema": "../spec/instance.schema.json",
+  "description": "An example instance file (PLAN §6.4). Copy it to a repository of your own, replace every value, and render with: pnpm todospace instance render <file> --env staging",
+  "environments": {
+    "production": {
+      "worker": "todospace",
+      "production": true,
+      "host": "tasks.example.com",
+      "account_id": "00000000000000000000000000000000",
+      "prefix": "todospace",
+      "d1_id": "00000000-0000-0000-0000-000000000000",
+      "providers": { "ledger": "tally", "messaging": "subetha", "scheduler": "cronly", "content": "hashbin" },
+      "owner": "",
+      "vars": { "DBA_ISSUER": "https://auth.example.com" }
+    },
+    "staging": {
+      "worker": "todospace-staging",
+      "production": false,
+      "host": "tasks-staging.example.com",
+      "account_id": "00000000000000000000000000000000",
+      "prefix": "todospace-staging",
+      "d1_id": "00000000-0000-0000-0000-000000000001",
+      "providers": { "ledger": "tally", "messaging": "subetha", "scheduler": "cronly", "content": "hashbin" },
+      "owner": "",
+      "vars": { "DBA_ISSUER": "https://auth.example.com" }
+    }
+  }
+}

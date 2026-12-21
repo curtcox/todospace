@@ -41,7 +41,7 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
   spec: operations (names typed, checkOperations), schema, scopes and roles, errors, OpenAPI, client. worker: runOperation (auth, scope, dry run, validation, idempotency with request hashes, refusing a reused key), createApp from any operation list, /v1/openapi.json, /llms.txt, whoami. Tested with sample operations (22 worker tests, 10 spec tests).
 - [x] Local mode: LocalDev auth, a fake tally, recorders for SubEtha, cronly and HashBin ^local-mode who:claude needs:ts after:oplist
   PLAN §6.3.
-- [ ] Instance files rendered to Wrangler configs; only example.com and .test in the repository ^instances who:claude needs:ts after:scaffold
+- [x] Instance files rendered to Wrangler configs; only example.com and .test in the repository ^instances who:claude needs:ts after:scaffold
 
 ## Phase 1. Core queue
 

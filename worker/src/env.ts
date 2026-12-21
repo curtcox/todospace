@@ -15,6 +15,8 @@ export interface Env {
   MESSAGING_PROVIDER?: string;
   SCHEDULER_PROVIDER?: string;
   CONTENT_PROVIDER?: string;
+  /** The DBA account that may claim a deployed instance (rendered from its instance file). */
+  OWNER_DBA_ACCOUNT?: string;
 }
 
 export const isLocal = (env: Env): boolean => env.ENVIRONMENT === "local";
