@@ -1,2 +1,12 @@
 # todospace
 This needs done and what can I do?
+
+A hosted task-management system: workers (people, AI agents, scripts, CI) ask for work and report
+work done or needed; managers watch how much is left and when things will finish; the system
+orders, leases, tracks and monitors the work and alerts managers. Built on Cloudflare and the
+256t ecosystem services (devicebasedauth.org, tally, cronly, SubEtha, HashBin, Tasklines).
+
+- [PLAN.md](PLAN.md): the design, the gaps found in the 256t services, and open questions.
+- [TASKS.md](TASKS.md): the work, in Tasklines.
+
+Status: planning. Nothing is built yet.
