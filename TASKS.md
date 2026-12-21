@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-21
-- **Phase:** 0 (scaffold) in progress.
+- **Phase:** 0 (scaffold) done; 1 (core queue) next.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -35,13 +35,15 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
   LICENSE (MIT), AGENTS.md (map, commands, conventions, principles, no deviations), CLAUDE.md pointing to it.
 - [x] pnpm workspace with spec, worker, ui and cli packages; TypeScript, ESLint and dependency-cruiser ^scaffold who:claude needs:ts after:agents done:2026-12-21
   Tool versions pinned as in cloudmail. Each package typechecks and has a test; the Worker answers /health under Miniflare; the UI builds into worker/public. Boundaries forbid cycles and cross-package imports.
-- [ ] CI: lint, typecheck, tests and `tasklines check --strict` on TASKS.md ^ci who:claude needs:ci after:scaffold
+- [x] CI: lint, typecheck, tests and `tasklines check --strict` on TASKS.md ^ci who:claude needs:ci after:scaffold done:2026-12-21
+  .github/workflows/ci.yml: tasklines, check:arch, typecheck, UI build, tests, and the example instance rendered and accepted by `wrangler deploy --dry-run`. Checks out by hand: the repository uses SHA-256 object ids.
 - [x] Copy cloudmail's one-operation-list pattern: operations.ts, the operation runner, REST generation, OpenAPI ^oplist who:claude needs:ts after:scaffold done:2026-12-21
   PLAN §9. Keep it close enough to cloudmail's that it can later move to a shared package.
   spec: operations (names typed, checkOperations), schema, scopes and roles, errors, OpenAPI, client. worker: runOperation (auth, scope, dry run, validation, idempotency with request hashes, refusing a reused key), createApp from any operation list, /v1/openapi.json, /llms.txt, whoami. Tested with sample operations (22 worker tests, 10 spec tests).
-- [x] Local mode: LocalDev auth, a fake tally, recorders for SubEtha, cronly and HashBin ^local-mode who:claude needs:ts after:oplist
-  PLAN §6.3.
-- [x] Instance files rendered to Wrangler configs; only example.com and .test in the repository ^instances who:claude needs:ts after:scaffold
+- [x] Local mode: LocalDev auth, a fake tally, recorders for SubEtha, cronly and HashBin ^local-mode who:claude needs:ts after:oplist done:2026-12-21
+  PLAN §6.3. Provider adapters (ledger, messaging, scheduler, content) with local stand-ins that record to D1; /dev/recordings and /dev/ledger in local mode only; 256t CIDs with vectors. The stub DBA issuer moved to ^dba.
+- [x] Instance files rendered to Wrangler configs; only example.com and .test in the repository ^instances who:claude needs:ts after:scaffold done:2026-12-21
+  spec/src/instance.ts and spec/instance.schema.json; `todospace instance check|render|schema`; cli/test/generic.test.ts.
 
 ## Phase 1. Core queue
 
