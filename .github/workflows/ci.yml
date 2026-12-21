@@ -30,6 +30,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @todospace/ui build
       - run: pnpm test
+      - name: Chromium for the end-to-end tests
+        run: pnpm --filter @todospace/e2e exec playwright install --with-deps chromium
+      - name: End-to-end tests (the website against a local-mode wrangler dev)
+        run: pnpm run e2e
       - name: The example instance renders, and Wrangler accepts the result
         run: |
           pnpm todospace instance check examples/instance.example.json

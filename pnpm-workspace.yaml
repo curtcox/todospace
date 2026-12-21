@@ -4,3 +4,4 @@ packages:
   - ui
   - cli
   - scripts
+  - e2e

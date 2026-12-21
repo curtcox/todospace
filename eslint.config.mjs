@@ -51,7 +51,7 @@ export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "worker/src/vendor/**", "build/**"] },
   // A disable comment must say why, and one that no longer suppresses anything fails.
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
-  { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts"] },
+  { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "e2e/**/*.ts"] },
   {
     files: ["worker/src/**/*.ts", "worker/test/**/*.ts"],
     languageOptions: { parser: tseslint.parser },
@@ -63,7 +63,7 @@ export default tseslint.config(
     rules: { "todospace/route-owner": ["error", ROUTE_FILES] },
   },
   {
-    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts"],
+    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "e2e/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },

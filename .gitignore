@@ -8,3 +8,5 @@ worker/public/
 .DS_Store
 coverage/
 .cache/
+test-results/
+playwright-report/

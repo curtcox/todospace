@@ -1,0 +1,21 @@
+{
+  "name": "@todospace/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "End-to-end tests: the website in Chromium against a fresh local-mode wrangler dev.",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@todospace/scripts": "workspace:*",
+    "@todospace/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.10.0",
+    "typescript": "5.9.3"
+  }
+}

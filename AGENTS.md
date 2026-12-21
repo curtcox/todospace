@@ -24,10 +24,13 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            (src/work.tsx) and manager view (src/manage.tsx), every call through spec's client;
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
+e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
+           in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
-           (eslint/), the reviewed exceptions (accepted.json, ratchet.json), and the fuzz run
-           (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt)
+           (eslint/), the reviewed exceptions (accepted.json, ratchet.json), the fuzz run
+           (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), and the throwaway
+           local-mode server the fuzz run and e2e start (src/local-worker.ts)
 docs/      checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
@@ -44,7 +47,9 @@ pnpm dev              # build the UI, then wrangler dev on http://localhost:8787
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
 pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
-pnpm run release:check   # before a release (docs/release.md): check, knip, fuzz, release:review
+pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Playwright options
+                      # follow, e.g. -g reload); CI runs it after pnpm check
+pnpm run release:check   # before a release (docs/release.md): check, knip, e2e, fuzz, release:review
 pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
                       # Schemathesis options after --)
 pnpm todospace <op> --flags   # the CLI, from source
@@ -98,7 +103,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and
   why each was adopted or dropped. Before adding a tool, or after a review finds a problem no check
   caught, add it there.
-- Run `pnpm check` before every push.
+- Run `pnpm check` before every push, and `pnpm run e2e` too when the website or an operation it
+  calls changed.
 
 ## Ecosystem principles
 
