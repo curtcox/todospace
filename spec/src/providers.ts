@@ -14,6 +14,10 @@ export type ProviderKind = keyof typeof PROVIDER_CHOICES;
 export const PROVIDER_KINDS = keysOf(PROVIDER_CHOICES);
 export const isProviderKind = (x: string): x is ProviderKind => (PROVIDER_KINDS as readonly string[]).includes(x);
 export type ProviderChoice<K extends ProviderKind> = (typeof PROVIDER_CHOICES)[K][number];
+/** Every provider name, of any kind: the closed set the repository checks see. */
+export type ProviderChoiceName = ProviderChoice<ProviderKind>;
+/** The stand-in every kind has, refused outside local mode; the default when nothing is configured. */
+export const LOCAL_PROVIDER = "local" satisfies ProviderChoiceName;
 
 /** The environment variable naming each kind's provider. */
 export const PROVIDER_VARS = {

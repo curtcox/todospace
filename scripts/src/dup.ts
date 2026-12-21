@@ -1,13 +1,10 @@
 // ^tools-dup: a value written as the same literal in more than one source file is a second copy
 // that can drift (docs/checks.md: it flagged ^wire, ^scope-attrs and ^environments). A new repeat
-// fails; one that is fine is listed in scripts/accepted-repeats.json with its reason.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { ERROR_CODES, isRecord } from "@todospace/spec";
+// fails; one that is fine is listed in scripts/accepted.json with its reason.
+import { ERROR_CODES } from "@todospace/spec";
+import { ACCEPTED_FILE, readAccepted, type Accepted } from "./accepted.ts";
 import type { Repo } from "./repo.ts";
 import { loadSources, scanLiterals, type Literal } from "./literals.ts";
-
-export const ACCEPTED_FILE = "scripts/accepted-repeats.json";
 
 /** Shorter strings are words ("id", "local") that coincide; closed-set values among them are ^tools-closed-set-lint's. */
 export const MIN_LENGTH = 6;
@@ -20,11 +17,6 @@ const EXEMPT = new Set<string>([
   ...ERROR_CODES,
   ...["string", "number", "integer", "boolean", "object", "array", "null", "bigint", "symbol", "undefined", "function"],
 ]);
-
-export interface Accepted {
-  strings: Record<string, string>;
-  regexes: Record<string, string>;
-}
 
 export type Repeats = Map<string, { kind: Literal["kind"]; value: string; at: string[] }>;
 
@@ -42,7 +34,7 @@ export function repeats(literals: Pick<Literal, "file" | "line" | "kind" | "valu
   return new Map([...all].filter(([, r]) => files(r.at) > 1));
 }
 
-export function compare(found: Repeats, accepted: Accepted): string[] {
+export function compare(found: Repeats, accepted: Accepted["repeats"]): string[] {
   const problems: string[] = [];
   const listed = (kind: Literal["kind"]) => (kind === "string" ? accepted.strings : accepted.regexes);
   const show = (kind: Literal["kind"], value: string) => (kind === "string" ? JSON.stringify(value) : value);
@@ -57,16 +49,6 @@ export function compare(found: Repeats, accepted: Accepted): string[] {
   return problems;
 }
 
-export function readAccepted(root: string): Accepted {
-  const raw: unknown = JSON.parse(readFileSync(join(root, ACCEPTED_FILE), "utf8"));
-  const section = (key: string): Record<string, string> => {
-    const v = isRecord(raw) ? raw[key] : undefined;
-    if (!isRecord(v)) throw new Error(`${ACCEPTED_FILE}: expected an object at ${key}`);
-    return Object.fromEntries(Object.entries(v).map(([k, why]) => [k, typeof why === "string" && why !== "" ? why : `${k}: give a reason`]));
-  };
-  return { strings: section("strings"), regexes: section("regexes") };
-}
-
 export function dup(repo: Repo): string[] {
-  return compare(repeats(scanLiterals(loadSources(repo.root))), readAccepted(repo.root));
+  return compare(repeats(scanLiterals(loadSources(repo.root))), readAccepted(repo.root).repeats);
 }

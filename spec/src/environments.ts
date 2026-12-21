@@ -30,6 +30,6 @@ export const environmentDefinition = (name: string): EnvironmentDefinition =>
 /** The environment an instance file's environment deploys as: production or not. */
 export function deployedEnvironment(production: boolean): Environment {
   const d = ENVIRONMENT_DEFINITIONS.find((e) => e.deployed && e.production === production);
-  if (!d) throw new Error(`no deployed ${production ? "production" : "non-production"} environment`);
+  if (!d) throw new Error(`no deployed environment has production: ${production}`);
   return d.name;
 }

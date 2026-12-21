@@ -27,7 +27,13 @@ export interface Sources {
   programs: { pkg: string; program: ts.Program; files: ts.SourceFile[] }[];
 }
 
+const loaded = new Map<string, Sources>();
+
+/** Programs for the packages' sources, built once per run: type checking is the slow part. */
 export function loadSources(root: string, packages: readonly string[] = PACKAGES): Sources {
+  const key = `${root}:${packages.join(",")}`;
+  const cached = loaded.get(key);
+  if (cached !== undefined) return cached;
   const programs = packages.map((pkg) => {
     const host: ts.ParseConfigFileHost = { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined };
     const config = ts.getParsedCommandLineOfConfigFile(join(root, pkg, "tsconfig.json"), {}, host);
@@ -37,7 +43,9 @@ export function loadSources(root: string, packages: readonly string[] = PACKAGES
     const files = program.getSourceFiles().filter((f) => !f.isDeclarationFile && f.fileName.startsWith(src));
     return { pkg, program, files };
   });
-  return { root, programs };
+  const sources = { root, programs };
+  loaded.set(key, sources);
+  return sources;
 }
 
 const EQUALITY = new Set([

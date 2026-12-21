@@ -33,7 +33,7 @@ describe("compare", () => {
   const found = repeats([lit("a.ts", "dry_run"), lit("b.ts", "dry_run")]);
   it("fails a repeat that is not accepted", () => {
     expect(compare(found, { strings: {}, regexes: {} })).toEqual([
-      '"dry_run" is written in a.ts:1, b.ts:1: name it once and import it, or list it in scripts/accepted-repeats.json with the reason',
+      '"dry_run" is written in a.ts:1, b.ts:1: name it once and import it, or list it in scripts/accepted.json with the reason',
     ]);
   });
   it("passes an accepted repeat", () => {
@@ -41,7 +41,7 @@ describe("compare", () => {
   });
   it("fails an accepted repeat that is gone", () => {
     expect(compare(new Map(), { strings: {}, regexes: { "/x/": "why" } })).toEqual([
-      "/x/ is no longer repeated: drop it from scripts/accepted-repeats.json",
+      "/x/ is no longer repeated: drop it from scripts/accepted.json",
     ]);
   });
 });

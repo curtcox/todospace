@@ -3,7 +3,7 @@
 // NOT_BUILT, so a new choice without an implementation, or a decision not to build one yet, does
 // not compile. Local stand-ins are refused outside local and test environments, so a deployment can
 // never silently run without billing or messaging (fail closed, PRINCIPLES §4.3.2).
-import { PROVIDER_CHOICES, PROVIDER_VARS, type ProviderChoice, type ProviderKind } from "@todospace/spec";
+import { LOCAL_PROVIDER, PROVIDER_CHOICES, PROVIDER_VARS, type ProviderChoice, type ProviderKind } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { localContent, localLedger, localMessaging, localScheduler } from "./local.ts";
@@ -31,11 +31,11 @@ const isChoice = <K extends ProviderKind>(kind: K, value: string): value is Prov
 
 /** The configured choice for one kind of provider, refusing unknown values and local stand-ins outside local mode. */
 export function providerChoice<K extends ProviderKind>(env: Env, kind: K): ProviderChoice<K> {
-  const value = env[PROVIDER_VARS[kind]] ?? "local";
+  const value = env[PROVIDER_VARS[kind]] ?? LOCAL_PROVIDER;
   if (!isChoice(kind, value)) {
     throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} must be one of ${PROVIDER_CHOICES[kind].join(", ")}`, { reason: "bad_provider_config", provider: kind });
   }
-  if (value === "local" && !allowsLocalDev(env)) {
+  if (value === LOCAL_PROVIDER && !allowsLocalDev(env)) {
     throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} is local, which is refused outside local mode`, { reason: "local_provider_refused", provider: kind });
   }
   return value;

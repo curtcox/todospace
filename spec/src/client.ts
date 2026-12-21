@@ -12,7 +12,7 @@ export class TodospaceError extends Error {
   constructor(status: number, body: { error?: { code?: string; message?: string } & Record<string, unknown> }) {
     super(body.error?.message ?? `HTTP ${status}`);
     this.status = status;
-    this.code = body.error?.code ?? "internal";
+    this.code = body.error?.code ?? ("internal" satisfies ErrorCode);
     this.body = body.error ?? {};
   }
 }
@@ -60,7 +60,7 @@ export function createClient(opts: ClientOptions) {
       });
       const type = res.headers.get("content-type") ?? "";
       if (!type.includes(JSON_MEDIA_TYPE)) {
-        throw new TodospaceError(res.status, { error: { code: res.ok ? "internal" : "unavailable", message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
+        throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
       }
       // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's reply, typed by the caller; errors are checked below
       const body = (await res.json()) as T & { error?: { code: string; message: string } };

@@ -1,0 +1,13 @@
+{
+  "repeats": {
+    "strings": {
+      "worker": "Three unrelated meanings: the worker role (actions.ts ROLES), the Worker script name in instance collisions (instance.ts), and the worker/ folder (cli/src/instance.ts)."
+    },
+    "regexes": {}
+  },
+  "closedSetCoincidences": {
+    "cli/src/instance.ts": {
+      "worker": "The worker/ folder, not the worker role."
+    }
+  }
+}
