@@ -19,7 +19,9 @@ worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts 
            src/org (the code it runs: the only SQL on an organization's tables), src/analysis
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
            organization's tables)
-ui/        Preact website (signals with ^ui-basic), built by Vite into worker/public
+ui/        Preact website with signals, built by Vite into worker/public: the worker console
+           (src/work.tsx) and manager view (src/manage.tsx), every call through spec's client;
+           pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
@@ -35,8 +37,9 @@ PLAN.md    the design; TASKS.md the work, in Tasklines
 ```bash
 pnpm install
 pnpm typecheck
-pnpm test             # spec, CLI and worker tests (Miniflare: no Cloudflare account needed)
-pnpm dev              # build the UI, then wrangler dev on http://localhost:8787 (local mode)
+pnpm test             # spec, CLI, UI, scripts and worker tests (Miniflare: no Cloudflare account needed)
+pnpm dev              # build the UI, then wrangler dev on http://localhost:8787 (local mode;
+                      # sign in with any name). For UI work, also pnpm --filter @todospace/ui dev
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
 pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them

@@ -1,4 +1,4 @@
-import type { Infer, KnownOperation, Operation, OperationName } from "@todospace/spec";
+import type { Infer, KnownOperation, Operation, OperationName, ReplyOf } from "@todospace/spec";
 import type { Env } from "../env.ts";
 import type { Principal } from "../auth/principal.ts";
 
@@ -16,17 +16,20 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   req: Request | null;
 }
 
-export type Handler<I = never, C extends OpCtx = OpCtx> = (ctx: C, input: I) => Promise<unknown>;
+export type Handler<I = never, C extends OpCtx = OpCtx, R = unknown> = (ctx: C, input: I) => Promise<R>;
 
 /** A principal for every operation except public ones, which anonymous callers may use. */
 type CtxFor<O extends Operation> = true extends O["public"] ? OpCtx : OpCtx<Principal>;
 
+/** What a handler answers: its reply type (spec/src/replies.ts) for todospace's own operations. */
+type ReplyFor<O extends Operation> = O["name"] extends OperationName ? ReplyOf<O["name"]> : unknown;
+
 /**
  * The handler table for a list of operations: each handler takes its own operation's input type,
- * read from the operation's schema, and a principal unless the operation is public. A missing
- * handler, or one for the wrong input, does not compile.
+ * read from the operation's schema, and a principal unless the operation is public, and answers
+ * its reply type. A missing handler, or one for the wrong input or reply, does not compile.
  */
-export type HandlersFor<O extends Operation> = { [K in O as K["name"]]: Handler<Infer<K["input"]>, CtxFor<K>> };
+export type HandlersFor<O extends Operation> = { [K in O as K["name"]]: Handler<Infer<K["input"]>, CtxFor<K>, ReplyFor<K>> };
 
 /** The handler for one of todospace's own operations. */
 export type HandlerOf<N extends OperationName> = HandlersFor<KnownOperation>[N];

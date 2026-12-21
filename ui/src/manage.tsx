@@ -1,0 +1,228 @@
+// A basic manager view (PLAN §8.1): what is outstanding, who holds what, and the tasks, filtered.
+// The full dashboard (flow, forecasts, alerts) waits for ^outstanding and the forecast tasks.
+import { useSignal } from "@preact/signals";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { useEffect } from "preact/hooks";
+import { errorText, present, relative } from "./forms.ts";
+import { client, org } from "./session.ts";
+
+const REFRESH_MS = 15_000;
+type Listed = ReplyOf<"list_tasks">["tasks"][number];
+
+export function Manage() {
+  const outstanding = useSignal<Outstanding | null>(null);
+  const said = useSignal("");
+  const now = useSignal(Date.now());
+
+  const load = async () => {
+    try {
+      outstanding.value = await client.value.call("get_outstanding", { organization: org.value });
+      now.value = Date.now();
+      said.value = "";
+    } catch (e) {
+      said.value = errorText(e);
+    }
+  };
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), REFRESH_MS);
+    return () => {
+      clearInterval(t);
+    };
+  }, []);
+
+  const o = outstanding.value;
+  return (
+    <>
+      {said.value && <p class="said" role="status">{said.value}</p>}
+      {o && (
+        <>
+          <section class="panel">
+            <h2>Outstanding</h2>
+            <h3 class="sub">Open tasks</h3>
+            <dl class="counts">
+              {OPEN_VIEWS.map((v) => (
+                <div key={v}>
+                  <dt>{v}</dt>
+                  <dd>{o.open[v]}</dd>
+                </div>
+              ))}
+            </dl>
+            <h3 class="sub">All tasks, by state</h3>
+            <dl class="counts states">
+              {o.by_state.map(({ state, count }) => (
+                <div key={state}>
+                  <dt>{state}</dt>
+                  <dd>{count}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <section class="panel">
+            <h2>Queues</h2>
+            {o.by_queue.length === 0 ? (
+              <p class="quiet">No open work.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Queue</th>
+                    <th>Open</th>
+                    <th>Ready</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {o.by_queue.map((q) => (
+                    <tr key={q.queue}>
+                      <td>{q.queue}</td>
+                      <td>{q.open}</td>
+                      <td>{q.ready}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+          <section class="panel">
+            <h2>Who holds what</h2>
+            {o.leases.length === 0 ? (
+              <p class="quiet">Nobody holds a lease.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Worker</th>
+                    <th>Task</th>
+                    <th>Since</th>
+                    <th>Last heartbeat</th>
+                    <th>Ends</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {o.leases.map((l) => (
+                    <tr key={l.id}>
+                      <td>{l.worker}</td>
+                      <td>{l.title}</td>
+                      <td>{relative(l.issued_at, now.value)}</td>
+                      <td>{relative(l.heartbeat_at, now.value)}</td>
+                      <td>{relative(l.expires_at, now.value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </>
+      )}
+      <Tasks />
+    </>
+  );
+}
+
+function Tasks() {
+  const state = useSignal("");
+  const view = useSignal("");
+  const queue = useSignal("");
+  const tasks = useSignal<Listed[]>([]);
+  const next = useSignal<string | null>(null);
+  const said = useSignal("");
+
+  const load = async (after?: string) => {
+    try {
+      const reply = await client.value.call("list_tasks", {
+        organization: org.value,
+        limit: LIST_LIMITS.default,
+        ...present({
+          state: TASK_STATES.find((s) => s === state.value),
+          view: OPEN_VIEWS.find((v) => v === view.value),
+          queue: queue.value.trim(),
+          after,
+        }),
+      });
+      tasks.value = after ? [...tasks.value, ...reply.tasks] : reply.tasks;
+      next.value = reply.next;
+      said.value = "";
+    } catch (e) {
+      said.value = errorText(e);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const filter = (e: Event) => {
+    e.preventDefault();
+    void load();
+  };
+  const now = Date.now();
+
+  return (
+    <section class="panel">
+      <h2>Tasks</h2>
+      <form class="fields" onSubmit={filter}>
+        <label>
+          State
+          <select value={state.value} onChange={(e) => (state.value = e.currentTarget.value)}>
+            <option value="">any</option>
+            {TASK_STATES.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          View
+          <select value={view.value} onChange={(e) => (view.value = e.currentTarget.value)}>
+            <option value="">any</option>
+            {OPEN_VIEWS.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Queue <input value={queue.value} onInput={(e) => (queue.value = e.currentTarget.value)} placeholder="any" />
+        </label>
+        <button>Show</button>
+      </form>
+      {said.value && <p class="said" role="status">{said.value}</p>}
+      {tasks.value.length === 0 ? (
+        <p class="quiet">No tasks match.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>State</th>
+              <th>Queue</th>
+              <th>Needs</th>
+              <th>Importance</th>
+              <th>Waiting for</th>
+              <th>Reported</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tasks.value.map((t) => (
+              <tr key={t.id}>
+                <td>
+                  {t.title}
+                  <br />
+                  <small class="id">{t.id}</small>
+                </td>
+                <td>{t.view ?? t.state}</td>
+                <td>{t.queue}</td>
+                <td>{t.needs.join(", ")}</td>
+                <td>{t.importance}</td>
+                <td>{t.unmet > 0 ? t.unmet : t.not_before && t.view === "later" ? relative(t.not_before, now) : ""}</td>
+                <td>{relative(t.created_at, now)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {next.value && (
+        <button type="button" class="quiet" onClick={() => void load(next.value ?? undefined)}>
+          More
+        </button>
+      )}
+    </section>
+  );
+}

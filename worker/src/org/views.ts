@@ -1,68 +1,119 @@
-// How a task is shown to callers: one shape for every operation that returns one.
-import { capabilitiesOf } from "@todospace/spec";
+// How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
+// operation that returns one, and the reads behind the worker console and the manager view.
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskState, type TaskView } from "@todospace/spec";
+import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
-import type { OrgDb } from "./db.ts";
-
-export type TaskView = {
-  id: string;
-  queue: string;
-  title: string;
-  body: string;
-  state: string;
-  needs: string[];
-  importance: number;
-  tags: string[];
-  est: { p50_h: number; p90_h: number | null } | null;
-  parent: string | null;
-  related_to: string | null;
-  attempts: number;
-  reported_by: string;
-  created_at: string;
-};
+import type { OrgCall, OrgDb } from "./db.ts";
+import { grantFor, heldBy } from "./leases.ts";
 
 interface TaskRow {
   id: string;
   queue: string;
   title: string;
   body: string;
-  state: string;
+  state: TaskState;
   needs: string;
   importance: number;
   tags_json: string;
   est_p50_h: number | null;
   est_p90_h: number | null;
+  not_before: number | null;
+  unmet: number;
   parent: string | null;
   related_to: string | null;
   attempts: number;
   reported_by: string;
   created_at: number;
 }
+type Row = TaskRow & Record<string, number | string | null>;
+
+const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, not_before, unmet, parent, related_to, attempts, reported_by, created_at";
+
+/**
+ * Each open view as SQL over the tasks table: the rule openView (worker/src/analysis/readiness.ts)
+ * states, for filtering and counting in the database. The list tests check the two agree.
+ */
+const VIEW_SQL: Record<OpenView, string> = {
+  ready: "state = 'open' AND unmet = 0 AND (not_before IS NULL OR not_before <= :now)",
+  blocked: "state = 'open' AND unmet > 0",
+  later: "state = 'open' AND unmet = 0 AND not_before > :now",
+};
+/** VIEW_SQL at a time: the time is an integer the code computes, never caller text, so it is written in. */
+const viewSql = (view: OpenView, now: number) => VIEW_SQL[view].replaceAll(":now", String(Math.floor(now)));
+
+const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
 const stringList = (json: string): string[] => {
   const v: unknown = JSON.parse(json);
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 };
 
-export function taskView(db: OrgDb, id: string): TaskView {
-  const r = db.one<TaskRow & Record<string, number | string | null>>(
-    "SELECT id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, parent, related_to, attempts, reported_by, created_at FROM tasks WHERE id = ?",
-    id,
-  );
-  if (r === undefined) throw new ApiError("not_found", `no task ${id}`);
+function toView(r: TaskRow, now: number): TaskView {
   return {
     id: r.id,
     queue: r.queue,
     title: r.title,
     body: r.body,
     state: r.state,
+    view: r.state === "open" ? openView(r.unmet, r.not_before, now) : null,
     needs: capabilitiesOf(r.needs),
     importance: r.importance,
     tags: stringList(r.tags_json),
     est: r.est_p50_h === null ? null : { p50_h: r.est_p50_h, p90_h: r.est_p90_h },
+    not_before: iso(r.not_before),
     parent: r.parent,
     related_to: r.related_to,
     attempts: r.attempts,
     reported_by: r.reported_by,
     created_at: new Date(r.created_at).toISOString(),
+  };
+}
+
+export function taskView(db: OrgDb, id: string, now: number): TaskView {
+  const r = db.one<Row>(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = ?`, id);
+  if (r === undefined) throw new ApiError("not_found", `no task ${id}`);
+  return toView(r, now);
+}
+
+/** list_my_leases: the caller's live leases, longest held first. */
+export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
+  const held = heldBy(db, call.actor).sort((a, b) => a.issued_at - b.issued_at);
+  return { leases: held.map((l) => ({ lease: grantFor(db, l), task: taskView(db, l.task_id, call.now) })) };
+}
+
+/** list_tasks: newest first (ids sort by creation), a page at a time. */
+export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): ReplyOf<"list_tasks"> {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  const filter = (sql: string, ...values: (string | number)[]) => {
+    where.push(sql);
+    args.push(...values);
+  };
+  if (i.state !== undefined) filter("state = ?", i.state);
+  if (i.view !== undefined) filter(viewSql(i.view, call.now));
+  if (i.queue !== undefined) filter("queue = ?", i.queue);
+  if (i.after !== undefined) filter("id < ?", i.after);
+  const limit = i.limit ?? LIST_LIMITS.default;
+  const rows = db.all<Row>(`SELECT ${TASK_COLUMNS} FROM tasks ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`, ...args, limit + 1);
+  const page = rows.slice(0, limit);
+  return { tasks: page.map((r) => ({ ...toView(r, call.now), unmet: r.unmet })), next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
+}
+
+/** get_outstanding, first cut: counts, and who holds what. */
+export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
+  const byState = new Map(db.all<{ state: TaskState; n: number }>("SELECT state, COUNT(*) AS n FROM tasks GROUP BY state").map((r) => [r.state, r.n]));
+  const counts = OPEN_VIEWS.map((v) => `SUM(CASE WHEN ${viewSql(v, call.now)} THEN 1 ELSE 0 END) AS ${v}`).join(", ");
+  const open = db.one<Record<OpenView, number | null>>(`SELECT ${counts} FROM tasks`);
+  const by_queue = db.all<{ queue: string; open: number; ready: number }>(
+    `SELECT queue, COUNT(*) AS open, SUM(CASE WHEN ${viewSql("ready", call.now)} THEN 1 ELSE 0 END) AS ready FROM tasks WHERE state = 'open' GROUP BY queue ORDER BY queue`,
+  );
+  const leases = db.all<{ id: string; task: string; title: string; worker: string; issued_at: number; heartbeat_at: number; expires_at: number }>(
+    "SELECT l.id, l.task_id AS task, t.title, l.worker, l.issued_at, l.heartbeat_at, l.expires_at FROM leases l JOIN tasks t ON t.id = l.task_id ORDER BY l.issued_at",
+  );
+  return {
+    by_state: TASK_STATES.map((state) => ({ state, count: byState.get(state) ?? 0 })),
+    open: { ready: open?.ready ?? 0, blocked: open?.blocked ?? 0, later: open?.later ?? 0 },
+    by_queue,
+    leases: leases.map((l) => ({ id: l.id, task: l.task, title: l.title, worker: l.worker, issued_at: new Date(l.issued_at).toISOString(), heartbeat_at: new Date(l.heartbeat_at).toISOString(), expires_at: new Date(l.expires_at).toISOString() })),
   };
 }

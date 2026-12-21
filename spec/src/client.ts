@@ -3,6 +3,7 @@
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
 import type { ErrorCode } from "./errors.ts";
 import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName } from "./operations.ts";
+import type { ReplyOf } from "./replies.ts";
 import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
@@ -43,7 +44,8 @@ export function requestFor(op: Operation, input: Record<string, unknown>, baseUr
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   return {
-    async call<T = unknown, N extends OperationName = OperationName>(name: N, input: InputOf<N>, extra: CallOptions = {}): Promise<T> {
+    /** Call an operation by name: its input and reply types come from the operation list (spec/src/replies.ts). */
+    async call<N extends OperationName>(name: N, input: InputOf<N>, extra: CallOptions = {}): Promise<ReplyOf<N>> {
       const op = OPERATION_BY_NAME.get(name);
       if (!op) throw new Error(`unknown operation ${name}`);
       const req = requestFor(op, input, opts.baseUrl, extra);
@@ -62,8 +64,8 @@ export function createClient(opts: ClientOptions) {
       if (!type.includes(JSON_MEDIA_TYPE)) {
         throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
       }
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's reply, typed by the caller; errors are checked below
-      const body = (await res.json()) as T & { error?: { code: string; message: string } };
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's reply, as the Worker's handler for this operation is typed to answer; errors are checked below
+      const body = (await res.json()) as ReplyOf<N> & { error?: { code: string; message: string } };
       if (!res.ok) throw new TodospaceError(res.status, body);
       return body;
     },

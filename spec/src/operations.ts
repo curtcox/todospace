@@ -4,7 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type Schema } from "./schema.ts";
 import type { Scope } from "./actions.ts";
-import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, IMPORTANCE, VALUE_CURVE_KINDS, type IdKind, type ReportOutcome } from "./tasks.ts";
+import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type IdKind, type ReportOutcome } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /** One operation. I is its input's type, read from its schema; P whether it is public. */
@@ -41,13 +41,17 @@ const organization = id("organization", "The organization");
 const lease = { organization, lease: id("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
 const capability = s.str({ minLength: 1, maxLength: 64 });
 const task = id("task", "A task");
+const queue = s.str({ pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "A queue" });
+
+/** How many items a list operation returns. */
+export const LIST_LIMITS = { default: 50, max: 200 } as const;
 
 /** A task to create (PLAN §3.4): in report_needed, and as a part in report_done. */
 export const NEW_TASK = s.obj({
   "key?": s.str({ minLength: 1, maxLength: 64, description: "A local name, so other tasks in the same call can wait for this one" }),
   title: s.str({ minLength: 1, maxLength: 200 }),
   "body?": s.str({ maxLength: 20000 }),
-  "queue?": s.str({ pattern: "^[a-z0-9][a-z0-9_-]{0,63}$", description: "Default: default, or a part's parent's queue" }),
+  "queue?": { ...queue, description: "Default: default, or a part's parent's queue" },
   "needs?": s.arr(capability, { maxItems: 20, description: "Capabilities a worker must offer to be given this task" }),
   "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
   "value_curve?": s.obj({
@@ -139,6 +143,16 @@ export const OPERATIONS = [
     dryRun: true,
   }),
   op({
+    name: "list_my_leases",
+    method: "GET",
+    path: "/v1/organizations/{organization}/leases",
+    summary: "The leases you hold, with their tasks: what to carry on with after a restart",
+    scope: "work:ask",
+    input: s.obj({ organization }),
+    tags: ["work"],
+    readOnly: true,
+  }),
+  op({
     name: "heartbeat",
     method: "POST",
     path: "/v1/organizations/{organization}/leases/{lease}/heartbeat",
@@ -155,6 +169,35 @@ export const OPERATIONS = [
     scope: "work:ask",
     input: s.obj({ ...lease, "reason?": s.str({ maxLength: 2000 }) }),
     tags: ["work"],
+  }),
+
+  // ---- Manager (PLAN §4): reads only
+  op({
+    name: "list_tasks",
+    method: "GET",
+    path: "/v1/organizations/{organization}/tasks",
+    summary: "Tasks, newest first, filtered by state, by open view (ready, blocked, later) or by queue",
+    scope: "tasks:read",
+    input: s.obj({
+      organization,
+      "state?": s.enum(TASK_STATES),
+      "view?": s.enum(OPEN_VIEWS, { description: "Open tasks in this view only" }),
+      "queue?": queue,
+      "limit?": s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` }),
+      "after?": task,
+    }),
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "get_outstanding",
+    method: "GET",
+    path: "/v1/organizations/{organization}/outstanding",
+    summary: "Outstanding work: tasks by state, open tasks by view and queue, and who holds which lease",
+    scope: "tasks:read",
+    input: s.obj({ organization }),
+    tags: ["manage"],
+    readOnly: true,
   }),
 ] as const;
 

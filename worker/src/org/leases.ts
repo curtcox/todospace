@@ -2,7 +2,7 @@
 // every call on a lease checks its fence; heartbeats extend it; expired ones return their task to
 // open after a backoff. Each lease is an attempt, kept after the lease ends. The rules themselves
 // are worker/src/analysis/leases.ts.
-import type { AttemptOutcome, LeaseRefusal } from "@todospace/spec";
+import type { AttemptOutcome, LeaseGrant, LeaseRefusal } from "@todospace/spec";
 import { expired, leaseTerms, refuseLease, retryDelay_s, type LeaseTerms } from "../analysis/leases.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -18,14 +18,6 @@ export interface Lease {
   heartbeat_at: number;
   expires_at: number;
 }
-
-/** What a worker is told about its lease (PLAN §3.1). */
-export type LeaseGrant = {
-  id: string;
-  fence: number;
-  expires_at: string;
-  heartbeat_every_s: number;
-};
 
 const LEASE_COLUMNS = "id, task_id, worker, fence, issued_at, heartbeat_at, expires_at";
 const MESSAGES: Record<LeaseRefusal, string> = {

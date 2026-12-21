@@ -8,6 +8,9 @@
  */
 export const LOCALDEV_SCHEME = "localdev";
 
+/** The reason an unauthenticated error gives when LocalDev credentials reach a server not in local mode. */
+export const LOCALDEV_REFUSED = "localdev_refused";
+
 export interface EnvironmentDefinition {
   name: string;
   /** Rendered from an instance file and deployed to Cloudflare. */

@@ -49,7 +49,7 @@ describe("compare", () => {
 describe("scanLiterals", () => {
   const root = mkdtempSync(join(tmpdir(), "literals-"));
   mkdirSync(join(root, "pkg/src"), { recursive: true });
-  writeFileSync(join(root, "pkg/tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, lib: ["ES2022", "DOM"] }, include: ["src"] }));
+  writeFileSync(join(root, "pkg/tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: "preserve", lib: ["ES2022", "DOM"] }, include: ["src"] }));
   writeFileSync(
     join(root, "pkg/src/a.ts"),
     [
@@ -68,6 +68,8 @@ describe("scanLiterals", () => {
     ].join("\n"),
   );
   writeFileSync(join(root, "pkg/src/b.ts"), 'export const x = "gamma333";\n');
+  // Markup vocabulary (class, type, role, aria-*) is not a value; other attributes are.
+  writeFileSync(join(root, "pkg/src/c.tsx"), 'export const C = () => <input class="fields" type="number" role="status" aria-live="polite" placeholder="delta4444" />;\n');
   const found = scanLiterals(loadSources(root, ["pkg"])).map((l) => `${l.file}:${l.line} ${l.kind} ${l.value} ${l.typed ? "typed" : "untyped"}`).sort();
 
   it("tells typed uses from untyped copies", () => {
@@ -82,6 +84,7 @@ describe("scanLiterals", () => {
       "pkg/src/a.ts:8 string string typed",
       "pkg/src/a.ts:9 string beta22 typed",
       "pkg/src/b.ts:1 string gamma333 untyped",
+      "pkg/src/c.tsx:1 string delta4444 untyped",
     ]);
   });
 });

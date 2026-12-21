@@ -158,12 +158,15 @@ fixes what it flags, or after.
 
 - [ ] Custom MCP server at /mcp: tools filtered by permission, resources, prompts, SSE streaming for waits and notifications ^mcp who:claude needs:ts after:report,q-mcp
   PLAN §8.3. Conformance test against the MCP spec's examples; check with real clients.
-- [ ] Website: worker console and a basic manager view ^ui-basic who:claude needs:ts after:report
+- [x] Website: worker console and a basic manager view ^ui-basic who:claude needs:ts after:report done:2026-12-21
   PLAN §8.1.
   Add @preact/signals back to ui/package.json when the UI first uses it: ^release-checks removed it as unused (knip).
+  Done: the worker console and a basic manager view, as a Preact SPA with signals that calls only operations, through spec's client. Three read operations were added for it: list_my_leases (work:ask), list_tasks (filters by state, open view and queue; newest first, paged by id) and get_outstanding (tasks by state, open tasks by view and queue, live leases). spec/src/replies.ts declares every operation's reply: the Worker's handlers are typed to return them and the client's call() returns them, and Exactly makes a missing operation fail to compile. ULIDs are now monotonic within a millisecond, so newest-first is exact. Sign-in is LocalDev: a name and an organization, kept in the browser and checked with whoami, with a plain message when the server is not in local mode. ui/src/work.tsx asks for work (queues, capabilities, a WIP limit, an optional long poll), shows your leases with heartbeats while the page is open, reports done, decomposed (parts one per line: [key] Title after: key) or failed, gives a lease back, and reports new work. ui/src/manage.tsx shows open tasks by view, all tasks by state, queues, who holds what, and the task list with filters, refreshing every 15 s. Pure helpers in ui/src/forms.ts, tested with Vitest. Checked in Chromium against wrangler dev: the whole flow, refusals, a 422, and heartbeats on a fake clock. The literal scanner now skips JSX attributes whose values are HTML vocabulary (class, type, role, aria-*). Not yet: the Tasklines paste box (^tasklines-bridge), the task page and dashboards (^outstanding), reply schemas (^reply-schemas), end-to-end tests (^e2e).
 - [ ] WebMCP registration for operations marked webmcp ^webmcp who:claude needs:ts after:ui-basic
 - [ ] TypeScript SDK with a worker() loop helper ^sdk-ts who:claude needs:ts after:report
 - [ ] Playwright end-to-end tests against wrangler dev ^e2e who:claude needs:tests after:ui-basic
+- [ ] Reply schemas: each operation's reply declared with s.* in spec ^reply-schemas who:claude needs:ts after:ui-basic
+  spec/src/replies.ts types every reply, so the Worker and the client agree at compile time, but nothing checks replies at run time and OpenAPI publishes none. Declare them as schemas, infer the types from them, publish them with OpenAPI links, and turn on Schemathesis's response checks and stateful phase.
 
 ## Phase 3. Identity, money and first deployment
 

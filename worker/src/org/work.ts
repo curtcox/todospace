@@ -1,15 +1,11 @@
 // ask_for_work inside the organization (PLAN §3.1, §5.7): what the worker holds and what is ready,
 // handed to the pure choice (worker/src/analysis/assign.ts), then a lease issued or resumed.
-import type { InputOf, TryAgainReason } from "@todospace/spec";
+import type { AskReply, InputOf } from "@todospace/spec";
 import { chooseWork, type Candidate } from "../analysis/assign.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { grantFor, heldBy, issueLease, type LeaseGrant } from "./leases.ts";
+import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { wipPolicy } from "./policies.ts";
-import { taskView, type TaskView } from "./views.ts";
-
-export type AskReply =
-  | { outcome: "task"; lease: LeaseGrant; task: TaskView & { why: string }; resumed: boolean }
-  | { outcome: "try_again_later"; retry_after_s: number; reason: TryAgainReason };
+import { taskView } from "./views.ts";
 
 export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_work">): AskReply {
   const status = input.status ?? {};
@@ -36,9 +32,9 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
     case "resume": {
       const lease = held.find((l) => l.id === choice.lease);
       if (lease === undefined) throw new Error(`chose a lease ${choice.lease} the worker does not hold`);
-      return { outcome: "task", lease: grantFor(db, lease), task: { ...taskView(db, lease.task_id), why: "you already hold this task, and are at your WIP limit" }, resumed: true };
+      return { outcome: "task", lease: grantFor(db, lease), task: { ...taskView(db, lease.task_id, call.now), why: "you already hold this task, and are at your WIP limit" }, resumed: true };
     }
     case "lease":
-      return { outcome: "task", lease: issueLease(db, call, choice.task), task: { ...taskView(db, choice.task), why: choice.why }, resumed: false };
+      return { outcome: "task", lease: issueLease(db, call, choice.task), task: { ...taskView(db, choice.task, call.now), why: choice.why }, resumed: false };
   }
 }

@@ -53,6 +53,9 @@ function prerequisites(id: string, ix: ReturnType<typeof index>): Set<string> {
   return all;
 }
 
+/** Which view an open task is in, from its unmet prerequisites and its start date (ms). */
+export const openView = (unmet: number, notBefore: number | null | undefined, now: number): OpenView => (unmet > 0 ? "blocked" : (notBefore ?? 0) > now ? "later" : "ready");
+
 export function readiness(g: Graph, now: number): Readiness {
   const ix = index(g);
   const satisfied = (id: string) => {
@@ -65,7 +68,7 @@ export function readiness(g: Graph, now: number): Readiness {
     const count = [...prerequisites(t.id, ix)].filter((p) => !satisfied(p)).length;
     unmet[t.id] = count;
     if (t.state !== "open") continue;
-    views[t.id] = count > 0 ? "blocked" : (t.not_before ?? 0) > now ? "later" : "ready";
+    views[t.id] = openView(count, t.not_before, now);
   }
   const rollup = g.tasks.filter((t) => t.state === "decomposed" && (ix.children.get(t.id) ?? []).every(satisfied)).map((t) => t.id);
   return { unmet, views, rollup };

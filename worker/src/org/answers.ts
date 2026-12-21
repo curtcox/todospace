@@ -7,11 +7,11 @@ import type { ApiError } from "../errors.ts";
  * An answer that may wait for a better one (a long poll): the object holds the call up to wait_s,
  * running it again after any change it commits, or after recheck_s, whichever comes first.
  */
-export class Waiting {
-  readonly value: JsonValue;
+export class Waiting<T extends JsonValue = JsonValue> {
+  readonly value: T;
   readonly wait_s: number;
   readonly recheck_s: number;
-  constructor(value: JsonValue, wait_s: number, recheck_s: number) {
+  constructor(value: T, wait_s: number, recheck_s: number) {
     this.value = value;
     this.wait_s = wait_s;
     this.recheck_s = recheck_s;

@@ -1,14 +1,16 @@
 // The operations an organization's Durable Object runs, by name, typed from the operation list:
 // every operation whose input names an organization has a handler here, or this does not compile.
-import type { ErrorCode, InputOf, OrgOperationName } from "@todospace/spec";
+import type { ErrorCode, InputOf, OrgOperationName, ReplyOf } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { expireLeases, heartbeat, releaseLease } from "./leases.ts";
 import { Kept, Waiting, type Answer } from "./answers.ts";
 import { reportDone, reportNeeded } from "./report.ts";
+import { listTasks, myLeases, outstanding } from "./views.ts";
 import { askForWork } from "./work.ts";
 
-type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => Answer };
+/** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
+type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => ReplyOf<N> | Waiting<ReplyOf<N>> | Kept };
 
 const ORG_HANDLERS: OrgHandlers = {
   ask_for_work: (db, call, i) => {
@@ -19,6 +21,9 @@ const ORG_HANDLERS: OrgHandlers = {
   release: (db, call, i) => releaseLease(db, call, i.lease, i.fence, i.reason),
   report_done: reportDone,
   report_needed: reportNeeded,
+  list_my_leases: (db, call) => myLeases(db, call),
+  list_tasks: listTasks,
+  get_outstanding: (db, call) => outstanding(db, call),
 };
 
 /**

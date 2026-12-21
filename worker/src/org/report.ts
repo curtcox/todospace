@@ -1,19 +1,14 @@
 // Reports inside the organization (PLAN §3.3, §3.4): a worker reports its leased task done,
 // decomposed or failed; anyone with the scope reports work that needs doing.
-import type { InputOf } from "@todospace/spec";
+import type { InputOf, ReplyOf, ReportDoneReply } from "@todospace/spec";
 import { Kept } from "./answers.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { decompose, finishTask, insertTasks, newTaskFrom } from "./graph.ts";
-import { checkLease, endLease, issueLease, keepLateReport, reopen, type LeaseGrant } from "./leases.ts";
+import { checkLease, endLease, issueLease, keepLateReport, reopen } from "./leases.ts";
 
 type DoneInput = InputOf<"report_done">;
 
-export type DoneReply =
-  | { outcome: "done"; task: string }
-  | { outcome: "decomposed"; task: string; parts: string[]; lease: LeaseGrant | null }
-  | { outcome: "failed"; task: string; not_before: string | null };
-
-export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): DoneReply | Kept {
+export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneReply | Kept {
   const { organization: _org, lease: leaseId, fence: _fence, ...report } = i;
   const checked = checkLease(db, call, leaseId, i.fence);
   if (!checked.ok) {
@@ -43,7 +38,7 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): DoneReply | 
   }
 }
 
-export function reportNeeded(db: OrgDb, call: OrgCall, i: InputOf<"report_needed">): { created: { id: string; key: string | null }[] } {
+export function reportNeeded(db: OrgDb, call: OrgCall, i: InputOf<"report_needed">): ReplyOf<"report_needed"> {
   const ids = insertTasks(db, call, i.tasks.map(newTaskFrom));
   return { created: ids.map((id, n) => ({ id, key: i.tasks[n]?.key ?? null })) };
 }

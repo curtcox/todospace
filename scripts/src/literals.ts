@@ -78,10 +78,19 @@ function isTyped(checker: ts.TypeChecker, node: ts.StringLiteralLike): boolean {
   return false;
 }
 
-/** Literals that are values: not module specifiers, not literal types in type positions. */
+/**
+ * JSX attributes whose values are HTML's own vocabulary (a CSS class, a button type, an ARIA
+ * role), not the product's constants. Other attributes, such as value and placeholder, are checked.
+ */
+const MARKUP_ATTRIBUTES = new Set(["class", "className", "type", "role", "autoComplete", "rel", "target", "lang"]);
+
+const isMarkup = (p: ts.Node): boolean =>
+  ts.isJsxAttribute(p) && ts.isIdentifier(p.name) && (MARKUP_ATTRIBUTES.has(p.name.text) || p.name.text.startsWith("aria-"));
+
+/** Literals that are values: not module specifiers, not literal types in type positions, not markup. */
 function isValue(node: ts.Node): boolean {
   const p = node.parent;
-  return !ts.isImportDeclaration(p) && !ts.isExportDeclaration(p) && !ts.isLiteralTypeNode(p) && !ts.isExternalModuleReference(p);
+  return !ts.isImportDeclaration(p) && !ts.isExportDeclaration(p) && !ts.isLiteralTypeNode(p) && !ts.isExternalModuleReference(p) && !isMarkup(p);
 }
 
 export function scanLiterals(sources: Sources): Literal[] {
