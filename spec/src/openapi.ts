@@ -1,10 +1,18 @@
 import { AUTH_SUMMARY, DISCOVERY_PATHS, SERVICE_NAME, SERVICE_SUMMARY } from "./about.ts";
-import { ERROR_BODY_SCHEMA } from "./errors.ts";
+import { ERROR_BODY_SCHEMA, ERROR_CODES, ERRORS } from "./errors.ts";
 import { qualify } from "./actions.ts";
 import type { Operation } from "./operations.ts";
 import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, JSON_MEDIA_TYPE, RESERVED_PARAMS, type ReservedParam, acceptsDryRun, acceptsIdempotencyKey, isBodyless, pathParams } from "./wire.ts";
 
 /** The OpenAPI 3.1 document for a list of operations. */
+/** Error answers by status class, each naming its codes from errors.json. */
+const ERROR_RESPONSES = Object.fromEntries(
+  (["4XX", "5XX"] as const).map((range) => {
+    const codes = ERROR_CODES.filter((c) => `${Math.floor(ERRORS[c].status / 100)}XX` === range);
+    return [range, { description: `error.code is one of ${codes.join(", ")}`, content: { [JSON_MEDIA_TYPE]: { schema: { $ref: "#/components/schemas/Error" } } } }];
+  }),
+);
+
 export function openApi(ops: readonly Operation[], opts: { serverUrl: string; version: string }): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const o of ops) {
@@ -33,7 +41,7 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
       ...(o.destructive ? { "x-todospace-destructive": true } : {}),
       responses: {
         200: { description: "OK" },
-        default: { description: "Error", content: { [JSON_MEDIA_TYPE]: { schema: { $ref: "#/components/schemas/Error" } } } },
+        ...ERROR_RESPONSES,
       },
       security: o.public ? [{}, { dba: [] }] : [{ dba: [] }],
     };
@@ -44,7 +52,7 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
       title: SERVICE_NAME,
       version: opts.version,
       description: `${SERVICE_SUMMARY} Every operation is also an MCP tool at ${DISCOVERY_PATHS.mcp}.`,
-      license: { name: "MIT" },
+      license: { name: "MIT", identifier: "MIT" },
     },
     servers: [{ url: opts.serverUrl }],
     paths,

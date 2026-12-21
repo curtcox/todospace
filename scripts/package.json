@@ -10,6 +10,7 @@
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@redocly/openapi-core": "2.98.0",
     "@types/node": "^22.10.0",
     "eslint": "^10.17.0",
     "minimatch": "^11.0.20",
