@@ -62,9 +62,10 @@ boundary is kept only by convention. Do these before phase 1 multiplies them.
 - [x] Handler context typed by the operation: principal non-null unless the operation is public ^typed-ctx who:claude needs:ts after:typed-input done:2026-12-21
   The runner already refuses anonymous calls to non-public operations, yet whoami checks again (worker/src/ops/meta.ts) and every handler would copy it. Remove the re-check.
   Done: OpCtx<P> types the principal; HandlersFor gives non-public operations a non-null principal (Operation's P, kept by defineOperation). whoami no longer re-checks. A @ts-expect-error test fails typecheck if a public handler uses the principal without a null check. AGENTS.md (One operation list) says so.
-- [/] Scope properties declared on the scope set ^scope-attrs who:claude needs:ts
+- [x] Scope properties declared on the scope set ^scope-attrs who:claude needs:ts done:2026-12-21
   "Only the system holds system:run" is a filter in spec/src/actions.ts and again in worker/src/auth/local.ts. Declare scopes as records (for example `systemOnly`) and derive ROLE_SCOPES.owner and LOCAL_DEFAULT_SCOPES from them.
-- [ ] Environment names in @todospace/spec ^environments who:claude needs:ts
+  Done: spec/src/actions.ts declares SCOPE_DEFINITIONS (name, summary from PLAN §7, systemOnly); SCOPES, GRANTABLE_SCOPES and isSystemOnly derive from it, and ROLE_SCOPES.owner and LOCAL_DEFAULT_SCOPES use GRANTABLE_SCOPES. system:run now appears once in the source; the spec test checks no role holds a system-only scope.
+- [/] Environment names in @todospace/spec ^environments who:claude needs:ts
   ENVIRONMENTS lives in worker/src/env.ts while spec/src/instance.ts writes "production" and "staging" as literals. Move the set to spec and type the renderer's output by it.
 - [ ] The Worker's provider variables derived from PROVIDER_VARS ^env-vars who:claude needs:ts
   A mapped type over PROVIDER_VARS replaces the hand-typed LEDGER_PROVIDER and the rest in worker/src/env.ts, and the `env as unknown as Record<…>` cast in worker/src/providers/index.ts.

@@ -1,12 +1,12 @@
 // Local mode credentials (PLAN §6.3): `Authorization: LocalDev <name>`, with optional
 // `X-LocalDev-Kind: human|agent|workload` and `X-LocalDev-Scopes: work:ask,tasks:read`.
 // authenticate() refuses them outside local and test environments.
-import { PRINCIPAL_KINDS, SCOPES, isScope, type PrincipalKind, type Scope } from "@todospace/spec";
+import { GRANTABLE_SCOPES, PRINCIPAL_KINDS, isScope, type PrincipalKind, type Scope } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import type { Principal } from "./principal.ts";
 
-/** Everything but system:run, which only the system's own scheduled jobs hold. */
-export const LOCAL_DEFAULT_SCOPES: readonly Scope[] = SCOPES.filter((s) => s !== "system:run");
+/** Everything a person or agent may hold (not the system's own scopes), unless X-LocalDev-Scopes narrows it. */
+export const LOCAL_DEFAULT_SCOPES: readonly Scope[] = GRANTABLE_SCOPES;
 
 export function parseLocalDev(header: string, headers: Headers): Principal {
   const name = header.slice(header.indexOf(" ") + 1).trim();

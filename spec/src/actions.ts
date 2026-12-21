@@ -3,26 +3,41 @@
 /** DBA namespace: grants name actions as `todospace:<scope>`. */
 export const NAMESPACE = "todospace";
 
-export const SCOPES = [
-  "work:ask",
-  "work:report",
-  "tasks:report",
-  "tasks:read",
-  "alerts:ack",
-  "admin:members",
-  "admin:policies",
-  "admin:billing",
-  "system:run",
-  "account:read",
-] as const;
-export type Scope = (typeof SCOPES)[number];
+export interface ScopeDefinition {
+  name: string;
+  /** What the scope allows, for the DBA action catalog (PLAN §7). */
+  summary: string;
+  /** Held only by the system's own scheduled jobs: no role, member or local credential gets it. */
+  systemOnly?: boolean;
+}
+
+/** Every scope, declared once with its properties (PLAN §7, action catalog). */
+export const SCOPE_DEFINITIONS = [
+  { name: "work:ask", summary: "Ask for work and hold its lease" },
+  { name: "work:report", summary: "Report leased work done, decomposed or failed" },
+  { name: "tasks:report", summary: "Report work that needs doing" },
+  { name: "tasks:read", summary: "Read tasks, queues, views and forecasts" },
+  { name: "alerts:ack", summary: "Acknowledge alerts" },
+  { name: "admin:members", summary: "Manage members, roles and invitations" },
+  { name: "admin:policies", summary: "Change an organization's policies" },
+  { name: "admin:billing", summary: "Manage the payer, budgets and caps" },
+  { name: "system:run", summary: "Run an organization's system: ordering, detectors and rules", systemOnly: true },
+  { name: "account:read", summary: "Read the account summary DBA shows across sites" },
+] as const satisfies readonly ScopeDefinition[];
+
+export type Scope = (typeof SCOPE_DEFINITIONS)[number]["name"];
+export const SCOPES: readonly Scope[] = SCOPE_DEFINITIONS.map((d) => d.name);
+const SCOPE_BY_NAME: ReadonlyMap<Scope, ScopeDefinition> = new Map(SCOPE_DEFINITIONS.map((d) => [d.name, d]));
+
+/** Scopes a person, agent or role may hold: all but the system's own. */
+export const GRANTABLE_SCOPES: readonly Scope[] = SCOPES.filter((s) => SCOPE_BY_NAME.get(s)?.systemOnly !== true);
 
 /** Roles within one organization. DBA has no organizations, so todospace keeps them (PLAN §7). */
 export const ROLES = ["owner", "manager", "worker"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_SCOPES: Record<Role, readonly Scope[]> = {
-  owner: SCOPES.filter((s) => s !== "system:run"),
+  owner: GRANTABLE_SCOPES,
   manager: ["tasks:read", "alerts:ack", "account:read"],
   worker: ["work:ask", "work:report", "tasks:report", "tasks:read", "account:read"],
 };
@@ -32,4 +47,5 @@ export const PRINCIPAL_KINDS = ["human", "agent", "workload"] as const;
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
 export const isScope = (x: string): x is Scope => (SCOPES as readonly string[]).includes(x);
+export const isSystemOnly = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.systemOnly === true;
 export const qualify = (scope: Scope): string => `${NAMESPACE}:${scope}`;
