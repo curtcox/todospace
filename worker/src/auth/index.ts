@@ -2,7 +2,7 @@
 // only local mode's LocalDev credentials are accepted, and only in local and test environments.
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { parseLocalDev } from "./local.ts";
+import { LOCALDEV_SCHEME, parseLocalDev } from "./local.ts";
 import type { Principal } from "./principal.ts";
 
 /** The principal for a request, or null when it presents no credential at all. */
@@ -11,7 +11,7 @@ export async function authenticate(env: Env, req: Request): Promise<Principal | 
   if (!header) return null;
   const scheme = header.split(" ", 1)[0] ?? "";
   switch (scheme.toLowerCase()) {
-    case "localdev":
+    case LOCALDEV_SCHEME:
       if (!allowsLocalDev(env)) throw new ApiError("unauthenticated", "LocalDev credentials work only in local mode", { reason: "localdev_refused" });
       return parseLocalDev(header, req.headers);
     case "dba":

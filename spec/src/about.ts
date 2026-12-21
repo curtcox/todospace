@@ -1,6 +1,9 @@
 // How todospace describes itself, written once for every surface that says it: OpenAPI, llms.txt
 // and, later, the MCP server's instructions and the website.
 
+/** The service's name: the OpenAPI title, and the DBA action namespace (actions.ts). */
+export const SERVICE_NAME = "todospace";
+
 export const SERVICE_SUMMARY =
   "Hosted task service: workers ask for work and report it, managers watch, and each organization's system orders, leases and monitors the work.";
 

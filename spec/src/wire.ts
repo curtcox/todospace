@@ -88,5 +88,8 @@ export const acceptsDryRun = (o: Pick<WireShape, "readOnly" | "dryRun">): boolea
 /** Writes accept an Idempotency-Key; reads need none. */
 export const acceptsIdempotencyKey = (o: Pick<WireShape, "readOnly">): boolean => o.readOnly !== true;
 
+/** Every request and answer body is JSON. */
+export const JSON_MEDIA_TYPE = "application/json";
+
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
 export const IDEMPOTENCY_KEY_SCHEMA = s.str({ minLength: 1, maxLength: 200, pattern: "^[\\x21-\\x7e]+$", description: "Retry with the same key and the same request to get the first reply again" });

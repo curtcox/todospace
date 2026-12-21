@@ -1,4 +1,5 @@
 import { ERRORS, type ErrorBody, type ErrorCode } from "@todospace/spec";
+import { apiJson } from "./respond.ts";
 
 /** A typed error (spec/errors.json): every surface reports it as { error: { code, message, ... } }. */
 export class ApiError extends Error {
@@ -24,8 +25,10 @@ export function toApiError(e: unknown): ApiError {
 
 export function errorResponse(e: unknown): Response {
   const err = toApiError(e);
-  return new Response(JSON.stringify(err.toJSON()), {
-    status: err.status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
-  });
+  return apiJson(err.toJSON(), err.status);
+}
+
+/** A path this instance does not serve (or serves only in local mode): not_found, reason no_route. */
+export function noRoute(message: string): ApiError {
+  return new ApiError("not_found", message, { reason: "no_route" });
 }

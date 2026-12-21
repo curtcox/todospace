@@ -1,8 +1,8 @@
-import { AUTH_SUMMARY, DISCOVERY_PATHS, SERVICE_SUMMARY } from "./about.ts";
+import { AUTH_SUMMARY, DISCOVERY_PATHS, SERVICE_NAME, SERVICE_SUMMARY } from "./about.ts";
 import { ERROR_BODY_SCHEMA } from "./errors.ts";
 import { qualify } from "./actions.ts";
 import type { Operation } from "./operations.ts";
-import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, RESERVED_PARAMS, acceptsDryRun, acceptsIdempotencyKey, isBodyless, pathParams } from "./wire.ts";
+import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, JSON_MEDIA_TYPE, RESERVED_PARAMS, type ReservedParam, acceptsDryRun, acceptsIdempotencyKey, isBodyless, pathParams } from "./wire.ts";
 
 /** The OpenAPI 3.1 document for a list of operations. */
 export function openApi(ops: readonly Operation[], opts: { serverUrl: string; version: string }): Record<string, unknown> {
@@ -15,12 +15,12 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
     const parameters = [
       ...params.map((n) => ({ name: n, in: "path", required: true, schema: props[n] })),
       ...(bodyless ? Object.entries(props).filter(([k]) => !params.includes(k)).map(([k, v]) => ({ name: k, in: "query", required: required.includes(k), schema: v })) : []),
-      ...(acceptsDryRun(o) ? [{ name: "dry_run", in: "query", required: false, schema: RESERVED_PARAMS.dry_run }] : []),
+      ...(acceptsDryRun(o) ? [{ name: "dry_run" satisfies ReservedParam, in: "query", required: false, schema: RESERVED_PARAMS.dry_run }] : []),
       ...(acceptsIdempotencyKey(o) ? [{ name: IDEMPOTENCY_HEADER, in: "header", required: false, schema: IDEMPOTENCY_KEY_SCHEMA }] : []),
     ];
     const bodyProps = Object.fromEntries(Object.entries(props).filter(([k]) => !params.includes(k)));
     const body = !bodyless && Object.keys(bodyProps).length
-      ? { requestBody: { required: true, content: { "application/json": { schema: { ...o.input, properties: bodyProps, required: required.filter((r) => !params.includes(r)) } } } } }
+      ? { requestBody: { required: true, content: { [JSON_MEDIA_TYPE]: { schema: { ...o.input, properties: bodyProps, required: required.filter((r) => !params.includes(r)) } } } } }
       : {};
     (paths[o.path] ??= {})[o.method.toLowerCase()] = {
       operationId: o.name,
@@ -33,7 +33,7 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
       ...(o.destructive ? { "x-todospace-destructive": true } : {}),
       responses: {
         200: { description: "OK" },
-        default: { description: "Error", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+        default: { description: "Error", content: { [JSON_MEDIA_TYPE]: { schema: { $ref: "#/components/schemas/Error" } } } },
       },
       security: o.public ? [{}, { dba: [] }] : [{ dba: [] }],
     };
@@ -41,7 +41,7 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
   return {
     openapi: "3.1.0",
     info: {
-      title: "todospace",
+      title: SERVICE_NAME,
       version: opts.version,
       description: `${SERVICE_SUMMARY} Every operation is also an MCP tool at ${DISCOVERY_PATHS.mcp}.`,
       license: { name: "MIT" },

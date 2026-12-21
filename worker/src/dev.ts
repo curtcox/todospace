@@ -4,14 +4,15 @@
 import type { Hono } from "hono";
 import { PROVIDER_KINDS, isProviderKind, isRecord } from "@todospace/spec";
 import { allowsLocalDev } from "./env.ts";
-import { ApiError, errorResponse } from "./errors.ts";
+import { ApiError, errorResponse, noRoute } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
 import { localLedgerAdmin } from "./providers/local.ts";
 import { d1Recorder } from "./providers/recorder.ts";
+import { apiJson } from "./respond.ts";
 
 export function registerDevRoutes(app: Hono<AppEnv>): void {
   app.use("/dev/*", async (c, next) => {
-    if (!allowsLocalDev(c.env)) return errorResponse(new ApiError("not_found", "only in local mode", { reason: "no_route" }));
+    if (!allowsLocalDev(c.env)) return errorResponse(noRoute("only in local mode"));
     await next();
   });
 
@@ -20,14 +21,14 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
     if (provider !== undefined && !isProviderKind(provider)) {
       return errorResponse(new ApiError("validation_failed", `provider must be one of ${PROVIDER_KINDS.join(", ")}`));
     }
-    return c.json({ recordings: await d1Recorder(c.env.DB).list(provider) });
+    return apiJson({ recordings: await d1Recorder(c.env.DB).list(provider) });
   });
 
   // Clears what the stand-ins recorded and the pretend ledger: a fresh start for a local run.
   app.delete("/dev/recordings", async (c) => {
     await d1Recorder(c.env.DB).clear();
     await localLedgerAdmin(c.env.DB).reset();
-    return c.json({ cleared: true });
+    return apiJson({ cleared: true });
   });
 
   app.put("/dev/ledger/:payer", async (c) => {
@@ -37,6 +38,6 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
       return errorResponse(new ApiError("validation_failed", "microdollars must be a whole, non-negative number"));
     }
     await localLedgerAdmin(c.env.DB).setBalance(c.req.param("payer"), amount);
-    return c.json({ payer: c.req.param("payer"), balance: amount });
+    return apiJson({ payer: c.req.param("payer"), balance: amount });
   });
 }

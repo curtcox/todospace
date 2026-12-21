@@ -5,6 +5,9 @@ import { GRANTABLE_SCOPES, PRINCIPAL_KINDS, isPrincipalKind, isScope, type Scope
 import { ApiError } from "../errors.ts";
 import type { Principal } from "./principal.ts";
 
+/** The Authorization scheme, lowercased as authenticate() compares it; also the principal's credential id. */
+export const LOCALDEV_SCHEME = "localdev";
+
 /** Everything a person or agent may hold (not the system's own scopes), unless X-LocalDev-Scopes narrows it. */
 export const LOCAL_DEFAULT_SCOPES: readonly Scope[] = GRANTABLE_SCOPES;
 
@@ -30,6 +33,6 @@ export function parseLocalDev(header: string, headers: Headers): Principal {
     kind,
     displayName: name,
     scopes: new Set(scopes),
-    credentialId: "localdev",
+    credentialId: LOCALDEV_SCHEME,
   };
 }

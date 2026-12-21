@@ -6,9 +6,10 @@ import { DISCOVERY_PATHS, IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fro
 import { authenticate } from "./auth/index.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv, Env } from "./env.ts";
-import { ApiError, errorResponse } from "./errors.ts";
+import { ApiError, errorResponse, noRoute } from "./errors.ts";
 import { d1IdempotencyStore, type IdempotencyStore } from "./idempotency.ts";
 import { eraseHandlers, type HandlersFor } from "./ops/types.ts";
+import { apiJson } from "./respond.ts";
 import { runOperation } from "./run.ts";
 
 export interface AppOptions<O extends Operation> {
@@ -89,14 +90,14 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
           idempotency: idempotency(c.env),
         });
         if (result instanceof Response) return result;
-        return Response.json(result, { headers: { "cache-control": "no-store" } });
+        return apiJson(result);
       } catch (e) {
         return errorResponse(e);
       }
     });
   }
 
-  app.all("/v1/*", () => errorResponse(new ApiError("not_found", `no such endpoint; see ${DISCOVERY_PATHS.openapi}`, { reason: "no_route" })));
+  app.all("/v1/*", () => errorResponse(noRoute(`no such endpoint; see ${DISCOVERY_PATHS.openapi}`)));
   app.get("*", (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text("The todospace API is running. Build the website with `pnpm --filter @todospace/ui build`.")));
   return app;
 }

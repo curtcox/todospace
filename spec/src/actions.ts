@@ -1,7 +1,8 @@
 // The DBA action namespace, scopes and roles (PLAN §7). One source for these closed sets.
+import { SERVICE_NAME } from "./about.ts";
 
 /** DBA namespace: grants name actions as `todospace:<scope>`. */
-export const NAMESPACE = "todospace";
+export const NAMESPACE = SERVICE_NAME;
 
 export interface ScopeDefinition {
   name: string;

@@ -2,11 +2,13 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deadRefs } from "./dead-refs.ts";
+import { dup } from "./dup.ts";
 import { readRepo, type Repo } from "./repo.ts";
 
 /** Each check returns its problems; none means it passed. */
 const CHECKS: Record<string, (repo: Repo) => string[] | Promise<string[]>> = {
   "dead-refs": deadRefs,
+  dup,
 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");

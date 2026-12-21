@@ -3,7 +3,7 @@
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
 import type { ErrorCode } from "./errors.ts";
 import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName } from "./operations.ts";
-import { IDEMPOTENCY_HEADER, fillPath, isBodyless, toQuery } from "./wire.ts";
+import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
   readonly code: ErrorCode | string;
@@ -51,7 +51,7 @@ export function createClient(opts: ClientOptions) {
       const res = await f(req.url, {
         method: req.method,
         headers: {
-          ...(req.body ? { "content-type": "application/json" } : {}),
+          ...(req.body ? { "content-type": JSON_MEDIA_TYPE } : {}),
           ...(extra.idempotencyKey ? { [IDEMPOTENCY_HEADER]: extra.idempotencyKey } : {}),
           ...auth,
         },
@@ -59,7 +59,7 @@ export function createClient(opts: ClientOptions) {
         ...(opts.credentials ? { credentials: opts.credentials } : {}),
       });
       const type = res.headers.get("content-type") ?? "";
-      if (!type.includes("application/json")) {
+      if (!type.includes(JSON_MEDIA_TYPE)) {
         throw new TodospaceError(res.status, { error: { code: res.ok ? "internal" : "unavailable", message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
       }
       // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the server's reply, typed by the caller; errors are checked below
