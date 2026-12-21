@@ -11,6 +11,7 @@ const ops: Operation[] = [
   { name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), tags: ["t"], readOnly: true },
   { name: "make_thing", method: "POST", path: "/v1/things", summary: "Make a thing", scope: "tasks:report", input: s.obj({ title: s.str({ minLength: 1 }), "count?": s.int() }), tags: ["t"], dryRun: true },
   { name: "rename_thing", method: "PATCH", path: "/v1/things/{id}", summary: "Rename", scope: "tasks:report", input: s.obj({ id: s.str(), title: s.str() }), tags: ["t"] },
+  { name: "bump", method: "POST", path: "/v1/counters/{n}", summary: "Bump", scope: "tasks:report", input: s.obj({ n: s.int(), "by?": s.int() }), tags: ["t"], dryRun: true },
   { name: "ping", method: "GET", path: "/v1/ping", summary: "Ping", scope: null, public: true, input: s.obj({}), tags: ["t"], readOnly: true },
 ];
 
@@ -23,6 +24,7 @@ function setup() {
       return { id: made, title: input.title, dry_run: ctx.dryRun };
     },
     rename_thing: async (_ctx, input) => input,
+    bump: async (_ctx, input) => input,
     ping: async (ctx) => ({ pong: true, who: ctx.principal?.id ?? null }),
   };
   const app = createApp({ operations: ops, handlers });
@@ -116,6 +118,17 @@ describe("dry runs", () => {
     const r = await call("/v1/things?dry_run=1", { method: "POST", as: "ana", body: JSON.stringify({ title: "a" }) });
     expect(r.body).toEqual({ id: 0, title: "a", dry_run: true });
     expect(made()).toBe(0);
+  });
+
+  it("validates the body as the real call does: only text from the path and query is coerced", async () => {
+    const { call } = setup();
+    const body = JSON.stringify({ title: "a", count: "3" });
+    const real = await call("/v1/things", { method: "POST", as: "ana", body });
+    const dry = await call("/v1/things?dry_run=1", { method: "POST", as: "ana", body });
+    expect(real.status).toBe(422);
+    expect(dry).toEqual(real);
+    expect(await call("/v1/counters/5?dry_run=true", { method: "POST", as: "ana", body: JSON.stringify({ by: 2 }) })).toEqual({ status: 200, body: { n: 5, by: 2 } });
+    expect((await call("/v1/counters/5", { method: "POST", as: "ana", body: JSON.stringify({ by: "2" }) })).status).toBe(422);
   });
 
   it("refuses dry_run where it is not supported", async () => {

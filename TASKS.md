@@ -50,9 +50,10 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 From an architecture review on 2026-12-21: places where a constant or rule is written twice, or a
 boundary is kept only by convention. Do these before phase 1 multiplies them.
 
-- [ ] dry_run on a write must not coerce its JSON body ^dryrun-coerce who:claude needs:ts,tests after:oplist
+- [x] dry_run on a write must not coerce its JSON body ^dryrun-coerce who:claude needs:ts,tests after:oplist done:2026-12-21
   worker/src/http.ts passes `coerce: isBodyless(op) || "dry_run" in raw`, so `POST ?dry_run=1` with `{"n":"3"}` passes validation while the same call without dry_run fails. Coerce only what arrives as strings (query and path parameters). Test: a dry run and a real run of the same request validate the same way.
-- [ ] One module for the wire conventions the client, REST surface, runner and OpenAPI share ^wire who:claude needs:ts,tests after:dryrun-coerce
+  Done: spec's coerceString converts text (path and query values) to declared types; REST applies it where it reads text, and the runner validates without coercion. worker/test/http.test.ts checks that a dry run and a real run of the same body answer alike (it failed before the fix), and that int path params on a POST are coerced.
+- [/] One module for the wire conventions the client, REST surface, runner and OpenAPI share ^wire who:claude needs:ts,tests after:dryrun-coerce
   Path templates (parse, match, fill, the Hono form: the `\{(\w+)\}` regex is in four places), reserved parameters (dry_run is handled in five), array encoding in query strings, and `acceptsDryRun(op)` and `acceptsIdempotencyKey(op)` beside `isBodyless`. The runner accepts dry_run on every readOnly operation but OpenAPI advertises it only for `dryRun` ones: pick one rule and use the predicate in both.
 - [ ] Handler input typed from the operation's input schema ^typed-input who:claude needs:ts after:oplist
   Infer TypeScript types from the `s.*` builders (or generate them), so HANDLERS is typed per operation and handlers never cast `input.x as string`.

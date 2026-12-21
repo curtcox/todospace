@@ -2,7 +2,7 @@
 // document, llms.txt and health. The app is a function of its operations and handlers, so tests can
 // drive it with their own.
 import { Hono } from "hono";
-import { SPEC_VERSION, isBodyless, openApi, qualify, type Operation } from "@todospace/spec";
+import { SPEC_VERSION, coerceString, isBodyless, openApi, qualify, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv, Env } from "./env.ts";
@@ -20,15 +20,23 @@ export interface AppOptions {
 
 export type { AppEnv } from "./env.ts";
 
-/** The JSON object a request carries: path params, then the query (GET, DELETE) or body. */
+/**
+ * The JSON object a request carries: path params, then the query (GET, DELETE) or body. Values
+ * that arrive as text (path and query) are converted to their declared types here; the body is
+ * JSON and keeps its own, so a dry run validates exactly as the real call does.
+ */
 async function rawInput(op: Operation, req: Request, params: Record<string, string>): Promise<Record<string, unknown>> {
   const raw: Record<string, unknown> = {};
   const url = new URL(req.url);
   const bodyless = isBodyless(op);
+  const fromText = (k: string, v: string): unknown => {
+    const schema = op.input.properties?.[k];
+    return schema ? coerceString(schema, v) : v;
+  };
   for (const k of new Set(url.searchParams.keys())) {
     if (k !== "dry_run" && !bodyless) continue;
     const vs = url.searchParams.getAll(k);
-    raw[k] = op.input.properties?.[k]?.type === "array" ? vs.flatMap((x) => x.split(",")) : vs[vs.length - 1];
+    raw[k] = fromText(k, op.input.properties?.[k]?.type === "array" ? vs.join(",") : vs[vs.length - 1]!);
   }
   if (!bodyless) {
     const text = await req.text();
@@ -43,7 +51,8 @@ async function rawInput(op: Operation, req: Request, params: Record<string, stri
       Object.assign(raw, body);
     }
   }
-  for (const [k, v] of Object.entries(params)) {
+  for (const [k, text] of Object.entries(params)) {
+    const v = fromText(k, text);
     if (k in raw && raw[k] !== v) throw new ApiError("bad_request", `${k} is in the path; leave it out of the body`, { reason: "param_conflict" });
     raw[k] = v;
   }
@@ -98,7 +107,6 @@ export function createApp(opts: AppOptions) {
           principal,
           via: "rest",
           req: c.req.raw,
-          coerce: isBodyless(op) || "dry_run" in raw,
           idempotencyKey: c.req.header("idempotency-key") ?? null,
           idempotency: idempotency(c.env),
         });

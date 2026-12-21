@@ -12,8 +12,6 @@ export interface RunOptions {
   principal: Principal | null;
   via: Via;
   req: Request | null;
-  /** Coerce strings into the declared types (query strings). */
-  coerce: boolean;
   idempotencyKey: string | null;
   idempotency: IdempotencyStore;
   now?: number;
@@ -37,7 +35,7 @@ export async function runOperation(op: Operation, handler: Handler, raw: Record<
   }
   if (dryRun && !op.dryRun && !op.readOnly) throw new ApiError("bad_request", `${op.name} does not support dry_run`, { reason: "dry_run_unsupported" });
 
-  const v = validate(op.input, input, { coerce: o.coerce });
+  const v = validate(op.input, input);
   if (v.problems.length) {
     throw new ApiError("validation_failed", v.problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems: v.problems });
   }

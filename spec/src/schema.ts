@@ -52,18 +52,26 @@ export const s = {
 export interface SchemaProblem { path: string; message: string }
 
 /**
- * Validate a value and coerce strings from query parameters into the declared scalar types.
+ * A value that arrived as text (a query or path parameter) in the type its schema declares:
+ * numbers, booleans, and comma-separated lists. Anything else is returned unchanged for
+ * validation to report. JSON bodies are never coerced: they carry their own types.
+ */
+export function coerceString(schema: JsonSchema, v: string): unknown {
+  if (schema.type === "integer" || schema.type === "number") { const n = Number(v); return v.trim() !== "" && Number.isFinite(n) ? n : v; }
+  if (schema.type === "boolean") return v === "true" || v === "1" ? true : v === "false" || v === "0" ? false : v;
+  if (schema.type === "array" && schema.items?.type !== "object") return v === "" ? [] : v.split(",").map((x) => (schema.items ? coerceString(schema.items, x) : x));
+  return v;
+}
+
+/**
+ * Validate a value, optionally coercing strings into the declared types first (coerceString).
  * Returns the coerced value and every problem found.
  */
 export function validate(schema: JsonSchema, value: unknown, opts: { coerce?: boolean } = {}, path = ""): { value: unknown; problems: SchemaProblem[] } {
   const problems: SchemaProblem[] = [];
   const at = path || "(input)";
   let v = value;
-  if (opts.coerce && typeof v === "string") {
-    if (schema.type === "integer" || schema.type === "number") { const n = Number(v); if (v.trim() !== "" && Number.isFinite(n)) v = n; }
-    else if (schema.type === "boolean") { if (v === "true" || v === "1") v = true; else if (v === "false" || v === "0") v = false; }
-    else if (schema.type === "array" && schema.items?.type !== "object") v = v === "" ? [] : v.split(",");
-  }
+  if (opts.coerce && typeof v === "string") v = coerceString(schema, v);
   if (schema.const !== undefined && v !== schema.const) problems.push({ path: at, message: `must be ${JSON.stringify(schema.const)}` });
   switch (schema.type) {
     case "string":
