@@ -1,6 +1,8 @@
 // ^tools-dead-refs: every path the ESLint, dependency-cruiser and Wrangler configs name still
 // matches something. A rule scoped to a folder that moved checks nothing and says nothing
-// (docs/checks.md: it would have flagged ^ui-fetch-rule).
+// (docs/checks.md: it would have flagged ^ui-fetch-rule). The same goes for what people and agents
+// read (^stale-names): the files that instructions and code comments name, and the code names in
+// the instructions.
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -145,8 +147,32 @@ function wranglerRefs(root: string): Ref[] {
   return refs;
 }
 
+/** What describes the repository as it is now. TASKS.md, PLAN.md and docs/checks.md also tell its history. */
+const INSTRUCTIONS = ["AGENTS.md", "README.md", "docs/release.md"];
+/** Code whose comments name files; the tests left out make up paths. */
+const CODE = /^(?!scripts\/test\/|cli\/test\/generic\.test\.ts$)(?:.*\/)?[\w.-]+\.(?:tsx?|mjs|cjs|sql|jsonc)$/;
+
+/** The files a text names by their path from the root: a top-level folder, then a name with an extension. */
+export function pathsNamed(where: string, text: string, folders: readonly string[]): Ref[] {
+  const named = new RegExp(`(?<![\\w./@-])(?:${folders.join("|")})/[\\w./-]*\\w\\.(?:tsx?|mjs|cjs|sql|jsonc?|toml|md)\\b`, "g");
+  return [...new Set(text.match(named))].map((p) => pathRef(where, p));
+}
+
+/** Names in code marks that look like code (camelCase, PascalCase, UPPER_CASE) but that no code has. */
+export function namesGone(where: string, text: string, code: string): string[] {
+  const marked = [...text.matchAll(/`([a-z]+(?:[A-Z]\w*)+|(?:[A-Z][a-z0-9]+){2,}|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b[^`]*`/g)].map((m) => m[1] ?? "");
+  const words = new Set(code.match(/\w+/g));
+  return [...new Set(marked)].filter((n) => !words.has(n)).map((n) => `${where}: no code has \`${n}\``);
+}
+
 export async function deadRefs(repo: Repo): Promise<string[]> {
   const topLevel = new Set(repo.files.map((f) => f.split("/")[0] ?? ""));
   const refs = [...(await eslintRefs(repo.root, topLevel)), ...depcruiseRefs(repo.root), ...wranglerRefs(repo.root)];
-  return findDeadRefs(refs, repo);
+  const read = (f: string) => readFileSync(join(repo.root, f), "utf8");
+  const code = repo.files.filter((f) => CODE.test(f) && repo.exists(f)).map((f) => ({ f, text: read(f) }));
+  const instructions = INSTRUCTIONS.map((f) => ({ f, text: read(f) }));
+  const folders = [...topLevel].filter((d) => repo.files.some((f) => f.startsWith(`${d}/`)) && !d.startsWith("."));
+  const named = [...instructions, ...code].flatMap(({ f, text }) => pathsNamed(f, text, folders));
+  const everything = code.map((c) => c.text).join("\n");
+  return [...findDeadRefs([...refs, ...named], repo), ...instructions.flatMap(({ f, text }) => namesGone(f, text, everything))];
 }

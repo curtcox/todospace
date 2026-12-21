@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findDeadRefs, globRef, pathRef, regexRef } from "../src/dead-refs.ts";
+import { findDeadRefs, globRef, namesGone, pathRef, pathsNamed, regexRef } from "../src/dead-refs.ts";
 import { openTaskAnchors } from "../src/repo.ts";
 
 const repo = (over: Partial<Parameters<typeof findDeadRefs>[1]> = {}) => ({
@@ -72,5 +72,19 @@ describe("openTaskAnchors", () => {
   it("collects anchors of tasks not done or dropped", () => {
     const tasks = ["- [ ] a ^one who:x", "- [/] b ^two", "- [x] c ^three done:2026-01-01", "- [-] d ^four", "  note ^five"].join("\n");
     expect([...openTaskAnchors(tasks)]).toEqual(["one", "two"]);
+  });
+});
+
+describe("what instructions and comments name", () => {
+  it("finds files by their path from the root, not other text with a slash", () => {
+    const text = "// see worker/src/http.ts (worker/src/gone.ts), ui/src/ and https://x.test/ui/src/app.ts, or @todospace/spec/vectors/a.json";
+    const refs = pathsNamed("a.ts", text, ["worker", "ui", "spec"]);
+    expect(refs.map((r) => r.text)).toEqual(["worker/src/http.ts", "worker/src/gone.ts"]);
+    expect(findDeadRefs(refs, repo(), planned)).toEqual(["a.ts: worker/src/gone.ts matches no file"]);
+  });
+
+  it("finds code names in code marks that no code has", () => {
+    const text = "Use `allowsLocalDev` / `isProduction`, `HandlerOf<\"name\">` and `TABLE_OWNERS`; run `pnpm check`. Not isGone.";
+    expect(namesGone("AGENTS.md", text, "const allowsLocalDev = 1; type HandlerOf = 2; TABLE_OWNERS")).toEqual(["AGENTS.md: no code has `isProduction`"]);
   });
 });

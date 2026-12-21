@@ -182,8 +182,9 @@ From a second review on 2026-12-21, after the first was done:
 - [x] One copy of the website's page parts, and pages shown to those whose roles can use them ^ui-copies who:claude needs:ts,tests after:small-copies done:2026-12-21
   Five copies of the message a page says; a manager is shown the Work page, where every call is refused.
   Done: useMessage (ui/src/parts.tsx) replaces the five copies. Each page names the scope its calls need (PAGES in ui/src/route.ts); the links, the home page and typed paths show only the pages your roles can use. A kept session that does not resume now says why instead of only showing the sign-in form. Tested in e2e/tests/sign-in.spec.ts.
-- [ ] The instructions name only code that exists ^stale-names who:claude needs:docs,ci after:tools-dead-refs
+- [x] The instructions name only code that exists ^stale-names who:claude needs:docs,ci after:tools-dead-refs done:2026-12-21
   AGENTS.md tells readers to use isProduction, which ^release-checks deleted; dead-refs checks paths, not names.
+  Done: AGENTS.md no longer names isProduction. dead-refs now also checks the files that AGENTS.md, README.md, docs/release.md and code comments name, and the code names AGENTS.md and the others put in code marks. Tested in scripts/test/dead-refs.test.ts; docs/checks.md records it.
 
 ## Phase 1. Core queue
 
