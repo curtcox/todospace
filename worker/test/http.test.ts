@@ -24,13 +24,17 @@ beforeAll(async () => {
   await (env as unknown as Env).DB.exec("CREATE TABLE things (id INTEGER PRIMARY KEY)");
 });
 
-function setup() {
+/** Before each write, make_thing waits for this: a test can hold calls until they are all about to write. */
+type BeforeWrite = () => Promise<void>;
+
+function setup(beforeWrite: BeforeWrite = async () => {}) {
   let made = 0;
   const handlers: HandlersFor<SampleOp> = {
     get_thing: async (_ctx, input) => ({ input }),
     make_thing: async (ctx, input) => {
       if (!ctx.dryRun) made += 1;
       const reply = { id: made, title: input.title, dry_run: ctx.dryRun };
+      await beforeWrite();
       if (!ctx.dryRun) await ctx.write([writes(ctx.env.DB)], reply);
       return reply;
     },
@@ -211,6 +215,23 @@ describe("idempotency", () => {
     const again = await call("/v1/things", post({ count: 1, title: "a" }, "k1"));
     expect(again).toEqual(first);
     expect(made()).toBe(1);
+  });
+
+  it("gives identical requests that race to the write one reply, and makes the write once", async () => {
+    let arrived = 0;
+    let open = () => {};
+    const both = new Promise<void>((resolve) => (open = resolve));
+    const { call, made } = setup(async () => {
+      if (++arrived === 2) open();
+      await both;
+    });
+    const count = async () => (await (env as unknown as Env).DB.prepare("SELECT COUNT(*) AS n FROM things").first<{ n: number }>())?.n ?? 0;
+    const before = await count();
+    const [a, b] = await Promise.all([call("/v1/things", post({ title: "a" }, "race")), call("/v1/things", post({ title: "a" }, "race"))]);
+    expect(made()).toBe(2); // Both handlers ran: neither found a reply first.
+    expect(a.status).toBe(200);
+    expect(b).toEqual(a);
+    expect((await count()) - before).toBe(1);
   });
 
   it("refuses the same key for a different request", async () => {
