@@ -39,7 +39,7 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 - [x] Copy cloudmail's one-operation-list pattern: operations.ts, the operation runner, REST generation, OpenAPI ^oplist who:claude needs:ts after:scaffold done:2026-12-21
   PLAN §9. Keep it close enough to cloudmail's that it can later move to a shared package.
   spec: operations (names typed, checkOperations), schema, scopes and roles, errors, OpenAPI, client. worker: runOperation (auth, scope, dry run, validation, idempotency with request hashes, refusing a reused key), createApp from any operation list, /v1/openapi.json, /llms.txt, whoami. Tested with sample operations (22 worker tests, 10 spec tests).
-- [ ] Local mode: LocalDev auth, a stub DBA issuer, a fake tally, recorders for SubEtha and cronly ^local-mode who:claude needs:ts after:oplist
+- [x] Local mode: LocalDev auth, a fake tally, recorders for SubEtha, cronly and HashBin ^local-mode who:claude needs:ts after:oplist
   PLAN §6.3.
 - [ ] Instance files rendered to Wrangler configs; only example.com and .test in the repository ^instances who:claude needs:ts after:scaffold
 
@@ -73,7 +73,7 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 
 ## Phase 3. Identity, money and first deployment
 
-- [ ] DBA audience file, action catalog, vendored verifier, revocation webhook ^dba who:claude needs:ts after:report
+- [ ] DBA audience file, action catalog, vendored verifier, revocation webhook, a stub DBA issuer for local mode ^dba who:claude needs:ts after:report
   PLAN §7.
 - [ ] Register the todospace audience with DBA ^dba-register who:curt needs:ops after:dba,q-domain
 - [ ] Roles kept by todospace, intersected with the DBA grant ^roles who:claude needs:ts after:dba,q-ecosystem

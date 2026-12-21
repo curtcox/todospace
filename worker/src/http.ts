@@ -4,7 +4,8 @@
 import { Hono } from "hono";
 import { SPEC_VERSION, isBodyless, openApi, qualify, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
-import type { Env } from "./env.ts";
+import { registerDevRoutes } from "./dev.ts";
+import type { AppEnv, Env } from "./env.ts";
 import { ApiError, errorResponse } from "./errors.ts";
 import { d1IdempotencyStore, type IdempotencyStore } from "./idempotency.ts";
 import type { Handler } from "./ops/types.ts";
@@ -17,7 +18,7 @@ export interface AppOptions {
   idempotency?: (env: Env) => IdempotencyStore;
 }
 
-export type AppEnv = { Bindings: Env };
+export type { AppEnv } from "./env.ts";
 
 /** The JSON object a request carries: path params, then the query (GET, DELETE) or body. */
 async function rawInput(op: Operation, req: Request, params: Record<string, string>): Promise<Record<string, unknown>> {
@@ -83,6 +84,7 @@ export function createApp(opts: AppOptions) {
   app.get("/health", (c) => c.json({ ok: true, spec: SPEC_VERSION, environment: c.env.ENVIRONMENT }));
   app.get("/v1/openapi.json", (c) => c.json(openApi(opts.operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
   app.get("/llms.txt", (c) => c.text(llmsTxt(opts.operations, c.env.PUBLIC_URL)));
+  registerDevRoutes(app);
 
   for (const op of opts.operations) {
     const handler = opts.handlers[op.name];

@@ -1,0 +1,11 @@
+{
+  "source": "curtcox/256t.org cids/ fixtures",
+  "vectors": [
+    { "cid": "AAAAAAAA", "base64": "" },
+    { "cid": "AAAAAAAEVGhpcw", "base64": "VGhpcw==" },
+    {
+      "cid": "AAAAAAB2tpDkFEpd7jDWYy8Agup4XUVkvGH3UDZV7CpKa5HIiUAQD5RVbLFwsmOLream1RPkezXI-EL0aoYt1siWdhaqQw",
+      "base64": "SXQgaXMgYSB0cnV0aCB1bml2ZXJzYWxseSBhY2tub3dsZWRnZWQsIHRoYXQgYSBzaW5nbGUgbWFuIGluIHBvc3Nlc3Npb24gb2YgYSBnb29kIGZvcnR1bmUsIG11c3QgYmUgaW4gd2FudCBvZiBhIHdpZmUuCg=="
+    }
+  ]
+}
