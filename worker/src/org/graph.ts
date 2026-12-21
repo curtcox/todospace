@@ -6,7 +6,7 @@ import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capab
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { newId } from "./ids.ts";
+import { newId } from "../ids.ts";
 
 /** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
 export interface NewTask {

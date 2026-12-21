@@ -3,8 +3,8 @@
 // them, and their types are read from them: the Worker's handlers are typed to return them and
 // the client's call() returns them, so none of these can drift apart.
 import { s, type Infer, type Schema } from "./schema.ts";
-import { PRINCIPAL_KINDS, SCOPES } from "./actions.ts";
-import { TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
+import { PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
+import { INVITATION_CODE_SCHEMA, ORGANIZATION_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
 import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -93,3 +93,22 @@ export const OUTSTANDING = s.obj({
   leases: s.arr(LEASE_VIEW),
 });
 export type Outstanding = Infer<typeof OUTSTANDING>;
+
+/** A member's roles in one organization (PLAN §7). */
+const roles = s.arr(s.enum(ROLES), { minItems: 1 });
+
+/** An organization, as one of its members sees it: with the caller's own roles. */
+export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), roles, created_at: s.time() });
+export type OrganizationView = Infer<typeof ORGANIZATION_VIEW>;
+
+export const MY_ORGANIZATIONS_REPLY = s.obj({ organizations: s.arr(ORGANIZATION_VIEW) });
+
+export const INVITATION_REPLY = s.obj({
+  code: { ...INVITATION_CODE_SCHEMA, description: "Shown only now: pass it to the one you invite, who accepts it with accept_invitation" },
+  roles,
+  expires_at: s.time(),
+});
+
+export const MEMBERS_REPLY = s.obj({
+  members: s.arr(s.obj({ principal: principalId, display_name: s.str(), kind: s.enum(PRINCIPAL_KINDS), roles, joined_at: s.time() })),
+});

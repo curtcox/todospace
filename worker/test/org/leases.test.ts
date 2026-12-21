@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { LEASE_POLICY_DEFAULTS } from "@todospace/spec";
 import type { OrgDO } from "../../src/durable/organization.ts";
 import type { Env } from "../../src/env.ts";
+import { withMembers } from "../members.ts";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { insertTasks } from "../../src/org/graph.ts";
 import { expireLeases, findLease, heartbeat, issueLease, releaseLease } from "../../src/org/leases.ts";
@@ -122,6 +123,7 @@ describe("leases through the app", () => {
 
   it("heartbeats and releases a lease, and answers lease_lost for a stale fence", async () => {
     const org = newOrg();
+    await withMembers(org, ["bot-1", "bot-2"]);
     const g = await inOrg(org, (db, call) => {
       const [t = ""] = insertTasks(db, call, [{ title: "T" }]);
       return issueLease(db, { ...call, actor: "local:bot-1", now: Date.now() }, t);

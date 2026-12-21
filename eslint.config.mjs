@@ -10,6 +10,9 @@ const ORG_TABLE_OWNERS = ["worker/src/org/", "worker/test/org/"];
 /** Each table and the module (or folder) whose SQL may name it (docs/checks.md: ownership). */
 const TABLE_OWNERS = {
   idempotency: "worker/src/idempotency.ts",
+  organizations: "worker/src/directory.ts",
+  memberships: "worker/src/directory.ts",
+  invitations: "worker/src/directory.ts",
   dev_recordings: "worker/src/providers/recorder.ts",
   dev_ledger: "worker/src/providers/local.ts",
   dev_reservations: "worker/src/providers/local.ts",

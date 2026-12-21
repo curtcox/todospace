@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ASK_LIMITS, type InputOf } from "@todospace/spec";
 import type { OrgDO } from "../../src/durable/organization.ts";
 import type { Env } from "../../src/env.ts";
+import { withMembers } from "../members.ts";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { insertTasks, type NewTask } from "../../src/org/graph.ts";
 import { ensureOrganization } from "../../src/org/ops.ts";
@@ -106,6 +107,7 @@ describe("ask_for_work through the app", () => {
 
   it("leases a task, and checks the request", async () => {
     const org = newOrg();
+    await withMembers(org, ["bot-1"]);
     const [t = ""] = await seed(org, [{ title: "T", queue: "docs" }]);
     const res = await post(org, { queues: ["docs"], status: { capabilities: [], load: 0.5 } });
     expect(res.status).toBe(200);

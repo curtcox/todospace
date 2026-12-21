@@ -30,4 +30,7 @@ function ulid(now: number): string {
   return time + last.random.map((d) => CROCKFORD[d] ?? "0").join("");
 }
 
+/** Random Crockford base-32 digits: 5 bits each (256 is a multiple of 32, so each is uniform). */
+export const randomDigits = (n: number): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => CROCKFORD[b % 32] ?? "0").join("");
+
 export const newId = (kind: IdKind, now: number): string => ID_PREFIXES[kind] + ulid(now);

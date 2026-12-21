@@ -6,6 +6,7 @@
 // organization will be made exactly-once by its Durable Object's transaction (phase 1).
 import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, validate } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
+import { sha256Hex } from "./hash.ts";
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -48,11 +49,7 @@ function canonicalJson(v: unknown): string {
   return JSON.stringify(v) ?? "null";
 }
 
-export async function requestHash(operation: string, input: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(`${operation}\n${canonicalJson(input)}`);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+export const requestHash = (operation: string, input: unknown): Promise<string> => sha256Hex(`${operation}\n${canonicalJson(input)}`);
 
 export function checkKey(key: string): void {
   if (validate(IDEMPOTENCY_KEY_SCHEMA, key).problems.length) {

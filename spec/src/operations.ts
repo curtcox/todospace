@@ -3,9 +3,9 @@
 // the OpenAPI document are generated from this list. The Worker's handler table is typed by
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
-import type { Scope } from "./actions.ts";
-import { TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
-import { ASK_REPLY, LEASE_GRANT, ME, MY_LEASES_REPLY, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { ROLES, type Scope } from "./actions.ts";
+import { INVITATION_CODE_SCHEMA, ORGANIZATION_FIELD, ORGANIZATION_ID, TASK_ID, capabilityName, idOf, queueName } from "./fields.ts";
+import { ASK_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBERS_REPLY, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type ReportOutcome } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
@@ -41,19 +41,28 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   restOnly?: boolean;
   /** Also registered as a WebMCP tool in the browser. */
   webmcp?: boolean;
+  /**
+   * Served by the organization's Durable Object, in one transaction (PLAN §6.1). Otherwise the
+   * Worker serves it. Either way, an operation whose input names an organization is open only to
+   * its members, with the scopes their roles give (the runner checks).
+   */
+  runsIn?: "organization";
 }
 
-/** Declare an operation, keeping its name, input and reply types and whether it is public. */
-export const defineOperation = <N extends string, I, R, P extends boolean = false>(o: Operation<N, I, P, R>): Operation<N, I, P, R> => o;
+/** Declare an operation, keeping its literal type: its name, input and reply types, whether it is public and where it runs. */
+export const defineOperation = <N extends string, I, R, P extends boolean = false, const W extends Operation["runsIn"] = undefined>(o: Operation<N, I, P, R> & { runsIn?: W }): Operation<N, I, P, R> & { runsIn?: W } => o;
 const op = defineOperation;
 
-const organization = idOf("organization", "The organization");
+const organization = ORGANIZATION_ID;
 const lease = { organization, lease: idOf("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
 const capability = capabilityName();
 const task = TASK_ID;
 const queue = queueName();
 /** ask_for_work's lease, for the calls made on it. */
 const ON_LEASE = { lease: "/lease/id", fence: "/lease/fence" };
+
+/** How long an invitation's code works, in hours. */
+export const INVITATION_LIMITS = { default_h: 168, max_h: 720 } as const;
 
 /** How many items a list operation returns. */
 export const LIST_LIMITS = { default: 50, max: 200 } as const;
@@ -97,6 +106,67 @@ export const OPERATIONS = [
     webmcp: true,
   }),
 
+  // ---- Directory (PLAN §7): organizations, and who belongs to them
+  op({
+    name: "create_organization",
+    method: "POST",
+    path: "/v1/organizations",
+    summary: "Make an organization. You are its owner; invite others with invite_member",
+    scope: null,
+    input: s.obj({ name: s.str({ minLength: 1, maxLength: 100, description: "What members see it called" }) }),
+    reply: ORGANIZATION_VIEW,
+    links: { invite_member: { organization: "/id" }, list_members: { organization: "/id" }, report_needed: { organization: "/id" }, ask_for_work: { organization: "/id" }, list_tasks: { organization: "/id" }, get_outstanding: { organization: "/id" } },
+    tags: ["directory"],
+  }),
+  op({
+    name: "list_my_organizations",
+    method: "GET",
+    path: "/v1/organizations",
+    summary: "The organizations you belong to, with your roles in each",
+    scope: null,
+    input: s.obj({}),
+    reply: MY_ORGANIZATIONS_REPLY,
+    tags: ["directory"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
+    name: "invite_member",
+    method: "POST",
+    path: "/v1/organizations/{organization}/invitations",
+    summary: "Invite someone: a single-use code that gives the roles named to whoever accepts it before it expires",
+    scope: "admin:members",
+    input: s.obj({
+      organization,
+      roles: s.arr(s.enum(ROLES), { minItems: 1, maxItems: ROLES.length, description: "What the invited member may do" }),
+      "expires_in_h?": s.int({ minimum: 1, maximum: INVITATION_LIMITS.max_h, description: `Hours until the code stops working; default ${String(INVITATION_LIMITS.default_h)}` }),
+    }),
+    reply: INVITATION_REPLY,
+    links: { accept_invitation: { code: "/code" } },
+    tags: ["directory"],
+  }),
+  op({
+    name: "accept_invitation",
+    method: "POST",
+    path: "/v1/invitations/accept",
+    summary: "Join an organization with an invitation's code, with the roles it names",
+    scope: null,
+    input: s.obj({ code: INVITATION_CODE_SCHEMA }),
+    reply: ORGANIZATION_VIEW,
+    tags: ["directory"],
+  }),
+  op({
+    name: "list_members",
+    method: "GET",
+    path: "/v1/organizations/{organization}/members",
+    summary: "The organization's members, with their roles",
+    scope: "admin:members",
+    input: s.obj({ organization }),
+    reply: MEMBERS_REPLY,
+    tags: ["directory"],
+    readOnly: true,
+  }),
+
   // ---- Worker (PLAN §3)
   op({
     name: "ask_for_work",
@@ -119,6 +189,7 @@ export const OPERATIONS = [
     }),
     reply: ASK_REPLY,
     links: { heartbeat: ON_LEASE, release: ON_LEASE, report_done: ON_LEASE },
+    runsIn: "organization",
     tags: ["work"],
   }),
   op({
@@ -145,6 +216,7 @@ export const OPERATIONS = [
       } satisfies Record<ReportOutcome, unknown>,
     ),
     reply: REPORT_DONE_REPLY,
+    runsIn: "organization",
     tags: ["work"],
     dryRun: true,
   }),
@@ -157,6 +229,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
     links: { ask_for_work: {} },
+    runsIn: "organization",
     tags: ["work"],
     dryRun: true,
   }),
@@ -168,6 +241,7 @@ export const OPERATIONS = [
     scope: "work:ask",
     input: s.obj({ organization }),
     reply: MY_LEASES_REPLY,
+    runsIn: "organization",
     tags: ["work"],
     readOnly: true,
   }),
@@ -179,6 +253,7 @@ export const OPERATIONS = [
     scope: "work:ask",
     input: s.obj({ ...lease, "progress?": s.num({ minimum: 0, maximum: 1, description: "How far along, 0 to 1" }), "note?": s.str({ maxLength: 2000 }) }),
     reply: LEASE_GRANT,
+    runsIn: "organization",
     tags: ["work"],
   }),
   op({
@@ -189,6 +264,7 @@ export const OPERATIONS = [
     scope: "work:ask",
     input: s.obj({ ...lease, "reason?": s.str({ maxLength: 2000 }) }),
     reply: RELEASE_REPLY,
+    runsIn: "organization",
     tags: ["work"],
   }),
 
@@ -208,6 +284,7 @@ export const OPERATIONS = [
       "after?": task,
     }),
     reply: TASK_LIST_REPLY,
+    runsIn: "organization",
     tags: ["manage"],
     readOnly: true,
   }),
@@ -219,6 +296,7 @@ export const OPERATIONS = [
     scope: "tasks:read",
     input: s.obj({ organization }),
     reply: OUTSTANDING,
+    runsIn: "organization",
     tags: ["manage"],
     readOnly: true,
   }),
@@ -237,8 +315,8 @@ export type Replies = JsonReplies<{ [N in OperationName]: ReplySchemaOf<N> }>;
 /** What a named operation answers: JSON (Replies checks it), which Extract lets generic code see. */
 export type ReplyOf<N extends OperationName> = Extract<ReplySchemaOf<N>, JsonValue>;
 
-/** Operations on one organization: their input names it, and its Durable Object runs them. */
-export type OrgOperationName = { [N in OperationName]: InputOf<N> extends { organization: string } ? N : never }[OperationName];
+/** Operations its Durable Object serves (runsIn): their input names the organization. */
+export type OrgOperationName = KnownOperation extends infer K ? (K extends { name: infer N; runsIn?: infer W } ? ("organization" extends W ? N : never) : never) : never;
 
 export const OPERATION_BY_NAME: ReadonlyMap<string, Operation> = new Map(OPERATIONS.map((o) => [o.name, o]));
 
@@ -263,6 +341,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);
     for (const r of RESERVED_PARAM_NAMES) if (o.input.properties?.[r]) problems.push(`${o.name}: ${r} is reserved for every operation; leave it out of the input`);
     if (o.webmcp && o.restOnly) problems.push(`${o.name}: a restOnly operation cannot be a WebMCP tool`);
+    if (o.runsIn === "organization" && !pathParams(o.path).includes(ORGANIZATION_FIELD)) problems.push(`${o.name}: an operation its organization serves names the organization in its path`);
     if (o.reply.type !== undefined && o.reply.type !== "object") problems.push(`${o.name}: the reply is an object schema`);
     for (const [target, fields] of Object.entries(o.links ?? {})) {
       const to = ops.find((x) => x.name === target);

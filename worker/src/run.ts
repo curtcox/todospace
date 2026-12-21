@@ -1,8 +1,9 @@
 // The operation runner: the one path every call takes, whatever the surface (REST now, MCP next).
 // Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
 // check of its reply.
-import { RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
+import { ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
 import { holds, type Principal } from "./auth/principal.ts";
+import { requireMember } from "./directory.ts";
 import type { Env } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { checkKey, replay, requestHash, type IdempotencyStore } from "./idempotency.ts";
@@ -22,6 +23,13 @@ export interface RunOptions {
 
 function refuseProblems(problems: SchemaProblem[]): void {
   if (problems.length) throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems });
+}
+
+/** The organization an operation's input names, if its schema has that field. */
+function organizationOf(op: Operation, value: unknown): string | null {
+  if (op.input.properties?.[ORGANIZATION_FIELD] === undefined || !isRecord(value)) return null;
+  const org = value[ORGANIZATION_FIELD];
+  return typeof org === "string" ? org : null;
 }
 
 /**
@@ -53,6 +61,10 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   const v = validate(op.input, raw);
   refuseProblems(v.problems);
   const value = v.value;
+
+  // An operation naming an organization is open only to its members (PLAN §1, rule 4).
+  const organization = organizationOf(op, value);
+  if (organization !== null && principal) await requireMember(o.env.DB, organization, principal, op.scope);
 
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.

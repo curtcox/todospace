@@ -1,7 +1,7 @@
 // One source for closed sets (AGENTS.md): every CHECK (… IN …) in the migrations equals the
 // @todospace/spec set it stores, so a value added to one cannot be missing from the other.
 import { describe, expect, it } from "vitest";
-import { ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, EDGE_KINDS, POLICY_KINDS, PROVIDER_KINDS, RESERVATION_STATES, TASK_STATES } from "@todospace/spec";
+import { ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, EDGE_KINDS, POLICY_KINDS, PRINCIPAL_KINDS, PROVIDER_KINDS, RESERVATION_STATES, TASK_STATES } from "@todospace/spec";
 import { checkedSets } from "./migrations.ts";
 
 /** Each constrained column and the spec set it holds. A new CHECK needs an entry here. */
@@ -14,6 +14,7 @@ const SPEC_SETS: Record<string, readonly string[]> = {
   "alerts.severity": ALERT_SEVERITIES,
   "alerts.state": ALERT_STATES,
   "policies.kind": POLICY_KINDS,
+  "memberships.kind": PRINCIPAL_KINDS,
 };
 
 describe("closed sets in SQL", () => {

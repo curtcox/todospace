@@ -1,6 +1,6 @@
-// Ids sort in the order they were made (worker/src/org/ids.ts).
+// Ids sort in the order they were made (work../src/ids.ts).
 import { describe, expect, it } from "vitest";
-import { newId } from "../src/org/ids.ts";
+import { newId } from "../src/ids.ts";
 
 describe("ids", () => {
   it("are a prefix and 26 Crockford base-32 digits", () => {

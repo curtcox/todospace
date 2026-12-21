@@ -3,7 +3,7 @@
 import { s, type Schema } from "./schema.ts";
 import { ID_PREFIXES, type IdKind } from "./tasks.ts";
 
-/** An id of the given kind: its prefix and a ULID (or, for organizations until the directory exists, a name). */
+/** An id of the given kind: its prefix and a ULID. */
 export const idOf = (kind: IdKind, description: string): Schema<string> => s.str({ pattern: `^${ID_PREFIXES[kind]}[0-9A-Za-z_-]{1,64}$`, description });
 
 /** A queue's name. */
@@ -14,3 +14,16 @@ export const capabilityName = (o: { description?: string } = {}): Schema<string>
 
 /** A task's id. */
 export const TASK_ID = idOf("task", "A task");
+
+/** The input field naming the organization an operation acts in (the runner checks membership). */
+export const ORGANIZATION_FIELD = "organization" satisfies IdKind;
+
+/** An organization's id. */
+export const ORGANIZATION_ID = idOf("organization", "The organization");
+
+/**
+ * An invitation's code: a secret, shown once to the owner who made it and passed on to the one
+ * invited. Its prefix says what it is; the rest is random, not a ULID, so it carries no time.
+ */
+export const INVITATION_CODE = { prefix: "inv_", length: 32 } as const;
+export const INVITATION_CODE_SCHEMA = s.str({ pattern: `^${INVITATION_CODE.prefix}[0-9A-Z]{${String(INVITATION_CODE.length)}}$`, description: "An invitation's code" });

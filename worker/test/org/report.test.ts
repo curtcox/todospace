@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { IDEMPOTENCY_HEADER, LEASE_POLICY_DEFAULTS, type InputOf, type OrgOperationName } from "@todospace/spec";
 import type { OrgDO } from "../../src/durable/organization.ts";
 import type { Env } from "../../src/env.ts";
+import { withMembers } from "../members.ts";
 import { OrgDb } from "../../src/org/db.ts";
 import { checkGraph } from "../../src/org/graph.ts";
 import { onAlarm } from "../../src/org/ops.ts";
@@ -161,6 +162,7 @@ describe("reports through the app", () => {
 
   it("answers a retried report_needed with the first reply, creating the tasks once", async () => {
     const org = newOrg();
+    await withMembers(org, ["bot-1"]);
     const key = { [IDEMPOTENCY_HEADER]: `k-${crypto.randomUUID()}` };
     const first = await post(`/v1/organizations/${org}/tasks`, { tasks: [{ title: "Once" }] }, key);
     expect(first.status).toBe(200);
@@ -186,6 +188,7 @@ describe("reports through the app", () => {
 
   it("reports a leased task done, and answers 409 to a late report", async () => {
     const org = newOrg();
+    await withMembers(org, ["bot-1"]);
     await post(`/v1/organizations/${org}/tasks`, { tasks: [{ title: "T" }] });
     const asked = (await (await post(`/v1/organizations/${org}/work/ask`, {})).json()) as { lease: { id: string; fence: number } };
     const path = `/v1/organizations/${org}/leases/${asked.lease.id}/report`;

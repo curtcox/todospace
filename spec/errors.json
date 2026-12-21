@@ -5,6 +5,7 @@
   "credential_revoked": { "status": 401, "title": "The credential was revoked by its owner" },
   "step_up_required": { "status": 401, "title": "This needs a fresh confirmation from the credential's owner" },
   "forbidden": { "status": 403, "title": "The credential or role does not allow this" },
+  "not_a_member": { "status": 403, "title": "The caller is not a member of this organization, or there is no such organization" },
   "not_found": { "status": 404, "title": "No such resource" },
   "method_not_allowed": { "status": 405, "title": "This path does not answer that method; the Allow header lists the ones it does" },
   "conflict": { "status": 409, "title": "The resource changed, or the request conflicts with an earlier one" },

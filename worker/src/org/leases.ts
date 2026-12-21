@@ -6,7 +6,7 @@ import type { AttemptOutcome, LeaseGrant, LeaseRefusal } from "@todospace/spec";
 import { expired, leaseTerms, refuseLease, retryDelay_s, type LeaseTerms } from "../analysis/leases.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { newId } from "./ids.ts";
+import { newId } from "../ids.ts";
 import { leasePolicy } from "./policies.ts";
 
 export interface Lease {

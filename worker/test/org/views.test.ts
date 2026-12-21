@@ -4,6 +4,7 @@ import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { OPEN_VIEWS, type InputOf, type OrgOperationName, type ReplyOf } from "@todospace/spec";
 import type { Env } from "../../src/env.ts";
+import { withMembers } from "../members.ts";
 import { parseReply } from "./replies.ts";
 
 const orgs = (env as unknown as Env).ORG;
@@ -89,6 +90,7 @@ describe("reads through the app", () => {
   it("takes list_tasks filters from the query, and refuses a bad one", async () => {
     const org = newOrg();
     await seed(org);
+    await withMembers(org, ["ana"]);
     const headers = { authorization: "LocalDev ana", "x-localdev-scopes": "tasks:read" };
     const res = await SELF.fetch(`https://todospace.test/v1/organizations/${org}/tasks?view=ready&limit=10`, { headers });
     expect(res.status).toBe(200);
