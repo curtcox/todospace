@@ -3,13 +3,11 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { attempt, type Say } from "./forms.ts";
+import { useMessage } from "./parts.tsx";
 import { choose, client, loadOrganizations, organizations } from "./session.ts";
 
 export function Organizations() {
-  const said = useSignal("");
-  const say: Say = (text) => {
-    said.value = text;
-  };
+  const { say, message } = useMessage();
   useEffect(() => {
     void loadOrganizations().then((e) => say(e ?? ""));
   }, []);
@@ -34,7 +32,7 @@ export function Organizations() {
           </ul>
         )}
       </section>
-      {said.value && <p class="said" role="status">{said.value}</p>}
+      {message}
       <Create say={say} />
       <Join say={say} />
     </>

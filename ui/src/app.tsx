@@ -1,21 +1,22 @@
 // The site's shell: sign-in, choosing an organization, the page links, and the page.
 import { useSignal } from "@preact/signals";
-import { SPEC_VERSION, rolesGive } from "@todospace/spec";
+import { SPEC_VERSION, keysOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
-import { PAGES, go, page, type Page } from "./route.ts";
+import { PAGES, go, mayUse, page, type Page } from "./route.ts";
 import { current, leaveOrganization, me, resume, session, signIn, signOut } from "./session.ts";
 import { Work } from "./work.tsx";
 
 export function App() {
+  const problem = useSignal("");
   useEffect(() => {
-    void resume();
+    void resume().then((p) => (problem.value = p ?? ""));
   }, []);
   const who = me.value;
   const here = current.value;
-  const pages: Page[] = here && rolesGive(here.roles, "admin:members") ? ["/work", "/manage", "/members"] : ["/work", "/manage"];
+  const pages = here ? keysOf(PAGES).filter((p) => p !== "/").filter((p) => mayUse(here.roles, p)) : [];
   return (
     <>
       <header>
@@ -42,7 +43,7 @@ export function App() {
           </span>
         )}
       </header>
-      <main>{!who ? <SignIn /> : !here ? <Organizations /> : <Signed />}</main>
+      <main>{!who ? <SignIn key={problem.value} problem={problem.value} /> : !here ? <Organizations /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}</main>
       <footer>
         <small>Contract {SPEC_VERSION}</small>
       </footer>
@@ -61,13 +62,20 @@ function PageLink({ to }: { to: Page }) {
         go(to);
       }}
     >
-      {PAGES[to]}
+      {PAGES[to].title}
     </a>
   );
 }
 
-function Signed() {
-  switch (page.value) {
+/** What each page is for, on the home page. */
+const ABOUT: Record<Exclude<Page, "/">, string> = {
+  "/work": "ask for a task, report what happened, and report new work.",
+  "/manage": "what is outstanding, who holds what, and every task.",
+  "/members": "who belongs here, what they may do, and invitations.",
+};
+
+function Signed({ show, pages }: { show: Page; pages: readonly Exclude<Page, "/">[] }) {
+  switch (show) {
     case "/work":
       return <Work />;
     case "/manage":
@@ -78,22 +86,20 @@ function Signed() {
       return (
         <section class="panel">
           <h1>This needs done and what can I do?</h1>
-          <p>
-            <PageLink to="/work" />
-            : ask for a task, report what happened, and report new work.
-          </p>
-          <p>
-            <PageLink to="/manage" />
-            : what is outstanding, who holds what, and every task.
-          </p>
+          {pages.map((p) => (
+            <p key={p}>
+              <PageLink to={p} />: {ABOUT[p]}
+            </p>
+          ))}
         </section>
       );
   }
 }
 
-function SignIn() {
+/** problem: why a session kept from before did not resume, if it did not. */
+function SignIn({ problem }: { problem: string }) {
   const name = useSignal(session.value.name);
-  const said = useSignal("");
+  const said = useSignal(problem);
   const submit = async (e: Event) => {
     e.preventDefault();
     said.value = (await signIn(name.value.trim())) ?? "";

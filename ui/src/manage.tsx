@@ -3,7 +3,8 @@
 import { useSignal } from "@preact/signals";
 import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
-import { attempt, present, relative, type Say } from "./forms.ts";
+import { attempt, present, relative } from "./forms.ts";
+import { useMessage } from "./parts.tsx";
 import { client, org } from "./session.ts";
 
 const REFRESH_MS = 15_000;
@@ -11,10 +12,7 @@ type Listed = ReplyOf<"list_tasks">["tasks"][number];
 
 export function Manage() {
   const outstanding = useSignal<Outstanding | null>(null);
-  const said = useSignal("");
-  const say: Say = (text) => {
-    said.value = text;
-  };
+  const { say, message } = useMessage();
   const now = useSignal(Date.now());
 
   const load = async () => {
@@ -35,7 +33,7 @@ export function Manage() {
   const o = outstanding.value;
   return (
     <>
-      {said.value && <p class="said" role="status">{said.value}</p>}
+      {message}
       {o && (
         <>
           <section class="panel">
@@ -126,10 +124,7 @@ function Tasks() {
   const queue = useSignal("");
   const tasks = useSignal<Listed[]>([]);
   const next = useSignal<string | null>(null);
-  const said = useSignal("");
-  const say: Say = (text) => {
-    said.value = text;
-  };
+  const { say, message } = useMessage();
 
   const load = async (after?: string) => {
     await attempt(say, async () => {
@@ -185,7 +180,7 @@ function Tasks() {
         </label>
         <button>Show</button>
       </form>
-      {said.value && <p class="said" role="status">{said.value}</p>}
+      {message}
       {tasks.value.length === 0 ? (
         <p class="quiet">No tasks match.</p>
       ) : (

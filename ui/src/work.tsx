@@ -5,16 +5,14 @@ import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
 import { attempt, errorText, num, present, reasonText, relative, type Say } from "./forms.ts";
+import { useMessage } from "./parts.tsx";
 import { client, org } from "./session.ts";
 
 type Held = { lease: LeaseGrant; task: TaskView };
 
 export function Work() {
   const held = useSignal<Held[]>([]);
-  const said = useSignal("");
-  const say: Say = (text) => {
-    said.value = text;
-  };
+  const { say, message } = useMessage();
   const reload = async () => {
     await attempt(say, async () => {
       held.value = (await client.value.call("list_my_leases", { organization: org.value })).leases;
@@ -27,7 +25,7 @@ export function Work() {
   return (
     <>
       <Ask onLease={reload} say={say} />
-      {said.value && <p class="said" role="status">{said.value}</p>}
+      {message}
       <h2>Your work</h2>
       {held.value.length === 0 && <p class="quiet">You hold no leases.</p>}
       {held.value.map((h) => (

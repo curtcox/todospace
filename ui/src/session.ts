@@ -85,13 +85,14 @@ export function signOut(): void {
   organizations.value = [];
 }
 
-/** On load: if a name was kept, check it is still good, and what it belongs to. */
-export async function resume(): Promise<void> {
-  if (session.value.name === "") return;
+/** On load: if a name was kept, check it is still good, and what it belongs to. Answers what went wrong, or null. */
+export async function resume(): Promise<string | null> {
+  if (session.value.name === "") return null;
   try {
     me.value = await client.value.call("whoami", {});
-    await loadOrganizations();
-  } catch {
+    return await loadOrganizations();
+  } catch (e) {
     me.value = null;
+    return errorText(e);
   }
 }

@@ -4,6 +4,7 @@ import { useSignal } from "@preact/signals";
 import { INVITATION_LIMITS, ROLES, type Member, type ReplyOf, type Role } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { attempt, relative, type Say } from "./forms.ts";
+import { useMessage } from "./parts.tsx";
 import { client, me, org } from "./session.ts";
 
 type Invitation = ReplyOf<"invite_member">;
@@ -15,10 +16,7 @@ const toggled = (roles: readonly Role[], r: Role, on: boolean): Role[] => ROLES.
 export function Members() {
   const members = useSignal<Member[]>([]);
   const invitations = useSignal<OpenInvitation[]>([]);
-  const said = useSignal("");
-  const say: Say = (text) => {
-    said.value = text;
-  };
+  const { say, message } = useMessage();
   const load = async () => {
     await attempt(say, async () => {
       const [m, i] = await Promise.all([client.value.call("list_members", { organization: org.value }), client.value.call("list_invitations", { organization: org.value })]);
@@ -38,7 +36,7 @@ export function Members() {
   return (
     <>
       <Invite onInvite={load} say={say} />
-      {said.value && <p class="said" role="status">{said.value}</p>}
+      {message}
       <section class="panel">
         <h2>Open invitations</h2>
         {invitations.value.length === 0 ? (

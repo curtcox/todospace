@@ -41,6 +41,18 @@ test("keeps the session and the page across a reload", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
 });
 
+test("says why a kept session did not resume", async ({ page }) => {
+  const org = await newOrg();
+  await signIn(page, "ana", org);
+  await page.route("**/v1/me", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText(/fetch/i);
+  await expect(page.getByLabel("Name")).toHaveValue("ana");
+  await page.unroute("**/v1/me");
+  await page.reload();
+  await expect(page.getByText(`ana in ${org.name}`)).toBeVisible();
+});
+
 test("an owner invites someone, who joins with the code once", async ({ page, browser }) => {
   const org = await newOrg();
   await signIn(page, "ana", org, "/members");
@@ -60,6 +72,13 @@ test("an owner invites someone, who joins with the code once", async ({ page, br
   await join.getByRole("button", { name: "Join" }).click();
   await expect(other.getByText(`dee in ${org.name}`)).toBeVisible();
   await expect(other.getByRole("navigation").getByRole("link", { name: "Members" })).toBeHidden();
+
+  // A manager may not ask for work, so the Work page is neither linked nor shown.
+  await expect(other.getByRole("navigation").getByRole("link", { name: "Manage" })).toBeVisible();
+  await expect(other.getByRole("navigation").getByRole("link", { name: "Work" })).toBeHidden();
+  await other.goto("/work");
+  await expect(other.getByText("what is outstanding, who holds what")).toBeVisible();
+  await expect(panel(other, "Give me work")).toBeHidden();
 
   await other.getByRole("button", { name: "Switch" }).click();
   await panel(other, "Join with an invitation").getByLabel("Code").fill(code);
