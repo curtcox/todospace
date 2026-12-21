@@ -56,8 +56,9 @@ export function keepLateReport(db: OrgDb, call: OrgCall, leaseId: string, report
   return true;
 }
 
-/** The live leases a worker holds. */
-export const heldBy = (db: OrgDb, worker: string): Lease[] => db.all<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker = ?`, worker);
+/** The leases a worker holds: not one past its time that the object's alarm has yet to expire. */
+export const heldBy = (db: OrgDb, worker: string, now: number): Lease[] =>
+  db.all<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker = ? AND expires_at > ?`, worker, now);
 
 /** What a worker is told about a lease it holds. */
 export const grantFor = (db: OrgDb, lease: Lease): LeaseGrant => grantOf(lease, terms(db, lease.task_id));
@@ -145,6 +146,15 @@ export function releaseLease(db: OrgDb, call: OrgCall, id: string, fence: number
   reopen(db, call, lease.task_id, { backoff: false });
   db.event(call, "lease.released", lease.task_id, { lease: id, ...(reason !== undefined ? { reason } : {}) });
   return { released: true };
+}
+
+/** Take back every lease a worker holds, because it may no longer work here: its tasks are open again at once. */
+export function revokeLeases(db: OrgDb, call: OrgCall, worker: string): void {
+  for (const lease of heldBy(db, worker, call.now)) {
+    endLease(db, call, lease, "revoked");
+    reopen(db, call, lease.task_id, { backoff: false });
+    db.event(call, "lease.revoked", lease.task_id, { lease: lease.id, worker });
+  }
 }
 
 /** Expire every lease past its time (the object's alarm runs this). Returns the expired lease ids. */

@@ -3,15 +3,31 @@
 // authenticated, checked the scope and validated the input.
 import { isRecord, type InputOf, type OrgOperationName, type ReplyOf } from "@todospace/spec";
 import type { Principal } from "../auth/principal.ts";
+import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import type { Handler, OpCtx } from "./types.ts";
+
+/** The Durable Object that is this organization. */
+const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
+
+/**
+ * Take back the leases of someone who may no longer work in the organization. The directory has
+ * already changed, so a failure here is logged rather than answered: every call they make is
+ * refused, and the leases lapse when they expire.
+ */
+export async function revokeWorker(ctx: OpCtx<Principal>, org: string, worker: string): Promise<void> {
+  try {
+    await objectOf(ctx.env, org).revokeWorker({ org, actor: ctx.principal.id, now: ctx.now }, worker);
+  } catch (e) {
+    console.error(`could not revoke ${worker}'s leases in ${org}`, e);
+  }
+}
 
 /** Checked where it is used: each table entry must match its own operation's handler type. */
 export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf<N> & { organization: string }, OpCtx<Principal>, ReplyOf<N>> {
   return async (ctx, input) => {
     const org = input.organization;
-    const stub = ctx.env.ORG.get(ctx.env.ORG.idFromName(org));
-    const reply = await stub.run(name, { org, actor: ctx.principal.id, now: ctx.now }, input, ctx.dryRun, ctx.keyed);
+    const reply = await objectOf(ctx.env, org).run(name, { org, actor: ctx.principal.id, now: ctx.now }, input, ctx.dryRun, ctx.keyed);
     if (!reply.ok) {
       const detail: unknown = JSON.parse(reply.error.detail_json);
       throw new ApiError(reply.error.code, reply.error.message, isRecord(detail) ? detail : {});

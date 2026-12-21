@@ -8,7 +8,10 @@ import type { Env } from "../../src/env.ts";
 import { withMembers } from "../members.ts";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { insertTasks, type NewTask } from "../../src/org/graph.ts";
+import { issueLease } from "../../src/org/leases.ts";
 import { ensureOrganization } from "../../src/org/ops.ts";
+import { myLeases } from "../../src/org/views.ts";
+import { askForWork } from "../../src/org/work.ts";
 import { parseReply } from "./replies.ts";
 
 const orgs = (env as unknown as Env).ORG;
@@ -62,6 +65,18 @@ describe("ask_for_work", () => {
     await seed(org, [{ title: "Later", not_before: Date.now() + 10_000 }]);
     expect(await ask(org, "bot", { status: { capabilities: ["ts"] } })).toMatchObject({ outcome: "try_again_later", retry_after_s: 10 });
     expect(await ask(org, "bot", { status: { available_until: new Date(Date.now() - 1000).toISOString() } })).toMatchObject({ reason: "outside_availability" });
+  });
+
+  it("does not give back a lease past its time, even before the alarm has expired it", async () => {
+    const org = newOrg();
+    const [t = ""] = await seed(org, [{ title: "T" }]);
+    const g = await inOrg(org, (db, call) => issueLease(db, { ...call, actor: "bot" }, t));
+    const late = { org, actor: "bot", now: Date.parse(g.expires_at) };
+    await inOrg(org, (db) => {
+      expect(askForWork(db, { ...late, now: late.now - 1 }, { organization: org })).toMatchObject({ resumed: true });
+      expect(askForWork(db, late, { organization: org })).toMatchObject({ outcome: "try_again_later", reason: "no_ready_work" });
+      expect(myLeases(db, late)).toEqual({ leases: [] });
+    });
   });
 
   it("caps the worker's own limit at the organization's wip policy", async () => {

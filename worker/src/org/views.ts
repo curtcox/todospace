@@ -77,7 +77,7 @@ export function taskView(db: OrgDb, id: string, now: number): TaskView {
 
 /** list_my_leases: the caller's live leases, longest held first. */
 export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
-  const held = heldBy(db, call.actor).sort((a, b) => a.issued_at - b.issued_at);
+  const held = heldBy(db, call.actor, call.now).sort((a, b) => a.issued_at - b.issued_at);
   return { leases: held.map((l) => ({ lease: grantFor(db, l), task: taskView(db, l.task_id, call.now) })) };
 }
 

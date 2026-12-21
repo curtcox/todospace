@@ -1,6 +1,6 @@
 // The site's shell: sign-in, choosing an organization, the page links, and the page.
 import { useSignal } from "@preact/signals";
-import { ROLE_SCOPES, SPEC_VERSION, type Role, type Scope } from "@todospace/spec";
+import { SPEC_VERSION, rolesGive } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
@@ -15,7 +15,7 @@ export function App() {
   }, []);
   const who = me.value;
   const here = current.value;
-  const pages: Page[] = here && grants(here.roles, "admin:members") ? ["/work", "/manage", "/members"] : ["/work", "/manage"];
+  const pages: Page[] = here && rolesGive(here.roles, "admin:members") ? ["/work", "/manage", "/members"] : ["/work", "/manage"];
   return (
     <>
       <header>
@@ -49,9 +49,6 @@ export function App() {
     </>
   );
 }
-
-/** Whether any of these roles carries the scope. */
-const grants = (roles: readonly Role[], scope: Scope) => roles.some((r) => ROLE_SCOPES[r].includes(scope));
 
 /** A link to one of the site's pages, followed without reloading. */
 function PageLink({ to }: { to: Page }) {

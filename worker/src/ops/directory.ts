@@ -1,9 +1,10 @@
 // The directory's operations (PLAN §7): organizations and who belongs to them, kept in D1
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
-import { INVITATION_LIMITS } from "@todospace/spec";
+import { INVITATION_LIMITS, rolesGive } from "@todospace/spec";
 import { accept, createOrganization, invite, members, myOrganizations, openInvitations, removeMember, revokeInvitation, setRoles, type Joiner } from "../directory.ts";
 import type { Principal } from "../auth/principal.ts";
+import { revokeWorker } from "./org.ts";
 import type { HandlerOf } from "./types.ts";
 
 const HOUR_MS = 3_600_000;
@@ -27,9 +28,14 @@ export const revoke_invitation: HandlerOf<"revoke_invitation"> = async ({ env, n
   return { revoked: invitation };
 };
 
-export const set_member_roles: HandlerOf<"set_member_roles"> = async ({ env }, { organization, principal, roles }) => setRoles(env.DB, organization, principal, roles);
+export const set_member_roles: HandlerOf<"set_member_roles"> = async (ctx, { organization, principal, roles }) => {
+  const member = await setRoles(ctx.env.DB, organization, principal, roles);
+  if (!rolesGive(member.roles, "work:ask")) await revokeWorker(ctx, organization, principal);
+  return member;
+};
 
-export const remove_member: HandlerOf<"remove_member"> = async ({ env }, { organization, principal }) => {
-  await removeMember(env.DB, organization, principal);
+export const remove_member: HandlerOf<"remove_member"> = async (ctx, { organization, principal }) => {
+  await removeMember(ctx.env.DB, organization, principal);
+  await revokeWorker(ctx, organization, principal);
   return { removed: principal };
 };

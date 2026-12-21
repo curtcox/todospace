@@ -10,7 +10,7 @@ import { taskView } from "./views.ts";
 export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_work">): AskReply {
   const status = input.status ?? {};
   const policy = wipPolicy(db);
-  const held = heldBy(db, call.actor);
+  const held = heldBy(db, call.actor, call.now);
   const candidates = db.all<Candidate & Record<string, number | string | null>>(
     // The partial index holds exactly these rows; without statistics the planner would read every open task.
     "SELECT id, queue, needs, importance, created_at, est_p50_h, not_before FROM tasks INDEXED BY tasks_ready WHERE state = 'open' AND unmet = 0",

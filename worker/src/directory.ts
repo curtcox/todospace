@@ -2,7 +2,7 @@
 // these tables (eslint: todospace/table-owner). The runner asks it whether a caller belongs to the
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
-import { INVITATION_CODE, ROLES, ROLE_SCOPES, isPrincipalKind, qualify, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
+import { INVITATION_CODE, ROLES, isPrincipalKind, qualify, rolesGive, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
 import type { Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
@@ -38,7 +38,7 @@ async function rolesIn(db: D1Database, organization: string, principal: string):
 export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null): Promise<void> {
   const roles = await rolesIn(db, organization, principal.id);
   if (roles === null) throw new ApiError("not_a_member", `${principal.id} is not a member of ${organization}`, { organization });
-  if (scope !== null && !roles.some((r) => ROLE_SCOPES[r].includes(scope))) {
+  if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });
   }
 }

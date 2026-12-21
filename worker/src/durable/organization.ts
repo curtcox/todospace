@@ -5,10 +5,19 @@
 import { DurableObject } from "cloudflare:workers";
 import type { OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../org/db.ts";
-import { nextExpiry } from "../org/leases.ts";
+import { nextExpiry, revokeLeases } from "../org/leases.ts";
 import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
 import type { KeyedRequest } from "../replay.ts";
+
+/** A call held until something changes (see Waiting in worker/src/org/ops.ts). */
+interface LongPoll {
+  actor: string;
+  /** Set when the caller may no longer work here: the call answers with what it has. */
+  over: boolean;
+  /** Ends its current wait. */
+  wake: () => void;
+}
 
 /** Thrown to roll a dry run's transaction back once its result is known. */
 class DryRun {
@@ -27,8 +36,7 @@ export class OrgDO extends DurableObject {
     void ctx.blockConcurrencyWhile(async () => migrate(ctx.storage));
   }
 
-  /** Long polls waiting for a change (see Waiting in worker/src/org/ops.ts). */
-  private readonly waiters = new Set<() => void>();
+  private readonly polls = new Set<LongPoll>();
 
   /**
    * Run one operation. An answer that may wait is held until a change, its recheck time or its
@@ -37,9 +45,16 @@ export class OrgDO extends DurableObject {
   async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null = null): Promise<OrgReply> {
     let reply = this.runOnce(name, call, input, dryRun, keyed);
     const until = Date.now() + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
-    while (reply.ok && reply.wait !== undefined && Date.now() < until) {
-      await this.changeOrTimeout(Math.min(until - Date.now(), reply.wait.recheck_s * 1000));
-      reply = this.runOnce(name, { ...call, now: Date.now() }, input, dryRun, keyed);
+    const poll: LongPoll = { actor: call.actor, over: false, wake: () => undefined };
+    this.polls.add(poll);
+    try {
+      while (reply.ok && reply.wait !== undefined && Date.now() < until) {
+        await changeOrTimeout(poll, Math.min(until - Date.now(), reply.wait.recheck_s * 1000));
+        if (poll.over) break;
+        reply = this.runOnce(name, { ...call, now: Date.now() }, input, dryRun, keyed);
+      }
+    } finally {
+      this.polls.delete(poll);
     }
     await this.schedule();
     return reply;
@@ -64,20 +79,22 @@ export class OrgDO extends DurableObject {
     return reply;
   }
 
-  private changeOrTimeout(ms: number): Promise<void> {
-    return new Promise((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        this.waiters.delete(done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      this.waiters.add(done);
+  /**
+   * A worker may no longer work here (removed, or without the role): take back its leases, and end
+   * the long polls it has open, which were let in before and would otherwise be given a task.
+   */
+  async revokeWorker(call: OrgCall, worker: string): Promise<void> {
+    for (const p of this.polls) if (p.actor === worker) p.over = true;
+    this.ctx.storage.transactionSync(() => {
+      ensureOrganization(this.db, call);
+      revokeLeases(this.db, call, worker);
     });
+    this.wake();
+    await this.schedule();
   }
 
   private wake(): void {
-    for (const done of [...this.waiters]) done();
+    for (const p of this.polls) p.wake();
   }
 
   /** Lease expiry (PLAN §5.0: time per lease runs on the object's alarm). */
@@ -92,4 +109,16 @@ export class OrgDO extends DurableObject {
     if (at === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);
   }
+}
+
+/** Hold a poll until it is woken or the time passes. */
+function changeOrTimeout(poll: LongPoll, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    poll.wake = done;
+  });
 }

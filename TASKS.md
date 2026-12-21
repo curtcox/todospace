@@ -143,10 +143,12 @@ copies. Do these before new features.
 - [x] Kept replies are deleted once they are too old to replay ^idempotency-expiry who:claude needs:ts,tests after:org-exactly-once done:2026-12-21
   Nothing deletes from the idempotency table: rows (invite_member's replies include codes in the clear) stay forever, though ^directory says 24 hours.
   Done: both stores delete replies past a day whenever they keep a new one, along an index. So a row can outlive the day until the next keyed write, but is never replayed. Tested in worker/test/http.test.ts and test/org/report.test.ts.
-- [ ] An expired lease is not held: ask_for_work must not resume one before the alarm runs ^expired-held who:claude needs:ts,tests after:ask
+- [x] An expired lease is not held: ask_for_work must not resume one before the alarm runs ^expired-held who:claude needs:ts,tests after:ask done:2026-12-21
   heldBy ignores expires_at, so with a late alarm a worker at its limit is given back a lease whose every call is refused.
-- [ ] Removing a member, or taking away the roles that let them work, revokes their leases at once ^revoke-leases who:claude needs:ts,tests after:members-admin,expired-held
+  Done: heldBy takes the time and leaves out leases past it, for ask_for_work and list_my_leases. Tested in worker/test/org/work.test.ts at the expiry and a millisecond before.
+- [x] Removing a member, or taking away the roles that let them work, revokes their leases at once ^revoke-leases who:claude needs:ts,tests after:members-admin,expired-held done:2026-12-21
   Left by ^members-admin. A long poll the member already has open must end too, or it could be given the reopened task.
+  Done: remove_member, and set_member_roles when no role left gives work:ask, call the organization's object, which revokes the member's leases (attempt outcome revoked, a lease.revoked event, no backoff) and ends the long polls they have open. The directory changes first; if the object cannot be reached the failure is logged and the leases lapse as before. rolesGive (spec) replaces two copies of the role check. Tested in worker/test/directory.test.ts; letting an open poll carry on hands the removed member the task again, and the test catches it.
 - [ ] The client retries what is safe to repeat, and makes the Idempotency-Key itself ^client-retry who:claude needs:ts,tests after:org-exactly-once
   Keys exist so a retry does not repeat the work, but nothing retries: the website makes a new key per click (11 places), and `todospace work` sends none, so one dropped connection loses a finished task's report.
 - [ ] The CLI refuses flags and arguments it does not know ^cli-strict-flags who:claude needs:ts,tests after:cli

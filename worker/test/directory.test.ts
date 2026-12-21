@@ -139,6 +139,38 @@ describe("owners", () => {
     expect((await call("ana", "DELETE", member(org, "local:bo"))).status).toBe(404);
   });
 
+  it("open a member's tasks again when they remove them, or take away the roles that work", async () => {
+    const org = await newOrg("ana");
+    const tasks = `/v1/organizations/${org}/tasks`;
+    await call("ana", "POST", tasks, { tasks: [{ title: "T" }] });
+    const ways = [
+      { who: "bo", change: () => call("ana", "PUT", `${member(org, "local:bo")}/roles`, { roles: ["manager"] }) },
+      { who: "cy", change: () => call("ana", "DELETE", member(org, "local:cy")) },
+    ];
+    for (const { who, change } of ways) {
+      await join("ana", org, who, ["worker"]);
+      expect((await call(who, "POST", `/v1/organizations/${org}/work/ask`, {})).body.outcome).toBe("task");
+      expect((await change()).status).toBe(200);
+      expect((await call("ana", "GET", tasks)).body.tasks).toMatchObject([{ state: "open", view: "ready" }]);
+      expect((await call("ana", "GET", `/v1/organizations/${org}/outstanding`)).body.leases).toEqual([]);
+    }
+  });
+
+  it("end a removed member's long poll without giving it the task just taken back", async () => {
+    const org = await newOrg("ana");
+    await join("ana", org, "bo", ["worker"]);
+    await call("ana", "POST", `/v1/organizations/${org}/tasks`, { tasks: [{ title: "T" }] });
+    const ask = `/v1/organizations/${org}/work/ask`;
+    expect((await call("bo", "POST", ask, {})).body.outcome).toBe("task");
+    const started = Date.now();
+    const poll = call("bo", "POST", ask, { wait_s: 20, status: { max_tasks: 2 } });
+    await new Promise((r) => setTimeout(r, 200));
+    expect((await call("ana", "DELETE", member(org, "local:bo"))).status).toBe(200);
+    expect((await poll).body).toMatchObject({ outcome: "try_again_later" });
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect((await call("ana", "GET", `/v1/organizations/${org}/tasks`)).body.tasks).toMatchObject([{ state: "open" }]);
+  });
+
   it("always leave the organization an owner", async () => {
     const org = await newOrg("ana");
     for (const r of [await call("ana", "PUT", `${member(org, "local:ana")}/roles`, { roles: ["worker"] }), await call("ana", "DELETE", member(org, "local:ana"))]) {

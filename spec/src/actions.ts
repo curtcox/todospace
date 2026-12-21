@@ -44,6 +44,9 @@ export const ROLE_SCOPES: Record<Role, readonly Scope[]> = {
   worker: ["work:ask", "work:report", "tasks:report", "tasks:read", "account:read"],
 };
 
+/** Whether any of these roles gives the scope. */
+export const rolesGive = (roles: readonly Role[], scope: Scope): boolean => roles.some((r) => ROLE_SCOPES[r].includes(scope));
+
 /** What kind of thing a principal is (PLAN §2.1). */
 export const PRINCIPAL_KINDS = ["human", "agent", "workload"] as const;
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
