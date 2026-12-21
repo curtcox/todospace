@@ -24,3 +24,7 @@ export type ProviderVar = (typeof PROVIDER_VARS)[ProviderKind];
 
 /** The Worker's provider variables, as text it has yet to check (worker/src/providers). */
 export type ProviderVars = { [K in ProviderKind as (typeof PROVIDER_VARS)[K]]?: string };
+
+/** A ledger reservation's life: held until committed to its actual cost or released unspent (PLAN §10). */
+export const RESERVATION_STATES = ["held", "committed", "released"] as const;
+export type ReservationState = (typeof RESERVATION_STATES)[number];

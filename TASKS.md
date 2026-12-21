@@ -77,9 +77,10 @@ boundary is kept only by convention. Do these before phase 1 multiplies them.
 - [x] One owner for each local-mode table ^dev-tables who:claude needs:ts,tests done:2026-12-21
   worker/src/dev.ts writes dev_ledger directly and the recorder's clear() deletes the ledger's tables. The local ledger owns dev_ledger and dev_reservations (set a balance, reset); dev.ts and the recorder go through it. worker/test/setup.ts takes its table list from the migrations instead of a list of its own.
   Done: worker/src/providers/local.ts owns dev_ledger and dev_reservations and offers localLedgerAdmin (setBalance, balance, reset); dev.ts and the provider tests use it instead of SQL. The recorder clears only dev_recordings; DELETE /dev/recordings still resets both, now explicitly. worker/test/setup.ts reads its table list from the migrations.
-- [/] Closed sets in SQL CHECK constraints tested against spec ^sql-closed-sets who:claude needs:ts,tests
+- [x] Closed sets in SQL CHECK constraints tested against spec ^sql-closed-sets who:claude needs:ts,tests done:2026-12-21
   dev_recordings.provider repeats PROVIDER_KINDS, and the reservation states exist only in SQL. Declare the states once and add the test PLAN §14 promises, so ^schema starts with it.
-- [ ] run_worker_first tested against the app's routes ^worker-first who:claude needs:tests
+  Done: RESERVATION_STATES in spec/src/providers.ts; the local ledger binds typed states instead of writing them into SQL. worker/test/closed-sets.test.ts compares every CHECK (… IN …) in the migrations with its spec set and fails on a CHECK with no entry (checked by dropping a value from a migration). ^schema adds its columns to SPEC_SETS there.
+- [/] run_worker_first tested against the app's routes ^worker-first who:claude needs:tests
   worker/wrangler.jsonc lists /v1/*, /mcp, /dev/*, /llms.txt and /health a second time. A test fails when createApp registers a top-level route the list misses.
 - [ ] The error schema and the service's description written once ^shared-text who:claude needs:ts
   spec/src/openapi.ts writes the Error schema by hand beside ErrorBody, and the service and auth descriptions are repeated in openapi.ts and llms.txt.

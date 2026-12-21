@@ -2,7 +2,7 @@
 // The local ledger allows everything unless a payer has a balance set (PUT /dev/ledger/{payer}),
 // so tests and local runs can see an allowance run out. This file owns the dev_ledger and
 // dev_reservations tables: everything else reaches them through localLedgerAdmin.
-import { computeCid } from "@todospace/spec";
+import { computeCid, type ReservationState } from "@todospace/spec";
 import type { Recorder } from "./recorder.ts";
 import type { Content, Ledger, Messaging, Scheduler } from "./types.ts";
 
@@ -17,28 +17,28 @@ export function localLedger(db: D1Database, rec: Recorder): Ledger {
         await rec.record("ledger", "refused", r);
         return { ok: false, code: "allowance_exhausted", required_microdollars: r.microdollars, topup_url: null };
       }
-      const stmts = [db.prepare("INSERT INTO dev_reservations (id, payer, sku, microdollars, state) VALUES (?, ?, ?, ?, 'held')").bind(r.id, r.payer, r.sku, r.microdollars)];
+      const stmts = [db.prepare("INSERT INTO dev_reservations (id, payer, sku, microdollars, state) VALUES (?, ?, ?, ?, ?)").bind(r.id, r.payer, r.sku, r.microdollars, "held" satisfies ReservationState)];
       if (row) stmts.push(db.prepare("UPDATE dev_ledger SET balance = balance - ? WHERE payer = ?").bind(r.microdollars, r.payer));
       await db.batch(stmts);
       await rec.record("ledger", "reserve", r);
       return { ok: true };
     },
     async commit(id, microdollars) {
-      const res = await db.prepare("SELECT payer, microdollars, state FROM dev_reservations WHERE id = ?").bind(id).first<{ payer: string; microdollars: number; state: string }>();
+      const res = await db.prepare("SELECT payer, microdollars, state FROM dev_reservations WHERE id = ?").bind(id).first<{ payer: string; microdollars: number; state: ReservationState }>();
       if (!res) throw new Error(`no reservation ${id}`);
       if (res.state !== "held") return;
       if (microdollars > res.microdollars) throw new Error(`commit of ${microdollars} exceeds the ${res.microdollars} reserved`);
       await db.batch([
-        db.prepare("UPDATE dev_reservations SET state = 'committed', microdollars = ? WHERE id = ?").bind(microdollars, id),
+        db.prepare("UPDATE dev_reservations SET state = ?, microdollars = ? WHERE id = ?").bind("committed" satisfies ReservationState, microdollars, id),
         db.prepare("UPDATE dev_ledger SET balance = balance + ? WHERE payer = ?").bind(res.microdollars - microdollars, res.payer),
       ]);
       await rec.record("ledger", "commit", { id, microdollars });
     },
     async release(id) {
-      const res = await db.prepare("SELECT payer, microdollars, state FROM dev_reservations WHERE id = ?").bind(id).first<{ payer: string; microdollars: number; state: string }>();
+      const res = await db.prepare("SELECT payer, microdollars, state FROM dev_reservations WHERE id = ?").bind(id).first<{ payer: string; microdollars: number; state: ReservationState }>();
       if (!res || res.state !== "held") return;
       await db.batch([
-        db.prepare("UPDATE dev_reservations SET state = 'released' WHERE id = ?").bind(id),
+        db.prepare("UPDATE dev_reservations SET state = ? WHERE id = ?").bind("released" satisfies ReservationState, id),
         db.prepare("UPDATE dev_ledger SET balance = balance + ? WHERE payer = ?").bind(res.microdollars, res.payer),
       ]);
       await rec.record("ledger", "release", { id });

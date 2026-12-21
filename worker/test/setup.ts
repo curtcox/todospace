@@ -1,13 +1,12 @@
-import { applyD1Migrations, env, type D1Migration } from "cloudflare:test";
+import { applyD1Migrations, env } from "cloudflare:test";
 import { beforeEach } from "vitest";
+import { MIGRATIONS, TABLES } from "./migrations.ts";
 
-const e = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migration[] };
-await applyD1Migrations(e.DB, e.TEST_MIGRATIONS);
-
-/** Every table the migrations create, so each test starts empty. */
-export const TABLES = e.TEST_MIGRATIONS.flatMap((m) => m.queries.flatMap((q) => [...q.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/gi)].map((x) => x[1]!)));
+const db = (env as unknown as { DB: D1Database }).DB;
+await applyD1Migrations(db, MIGRATIONS);
 if (!TABLES.length) throw new Error("no tables found in the migrations");
 
+// Each test starts with every table empty.
 beforeEach(async () => {
-  await e.DB.batch(TABLES.map((t) => e.DB.prepare(`DELETE FROM ${t}`)));
+  await db.batch(TABLES.map((t) => db.prepare(`DELETE FROM ${t}`)));
 });
