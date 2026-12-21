@@ -12,3 +12,4 @@ export * from "./openapi.ts";
 export * from "./operations.ts";
 export * from "./providers.ts";
 export * from "./schema.ts";
+export * from "./wire.ts";

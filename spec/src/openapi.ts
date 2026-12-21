@@ -1,20 +1,21 @@
 import { ERRORS } from "./errors.ts";
 import { qualify } from "./actions.ts";
-import { isBodyless, pathParams, type Operation } from "./operations.ts";
+import type { Operation } from "./operations.ts";
+import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, RESERVED_PARAMS, acceptsDryRun, acceptsIdempotencyKey, isBodyless, pathParams } from "./wire.ts";
 
 /** The OpenAPI 3.1 document for a list of operations. */
 export function openApi(ops: readonly Operation[], opts: { serverUrl: string; version: string }): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const o of ops) {
-    const params = pathParams(o);
+    const params = pathParams(o.path);
     const props = o.input.properties ?? {};
     const required = o.input.required ?? [];
     const bodyless = isBodyless(o);
     const parameters = [
       ...params.map((n) => ({ name: n, in: "path", required: true, schema: props[n] })),
       ...(bodyless ? Object.entries(props).filter(([k]) => !params.includes(k)).map(([k, v]) => ({ name: k, in: "query", required: required.includes(k), schema: v })) : []),
-      ...(o.dryRun ? [{ name: "dry_run", in: "query", required: false, schema: { type: "boolean" } }] : []),
-      ...(!o.readOnly ? [{ name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", minLength: 1, maxLength: 200 } }] : []),
+      ...(acceptsDryRun(o) ? [{ name: "dry_run", in: "query", required: false, schema: RESERVED_PARAMS.dry_run }] : []),
+      ...(acceptsIdempotencyKey(o) ? [{ name: IDEMPOTENCY_HEADER, in: "header", required: false, schema: IDEMPOTENCY_KEY_SCHEMA }] : []),
     ];
     const bodyProps = Object.fromEntries(Object.entries(props).filter(([k]) => !params.includes(k)));
     const body = !bodyless && Object.keys(bodyProps).length

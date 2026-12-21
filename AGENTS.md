@@ -11,7 +11,8 @@ comes from devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md) and th
 
 ```
 spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, CLI, OpenAPI),
-           schema helpers, closed sets, errors.json, instance file schema, typed client
+           wire.ts (how a call travels over HTTP: paths, query, body, reserved params), schema
+           helpers, closed sets, errors.json, instance file schema, typed client
 worker/    the Worker: src/app.ts (dispatch from the operation list), src/run.ts (the operation
            runner), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
            vendor behind an adapter), src/durable, test/ (Miniflare)

@@ -37,6 +37,7 @@ describe("the operation list", () => {
       { ...sample, name: "missing_param", path: "/v1/orgs/{org}/x/{nope}" },
       { ...sample, name: "write_by_get", readOnly: false },
       { ...sample, name: "public_with_scope", path: "/v1/p", public: true },
+      { ...sample, name: "reserved", path: "/v1/r", input: s.obj({ dry_run: s.bool() }) },
     ];
     const problems = checkOperations(bad).join("\n");
     expect(problems).toContain("Bad-Name: names are snake_case");
@@ -44,6 +45,7 @@ describe("the operation list", () => {
     expect(problems).toContain("missing_param: path param nope");
     expect(problems).toContain("write_by_get: GET operations are readOnly");
     expect(problems).toContain("public_with_scope: a public operation has no scope");
+    expect(problems).toContain("reserved: dry_run is reserved for every operation");
   });
 });
 
@@ -55,7 +57,7 @@ describe("paths and requests", () => {
 
   it("builds requests: params in the path, the rest in the query for GET", () => {
     const r = requestFor(sample, { org: "o1", task: "t 2", fields: ["a", "b"] }, "https://todospace.test", { dryRun: true });
-    expect(r).toEqual({ method: "GET", url: "https://todospace.test/v1/orgs/o1/tasks/t%202?fields=a%2Cb&dry_run=1" });
+    expect(r).toEqual({ method: "GET", url: "https://todospace.test/v1/orgs/o1/tasks/t%202?fields=a%2Cb&dry_run=true" });
   });
 
   it("puts the rest in a JSON body otherwise", () => {
@@ -94,8 +96,20 @@ describe("OpenAPI", () => {
     };
     const get = doc.paths["/v1/orgs/{org}/tasks/{task}"]!.get!;
     expect(get.operationId).toBe("get_task");
-    expect(get.parameters!.map((p) => `${p.in}:${p.name}`)).toEqual(["path:org", "path:task", "query:fields"]);
+    expect(get.parameters!.map((p) => `${p.in}:${p.name}`)).toEqual(["path:org", "path:task", "query:fields", "query:dry_run"]);
     const post = doc.paths["/v1/orgs/{org}/tasks/{task}/notes"]!.post!;
     expect(post.parameters!.map((p) => p.name)).toContain("Idempotency-Key");
+  });
+
+  it("advertises dry_run exactly where the runner accepts it: reads and writes marked dryRun", () => {
+    const write = { ...sample, method: "POST" as const, readOnly: false };
+    const names = (o: Operation) => {
+      const doc = openApi([o], { serverUrl: "https://todospace.test", version: "0.0.0" }) as { paths: Record<string, Record<string, { parameters?: { name: string }[] }>> };
+      return Object.values(doc.paths[o.path]!)[0]!.parameters!.map((p) => p.name);
+    };
+    expect(names(sample)).toContain("dry_run");
+    expect(names({ ...write, dryRun: true })).toContain("dry_run");
+    expect(names(write)).not.toContain("dry_run");
+    expect(names(sample)).not.toContain("Idempotency-Key");
   });
 });

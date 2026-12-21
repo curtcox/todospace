@@ -2,7 +2,8 @@
 // CLI and SDK users call operations by name and get typed errors. Works in browsers, Workers and
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
 import type { ErrorCode } from "./errors.ts";
-import { OPERATION_BY_NAME, isBodyless, type Operation, type OperationName } from "./operations.ts";
+import { OPERATION_BY_NAME, type Operation, type OperationName } from "./operations.ts";
+import { IDEMPOTENCY_HEADER, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
   readonly code: ErrorCode | string;
@@ -31,18 +32,11 @@ export interface CallOptions {
 
 /** The HTTP request for one operation call. */
 export function requestFor(op: Operation, input: Record<string, unknown>, baseUrl: string, opts: CallOptions = {}): { method: string; url: string; body?: string } {
-  const rest = { ...input };
-  const path = op.path.replace(/\{(\w+)\}/g, (_m, k: string) => {
-    const v = rest[k];
-    delete rest[k];
-    return encodeURIComponent(String(v));
-  });
+  const { path, rest } = fillPath(op.path, input);
   const url = new URL(path.replace(/^\//, ""), baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
   const bodyless = isBodyless(op);
-  if (bodyless) {
-    for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== null) url.searchParams.set(k, Array.isArray(v) ? v.join(",") : String(v));
-  }
-  if (opts.dryRun) url.searchParams.set("dry_run", "1");
+  if (bodyless) toQuery(rest, url.searchParams);
+  if (opts.dryRun) toQuery({ dry_run: true }, url.searchParams);
   return { method: op.method, url: url.toString(), ...(bodyless ? {} : { body: JSON.stringify(rest) }) };
 }
 
@@ -58,7 +52,7 @@ export function createClient(opts: ClientOptions) {
         method: req.method,
         headers: {
           ...(req.body ? { "content-type": "application/json" } : {}),
-          ...(extra.idempotencyKey ? { "idempotency-key": extra.idempotencyKey } : {}),
+          ...(extra.idempotencyKey ? { [IDEMPOTENCY_HEADER]: extra.idempotencyKey } : {}),
           ...auth,
         },
         ...(req.body ? { body: req.body } : {}),

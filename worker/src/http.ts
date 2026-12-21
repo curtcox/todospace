@@ -2,7 +2,7 @@
 // document, llms.txt and health. The app is a function of its operations and handlers, so tests can
 // drive it with their own.
 import { Hono } from "hono";
-import { SPEC_VERSION, coerceString, isBodyless, openApi, qualify, type Operation } from "@todospace/spec";
+import { IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, openApi, qualify, routerPath, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv, Env } from "./env.ts";
@@ -21,22 +21,18 @@ export interface AppOptions {
 export type { AppEnv } from "./env.ts";
 
 /**
- * The JSON object a request carries: path params, then the query (GET, DELETE) or body. Values
- * that arrive as text (path and query) are converted to their declared types here; the body is
- * JSON and keeps its own, so a dry run validates exactly as the real call does.
+ * An operation call as a REST request carries it (spec/src/wire.ts): the input from the path, then
+ * the query (GET, DELETE) or the JSON body; the reserved parameters from the query. Text (path and
+ * query) is converted to its declared types; the body is JSON and keeps its own.
  */
-async function rawInput(op: Operation, req: Request, params: Record<string, string>): Promise<Record<string, unknown>> {
+async function readRequest(op: Operation, req: Request, params: Record<string, string>): Promise<{ raw: Record<string, unknown>; reserved: Record<string, unknown> }> {
   const raw: Record<string, unknown> = {};
+  const reserved: Record<string, unknown> = {};
   const url = new URL(req.url);
   const bodyless = isBodyless(op);
-  const fromText = (k: string, v: string): unknown => {
-    const schema = op.input.properties?.[k];
-    return schema ? coerceString(schema, v) : v;
-  };
   for (const k of new Set(url.searchParams.keys())) {
-    if (k !== "dry_run" && !bodyless) continue;
-    const vs = url.searchParams.getAll(k);
-    raw[k] = fromText(k, op.input.properties?.[k]?.type === "array" ? vs.join(",") : vs[vs.length - 1]!);
+    if (isReservedParam(k)) reserved[k] = fromQuery(RESERVED_PARAMS[k], url.searchParams, k);
+    else if (bodyless) raw[k] = fromQuery(op.input.properties?.[k], url.searchParams, k);
   }
   if (!bodyless) {
     const text = await req.text();
@@ -52,11 +48,11 @@ async function rawInput(op: Operation, req: Request, params: Record<string, stri
     }
   }
   for (const [k, text] of Object.entries(params)) {
-    const v = fromText(k, text);
+    const v = fromText(op.input.properties?.[k], text);
     if (k in raw && raw[k] !== v) throw new ApiError("bad_request", `${k} is in the path; leave it out of the body`, { reason: "param_conflict" });
     raw[k] = v;
   }
-  return raw;
+  return { raw, reserved };
 }
 
 export function llmsTxt(ops: readonly Operation[], publicUrl: string): string {
@@ -98,16 +94,17 @@ export function createApp(opts: AppOptions) {
   for (const op of opts.operations) {
     const handler = opts.handlers[op.name];
     if (!handler) throw new Error(`no handler for operation ${op.name}`);
-    app.on(op.method, op.path.replace(/\{(\w+)\}/g, ":$1"), async (c) => {
+    app.on(op.method, routerPath(op.path), async (c) => {
       try {
         const principal = await authenticate(c.env, c.req.raw);
-        const raw = await rawInput(op, c.req.raw, c.req.param() as Record<string, string>);
+        const { raw, reserved } = await readRequest(op, c.req.raw, c.req.param() as Record<string, string>);
         const result = await runOperation(op, handler, raw, {
+          reserved,
           env: c.env,
           principal,
           via: "rest",
           req: c.req.raw,
-          idempotencyKey: c.req.header("idempotency-key") ?? null,
+          idempotencyKey: c.req.header(IDEMPOTENCY_HEADER) ?? null,
           idempotency: idempotency(c.env),
         });
         if (result instanceof Response) return result;

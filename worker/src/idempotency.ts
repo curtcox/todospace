@@ -4,6 +4,7 @@
 //
 // Two identical requests arriving at the same moment can both run here. Writes inside an
 // organization will be made exactly-once by its Durable Object's transaction (phase 1).
+import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, validate } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -53,8 +54,8 @@ export async function requestHash(operation: string, input: unknown): Promise<st
 }
 
 export function checkKey(key: string): void {
-  if (key.length < 1 || key.length > 200 || !/^[\x21-\x7e]+$/.test(key)) {
-    throw new ApiError("bad_request", "Idempotency-Key must be 1 to 200 visible ASCII characters", { reason: "bad_idempotency_key" });
+  if (validate(IDEMPOTENCY_KEY_SCHEMA, key).problems.length) {
+    throw new ApiError("bad_request", `${IDEMPOTENCY_HEADER} must be 1 to 200 visible ASCII characters`, { reason: "bad_idempotency_key" });
   }
 }
 

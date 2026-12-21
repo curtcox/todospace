@@ -2,7 +2,7 @@
 // before the real operations exist.
 import { env, createExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { s, type Operation } from "@todospace/spec";
+import { requestFor, s, type Operation } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { createApp } from "../src/http.ts";
 import type { Handler } from "../src/ops/types.ts";
@@ -131,6 +131,15 @@ describe("dry runs", () => {
     expect((await call("/v1/counters/5", { method: "POST", as: "ana", body: JSON.stringify({ by: "2" }) })).status).toBe(422);
   });
 
+  it("accepts dry_run on reads, only from the query, and only as a boolean", async () => {
+    const { call } = setup();
+    expect((await call("/v1/things/1?dry_run=1", { as: "ana" })).status).toBe(200);
+    const inBody = await call("/v1/things", { method: "POST", as: "ana", body: JSON.stringify({ title: "a", dry_run: true }) });
+    expect(inBody.body.error.problems).toEqual([{ path: "dry_run", message: "is not a known field" }]);
+    const notBool = await call("/v1/things?dry_run=yes", { method: "POST", as: "ana", body: JSON.stringify({ title: "a" }) });
+    expect(notBool.body.error.problems).toEqual([{ path: "dry_run", message: "must be true or false" }]);
+  });
+
   it("refuses dry_run where it is not supported", async () => {
     const { call } = setup();
     const r = await call("/v1/things/1?dry_run=1", { method: "PATCH", as: "ana", body: JSON.stringify({ title: "x" }) });
@@ -176,4 +185,28 @@ describe("idempotency", () => {
     const r = await call("/v1/things", post({ title: "a" }, "has space"));
     expect(r.body.error.reason).toBe("bad_idempotency_key");
   });
+});
+
+describe("the client and the REST surface agree (spec/src/wire.ts)", () => {
+  const echo = createApp({ operations: ops, handlers: Object.fromEntries(ops.map((o) => [o.name, async (ctx: { dryRun: boolean }, input: unknown) => ({ input, dry_run: ctx.dryRun })])) });
+  const cases: [string, Record<string, unknown>][] = [
+    ["get_thing", { id: "a b/c?", n: 3, tags: ["x", "y"] }],
+    ["get_thing", { id: "1" }],
+    ["make_thing", { title: "t", count: 2 }],
+    ["rename_thing", { id: "7", title: "x" }],
+    ["bump", { n: 5, by: 2 }],
+    ["ping", {}],
+  ];
+  for (const [name, input] of cases) {
+    for (const dryRun of [false, true]) {
+      const op = ops.find((o) => o.name === name)!;
+      if (dryRun && !(op.readOnly || op.dryRun)) continue;
+      it(`${name} ${JSON.stringify(input)}${dryRun ? " (dry run)" : ""}: the handler gets what the client sent`, async () => {
+        const req = requestFor(op, input, "https://todospace.test", { dryRun });
+        const headers = { authorization: "LocalDev ana", ...(req.body ? { "content-type": "application/json" } : {}) };
+        const res = await echo.fetch(new Request(req.url, { method: req.method, headers, ...(req.body ? { body: req.body } : {}) }), env as unknown as Env, createExecutionContext());
+        expect(await res.json()).toEqual({ input, dry_run: dryRun });
+      });
+    }
+  }
 });

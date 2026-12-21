@@ -1,6 +1,6 @@
 // The operation runner: the one path every call takes, whatever the surface (REST now, MCP next).
 // Authentication result in, then scope check, dry run, validation, idempotency and the handler.
-import { qualify, validate, type Operation } from "@todospace/spec";
+import { RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
 import { holds, type Principal } from "./auth/principal.ts";
 import type { Env } from "./env.ts";
 import { ApiError } from "./errors.ts";
@@ -12,12 +12,16 @@ export interface RunOptions {
   principal: Principal | null;
   via: Via;
   req: Request | null;
+  /** The reserved parameters (spec/src/wire.ts) as the surface received them, apart from the input. */
+  reserved: Record<string, unknown>;
   idempotencyKey: string | null;
   idempotency: IdempotencyStore;
   now?: number;
 }
 
-const truthy = (v: unknown): boolean => v === true || v === "1" || v === "true";
+function refuseProblems(problems: SchemaProblem[]): void {
+  if (problems.length) throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems });
+}
 
 export async function runOperation(op: Operation, handler: Handler, raw: Record<string, unknown>, o: RunOptions): Promise<unknown> {
   const now = o.now ?? Date.now();
@@ -27,22 +31,17 @@ export async function runOperation(op: Operation, handler: Handler, raw: Record<
     throw new ApiError("forbidden", `${op.name} needs ${qualify(op.scope)}, which this credential does not hold`, { reason: "missing_scope", scope: qualify(op.scope) });
   }
 
-  const input = { ...raw };
-  let dryRun = false;
-  if ("dry_run" in input) {
-    dryRun = truthy(input.dry_run);
-    delete input.dry_run;
-  }
-  if (dryRun && !op.dryRun && !op.readOnly) throw new ApiError("bad_request", `${op.name} does not support dry_run`, { reason: "dry_run_unsupported" });
+  const r = validate(RESERVED_SCHEMA, o.reserved);
+  refuseProblems(r.problems);
+  const dryRun = (r.value as { dry_run?: boolean }).dry_run === true;
+  if (dryRun && !acceptsDryRun(op)) throw new ApiError("bad_request", `${op.name} does not support dry_run`, { reason: "dry_run_unsupported" });
 
-  const v = validate(op.input, input);
-  if (v.problems.length) {
-    throw new ApiError("validation_failed", v.problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems: v.problems });
-  }
+  const v = validate(op.input, raw);
+  refuseProblems(v.problems);
   const value = v.value as Record<string, unknown>;
 
   const key = o.idempotencyKey;
-  const keyed = key !== null && !op.readOnly && !dryRun && principal !== null;
+  const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun && principal !== null;
   let hash = "";
   if (keyed) {
     checkKey(key);
