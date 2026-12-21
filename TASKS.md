@@ -36,8 +36,9 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 - [x] pnpm workspace with spec, worker, ui and cli packages; TypeScript, ESLint and dependency-cruiser ^scaffold who:claude needs:ts after:agents done:2026-12-21
   Tool versions pinned as in cloudmail. Each package typechecks and has a test; the Worker answers /health under Miniflare; the UI builds into worker/public. Boundaries forbid cycles and cross-package imports.
 - [ ] CI: lint, typecheck, tests and `tasklines check --strict` on TASKS.md ^ci who:claude needs:ci after:scaffold
-- [ ] Copy cloudmail's one-operation-list pattern: operations.ts, the operation runner, REST generation, OpenAPI ^oplist who:claude needs:ts after:scaffold
+- [x] Copy cloudmail's one-operation-list pattern: operations.ts, the operation runner, REST generation, OpenAPI ^oplist who:claude needs:ts after:scaffold done:2026-12-21
   PLAN §9. Keep it close enough to cloudmail's that it can later move to a shared package.
+  spec: operations (names typed, checkOperations), schema, scopes and roles, errors, OpenAPI, client. worker: runOperation (auth, scope, dry run, validation, idempotency with request hashes, refusing a reused key), createApp from any operation list, /v1/openapi.json, /llms.txt, whoami. Tested with sample operations (22 worker tests, 10 spec tests).
 - [ ] Local mode: LocalDev auth, a stub DBA issuer, a fake tally, recorders for SubEtha and cronly ^local-mode who:claude needs:ts after:oplist
   PLAN §6.3.
 - [ ] Instance files rendered to Wrangler configs; only example.com and .test in the repository ^instances who:claude needs:ts after:scaffold
