@@ -33,7 +33,8 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 
 - [x] Add an MIT LICENSE and an AGENTS.md that links PRINCIPLES and lists deviations ^agents who:claude needs:docs done:2026-12-21
   LICENSE (MIT), AGENTS.md (map, commands, conventions, principles, no deviations), CLAUDE.md pointing to it.
-- [ ] pnpm organization with spec, worker, ui and cli packages; TypeScript, ESLint and dependency-cruiser ^scaffold who:claude needs:ts after:agents
+- [x] pnpm workspace with spec, worker, ui and cli packages; TypeScript, ESLint and dependency-cruiser ^scaffold who:claude needs:ts after:agents done:2026-12-21
+  Tool versions pinned as in cloudmail. Each package typechecks and has a test; the Worker answers /health under Miniflare; the UI builds into worker/public. Boundaries forbid cycles and cross-package imports.
 - [ ] CI: lint, typecheck, tests and `tasklines check --strict` on TASKS.md ^ci who:claude needs:ci after:scaffold
 - [ ] Copy cloudmail's one-operation-list pattern: operations.ts, the operation runner, REST generation, OpenAPI ^oplist who:claude needs:ts after:scaffold
   PLAN §9. Keep it close enough to cloudmail's that it can later move to a shared package.
