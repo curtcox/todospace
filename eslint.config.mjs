@@ -2,6 +2,17 @@
 // typescript-eslint's projectService (no build step).
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import tseslint from "typescript-eslint";
+import todospace from "./scripts/eslint/rules.mjs";
+
+/** Each D1 table and the one module whose SQL may name it (docs/checks.md: ownership). */
+const TABLE_OWNERS = {
+  idempotency: "worker/src/idempotency.ts",
+  dev_recordings: "worker/src/providers/recorder.ts",
+  dev_ledger: "worker/src/providers/local.ts",
+  dev_reservations: "worker/src/providers/local.ts",
+};
+/** Where the operation list becomes routes, and local mode's dev routes. */
+const ROUTE_FILES = ["worker/src/http.ts", "worker/src/dev.ts"];
 
 const bareFetch = [
   {
@@ -36,9 +47,19 @@ export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "worker/src/vendor/**", "build/**"] },
   // A disable comment must say why, and one that no longer suppresses anything fails.
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
-  { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts"] },
+  { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts"] },
   {
-    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts"],
+    files: ["worker/src/**/*.ts", "worker/test/**/*.ts"],
+    languageOptions: { parser: tseslint.parser },
+    plugins: { todospace },
+    rules: { "todospace/table-owner": ["error", TABLE_OWNERS] },
+  },
+  {
+    files: ["worker/src/**/*.ts"],
+    rules: { "todospace/route-owner": ["error", ROUTE_FILES] },
+  },
+  {
+    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
