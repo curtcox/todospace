@@ -1,0 +1,6 @@
+# Schemathesis settings for the stateful pass of `pnpm run fuzz` (scripts/src/fuzz.ts): chains of
+# calls that follow the OpenAPI links. ask_for_work may hold a call for wait_s; a chain of them
+# would take minutes, so this pass never waits (the first pass, and worker/test/org, cover waits).
+[[operations]]
+include-operation-id = "ask_for_work"
+parameters = { "body.wait_s" = 0 }

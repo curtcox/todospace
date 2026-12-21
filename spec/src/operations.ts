@@ -156,6 +156,7 @@ export const OPERATIONS = [
     scope: "tasks:report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
+    links: { ask_for_work: {} },
     tags: ["work"],
     dryRun: true,
   }),

@@ -26,6 +26,12 @@ const ST_OPTIONS = [
   "--no-color",
 ];
 
+/** The passes, in order: each operation alone, then chains along the links. */
+const PASSES = [
+  { phases: "examples,coverage,fuzzing", config: [] },
+  { phases: "stateful", config: ["--config-file", join(root, "scripts/fuzz/stateful.toml")] },
+];
+
 function run(cmd: string, args: string[], cwd = root): void {
   const r = spawnSync(cmd, args, { cwd, stdio: "inherit", env: quiet });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed`);
@@ -79,9 +85,14 @@ let status = 1;
 try {
   await waitForHealth(base, dev);
   const extra = process.argv.slice(2).filter((a) => a !== "--");
-  // Schemathesis keeps its example database in its working directory: run it in .cache too.
-  const r = spawnSync(st, ["run", `${base}${DISCOVERY_PATHS.openapi}`, "--url", base, "-H", `Authorization: ${LOCALDEV_SCHEME} fuzz`, ...ST_OPTIONS, ...extra], { stdio: "inherit", cwd: dirname(venv) });
-  status = r.status ?? 1;
+  // Two passes: each operation alone, then chains of calls along the OpenAPI links, with its own
+  // settings (stateful.toml). Schemathesis keeps its example database in its working directory:
+  // run it in .cache too.
+  for (const pass of PASSES) {
+    const r = spawnSync(st, [...pass.config, "run", `${base}${DISCOVERY_PATHS.openapi}`, "--url", base, "-H", `Authorization: ${LOCALDEV_SCHEME} fuzz`, ...ST_OPTIONS, "--phases", pass.phases, ...extra], { stdio: "inherit", cwd: dirname(venv) });
+    status = r.status ?? 1;
+    if (status !== 0) break;
+  }
 } finally {
   // wrangler dev starts workerd as a child: stop the whole group.
   if (dev.pid !== undefined) process.kill(-dev.pid, "SIGTERM");

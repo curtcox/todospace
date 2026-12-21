@@ -11,8 +11,9 @@ comes from devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md) and th
 
 ```
 spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, CLI, OpenAPI),
-           wire.ts (how a call travels over HTTP: paths, query, body, reserved params), schema
-           helpers, closed sets, errors.json, instance file schema, typed client
+           replies.ts (what each operation answers, as schemas), wire.ts (how a call travels over
+           HTTP: paths, query, body, reserved params), schema helpers, closed sets, errors.json,
+           instance file schema, typed client
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
            runner), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
            vendor behind an adapter), src/durable (one Durable Object per organization),
@@ -62,8 +63,11 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   resource names; use `example.com` and `.test`. The todospace.org instance file is kept by the
   owner outside this repository (PLAN §6.4). `worker/wrangler.jsonc` is local mode only, and
   `cli/test/generic.test.ts` fails on other hosts outside examples and tests.
-- **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
-  in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route
+- **One operation list.** A new capability is an entry in `spec/src/operations.ts`, with its input
+  and reply schemas, plus a handler in `worker/src/ops/`; a handler without its operation, or one
+  answering another type, does not compile. The runner checks every reply against its schema and
+  never sends one the schema does not allow. Declare `links` where a reply's fields feed another
+  operation, so clients and the fuzzer can follow them. Never add a REST-only route
   for something an agent could use. The UI calls operations through `@todospace/spec`'s client,
   like any agent. Handlers are typed from their operation's schema (`HandlerOf<"name">`): never
   cast their input, and don't re-check what the runner guarantees (a principal, unless public).

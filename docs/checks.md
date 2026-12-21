@@ -107,8 +107,11 @@ docs/release.md is the checklist; `pnpm run release:check` runs its automated st
 - Schemathesis runs by `pnpm run fuzz`: a hash-pinned virtualenv in `.cache/fuzz-venv`, rebuilt
   when scripts/fuzz/requirements.txt changes (regenerate it with pip-compile --generate-hashes
   from requirements.in), against `wrangler dev` (the worker package's migrate:local and serve
-  scripts) with throwaway state and a LocalDev credential. Its stateful phase needs OpenAPI links
-  from response schemas, which operations do not declare yet.
+  scripts) with throwaway state and a LocalDev credential. It runs two passes: each operation
+  alone (examples, coverage, fuzzing), then the stateful phase, chains of calls along the OpenAPI
+  links operations declare (^reply-schemas), with scripts/fuzz/stateful.toml pinning
+  ask_for_work's `wait_s` to 0: a chain of long polls took over ten minutes. Every reply is
+  checked against its published schema in both.
 - `pnpm run release:review` (scripts/src/review.ts) lists what changed in scripts/ratchet.json and
   scripts/accepted.json, the suppression comments added, and the boundary configuration
   (.dependency-cruiser.cjs, eslint.config.mjs, scripts/eslint/rules.mjs, scripts/src/dead-refs.ts)
