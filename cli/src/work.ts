@@ -3,7 +3,7 @@
 // runs, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
 // command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
 // was stopped in the middle of rather than failing it.
-import { ASK_LIMITS, ORGANIZATION_FIELD, TodospaceError, WORK_EXIT, list, parts, validate, type ErrorCode, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
+import { ASK_LIMITS, ORGANIZATION_FIELD, WORK_EXIT, isLeaseLost, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
 import { ENV, commandOperation, connect, refusal, requireValid, type GlobalFlag } from "./call.ts";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
@@ -28,7 +28,6 @@ type OutcomeOf<R> = R extends unknown ? Omit<R, "organization" | "lease" | "fenc
 /** What a report says happened, without the lease it is on. */
 export type Outcome = OutcomeOf<Report>;
 
-const LEASE_LOST = "lease_lost" satisfies ErrorCode;
 const FAILED_OTHER = "other" satisfies FailureClass;
 const HOUR_MS = 3_600_000;
 
@@ -51,7 +50,7 @@ function keepAlive(client: TodospaceClient, organization: string, grant: LeaseGr
       (g) => (fence = g.fence),
       (e: unknown) => {
         io.err(`heartbeat: ${refusal(e)}`);
-        if (e instanceof TodospaceError && e.code === LEASE_LOST) lost.abort();
+        if (isLeaseLost(e)) lost.abort();
       },
     );
   }, grant.heartbeat_every_s * 1000);

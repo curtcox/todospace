@@ -18,6 +18,17 @@ export class TodospaceError extends Error {
   }
 }
 
+/** Whether a call was refused because its lease ended or moved on (PLAN §3.3): there is nothing left to report on. */
+export const isLeaseLost = (e: unknown): e is TodospaceError => e instanceof TodospaceError && e.code === ("lease_lost" satisfies ErrorCode);
+
+/** What went wrong, for a person: the message, with the problems the server listed unless it already names them. */
+export function explain(e: unknown): string {
+  if (!(e instanceof TodospaceError)) return e instanceof Error ? e.message : String(e);
+  const problems: unknown = e.body.problems;
+  const listed = Array.isArray(problems) ? problems.filter(isRecord).map((p) => [p.path, p.message].filter((x) => typeof x === "string").join(" ")).join("; ") : "";
+  return listed && !e.message.includes(listed) ? `${e.message} (${listed})` : e.message;
+}
+
 export interface ClientOptions {
   baseUrl: string;
   /** Extra headers per request (auth). May depend on the method and URL, as DPoP proofs do. */

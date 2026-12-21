@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -122,12 +122,8 @@ export async function callCommand(op: Operation, argv: readonly string[], io: Io
   }
 }
 
-/** What went wrong, in a line: the server's code, message and any problems. */
-export function refusal(e: unknown): string {
-  if (!(e instanceof TodospaceError)) return e instanceof Error ? e.message : String(e);
-  const problems = Array.isArray(e.body.problems) ? e.body.problems.filter(isRecord).map((p) => `${String(p.path)} ${String(p.message)}`) : [];
-  return `${e.code}: ${e.message}${problems.length ? ` (${problems.join("; ")})` : ""}`;
-}
+/** What went wrong, in a line, after the server's code if it refused. */
+export const refusal = (e: unknown): string => (e instanceof TodospaceError ? `${e.code}: ${explain(e)}` : explain(e));
 
 /** Help for one operation: what it does, and its flags. */
 export function operationHelp(op: Operation): string[] {

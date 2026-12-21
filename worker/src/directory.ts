@@ -7,11 +7,10 @@ import type { Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
 import { newId, randomDigits } from "./ids.ts";
+import { iso } from "./time.ts";
 
 /** Who joins: the parts of a principal a membership keeps. */
 export type Joiner = Pick<Principal, "id" | "kind" | "displayName">;
-
-const iso = (ms: number) => new Date(ms).toISOString();
 
 /** Roles as the tables keep them: sorted and comma-joined. */
 const joinRoles = (roles: readonly Role[]): string => [...new Set(roles)].sort().join(",");

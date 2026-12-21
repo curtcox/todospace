@@ -1,29 +1,19 @@
 // report_done and report_needed inside the organization's object (worker/src/org/report.ts) and
 // through the app: outcomes, decomposition, late reports, dry runs and idempotent retries.
-import { SELF, env, runInDurableObject } from "cloudflare:test";
+import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { IDEMPOTENCY_HEADER, LEASE_POLICY_DEFAULTS, type InputOf, type OrgOperationName } from "@todospace/spec";
-import type { OrgDO } from "../../src/durable/organization.ts";
-import type { Env } from "../../src/env.ts";
+import { IDEMPOTENCY_HEADER, LEASE_POLICY_DEFAULTS, type OrgOperationName } from "@todospace/spec";
 import { withMembers } from "../members.ts";
-import { OrgDb } from "../../src/org/db.ts";
 import { checkGraph } from "../../src/org/graph.ts";
 import { onAlarm } from "../../src/org/ops.ts";
 import { REPLAY_TTL_MS } from "../../src/replay.ts";
-import { parseReply } from "./replies.ts";
+import { inOrg, newOrg, parseReply, run, type Body } from "./harness.ts";
 
-const orgs = (env as unknown as Env).ORG;
-const newOrg = () => `org_${crypto.randomUUID()}`;
-const stubOf = (org: string) => orgs.get(orgs.idFromName(org));
-const inOrg = <T>(org: string, f: (db: OrgDb) => T): Promise<T> => runInDurableObject(stubOf(org), (_o: OrgDO, state) => f(new OrgDb(state.storage.sql)));
-
-/** An operation's input without the organization, kept per variant of a tagged input. */
-type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends unknown ? Omit<I, "organization"> : never) : never;
 type Reply = { ok: boolean; value: Record<string, any>; code?: string; kept?: boolean };
 
 /** Call an operation on the organization's object as the given worker. */
 async function call<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number } = {}): Promise<Reply> {
-  const r = await stubOf(org).run(name, { org, actor, now: opts.now ?? Date.now() }, { organization: org, ...body }, opts.dryRun ?? false);
+  const r = await run(org, actor, name, body, opts);
   if (!r.ok) return { ok: false, value: JSON.parse(r.error.detail_json) as Record<string, any>, code: r.error.code, kept: r.kept === true };
   return { ok: true, value: parseReply(name, r.json) as Record<string, any> };
 }
@@ -188,11 +178,11 @@ describe("reports through the app", () => {
 
   it("keeps a reply for a day, then drops it; refusals and dry runs are not kept", async () => {
     const org = newOrg();
-    const send = (key: string, title: string, now: number, dryRun = false) => stubOf(org).run("report_needed", { org, actor: "ana", now }, { organization: org, tasks: [{ title }] }, dryRun, { key, hash: title });
+    const send = (key: string, title: string, now: number, dryRun = false) => run(org, "ana", "report_needed", { tasks: [{ title }] }, { now, dryRun, keyed: { key, hash: title } });
     const kept = () => inOrg(org, (db) => db.all<{ key: string }>("SELECT key FROM replies ORDER BY key").map((r) => r.key));
     const start = Date.now();
     await send("dry", "A", start, true);
-    const refused = await stubOf(org).run("report_needed", { org, actor: "ana", now: start }, { organization: org, tasks: [{ title: "A", after: ["nope"] }] }, false, { key: "refused", hash: "A" });
+    const refused = await run(org, "ana", "report_needed", { tasks: [{ title: "A", after: ["nope"] }] }, { now: start, keyed: { key: "refused", hash: "A" } });
     expect(refused.ok).toBe(false);
     expect(await kept()).toEqual([]);
 

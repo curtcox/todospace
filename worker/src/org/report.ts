@@ -1,6 +1,7 @@
 // Reports inside the organization (PLAN §3.3, §3.4): a worker reports its leased task done,
 // decomposed or failed; anyone with the scope reports work that needs doing.
 import type { InputOf, ReplyOf, ReportDoneReply } from "@todospace/spec";
+import { isoOrNull } from "../time.ts";
 import { Kept } from "./answers.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { decompose, finishTask, insertTasks, newTaskFrom } from "./graph.ts";
@@ -33,7 +34,7 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
     case "failed": {
       const notBefore = reopen(db, call, lease.task_id, { backoff: true });
       db.event(call, "task.failed", lease.task_id, { lease: lease.id, class: i.failure.class });
-      return { outcome: "failed", task: lease.task_id, not_before: notBefore === null ? null : new Date(notBefore).toISOString() };
+      return { outcome: "failed", task: lease.task_id, not_before: isoOrNull(notBefore) };
     }
   }
 }

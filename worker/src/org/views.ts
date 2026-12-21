@@ -3,6 +3,7 @@
 import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
+import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
 
@@ -41,8 +42,6 @@ const VIEW_SQL: Record<OpenView, string> = {
 /** VIEW_SQL at a time: the time is an integer the code computes, never caller text, so it is written in. */
 const viewSql = (view: OpenView, now: number) => VIEW_SQL[view].replaceAll(":now", String(Math.floor(now)));
 
-const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
-
 const stringList = (json: string): string[] => {
   const v: unknown = JSON.parse(json);
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -60,12 +59,12 @@ function toView(r: TaskRow, now: number): TaskView {
     importance: r.importance,
     tags: stringList(r.tags_json),
     est: r.est_p50_h === null ? null : { p50_h: r.est_p50_h, p90_h: r.est_p90_h },
-    not_before: iso(r.not_before),
+    not_before: isoOrNull(r.not_before),
     parent: r.parent,
     related_to: r.related_to,
     attempts: r.attempts,
     reported_by: r.reported_by,
-    created_at: new Date(r.created_at).toISOString(),
+    created_at: iso(r.created_at),
   };
 }
 
@@ -114,6 +113,6 @@ export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
     by_state: TASK_STATES.map((state) => ({ state, count: byState.get(state) ?? 0 })),
     open: { ready: open?.ready ?? 0, blocked: open?.blocked ?? 0, later: open?.later ?? 0 },
     by_queue,
-    leases: leases.map((l) => ({ id: l.id, task: l.task, title: l.title, worker: l.worker, issued_at: new Date(l.issued_at).toISOString(), heartbeat_at: new Date(l.heartbeat_at).toISOString(), expires_at: new Date(l.expires_at).toISOString() })),
+    leases: leases.map((l) => ({ id: l.id, task: l.task, title: l.title, worker: l.worker, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) })),
   };
 }

@@ -1,17 +1,13 @@
 // The worker console (PLAN §8.1): ask for work, keep the leases you hold alive, report what
 // happened, and report new work. Every action is one operation, called as any client would.
 import { useSignal } from "@preact/signals";
-import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, TodospaceError, list, parts, type ErrorCode, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
+import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
-import { errorText, num, present, reasonText, relative } from "./forms.ts";
+import { attempt, errorText, num, present, reasonText, relative, type Say } from "./forms.ts";
 import { client, org } from "./session.ts";
 
-/** A lease that ended or moved on (PLAN §3.3): the console drops it. */
-const LEASE_LOST = "lease_lost" satisfies ErrorCode;
-
 type Held = { lease: LeaseGrant; task: TaskView };
-type Say = (text: string) => void;
 
 export function Work() {
   const held = useSignal<Held[]>([]);
@@ -20,11 +16,9 @@ export function Work() {
     said.value = text;
   };
   const reload = async () => {
-    try {
+    await attempt(say, async () => {
       held.value = (await client.value.call("list_my_leases", { organization: org.value })).leases;
-    } catch (e) {
-      say(errorText(e));
-    }
+    });
   };
   useEffect(() => {
     void reload();
@@ -56,7 +50,7 @@ function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
     asking.value = true;
     say(wait.value ? `Waiting up to ${String(ASK_LIMITS.max_wait_s)} s for work…` : "Asking…");
     const status = present({ capabilities: list(capabilities.value), max_tasks: num(maxTasks.value) });
-    try {
+    await attempt(say, async () => {
       const reply = await client.value.call("ask_for_work", {
         organization: org.value,
         ...present({ queues: list(queues.value) }),
@@ -69,11 +63,8 @@ function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
       } else {
         say(`${reasonText(reply.reason)} Try again in ${String(reply.retry_after_s)} s.`);
       }
-    } catch (err) {
-      say(errorText(err));
-    } finally {
-      asking.value = false;
-    }
+    });
+    asking.value = false;
   };
 
   return (
@@ -111,7 +102,7 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
         grant.value = await client.value.call("heartbeat", { organization: org.value, lease: grant.value.id, fence: grant.value.fence });
       } catch (e) {
         say(`“${task.title}”: ${errorText(e)}`);
-        if (e instanceof TodospaceError && e.code === LEASE_LOST) await onEnd();
+        if (isLeaseLost(e)) await onEnd();
       }
     };
     const beats = setInterval(() => void beat(), grant.value.heartbeat_every_s * 1000);
@@ -122,15 +113,12 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
     };
   }, [grant.value.id]);
 
-  const release = async () => {
-    try {
+  const release = () =>
+    attempt(say, async () => {
       await client.value.call("release", call);
       say(`Gave back “${task.title}”.`);
       await onEnd();
-    } catch (e) {
-      say(errorText(e));
-    }
-  };
+    });
 
   return (
     <article class="panel lease">
@@ -178,7 +166,7 @@ function Report({ call, title, onEnd, say, children }: { call: LeaseCall; title:
     try {
       say(reportText(await client.value.call("report_done", input()), title));
     } catch (err) {
-      say(err instanceof TodospaceError && err.code === LEASE_LOST ? `${errorText(err)} Your report is kept for review.` : errorText(err));
+      say(isLeaseLost(err) ? `${errorText(err)} Your report is kept for review.` : errorText(err));
     }
     await onEnd();
   };
@@ -264,15 +252,13 @@ function ReportNew({ say }: { say: Say }) {
       title: title.value.trim(),
       ...present({ body: body.value, queue: queue.value.trim(), needs: list(needs.value), importance: num(importance.value), after: list(after.value) }),
     };
-    try {
+    await attempt(say, async () => {
       const reply = await client.value.call("report_needed", { organization: org.value, tasks: [task] });
       say(`Reported “${task.title}” (${reply.created.map((c) => c.id).join(", ")}).`);
       // Every field starts over, so the next task does not quietly inherit this one's queue or needs.
       title.value = body.value = queue.value = needs.value = after.value = "";
       importance.value = String(IMPORTANCE.default);
-    } catch (err) {
-      say(errorText(err));
-    }
+    });
   };
 
   return (

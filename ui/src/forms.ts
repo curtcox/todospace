@@ -1,7 +1,6 @@
 // Turning what people type into operation input, and replies into words. Pure, so it is tested
 // without a browser (ui/test/forms.test.ts).
-import { TodospaceError, isRecord, keysOf, type TryAgainReason } from "@todospace/spec";
-
+import { TodospaceError, explain, keysOf, type TryAgainReason } from "@todospace/spec";
 
 /** A number field: undefined when empty or not a number, so the field is left out. */
 export function num(text: string): number | undefined {
@@ -20,7 +19,6 @@ export function present<T extends object>(o: T): Partial<T> {
   return out;
 }
 
-
 const REASONS: Record<TryAgainReason, string> = {
   no_ready_work: "Nothing is ready for you right now.",
   no_matching_capability: "There is ready work, but it needs capabilities you did not offer.",
@@ -31,19 +29,19 @@ const REASONS: Record<TryAgainReason, string> = {
 };
 export const reasonText = (r: TryAgainReason): string => REASONS[r];
 
-/** What went wrong, in a sentence a person can act on. */
-export function errorText(e: unknown): string {
-  if (e instanceof TodospaceError) {
-    const problems: unknown = e.body.problems;
-    const detail = Array.isArray(problems)
-      ? problems
-          .filter(isRecord)
-          .map((p) => `${typeof p.path === "string" ? p.path : ""} ${typeof p.message === "string" ? p.message : ""}`.trim())
-          .join("; ")
-      : "";
-    return `${e.message}${detail && !e.message.includes(detail) ? ` (${detail})` : ""} [${String(e.code)}]`;
+/** What went wrong, in a sentence a person can act on, with the server's code if it refused. */
+export const errorText = (e: unknown): string => (e instanceof TodospaceError ? `${explain(e)} [${e.code}]` : explain(e));
+
+/** Shows a message on the page. */
+export type Say = (text: string) => void;
+
+/** Do something, and say what went wrong if it did. */
+export async function attempt(say: Say, what: () => Promise<void>): Promise<void> {
+  try {
+    await what();
+  } catch (e) {
+    say(errorText(e));
   }
-  return e instanceof Error ? e.message : String(e);
 }
 
 /** "in 4 min", "2 h ago", "just now". */

@@ -1,40 +1,17 @@
 // ask_for_work inside the organization's object (worker/src/org/work.ts) and through the app:
 // leases issued and resumed, WIP limits, capabilities, and the long poll.
-import { SELF, env, runInDurableObject } from "cloudflare:test";
+import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { ASK_LIMITS, type InputOf } from "@todospace/spec";
-import type { OrgDO } from "../../src/durable/organization.ts";
-import type { Env } from "../../src/env.ts";
+import { ASK_LIMITS } from "@todospace/spec";
 import { withMembers } from "../members.ts";
-import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { insertTasks, type NewTask } from "../../src/org/graph.ts";
 import { issueLease } from "../../src/org/leases.ts";
-import { ensureOrganization } from "../../src/org/ops.ts";
 import { myLeases } from "../../src/org/views.ts";
 import { askForWork } from "../../src/org/work.ts";
-import { parseReply } from "./replies.ts";
+import { inOrg, newOrg, reply, stubOf, type Body } from "./harness.ts";
 
-const orgs = (env as unknown as Env).ORG;
-const newOrg = () => `org_${crypto.randomUUID()}`;
-const stubOf = (org: string) => orgs.get(orgs.idFromName(org));
-
-async function inOrg<T>(org: string, f: (db: OrgDb, call: OrgCall) => T): Promise<T> {
-  return runInDurableObject(stubOf(org), (_o: OrgDO, state) => {
-    const db = new OrgDb(state.storage.sql);
-    const call = { org, actor: "ana", now: Date.now() };
-    ensureOrganization(db, call);
-    return f(db, call);
-  });
-}
-
+const ask = (org: string, actor: string, input: Body<"ask_for_work"> = {}): Promise<Record<string, unknown>> => reply(org, actor, "ask_for_work", input);
 const seed = (org: string, tasks: NewTask[]) => inOrg(org, (db, call) => insertTasks(db, call, tasks));
-
-type Ask = Omit<InputOf<"ask_for_work">, "organization">;
-async function ask(org: string, actor: string, input: Ask = {}): Promise<Record<string, unknown>> {
-  const reply = await stubOf(org).run("ask_for_work", { org, actor, now: Date.now() }, { organization: org, ...input }, false);
-  if (!reply.ok) throw new Error(reply.error.message);
-  return parseReply("ask_for_work", reply.json);
-}
 
 describe("ask_for_work", () => {
   it("leases the most important ready task, then gives it back while the worker is at its limit", async () => {

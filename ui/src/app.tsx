@@ -79,11 +79,11 @@ function Signed() {
         <section class="panel">
           <h1>This needs done and what can I do?</h1>
           <p>
-<PageLink to="/work" />
+            <PageLink to="/work" />
             : ask for a task, report what happened, and report new work.
           </p>
           <p>
-<PageLink to="/manage" />
+            <PageLink to="/manage" />
             : what is outstanding, who holds what, and every task.
           </p>
         </section>

@@ -7,6 +7,7 @@ import { expired, leaseTerms, refuseLease, retryDelay_s, type LeaseTerms } from 
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { newId } from "../ids.ts";
+import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
 
 export interface Lease {
@@ -71,7 +72,7 @@ function terms(db: OrgDb, taskId: string): LeaseTerms {
 const grantOf = (lease: Pick<Lease, "id" | "fence" | "expires_at">, t: LeaseTerms): LeaseGrant => ({
   id: lease.id,
   fence: lease.fence,
-  expires_at: new Date(lease.expires_at).toISOString(),
+  expires_at: iso(lease.expires_at),
   heartbeat_every_s: t.heartbeat_every_s,
 });
 

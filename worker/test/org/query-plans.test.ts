@@ -3,19 +3,13 @@
 // its matches to return a page. Scanning tasks_ready is allowed: it holds only the ready tasks. A workload
 // that calls each operation, with each filter, records the queries; a new query that scans fails
 // here, so an index is added with the query that needs it.
-import { env, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { OPEN_VIEWS, TASK_STATES, type InputOf, type OrgOperationName } from "@todospace/spec";
-import type { OrgDO } from "../../src/durable/organization.ts";
-import type { Env } from "../../src/env.ts";
+import { OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { nextExpiry } from "../../src/org/leases.ts";
 import { answer, ensureOrganization, onAlarm } from "../../src/org/ops.ts";
-
-const orgs = (env as unknown as Env).ORG;
-
-/** An operation's input without the organization, kept per variant of a tagged input. */
-type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends unknown ? Omit<I, "organization"> : never) : never;
+import { stubOf, type Body } from "./harness.ts";
 
 /** Queries that read every row of a table, and why that is what they are for. */
 const WHOLE_TABLE: Record<string, string> = {
@@ -40,7 +34,7 @@ class RecordingDb extends OrgDb {
 
 describe("query plans", () => {
   it("no operation scans a whole table, except where listed", async () => {
-    await runInDurableObject(orgs.get(orgs.idFromName("org_plans")), (_o: OrgDO, state) => {
+    await runInDurableObject(stubOf("org_plans"), (_o, state) => {
       const db = new RecordingDb(state.storage.sql);
       let now = Date.now();
       const call = (actor: string): OrgCall => ({ org: "org_plans", actor, now: (now += 1000) });

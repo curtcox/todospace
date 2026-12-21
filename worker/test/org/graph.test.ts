@@ -1,26 +1,13 @@
 // The OrgDO's incremental readiness (worker/src/org/graph.ts) against the pure definition
 // (worker/src/analysis/readiness.ts), through the full graph check.
-import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { OrgDO } from "../../src/durable/organization.ts";
-import type { Env } from "../../src/env.ts";
 import { readiness } from "../../src/analysis/readiness.ts";
-import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { checkGraph, decompose, finishTask, insertTasks, snapshot } from "../../src/org/graph.ts";
-
-const orgs = (env as unknown as Env).ORG;
-
-/** Run against a fresh organization, inside one transaction as the object runs every call. */
-async function inOrg(f: (db: OrgDb, call: OrgCall, tx: <T>(g: () => T) => T) => void): Promise<void> {
-  const org = `org_${crypto.randomUUID()}`;
-  await runInDurableObject(orgs.get(orgs.idFromName(org)), (_o: OrgDO, state) => {
-    f(new OrgDb(state.storage.sql), { org, actor: "ana", now: 1_000 }, (g) => state.storage.transactionSync(g));
-  });
-}
+import { inOrg, newOrg } from "./harness.ts";
 
 describe("inserting tasks", () => {
   it("counts unmet prerequisites, by key or id, and keeps them as tasks finish", async () => {
-    await inOrg((db, call) => {
+    await inOrg(newOrg(), (db, call) => {
       const [a, b] = insertTasks(db, call, [{ key: "a", title: "A", after: ["b"] }, { key: "b", title: "B" }]);
       const [c] = insertTasks(db, call, [{ title: "C", after: [a ?? "", b ?? ""] }]);
       expect(readiness(snapshot(db), call.now).views).toEqual({ [a ?? ""]: "blocked", [b ?? ""]: "ready", [c ?? ""]: "blocked" });
@@ -33,7 +20,7 @@ describe("inserting tasks", () => {
   });
 
   it("refuses unknown references and repeated keys", async () => {
-    await inOrg((db, call) => {
+    await inOrg(newOrg(), (db, call) => {
       expect(() => insertTasks(db, call, [{ title: "A", after: ["tsk_nope"] }])).toThrow(/no task or key tsk_nope/);
       expect(() => insertTasks(db, call, [{ key: "k", title: "A" }, { key: "k", title: "B" }])).toThrow(/used twice/);
       expect(() => insertTasks(db, call, [{ title: "A", parent: "tsk_nope" }])).toThrow(/no task tsk_nope/);
@@ -41,14 +28,14 @@ describe("inserting tasks", () => {
   });
 
   it("refuses a cycle, and the transaction leaves nothing behind", async () => {
-    await inOrg((db, call, tx) => {
-      expect(() => tx(() => insertTasks(db, call, [{ key: "a", title: "A", after: ["b"] }, { key: "b", title: "B", after: ["a"] }]))).toThrow(/wait for itself/);
+    await inOrg(newOrg(), (db, call, { storage }) => {
+      expect(() => storage.transactionSync(() => insertTasks(db, call, [{ key: "a", title: "A", after: ["b"] }, { key: "b", title: "B", after: ["a"] }]))).toThrow(/wait for itself/);
       expect(snapshot(db).tasks).toEqual([]);
     });
   });
 
   it("refuses parts under a task that is not decomposed", async () => {
-    await inOrg((db, call) => {
+    await inOrg(newOrg(), (db, call) => {
       const [p] = insertTasks(db, call, [{ title: "P" }]);
       expect(() => insertTasks(db, call, [{ title: "part", parent: p ?? "" }])).toThrow(/parent_not_decomposed|decomposed task/);
     });
@@ -57,7 +44,7 @@ describe("inserting tasks", () => {
 
 describe("decomposition", () => {
   it("makes the parent wait for its parts, which inherit its prerequisites, and rolls it up when they finish", async () => {
-    await inOrg((db, call) => {
+    await inOrg(newOrg(), (db, call) => {
       const [p, x] = insertTasks(db, call, [{ key: "p", title: "P" }, { title: "X", after: ["p"] }]);
       const [q, r] = decompose(db, call, p ?? "", [{ key: "q", title: "Q" }, { title: "R", after: ["q"] }]);
       expect(readiness(snapshot(db), call.now).views).toEqual({ [x ?? ""]: "blocked", [q ?? ""]: "ready", [r ?? ""]: "blocked" });
@@ -71,7 +58,7 @@ describe("decomposition", () => {
   });
 
   it("refuses a part that would wait for its own parent", async () => {
-    await inOrg((db, call) => {
+    await inOrg(newOrg(), (db, call) => {
       const [p] = insertTasks(db, call, [{ title: "P" }]);
       expect(() => decompose(db, call, p ?? "", [{ title: "Q", after: [p ?? ""] }])).toThrow(/wait for itself/);
     });
@@ -80,7 +67,7 @@ describe("decomposition", () => {
 
 describe("the full graph check", () => {
   it("agrees with the incremental counts through a long random history", async () => {
-    await inOrg((db, call) => {
+    await inOrg(newOrg(), (db, call) => {
       let seed = 7;
       const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
       const pick = <T>(xs: readonly T[]): T | undefined => xs[Math.floor(random() * xs.length)];

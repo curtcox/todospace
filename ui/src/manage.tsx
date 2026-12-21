@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
-import { errorText, present, relative } from "./forms.ts";
+import { attempt, present, relative, type Say } from "./forms.ts";
 import { client, org } from "./session.ts";
 
 const REFRESH_MS = 15_000;
@@ -12,16 +12,17 @@ type Listed = ReplyOf<"list_tasks">["tasks"][number];
 export function Manage() {
   const outstanding = useSignal<Outstanding | null>(null);
   const said = useSignal("");
+  const say: Say = (text) => {
+    said.value = text;
+  };
   const now = useSignal(Date.now());
 
   const load = async () => {
-    try {
+    await attempt(say, async () => {
       outstanding.value = await client.value.call("get_outstanding", { organization: org.value });
       now.value = Date.now();
-      said.value = "";
-    } catch (e) {
-      said.value = errorText(e);
-    }
+      say("");
+    });
   };
   useEffect(() => {
     void load();
@@ -126,9 +127,12 @@ function Tasks() {
   const tasks = useSignal<Listed[]>([]);
   const next = useSignal<string | null>(null);
   const said = useSignal("");
+  const say: Say = (text) => {
+    said.value = text;
+  };
 
   const load = async (after?: string) => {
-    try {
+    await attempt(say, async () => {
       const reply = await client.value.call("list_tasks", {
         organization: org.value,
         limit: LIST_LIMITS.default,
@@ -141,10 +145,8 @@ function Tasks() {
       });
       tasks.value = after ? [...tasks.value, ...reply.tasks] : reply.tasks;
       next.value = reply.next;
-      said.value = "";
-    } catch (e) {
-      said.value = errorText(e);
-    }
+      say("");
+    });
   };
   useEffect(() => {
     void load();

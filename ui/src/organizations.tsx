@@ -2,13 +2,16 @@
 // invitation's code lets you join.
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import { errorText } from "./forms.ts";
+import { attempt, type Say } from "./forms.ts";
 import { choose, client, loadOrganizations, organizations } from "./session.ts";
 
 export function Organizations() {
   const said = useSignal("");
+  const say: Say = (text) => {
+    said.value = text;
+  };
   useEffect(() => {
-    void loadOrganizations().then((e) => (said.value = e ?? ""));
+    void loadOrganizations().then((e) => say(e ?? ""));
   }, []);
   return (
     <>
@@ -32,21 +35,17 @@ export function Organizations() {
         )}
       </section>
       {said.value && <p class="said" role="status">{said.value}</p>}
-      <Create say={(t) => (said.value = t)} />
-      <Join say={(t) => (said.value = t)} />
+      <Create say={say} />
+      <Join say={say} />
     </>
   );
 }
 
-function Create({ say }: { say: (text: string) => void }) {
+function Create({ say }: { say: Say }) {
   const name = useSignal("");
   const create = async (e: Event) => {
     e.preventDefault();
-    try {
-      choose(await client.value.call("create_organization", { name: name.value.trim() }));
-    } catch (err) {
-      say(errorText(err));
-    }
+    await attempt(say, async () => choose(await client.value.call("create_organization", { name: name.value.trim() })));
   };
   return (
     <form class="panel" onSubmit={create}>
@@ -61,15 +60,11 @@ function Create({ say }: { say: (text: string) => void }) {
   );
 }
 
-function Join({ say }: { say: (text: string) => void }) {
+function Join({ say }: { say: Say }) {
   const code = useSignal("");
   const join = async (e: Event) => {
     e.preventDefault();
-    try {
-      choose(await client.value.call("accept_invitation", { code: code.value.trim() }));
-    } catch (err) {
-      say(errorText(err));
-    }
+    await attempt(say, async () => choose(await client.value.call("accept_invitation", { code: code.value.trim() })));
   };
   return (
     <form class="panel" onSubmit={join}>

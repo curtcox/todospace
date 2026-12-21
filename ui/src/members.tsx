@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import { INVITATION_LIMITS, ROLES, type Member, type ReplyOf, type Role } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
-import { errorText, relative } from "./forms.ts";
+import { attempt, relative, type Say } from "./forms.ts";
 import { client, me, org } from "./session.ts";
 
 type Invitation = ReplyOf<"invite_member">;
@@ -16,22 +16,19 @@ export function Members() {
   const members = useSignal<Member[]>([]);
   const invitations = useSignal<OpenInvitation[]>([]);
   const said = useSignal("");
+  const say: Say = (text) => {
+    said.value = text;
+  };
   const load = async () => {
-    try {
+    await attempt(say, async () => {
       const [m, i] = await Promise.all([client.value.call("list_members", { organization: org.value }), client.value.call("list_invitations", { organization: org.value })]);
       members.value = m.members;
       invitations.value = i.invitations;
-    } catch (e) {
-      said.value = errorText(e);
-    }
+    });
   };
   /** Run a change, say what went wrong if it did, and show the list as it now is. */
   const change = async (what: () => Promise<string>) => {
-    try {
-      said.value = await what();
-    } catch (e) {
-      said.value = errorText(e);
-    }
+    await attempt(say, async () => say(await what()));
     await load();
   };
   useEffect(() => {
@@ -40,7 +37,7 @@ export function Members() {
   const now = Date.now();
   return (
     <>
-      <Invite onInvite={load} say={(t) => (said.value = t)} />
+      <Invite onInvite={load} say={say} />
       {said.value && <p class="said" role="status">{said.value}</p>}
       <section class="panel">
         <h2>Open invitations</h2>
@@ -162,19 +159,17 @@ function MemberRow({ member: m, you, now, change }: { member: Member; you: boole
   );
 }
 
-function Invite({ onInvite, say }: { onInvite: () => Promise<void>; say: (text: string) => void }) {
+function Invite({ onInvite, say }: { onInvite: () => Promise<void>; say: Say }) {
   const roles = useSignal<Role[]>(["worker"]);
   const hours = useSignal(String(INVITATION_LIMITS.default_h));
   const made = useSignal<Invitation | null>(null);
   const invite = async (e: Event) => {
     e.preventDefault();
-    try {
+    await attempt(say, async () => {
       made.value = await client.value.call("invite_member", { organization: org.value, roles: roles.value, expires_in_h: Number(hours.value) });
       say("");
       await onInvite();
-    } catch (err) {
-      say(errorText(err));
-    }
+    });
   };
   return (
     <form class="panel" onSubmit={invite}>

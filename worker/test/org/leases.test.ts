@@ -1,28 +1,14 @@
 // Leases inside the organization's object (worker/src/org/leases.ts): fences, heartbeats, release,
 // expiry by the object's alarm, and the same operations through the app.
-import { SELF, env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { SELF, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { LEASE_POLICY_DEFAULTS } from "@todospace/spec";
-import type { OrgDO } from "../../src/durable/organization.ts";
-import type { Env } from "../../src/env.ts";
 import { withMembers } from "../members.ts";
-import { OrgDb, type OrgCall } from "../../src/org/db.ts";
+import type { OrgDb } from "../../src/org/db.ts";
 import { insertTasks } from "../../src/org/graph.ts";
 import { expireLeases, findLease, heartbeat, issueLease, releaseLease } from "../../src/org/leases.ts";
-import { ensureOrganization, onAlarm } from "../../src/org/ops.ts";
-
-const orgs = (env as unknown as Env).ORG;
-const newOrg = () => `org_${crypto.randomUUID()}`;
-const stubOf = (org: string) => orgs.get(orgs.idFromName(org));
-
-async function inOrg<T>(org: string, f: (db: OrgDb, call: OrgCall) => T): Promise<T> {
-  return runInDurableObject(stubOf(org), (_o: OrgDO, state) => {
-    const db = new OrgDb(state.storage.sql);
-    const call = { org, actor: "ana", now: 1_000_000 };
-    ensureOrganization(db, call);
-    return f(db, call);
-  });
-}
+import { onAlarm } from "../../src/org/ops.ts";
+import { inOrg, newOrg, stubOf } from "./harness.ts";
 
 const taskRow = (db: OrgDb, id: string) => db.one<{ state: string; fence: number; attempts: number; not_before: number | null }>("SELECT state, fence, attempts, not_before FROM tasks WHERE id = ?", id);
 const eventTypes = (db: OrgDb) => db.all<{ type: string }>("SELECT type FROM events ORDER BY seq").map((e) => e.type);
@@ -93,12 +79,12 @@ describe("leases", () => {
     // The object sets its alarm after each call: make one (a refused heartbeat changes nothing).
     const reply = await stubOf(org).run("heartbeat", { org, actor: "bo", now: Date.now() }, { organization: org, lease: g.id, fence: 1 }, false);
     expect(reply).toMatchObject({ ok: false, error: { code: "forbidden" } });
-    expect(await runInDurableObject(stubOf(org), (_o: OrgDO, state) => state.storage.getAlarm())).toBe(Date.parse(g.expires_at));
+    expect(await runInDurableObject(stubOf(org), (_o, state) => state.storage.getAlarm())).toBe(Date.parse(g.expires_at));
 
     // Run early, the alarm expires nothing and sets itself again.
     expect(await runDurableObjectAlarm(stubOf(org))).toBe(true);
     await inOrg(org, (db) => expect(findLease(db, g.id)).not.toBeNull());
-    expect(await runInDurableObject(stubOf(org), (_o: OrgDO, state) => state.storage.getAlarm())).toBe(Date.parse(g.expires_at));
+    expect(await runInDurableObject(stubOf(org), (_o, state) => state.storage.getAlarm())).toBe(Date.parse(g.expires_at));
 
     // Run when due, it expires the lease and clears itself.
     await inOrg(org, (db) => onAlarm(db, Date.parse(g.expires_at)));

@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-21
-- **Phase:** 0 (scaffold) and the architecture cleanup done; 1 (core queue) next, with the checks that would have caught the cleanup's issues.
+- **Phase:** 0 to 2 are mostly done (open: queue grants, MCP, WebMCP, the SDK); 3 (identity, money and first deployment) is next. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -155,10 +155,12 @@ copies. Do these before new features.
 - [x] The CLI refuses flags and arguments it does not know ^cli-strict-flags who:claude needs:ts,tests after:cli done:2026-12-21
   `todospace work --capability ts` ignores the typo, `--wait-s soon` means 0, and operation commands ignore stray arguments.
   Done: `todospace work` refuses flags it does not know, stray arguments and an ask its schema does not allow (so --wait-s above the limit is refused, not lowered); operation commands refuse stray arguments. Exit 2, before anything is sent. Tested in cli/test/commands.test.ts.
-- [ ] One harness for the organization's tests ^test-harness who:claude needs:tests after:org-exactly-once
+- [x] One harness for the organization's tests ^test-harness who:claude needs:tests after:org-exactly-once done:2026-12-21
   worker/test/org has five copies of the object lookup and four of inOrg, newOrg or the operation input type.
-- [ ] One copy of small helpers, and docs that describe today ^small-copies who:claude needs:ts,docs after:client-retry
+  Done: worker/test/org/harness.ts has the object lookup, inOrg, the operation input type, and calls that check their replies (from replies.ts, now gone); the seven org tests use it, with nothing tested less.
+- [x] One copy of small helpers, and docs that describe today ^small-copies who:claude needs:ts,docs after:client-retry done:2026-12-21
   ISO times (four ways), LEASE_LOST, a refusal's problems as text (CLI and website), the website's try-and-say blocks. README says nothing is built yet; this file's phase line is out of date.
+  Done: worker/src/time.ts for ISO times; isLeaseLost and explain in spec's client, which the CLI and website both use (the CLI no longer prints a refusal's problems twice); attempt in ui/src/forms.ts for the website's try-and-say blocks. README, AGENTS.md and this file's phase line describe today.
 
 ## Phase 1. Core queue
 

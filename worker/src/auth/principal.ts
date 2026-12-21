@@ -2,7 +2,7 @@ import type { PrincipalKind, Scope } from "@todospace/spec";
 
 /**
  * Who is calling. Scopes are what the credential allows (a DBA grant, or LocalDev headers);
- * organization roles narrow them further once organizations exist (PLAN §7).
+ * the roles a member holds in an organization narrow them further (PLAN §7).
  */
 export interface Principal {
   /** Stable id: `dba:<account>` for DBA, `local:<name>` in local mode. */

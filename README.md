@@ -9,4 +9,7 @@ orders, leases, tracks and monitors the work and alerts managers. Built on Cloud
 - [PLAN.md](PLAN.md): the design, the owner's decisions, the gaps found in the 256t services, and open questions.
 - [TASKS.md](TASKS.md): the work, in Tasklines.
 
-Hosted instance (planned): todospace.org. Status: planning. Nothing is built yet.
+Hosted instance (planned): todospace.org. Status: not deployed yet. In local
+mode the core queue works: organizations and members, asking for and reporting work, the website,
+the REST API and the CLI. [AGENTS.md](AGENTS.md) has the commands (`pnpm install`, then `pnpm dev`);
+sign-in, billing, MCP and the analysis are still to come.
