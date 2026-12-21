@@ -7,7 +7,8 @@ import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
 
-interface TaskRow {
+/** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
+type TaskRow = {
   id: string;
   queue: string;
   title: string;
@@ -25,8 +26,7 @@ interface TaskRow {
   attempts: number;
   reported_by: string;
   created_at: number;
-}
-type Row = TaskRow & Record<string, number | string | null>;
+};
 
 const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, not_before, unmet, parent, related_to, attempts, reported_by, created_at";
 
@@ -69,7 +69,7 @@ function toView(r: TaskRow, now: number): TaskView {
 }
 
 export function taskView(db: OrgDb, id: string, now: number): TaskView {
-  const r = db.one<Row>(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = ?`, id);
+  const r = db.one<TaskRow>(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = ?`, id);
   if (r === undefined) throw new ApiError("not_found", `no task ${id}`);
   return toView(r, now);
 }
@@ -93,7 +93,7 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   if (i.queue !== undefined) filter("queue = ?", i.queue);
   if (i.after !== undefined) filter("id < ?", i.after);
   const limit = i.limit ?? LIST_LIMITS.default;
-  const rows = db.all<Row>(`SELECT ${TASK_COLUMNS} FROM tasks ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`, ...args, limit + 1);
+  const rows = db.all<TaskRow>(`SELECT ${TASK_COLUMNS} FROM tasks ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`, ...args, limit + 1);
   const page = rows.slice(0, limit);
   return { tasks: page.map((r) => ({ ...toView(r, call.now), unmet: r.unmet })), next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
 }

@@ -45,73 +45,87 @@ function storedWalk(db: OrgDb): GraphWalk {
   };
 }
 
+/** A new task with the id it will have. */
+interface Row {
+  id: string;
+  task: NewTask;
+}
+
+/** New ids for the tasks, in order, refusing a key used twice. */
+function identify(call: OrgCall, tasks: readonly NewTask[]): { rows: Row[]; byKey: ReadonlyMap<string, string> } {
+  const byKey = new Map<string, string>();
+  const rows = tasks.map((task) => {
+    const id = newId("task", call.now);
+    if (task.key !== undefined) {
+      if (byKey.has(task.key)) throw new ApiError("validation_failed", `the key ${task.key} is used twice`, { reason: "duplicate_key", key: task.key });
+      byKey.set(task.key, id);
+    }
+    return { id, task };
+  });
+  return { rows, byKey };
+}
+
+/** Parts go only under a decomposed task. */
+function requireDecomposed(db: OrgDb, parent: string): void {
+  const row = db.one<{ state: TaskState }>("SELECT state FROM tasks WHERE id = ?", parent);
+  if (row === undefined) throw new ApiError("not_found", `parent: no task ${parent}`, { reason: "unknown_task", ref: parent });
+  if (row.state !== "decomposed") throw new ApiError("conflict", `parts go under a decomposed task; ${parent} is ${row.state}`, { reason: "parent_not_decomposed" });
+}
+
+/** One task's row, open, its unmet count still to be worked out. */
+function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Row): void {
+  db.run(
+    `INSERT INTO tasks (id, queue, title, body, state, needs, importance, value_curve_json, not_before, est_p50_h, est_p90_h,
+                        parent, related_to, tags_json, reported_by, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    t.queue ?? DEFAULT_QUEUE,
+    t.title,
+    t.body ?? "",
+    capabilitySignature(t.needs ?? []),
+    t.importance ?? IMPORTANCE.default,
+    JSON.stringify(t.value_curve ?? DEFAULT_VALUE_CURVE),
+    t.not_before ?? null,
+    t.est?.p50 ?? null,
+    t.est?.p90 ?? null,
+    t.parent ?? null,
+    t.related_to ?? null,
+    JSON.stringify(t.tags ?? []),
+    call.actor,
+    call.now,
+    call.now,
+  );
+}
+
+/** A part inherits everything its parent waits for, own or inherited (PLAN §5.2), and its parent waits for it. */
+function joinParent(db: OrgDb, id: string, parent: string): void {
+  db.run("INSERT OR IGNORE INTO edges (task_id, after_id, kind, via) SELECT ?, after_id, kind, COALESCE(via, ?) FROM edges WHERE task_id = ?", id, parent, parent);
+  db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", parent);
+}
+
 /** Insert tasks, all open, with their edges. Returns each new task's id, in order. */
 export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): string[] {
-  const byKey = new Map<string, string>();
-  const ids = tasks.map((t) => {
-    const id = newId("task", call.now);
-    if (t.key !== undefined) {
-      if (byKey.has(t.key)) throw new ApiError("validation_failed", `the key ${t.key} is used twice`, { reason: "duplicate_key", key: t.key });
-      byKey.set(t.key, id);
-    }
-    return id;
-  });
-  const exists = (id: string) => db.one("SELECT 1 AS x FROM tasks WHERE id = ?", id) !== undefined;
-  const resolve = (ref: string, field: string) => {
-    const id = byKey.get(ref) ?? (exists(ref) ? ref : undefined);
+  const { rows, byKey } = identify(call, tasks);
+  const resolve = (ref: string, field: string): string => {
+    const id = byKey.get(ref) ?? db.one<{ id: string }>("SELECT id FROM tasks WHERE id = ?", ref)?.id;
     if (id === undefined) throw new ApiError("not_found", `${field}: no task or key ${ref}`, { reason: "unknown_task", ref });
     return id;
   };
 
   const declared: (readonly [string, string])[] = [];
-  tasks.forEach((t, i) => {
-    const id = ids[i] ?? "";
-    if (t.parent !== undefined) {
-      const parent = db.one<{ state: TaskState }>("SELECT state FROM tasks WHERE id = ?", t.parent);
-      if (parent === undefined) throw new ApiError("not_found", `parent: no task ${t.parent}`, { reason: "unknown_task", ref: t.parent });
-      if (parent.state !== "decomposed") throw new ApiError("conflict", `parts go under a decomposed task; ${t.parent} is ${parent.state}`, { reason: "parent_not_decomposed" });
-    }
-    db.run(
-      `INSERT INTO tasks (id, queue, title, body, state, needs, importance, value_curve_json, not_before, est_p50_h, est_p90_h,
-                          parent, related_to, tags_json, reported_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      id,
-      t.queue ?? DEFAULT_QUEUE,
-      t.title,
-      t.body ?? "",
-      capabilitySignature(t.needs ?? []),
-      t.importance ?? IMPORTANCE.default,
-      JSON.stringify(t.value_curve ?? DEFAULT_VALUE_CURVE),
-      t.not_before ?? null,
-      t.est?.p50 ?? null,
-      t.est?.p90 ?? null,
-      t.parent ?? null,
-      t.related_to ?? null,
-      JSON.stringify(t.tags ?? []),
-      call.actor,
-      call.now,
-      call.now,
-    );
-    for (const ref of t.after ?? []) declared.push([id, resolve(ref, `tasks[${i}].after`)]);
+  rows.forEach((row, i) => {
+    if (row.task.parent !== undefined) requireDecomposed(db, row.task.parent);
+    insertRow(db, call, row);
+    for (const ref of row.task.after ?? []) declared.push([row.id, resolve(ref, `tasks[${i}].after`)]);
   });
 
   for (const [task, after] of declared) db.run("INSERT OR IGNORE INTO edges (task_id, after_id) VALUES (?, ?)", task, after);
-  tasks.forEach((t, i) => {
-    if (t.parent === undefined) return;
-    // The part inherits everything its parent waits for, own or inherited (PLAN §5.2).
-    db.run(
-      "INSERT OR IGNORE INTO edges (task_id, after_id, kind, via) SELECT ?, after_id, kind, COALESCE(via, ?) FROM edges WHERE task_id = ?",
-      ids[i] ?? "",
-      t.parent,
-      t.parent,
-    );
-    db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", t.parent);
-  });
+  for (const { id, task } of rows) if (task.parent !== undefined) joinParent(db, id, task.parent);
 
   const cycle = findCycle(declared, storedWalk(db));
   if (cycle) throw new ApiError("conflict", `these dependencies would make a task wait for itself: ${cycle.join(" → ")}`, { reason: "cycle", cycle });
 
-  for (const id of ids) {
+  for (const { id, task } of rows) {
     db.run(
       `UPDATE tasks SET unmet = (SELECT COUNT(*) FROM edges e JOIN tasks p ON p.id = e.after_id
                                  WHERE e.task_id = tasks.id AND p.state NOT IN (${satisfiedList}))
@@ -119,10 +133,9 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[])
       ...SATISFIED_STATES,
       id,
     );
-    const t = tasks[ids.indexOf(id)];
-    db.event(call, "task.reported", id, { ...(t?.key !== undefined ? { key: t.key } : {}), ...(t?.parent !== undefined ? { parent: t.parent } : {}) });
+    db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}) });
   }
-  return ids;
+  return rows.map((r) => r.id);
 }
 
 /**

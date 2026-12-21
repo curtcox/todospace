@@ -1,6 +1,6 @@
 // The HTTP surface built from an operation list: each operation as a REST route, plus the OpenAPI
-// document, llms.txt and health (generated in @todospace/spec). The app is a function of its operations and handlers, so tests can
-// drive it with their own.
+// document, llms.txt and health (generated in @todospace/spec). The app is a function of its
+// operations and handlers, so tests can drive it with their own.
 import { Hono } from "hono";
 import { DISCOVERY_PATHS, IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
@@ -56,6 +56,7 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
 export function createApp<O extends Operation>(opts: AppOptions<O>) {
   const app = new Hono<AppEnv>();
 
+  // Every refusal below is thrown, and answered here.
   app.onError((e) => errorResponse(e));
   app.use("*", async (c, next) => {
     await next();
@@ -73,22 +74,17 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
     const handler = handlers[op.name];
     if (!handler) throw new Error(`no handler for operation ${op.name}`);
     app.on(op.method, routerPath(op.path), async (c) => {
-      try {
-        const principal = await authenticate(c.env, c.req.raw);
-        const { raw, reserved } = await readRequest(op, c.req.raw, c.req.param());
-        const result = await runOperation(op, handler, raw, {
-          reserved,
-          env: c.env,
-          principal,
-          via: "rest",
-          req: c.req.raw,
-          idempotencyKey: c.req.header(IDEMPOTENCY_HEADER) ?? null,
-        });
-        if (result instanceof Response) return result;
-        return apiJson(result);
-      } catch (e) {
-        return errorResponse(e);
-      }
+      const principal = await authenticate(c.env, c.req.raw);
+      const { raw, reserved } = await readRequest(op, c.req.raw, c.req.param());
+      const result = await runOperation(op, handler, raw, {
+        reserved,
+        env: c.env,
+        principal,
+        via: "rest",
+        req: c.req.raw,
+        idempotencyKey: c.req.header(IDEMPOTENCY_HEADER) ?? null,
+      });
+      return result instanceof Response ? result : apiJson(result);
     });
   }
 

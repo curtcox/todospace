@@ -18,7 +18,7 @@ describe("lease vectors", () => {
     });
   for (const v of vectors.expiry)
     it(`expiry: ${v.name}`, () => {
-      expect(expired(v.leases, v.now)).toEqual(v.expired);
+      expect(expired(v.leases, v.now).map((l) => l.id)).toEqual(v.expired);
     });
   it("backoff", () => {
     for (const v of vectors.backoff) expect(retryDelay_s(v.n, vectors.defaults), `n = ${v.n}`).toBe(v.delay_s);

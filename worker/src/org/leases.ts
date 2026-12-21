@@ -10,7 +10,8 @@ import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
 
-export interface Lease {
+/** A row of leases. A type, not an interface, so OrgDb reads it as a row. */
+export type Lease = {
   id: string;
   task_id: string;
   worker: string;
@@ -18,7 +19,7 @@ export interface Lease {
   issued_at: number;
   heartbeat_at: number;
   expires_at: number;
-}
+};
 
 const LEASE_COLUMNS = "id, task_id, worker, fence, issued_at, heartbeat_at, expires_at";
 const MESSAGES: Record<LeaseRefusal, string> = {
@@ -28,7 +29,7 @@ const MESSAGES: Record<LeaseRefusal, string> = {
   not_your_lease: "this lease belongs to another worker",
 };
 
-export const findLease = (db: OrgDb, id: string): Lease | null => db.one<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE id = ?`, id) ?? null;
+export const findLease = (db: OrgDb, id: string): Lease | null => db.one<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE id = ?`, id) ?? null;
 
 /** The live lease a call names, or why not: lease_lost (PLAN §3.3), or forbidden for another worker's. */
 export function checkLease(db: OrgDb, call: OrgCall, id: string, fence: number): { ok: true; lease: Lease } | { ok: false; refused: ApiError } {
@@ -59,7 +60,7 @@ export function keepLateReport(db: OrgDb, call: OrgCall, leaseId: string, report
 
 /** The leases a worker holds: not one past its time that the object's alarm has yet to expire. */
 export const heldBy = (db: OrgDb, worker: string, now: number): Lease[] =>
-  db.all<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker = ? AND expires_at > ?`, worker, now);
+  db.all<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker = ? AND expires_at > ?`, worker, now);
 
 /** What a worker is told about a lease it holds. */
 export const grantFor = (db: OrgDb, lease: Lease): LeaseGrant => grantOf(lease, terms(db, lease.task_id));
@@ -160,16 +161,14 @@ export function revokeLeases(db: OrgDb, call: OrgCall, worker: string): void {
 
 /** Expire every lease past its time (the object's alarm runs this). Returns the expired lease ids. */
 export function expireLeases(db: OrgDb, call: OrgCall): string[] {
-  const live = db.all<Lease & Record<string, number | string>>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE expires_at <= ?`, call.now);
-  const ids = expired(live, call.now);
-  for (const id of ids) {
-    const lease = live.find((l) => l.id === id);
-    if (lease === undefined) continue;
+  // Narrowed along the index; the rule itself, and the order, are expired's.
+  const over = expired(db.all<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE expires_at <= ?`, call.now), call.now);
+  for (const lease of over) {
     endLease(db, call, lease, "expired");
     reopen(db, call, lease.task_id, { backoff: true });
-    db.event(call, "lease.expired", lease.task_id, { lease: id, worker: lease.worker });
+    db.event(call, "lease.expired", lease.task_id, { lease: lease.id, worker: lease.worker });
   }
-  return ids;
+  return over.map((l) => l.id);
 }
 
 /** When the next lease expires, for the object's alarm; null with none live. */

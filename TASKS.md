@@ -176,8 +176,9 @@ From a second review on 2026-12-21, after the first was done:
 - [x] `todospace work` survives long runs and short outages ^work-loop who:claude needs:ts,tests after:cli-strict-flags done:2026-12-21
   Each wait leaves a listener on the stop signal, and one ask that gets no answer (a deployment) ends the worker for good.
   Done: a wait takes its listener off the signal. Once an ask has been answered, one that is not (no connection, a 5xx or a 429: isPassing in spec's client) is asked again after 30 s; a refusal, or never being answered, still stops it, as does --once. Found on the way and fixed: a task whose command cannot start is given back instead of held until its lease lapses, as is one that arrives after Ctrl-C; and a character split between two chunks of the command's output stays whole. Tested in cli/test/commands.test.ts (fake timers) and, with real commands, in e2e/tests/cli.spec.ts.
-- [ ] One copy of each rule in the organization's code ^org-copies who:claude needs:ts after:real-values,quiet-object
+- [x] One copy of each rule in the organization's code ^org-copies who:claude needs:ts after:real-values,quiet-object done:2026-12-21
   report_done repeats the ready rule in SQL, insertTasks keeps parallel arrays, row types are widened by hand in five places, expireLeases looks each lease up twice, and http.ts catches what app.onError already does.
+  Done: report_done asks taskView whether the first part is ready; insertTasks is split into identifying, inserting and joining a parent, over one list of rows; row types are types OrgDb reads without widening; expired answers the leases themselves; the REST routes throw to app.onError. Behaviour is unchanged, and so are the tests, but for reading ids from what expired answers.
 - [ ] One copy of the website's page parts, and pages shown to those whose roles can use them ^ui-copies who:claude needs:ts,tests after:small-copies
   Five copies of the message a page says; a manager is shown the Work page, where every call is refused.
 - [ ] The instructions name only code that exists ^stale-names who:claude needs:docs,ci after:tools-dead-refs

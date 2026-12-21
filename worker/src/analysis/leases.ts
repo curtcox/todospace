@@ -37,8 +37,8 @@ export function refuseLease(lease: LiveLease | null, call: { fence: number; acto
 }
 
 /** Leases past their expiry, earliest first. */
-export function expired<L extends { id: string; expires_at: number }>(leases: readonly L[], now: number): string[] {
-  return leases.filter((l) => now >= l.expires_at).sort((a, b) => a.expires_at - b.expires_at).map((l) => l.id);
+export function expired<L extends { expires_at: number }>(leases: readonly L[], now: number): L[] {
+  return leases.filter((l) => now >= l.expires_at).sort((a, b) => a.expires_at - b.expires_at);
 }
 
 /** How long a task waits after its n-th expiry or failure (n ≥ 1): doubling from the base, capped. */

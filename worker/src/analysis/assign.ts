@@ -3,8 +3,8 @@
 // important, then the one waiting longest.
 import { ASK_LIMITS, capabilitiesOf, type TryAgainReason } from "@todospace/spec";
 
-/** An open task with every prerequisite met; not_before may still be in the future. */
-export interface Candidate {
+/** An open task with every prerequisite met; not_before may still be in the future. A type, not an interface, so OrgDb reads it as a row. */
+export type Candidate = {
   id: string;
   queue: string;
   /** Its capability signature. */
@@ -13,7 +13,7 @@ export interface Candidate {
   created_at: number;
   est_p50_h: number | null;
   not_before: number | null;
-}
+};
 
 /** A lease the worker already holds. */
 export interface Held {

@@ -6,6 +6,7 @@ import { Kept } from "./answers.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { decompose, finishTask, insertTasks, newTaskFrom } from "./graph.ts";
 import { checkLease, endLease, issueLease, keepLateReport, reopen } from "./leases.ts";
+import { taskView } from "./views.ts";
 
 type DoneInput = InputOf<"report_done">;
 
@@ -28,8 +29,8 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
     case "decomposed": {
       const parts = decompose(db, call, lease.task_id, i.parts.map(newTaskFrom));
       const first = parts[0];
-      const ready = first !== undefined && db.one("SELECT 1 AS x FROM tasks WHERE id = ? AND state = 'open' AND unmet = 0 AND (not_before IS NULL OR not_before <= ?)", first, call.now) !== undefined;
-      return { outcome: "decomposed", task: lease.task_id, parts, lease: i.keep_first === true && ready ? issueLease(db, call, first) : null };
+      const keep = i.keep_first === true && first !== undefined && taskView(db, first, call.now).view === "ready";
+      return { outcome: "decomposed", task: lease.task_id, parts, lease: keep ? issueLease(db, call, first) : null };
     }
     case "failed": {
       const notBefore = reopen(db, call, lease.task_id, { backoff: true });
