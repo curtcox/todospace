@@ -51,7 +51,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **One operation list.** A new capability is an entry in `spec/src/operations.ts` plus a handler
   in `worker/src/ops/`; a test fails if an operation has no handler. Never add a REST-only route
   for something an agent could use. The UI calls operations through `@todospace/spec`'s client,
-  like any agent.
+  like any agent. Handlers are typed from their operation's schema (`HandlerOf<"name">`): never
+  cast their input, and don't re-check what the runner guarantees (a principal, unless public).
 - **One source for closed sets.** Vocabularies (scopes, roles, task states, outcomes, error codes)
   live in `@todospace/spec`. Switches over them must be exhaustive (checked by eslint).
 - **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in

@@ -2,22 +2,23 @@
 // before the real operations exist.
 import { env, createExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { requestFor, s, type Operation } from "@todospace/spec";
+import { acceptsDryRun, defineOperation as op, requestFor, s } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { createApp } from "../src/http.ts";
-import type { Handler } from "../src/ops/types.ts";
+import type { HandlersFor } from "../src/ops/types.ts";
 
-const ops: Operation[] = [
-  { name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), tags: ["t"], readOnly: true },
-  { name: "make_thing", method: "POST", path: "/v1/things", summary: "Make a thing", scope: "tasks:report", input: s.obj({ title: s.str({ minLength: 1 }), "count?": s.int() }), tags: ["t"], dryRun: true },
-  { name: "rename_thing", method: "PATCH", path: "/v1/things/{id}", summary: "Rename", scope: "tasks:report", input: s.obj({ id: s.str(), title: s.str() }), tags: ["t"] },
-  { name: "bump", method: "POST", path: "/v1/counters/{n}", summary: "Bump", scope: "tasks:report", input: s.obj({ n: s.int(), "by?": s.int() }), tags: ["t"], dryRun: true },
-  { name: "ping", method: "GET", path: "/v1/ping", summary: "Ping", scope: null, public: true, input: s.obj({}), tags: ["t"], readOnly: true },
-];
+const ops = [
+  op({ name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), tags: ["t"], readOnly: true }),
+  op({ name: "make_thing", method: "POST", path: "/v1/things", summary: "Make a thing", scope: "tasks:report", input: s.obj({ title: s.str({ minLength: 1 }), "count?": s.int() }), tags: ["t"], dryRun: true }),
+  op({ name: "rename_thing", method: "PATCH", path: "/v1/things/{id}", summary: "Rename", scope: "tasks:report", input: s.obj({ id: s.str(), title: s.str() }), tags: ["t"] }),
+  op({ name: "bump", method: "POST", path: "/v1/counters/{n}", summary: "Bump", scope: "tasks:report", input: s.obj({ n: s.int(), "by?": s.int() }), tags: ["t"], dryRun: true }),
+  op({ name: "ping", method: "GET", path: "/v1/ping", summary: "Ping", scope: null, public: true, input: s.obj({}), tags: ["t"], readOnly: true }),
+] as const;
+type SampleOp = (typeof ops)[number];
 
 function setup() {
   let made = 0;
-  const handlers: Record<string, Handler> = {
+  const handlers: HandlersFor<SampleOp> = {
     get_thing: async (_ctx, input) => ({ input }),
     make_thing: async (ctx, input) => {
       if (!ctx.dryRun) made += 1;
@@ -38,6 +39,20 @@ function setup() {
   };
   return { call, made: () => made };
 }
+
+describe("handler types (checked by pnpm typecheck)", () => {
+  it("follow each operation's schema, and give a principal unless the operation is public", () => {
+    const typed: Partial<HandlersFor<SampleOp>> = {
+      // @ts-expect-error count is a number
+      make_thing: async (_ctx, input) => input.count?.toUpperCase(),
+      bump: async (_ctx, input) => input.n + (input.by ?? 1),
+      get_thing: async (ctx) => ctx.principal.id,
+      // @ts-expect-error ping is public, so the principal may be null
+      ping: async (ctx) => ctx.principal.id,
+    };
+    expect(Object.keys(typed)).toHaveLength(4);
+  });
+});
 
 describe("authentication and scopes", () => {
   it("refuses anonymous callers", async () => {
@@ -188,7 +203,9 @@ describe("idempotency", () => {
 });
 
 describe("the client and the REST surface agree (spec/src/wire.ts)", () => {
-  const echo = createApp({ operations: ops, handlers: Object.fromEntries(ops.map((o) => [o.name, async (ctx: { dryRun: boolean }, input: unknown) => ({ input, dry_run: ctx.dryRun })])) });
+  // Every handler echoes its input; built in a loop, so typed here by hand.
+  const echoHandlers = Object.fromEntries(ops.map((o) => [o.name, async (ctx: { dryRun: boolean }, input: unknown) => ({ input, dry_run: ctx.dryRun })])) as unknown as HandlersFor<SampleOp>;
+  const echo = createApp({ operations: ops, handlers: echoHandlers });
   const cases: [string, Record<string, unknown>][] = [
     ["get_thing", { id: "a b/c?", n: 3, tags: ["x", "y"] }],
     ["get_thing", { id: "1" }],
@@ -199,10 +216,10 @@ describe("the client and the REST surface agree (spec/src/wire.ts)", () => {
   ];
   for (const [name, input] of cases) {
     for (const dryRun of [false, true]) {
-      const op = ops.find((o) => o.name === name)!;
-      if (dryRun && !(op.readOnly || op.dryRun)) continue;
+      const operation = ops.find((o) => o.name === name)!;
+      if (dryRun && !acceptsDryRun(operation)) continue;
       it(`${name} ${JSON.stringify(input)}${dryRun ? " (dry run)" : ""}: the handler gets what the client sent`, async () => {
-        const req = requestFor(op, input, "https://todospace.test", { dryRun });
+        const req = requestFor(operation, input, "https://todospace.test", { dryRun });
         const headers = { authorization: "LocalDev ana", ...(req.body ? { "content-type": "application/json" } : {}) };
         const res = await echo.fetch(new Request(req.url, { method: req.method, headers, ...(req.body ? { body: req.body } : {}) }), env as unknown as Env, createExecutionContext());
         expect(await res.json()).toEqual({ input, dry_run: dryRun });

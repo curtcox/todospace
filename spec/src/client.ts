@@ -2,7 +2,7 @@
 // CLI and SDK users call operations by name and get typed errors. Works in browsers, Workers and
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
 import type { ErrorCode } from "./errors.ts";
-import { OPERATION_BY_NAME, type Operation, type OperationName } from "./operations.ts";
+import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName } from "./operations.ts";
 import { IDEMPOTENCY_HEADER, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
@@ -43,7 +43,7 @@ export function requestFor(op: Operation, input: Record<string, unknown>, baseUr
 export function createClient(opts: ClientOptions) {
   const f = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   return {
-    async call<T = unknown>(name: OperationName, input: Record<string, unknown> = {}, extra: CallOptions = {}): Promise<T> {
+    async call<T = unknown, N extends OperationName = OperationName>(name: N, input: InputOf<N>, extra: CallOptions = {}): Promise<T> {
       const op = OPERATION_BY_NAME.get(name);
       if (!op) throw new Error(`unknown operation ${name}`);
       const req = requestFor(op, input, opts.baseUrl, extra);

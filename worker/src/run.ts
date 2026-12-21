@@ -5,7 +5,7 @@ import { holds, type Principal } from "./auth/principal.ts";
 import type { Env } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { checkKey, replay, requestHash, type IdempotencyStore } from "./idempotency.ts";
-import type { Handler, OpCtx, Via } from "./ops/types.ts";
+import type { ErasedHandler, OpCtx, Via } from "./ops/types.ts";
 
 export interface RunOptions {
   env: Env;
@@ -23,7 +23,7 @@ function refuseProblems(problems: SchemaProblem[]): void {
   if (problems.length) throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems });
 }
 
-export async function runOperation(op: Operation, handler: Handler, raw: Record<string, unknown>, o: RunOptions): Promise<unknown> {
+export async function runOperation(op: Operation, handler: ErasedHandler, raw: Record<string, unknown>, o: RunOptions): Promise<unknown> {
   const now = o.now ?? Date.now();
   const principal = o.principal;
   if (!principal && !op.public) throw new ApiError("unauthenticated", `${op.name} needs a credential`, { reason: "no_credential" });
@@ -33,12 +33,12 @@ export async function runOperation(op: Operation, handler: Handler, raw: Record<
 
   const r = validate(RESERVED_SCHEMA, o.reserved);
   refuseProblems(r.problems);
-  const dryRun = (r.value as { dry_run?: boolean }).dry_run === true;
+  const dryRun = r.value.dry_run === true;
   if (dryRun && !acceptsDryRun(op)) throw new ApiError("bad_request", `${op.name} does not support dry_run`, { reason: "dry_run_unsupported" });
 
   const v = validate(op.input, raw);
   refuseProblems(v.problems);
-  const value = v.value as Record<string, unknown>;
+  const value = v.value;
 
   const key = o.idempotencyKey;
   const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun && principal !== null;

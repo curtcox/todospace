@@ -25,17 +25,36 @@ export type JsonSchema = {
   [k: string]: unknown;
 };
 
+declare const VALUE_TYPE: unique symbol;
+
+/**
+ * A JSON Schema that also carries, for TypeScript only, the type of the values it accepts. The
+ * builders below set it, so an operation's input type is read from its schema and never written
+ * twice (AGENTS.md: one operation list).
+ */
+export type Schema<T = unknown> = JsonSchema & { readonly [VALUE_TYPE]?: T };
+
+/** The type of the values a schema accepts. */
+export type Infer<S> = S extends Schema<infer T> ? T : never;
+
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+
+/** The object type s.obj builds from its properties: keys ending in "?" are optional. */
+export type ObjectOf<P extends Record<string, Schema>> = Simplify<
+  { [K in keyof P as K extends `${string}?` ? never : K]: Infer<P[K]> } & { [K in keyof P as K extends `${infer N}?` ? N : never]?: Infer<P[K]> }
+>;
+
 type Opts = Omit<JsonSchema, "type">;
 
 export const s = {
-  str: (o: Opts = {}): JsonSchema => ({ type: "string", ...o }),
-  int: (o: Opts = {}): JsonSchema => ({ type: "integer", ...o }),
-  num: (o: Opts = {}): JsonSchema => ({ type: "number", ...o }),
-  bool: (o: Opts = {}): JsonSchema => ({ type: "boolean", ...o }),
-  arr: (items: JsonSchema, o: Opts = {}): JsonSchema => ({ type: "array", items, ...o }),
-  enum: (values: readonly string[], o: Opts = {}): JsonSchema => ({ type: "string", enum: values, ...o }),
+  str: (o: Opts = {}): Schema<string> => ({ type: "string", ...o }),
+  int: (o: Opts = {}): Schema<number> => ({ type: "integer", ...o }),
+  num: (o: Opts = {}): Schema<number> => ({ type: "number", ...o }),
+  bool: (o: Opts = {}): Schema<boolean> => ({ type: "boolean", ...o }),
+  arr: <T>(items: Schema<T>, o: Opts = {}): Schema<T[]> => ({ type: "array", items, ...o }),
+  enum: <const V extends readonly string[]>(values: V, o: Opts = {}): Schema<V[number]> => ({ type: "string", enum: values, ...o }),
   /** An object; keys ending in "?" are optional. */
-  obj: (props: Record<string, JsonSchema>, o: Opts = {}): JsonSchema => {
+  obj: <P extends Record<string, Schema>>(props: P, o: Opts = {}): Schema<ObjectOf<P>> => {
     const properties: Record<string, JsonSchema> = {};
     const required: string[] = [];
     for (const [k, v] of Object.entries(props)) {
@@ -46,7 +65,7 @@ export const s = {
     }
     return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false, ...o };
   },
-  any: (o: Opts = {}): JsonSchema => ({ ...o }),
+  any: (o: Opts = {}): Schema<unknown> => ({ ...o }),
 };
 
 export interface SchemaProblem { path: string; message: string }
@@ -65,9 +84,10 @@ export function coerceString(schema: JsonSchema, v: string): unknown {
 
 /**
  * Validate a value, optionally coercing strings into the declared types first (coerceString).
- * Returns the coerced value and every problem found.
+ * Returns the coerced value and every problem found; the value has the schema's type only when
+ * there are no problems.
  */
-export function validate(schema: JsonSchema, value: unknown, opts: { coerce?: boolean } = {}, path = ""): { value: unknown; problems: SchemaProblem[] } {
+export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: boolean } = {}, path = ""): { value: T; problems: SchemaProblem[] } {
   const problems: SchemaProblem[] = [];
   const at = path || "(input)";
   let v = value;
@@ -121,5 +141,6 @@ export function validate(schema: JsonSchema, value: unknown, opts: { coerce?: bo
     case undefined:
       break;
   }
-  return { value: v, problems };
+  // The one place a value becomes its schema's type: every check above has passed when problems is empty.
+  return { value: v as T, problems };
 }

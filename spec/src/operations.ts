@@ -2,11 +2,12 @@
 // and (unless restOnly) as an MCP tool; the website registers the WebMCP-marked ones; the CLI and
 // the OpenAPI document are generated from this list. The Worker's handler table is typed by
 // OperationName, so an operation without a handler does not compile.
-import { s, type JsonSchema } from "./schema.ts";
+import { s, type Infer, type Schema } from "./schema.ts";
 import type { Scope } from "./actions.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
-export interface Operation<N extends string = string> {
+/** One operation. I is its input's type, read from its schema; P whether it is public. */
+export interface Operation<N extends string = string, I = unknown, P extends boolean = boolean> {
   name: N;
   method: HttpMethod;
   /** Path with {param} placeholders; params are part of the input. */
@@ -15,8 +16,8 @@ export interface Operation<N extends string = string> {
   /** Required scope; null means any authenticated principal. */
   scope: Scope | null;
   /** Answers anonymous callers too (scope must be null). */
-  public?: boolean;
-  input: JsonSchema;
+  public?: P;
+  input: Schema<I>;
   tags: readonly string[];
   readOnly?: boolean;
   /** Can lose data. */
@@ -29,7 +30,9 @@ export interface Operation<N extends string = string> {
   webmcp?: boolean;
 }
 
-const op = <N extends string>(o: Operation<N>): Operation<N> => o;
+/** Declare an operation, keeping its name, input type and whether it is public. */
+export const defineOperation = <N extends string, I, P extends boolean = false>(o: Operation<N, I, P>): Operation<N, I, P> => o;
+const op = defineOperation;
 
 export const OPERATIONS = [
   // ---- Meta
@@ -46,7 +49,10 @@ export const OPERATIONS = [
   }),
 ] as const;
 
-export type OperationName = (typeof OPERATIONS)[number]["name"];
+export type KnownOperation = (typeof OPERATIONS)[number];
+export type OperationName = KnownOperation["name"];
+/** The validated input of a named operation. */
+export type InputOf<N extends OperationName> = Infer<Extract<KnownOperation, { name: N }>["input"]>;
 
 export const OPERATION_BY_NAME: ReadonlyMap<string, Operation> = new Map(OPERATIONS.map((o) => [o.name, o]));
 

@@ -1,9 +1,10 @@
-// Every operation's handler. Typed by OperationName, so an operation in spec/src/operations.ts
-// without a handler here does not compile (AGENTS.md: one operation list).
-import type { OperationName } from "@todospace/spec";
+// Every operation's handler. Typed from the operation list, so an operation in
+// spec/src/operations.ts without a handler here, or a handler for the wrong input, does not
+// compile (AGENTS.md: one operation list).
+import type { KnownOperation } from "@todospace/spec";
 import { whoami } from "./meta.ts";
-import type { Handler } from "./types.ts";
+import type { HandlersFor } from "./types.ts";
 
-export const HANDLERS: Record<OperationName, Handler> = {
+export const HANDLERS: HandlersFor<KnownOperation> = {
   whoami,
 };

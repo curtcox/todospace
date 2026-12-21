@@ -8,12 +8,12 @@ import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv, Env } from "./env.ts";
 import { ApiError, errorResponse } from "./errors.ts";
 import { d1IdempotencyStore, type IdempotencyStore } from "./idempotency.ts";
-import type { Handler } from "./ops/types.ts";
+import { eraseHandlers, type HandlersFor } from "./ops/types.ts";
 import { runOperation } from "./run.ts";
 
-export interface AppOptions {
-  operations: readonly Operation[];
-  handlers: Readonly<Record<string, Handler>>;
+export interface AppOptions<O extends Operation> {
+  operations: readonly O[];
+  handlers: HandlersFor<O>;
   /** Defaults to the D1 directory. */
   idempotency?: (env: Env) => IdempotencyStore;
 }
@@ -75,7 +75,7 @@ export function llmsTxt(ops: readonly Operation[], publicUrl: string): string {
   ].join("\n");
 }
 
-export function createApp(opts: AppOptions) {
+export function createApp<O extends Operation>(opts: AppOptions<O>) {
   const app = new Hono<AppEnv>();
   const idempotency = opts.idempotency ?? ((env: Env) => d1IdempotencyStore(env.DB));
 
@@ -91,8 +91,9 @@ export function createApp(opts: AppOptions) {
   app.get("/llms.txt", (c) => c.text(llmsTxt(opts.operations, c.env.PUBLIC_URL)));
   registerDevRoutes(app);
 
+  const handlers = eraseHandlers(opts.handlers);
   for (const op of opts.operations) {
-    const handler = opts.handlers[op.name];
+    const handler = handlers[op.name];
     if (!handler) throw new Error(`no handler for operation ${op.name}`);
     app.on(op.method, routerPath(op.path), async (c) => {
       try {
