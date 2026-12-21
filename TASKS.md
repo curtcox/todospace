@@ -162,6 +162,23 @@ copies. Do these before new features.
   ISO times (four ways), LEASE_LOST, a refusal's problems as text (CLI and website), the website's try-and-say blocks. README says nothing is built yet; this file's phase line is out of date.
   Done: worker/src/time.ts for ISO times; isLeaseLost and explain in spec's client, which the CLI and website both use (the CLI no longer prints a refusal's problems twice); attempt in ui/src/forms.ts for the website's try-and-say blocks. README, AGENTS.md and this file's phase line describe today.
 
+From a second review on 2026-12-21, after the first was done:
+
+- [ ] Input that cannot mean anything is refused: impossible times, capability names the signature mangles, ask queues no task can be in ^real-values who:claude needs:ts,tests after:small-copies
+  `2026-99-99T99:99:99Z` passes s.time and is stored as no time at all; a need of " " vanishes, so anyone gets the task, and "a,b" becomes two needs; ask_for_work takes any text as a queue, so a misspelled one waits forever.
+- [ ] Directory writes are exactly-once too: the reply to an Idempotency-Key is kept in the D1 transaction that does the write ^directory-exactly-once who:claude needs:ts,tests after:org-exactly-once
+  Left by ^org-exactly-once: two identical create_organization or invite_member calls at the same moment both run, and a crash between the write and its reply loses the reply.
+- [ ] The organization's object does no needless work: its alarm is written only when it must change, and long polls run again only when work may have become ready ^quiet-object who:claude needs:ts,tests after:ask
+  Every call, reads included, writes the alarm (a billed write) and runs every waiting ask again, each reading every ready task; the manager page does this every 15 s.
+- [ ] `todospace work` survives long runs and short outages ^work-loop who:claude needs:ts,tests after:cli-strict-flags
+  Each wait leaves a listener on the stop signal, and one ask that gets no answer (a deployment) ends the worker for good.
+- [ ] One copy of each rule in the organization's code ^org-copies who:claude needs:ts after:real-values,quiet-object
+  report_done repeats the ready rule in SQL, insertTasks keeps parallel arrays, row types are widened by hand in five places, expireLeases looks each lease up twice, and http.ts catches what app.onError already does.
+- [ ] One copy of the website's page parts, and pages shown to those whose roles can use them ^ui-copies who:claude needs:ts,tests after:small-copies
+  Five copies of the message a page says; a manager is shown the Work page, where every call is refused.
+- [ ] The instructions name only code that exists ^stale-names who:claude needs:docs,ci after:tools-dead-refs
+  AGENTS.md tells readers to use isProduction, which ^release-checks deleted; dead-refs checks paths, not names.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
