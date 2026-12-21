@@ -795,7 +795,18 @@ organization. Edits to tasks come from reporters, owners and the system.
 
 Found by reading the repositories on 2026-12-21. Each gap has a workaround in this plan. Where the
 fix belongs upstream, **todospace files an issue and does not make the change** (decided
-2026-12-21). Each issue to file is a task in [TASKS.md](TASKS.md) marked `#external`.
+2026-12-21). The issues were filed on 2026-12-21 and are linked from [TASKS.md](TASKS.md)
+(`#external`):
+
+| Repository | Issues |
+|---|---|
+| curtcox/device-based-auth | [discovery, /mcp/all and agent keys](https://github.com/curtcox/device-based-auth/issues/7), [site event types](https://github.com/curtcox/device-based-auth/issues/8), [organizations or attribute claims](https://github.com/curtcox/device-based-auth/issues/9), [frames](https://github.com/curtcox/device-based-auth/issues/10) |
+| curtcox/tally | [team allowances](https://github.com/curtcox/tally/issues/2), [shared price generator](https://github.com/curtcox/tally/issues/3) |
+| curtcox/cronly | [run completion events](https://github.com/curtcox/cronly/issues/4) |
+| curtcox/subetha | [MCP alert setup and hand-off](https://github.com/curtcox/subetha/issues/7) |
+| curtcox/todo | [Tasklines extension fields](https://github.com/curtcox/todo/issues/2) |
+| curtcox/cloudmail | [shared operation-list package](https://github.com/curtcox/cloudmail/issues/1) |
+| curtcox/Tools-for-pages-with-state-in-URL-fragments | [PRINCIPLES §8.1 and a connector](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/issues/11) |
 
 ### Ecosystem and naming
 
@@ -845,10 +856,11 @@ fix belongs upstream, **todospace files an issue and does not make the change** 
 
 ### SubEtha
 
-- **Alerts can't be set up headlessly.** A device can't create endpoints or subscriptions without
-  an admin token that only the console can create (`^device-control-plane`, `^mcp-alert-setup`).
-  todospace's "subscribe to alerts" has to hand off to SubEtha's console (an `#r1.` style flow)
-  until that lands.
+- **Alert setup is only partly headless.** As of 2026-12-21, DBA devices can set topic policy,
+  endpoints and subscriptions within a grant's topics, create owner-approved tokens and read
+  traces over REST. MCP tools for the same (`^mcp-alert-setup`) are not built. There is also no
+  flow for another site to hand a manager off to subscribe. Until then, todospace's "Get alerts"
+  links to SubEtha's console.
 - **US SMS and voice are off** until A2P 10DLC approval (`^a2p`). Escalation end-to-end is not yet
   run in staging. Native push is pending.
 - **No scheduled delivery** (`X-Delay` and `X-At` are refused), so digests go through cronly.

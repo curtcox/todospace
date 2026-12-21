@@ -126,18 +126,29 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 - [ ] Security review ^security who:claude needs:ts after:dba,report
 - [ ] Verify the self-hosting guide on a fresh account ^self-host who:curt needs:ops after:staging
 
-## Upstream issues to file
+## Upstream issues filed
 
-PLAN §13. Decided 2026-12-21: file an issue in each repository and make no changes there. Tick each
-when the issue is filed, with its link in the note.
+PLAN §13. Decided 2026-12-21: file an issue in each repository and make no changes there.
 
-- [ ] File in curtcox/device-based-auth: list registered third-party sites in discovery, /mcp/all and agent keys #external ^up-dba-sites who:claude needs:docs
-- [ ] File in curtcox/device-based-auth: allow task event types in site events #external ^up-dba-events who:claude needs:docs
-- [ ] File in curtcox/device-based-auth: organizations, or attribute claims for capabilities #external ^up-dba-orgs who:claude needs:docs
-- [ ] File in curtcox/device-based-auth: list todospace in the frames' sites #external ^up-dba-frames who:claude needs:docs
-- [ ] File in curtcox/tally: team allowances and a shared price generator #external ^up-tally who:claude needs:docs
-- [ ] File in curtcox/cronly: signed run-completion events #external ^up-cronly-events who:claude needs:docs
-- [ ] File in curtcox/subetha: headless alert setup by device or MCP #external ^up-subetha-headless who:claude needs:docs
-- [ ] File in curtcox/todo: a namespaced extension field convention for Tasklines #external ^up-tasklines who:claude needs:docs
-- [ ] File in curtcox/cloudmail: extract the operation-list generator into a shared package #external ^up-oplist who:claude needs:docs
-- [ ] File in curtcox/Tools-for-pages-with-state-in-URL-fragments: add todospace to PRINCIPLES §8.1 and a Fragment Kit connector #external ^up-fragkit who:claude needs:docs
+- [x] DBA: let registered third-party sites join discovery, /mcp/all and agent keys #external ^up-dba-sites who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/device-based-auth/issues/7
+- [x] DBA: allow task event types in site events #external ^up-dba-events who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/device-based-auth/issues/8
+- [x] DBA: organizations with roles, or service-readable attribute claims #external ^up-dba-orgs who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/device-based-auth/issues/9
+- [x] DBA: frames that reach newly registered services #external ^up-dba-frames who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/device-based-auth/issues/10
+- [x] tally: team allowances #external ^up-tally who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/tally/issues/2
+- [x] tally: a shared price generator and margin check #external ^up-tally-prices who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/tally/issues/3
+- [x] cronly: signed run completion and failure events #external ^up-cronly-events who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/cronly/issues/4
+- [x] SubEtha: MCP alert setup and a hand-off flow for subscribing from another site #external ^up-subetha-headless who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/subetha/issues/7
+- [x] Todo: a Tasklines convention for extension fields #external ^up-tasklines who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/todo/issues/2
+- [x] cloudmail: extract the operation-list generator into a shared package #external ^up-oplist who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/cloudmail/issues/1
+- [x] Fragment Kit: add todospace to PRINCIPLES §8.1 and a connector #external ^up-fragkit who:claude needs:docs done:2026-12-21
+  https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/issues/11
