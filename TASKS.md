@@ -65,9 +65,10 @@ boundary is kept only by convention. Do these before phase 1 multiplies them.
 - [x] Scope properties declared on the scope set ^scope-attrs who:claude needs:ts done:2026-12-21
   "Only the system holds system:run" is a filter in spec/src/actions.ts and again in worker/src/auth/local.ts. Declare scopes as records (for example `systemOnly`) and derive ROLE_SCOPES.owner and LOCAL_DEFAULT_SCOPES from them.
   Done: spec/src/actions.ts declares SCOPE_DEFINITIONS (name, summary from PLAN §7, systemOnly); SCOPES, GRANTABLE_SCOPES and isSystemOnly derive from it, and ROLE_SCOPES.owner and LOCAL_DEFAULT_SCOPES use GRANTABLE_SCOPES. system:run now appears once in the source; the spec test checks no role holds a system-only scope.
-- [/] Environment names in @todospace/spec ^environments who:claude needs:ts
+- [x] Environment names in @todospace/spec ^environments who:claude needs:ts done:2026-12-21
   ENVIRONMENTS lives in worker/src/env.ts while spec/src/instance.ts writes "production" and "staging" as literals. Move the set to spec and type the renderer's output by it.
-- [ ] The Worker's provider variables derived from PROVIDER_VARS ^env-vars who:claude needs:ts
+  Done: spec/src/environments.ts declares each environment with deployed, localDev and production; worker/src/env.ts's allowsLocalDev and isProduction read it (an unknown name allows nothing), and the renderer uses deployedEnvironment. Unused isLocal and isTest removed; AGENTS.md (Environment checks) updated.
+- [/] The Worker's provider variables derived from PROVIDER_VARS ^env-vars who:claude needs:ts
   A mapped type over PROVIDER_VARS replaces the hand-typed LEDGER_PROVIDER and the rest in worker/src/env.ts, and the `env as unknown as Record<…>` cast in worker/src/providers/index.ts.
 - [ ] Providers chosen from a declarative registry ^provider-registry who:claude needs:ts,tests after:env-vars
   `{ kind: { choice: factory } }`, typed by ProviderChoice<K> as HANDLERS is by OperationName, so a provider choice without an implementation does not compile. Replaces the procedural checks in providers() and providerChoice().

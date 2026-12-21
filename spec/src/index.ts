@@ -5,6 +5,7 @@ export const SPEC_VERSION = "0.0.0";
 
 export * from "./actions.ts";
 export * from "./cid.ts";
+export * from "./environments.ts";
 export * from "./client.ts";
 export * from "./errors.ts";
 export * from "./instance.ts";

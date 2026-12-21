@@ -3,6 +3,7 @@
 // Worker, its host, account, resources, providers and owner. `renderWrangler` turns one
 // environment into a complete Wrangler config; `todospace instance render` writes it to disk.
 // Modelled on cloudmail's spec/src/instance.ts (MIT, same author).
+import { deployedEnvironment } from "./environments.ts";
 import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
 import { s, validate, type JsonSchema, type SchemaProblem } from "./schema.ts";
 
@@ -112,7 +113,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     // Defaults from the local config, without its local-only values.
     ...Object.fromEntries(Object.entries(base.vars ?? {}).filter(([k]) => !RENDERED_VARS.includes(k))),
     ...(e.vars ?? {}),
-    ENVIRONMENT: e.production ? "production" : "staging",
+    ENVIRONMENT: deployedEnvironment(e.production),
     PUBLIC_URL: e.public_url ?? `https://${e.host}`,
     OWNER_DBA_ACCOUNT: e.owner ?? "",
     ...Object.fromEntries(PROVIDER_KINDS.map((k) => [PROVIDER_VARS[k], e.providers[k]])),

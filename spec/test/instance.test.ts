@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
+import { ENVIRONMENTS, deployedEnvironment, environmentDefinition, renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
 
 const env = (over: Partial<InstanceEnv> = {}): InstanceEnv => ({
   worker: "todospace",
@@ -54,5 +54,16 @@ describe("instance files", () => {
       },
     });
     expect(() => renderWrangler(instance, "nope", base, { main: "", migrations: "", assets: "" })).toThrow("no environment nope");
+  });
+});
+
+describe("environments", () => {
+  it("deploy as staging or production, and allow local development only where nothing is deployed", () => {
+    expect([deployedEnvironment(false), deployedEnvironment(true)]).toEqual(["staging", "production"]);
+    for (const name of ENVIRONMENTS) {
+      const d = environmentDefinition(name);
+      expect(d.localDev && d.deployed).toBe(false);
+    }
+    expect(environmentDefinition("typo")).toMatchObject({ localDev: false, production: false });
   });
 });
