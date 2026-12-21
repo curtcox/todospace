@@ -6,12 +6,11 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { OPEN_VIEWS, TASK_STATES, type InputOf, type OrgOperationName } from "@todospace/spec";
-import { Waiting } from "../../src/org/answers.ts";
 import type { OrgDO } from "../../src/durable/organization.ts";
 import type { Env } from "../../src/env.ts";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { nextExpiry } from "../../src/org/leases.ts";
-import { dispatch, ensureOrganization, onAlarm } from "../../src/org/ops.ts";
+import { answer, ensureOrganization, onAlarm } from "../../src/org/ops.ts";
 
 const orgs = (env as unknown as Env).ORG;
 
@@ -47,8 +46,9 @@ describe("query plans", () => {
       const call = (actor: string): OrgCall => ({ org: "org_plans", actor, now: (now += 1000) });
       ensureOrganization(db, call("ana"));
       const op = <N extends OrgOperationName>(name: N, actor: string, input: Body<N>): Record<string, any> => {
-        const a = dispatch(db, name, call(actor), { organization: "org_plans", ...input });
-        return (a instanceof Waiting ? a.value : a) as Record<string, any>;
+        // Each with its own Idempotency-Key, so the queries that keep replies are recorded too.
+        const a = answer(db, name, call(actor), { organization: "org_plans", ...input }, { key: `k${String(now)}`, hash: "" });
+        return a.ok ? (JSON.parse(a.json) as Record<string, any>) : {};
       };
 
       // Work to do: a chain, a capability, a queue, a later task.

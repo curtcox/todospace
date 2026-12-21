@@ -128,6 +128,19 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX tasks_queue_id ON tasks (queue, id);
   DROP INDEX tasks_state;
   `,
+  `
+  -- Replies to writes that carried an Idempotency-Key, kept for a day (worker/src/org/replies.ts).
+  CREATE TABLE replies (
+    principal TEXT NOT NULL,
+    key TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    request_hash TEXT NOT NULL,               -- SHA-256 of the operation name and canonical input
+    reply_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (principal, key)
+  );
+  CREATE INDEX replies_created ON replies (created_at);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

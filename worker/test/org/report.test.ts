@@ -9,6 +9,7 @@ import { withMembers } from "../members.ts";
 import { OrgDb } from "../../src/org/db.ts";
 import { checkGraph } from "../../src/org/graph.ts";
 import { onAlarm } from "../../src/org/ops.ts";
+import { REPLAY_TTL_MS } from "../../src/replay.ts";
 import { parseReply } from "./replies.ts";
 
 const orgs = (env as unknown as Env).ORG;
@@ -169,6 +170,36 @@ describe("reports through the app", () => {
     const again = await post(`/v1/organizations/${org}/tasks`, { tasks: [{ title: "Once" }] }, key);
     expect(await again.json()).toEqual(await first.json());
     expect(await inOrg(org, (db) => db.all("SELECT title FROM tasks"))).toEqual([{ title: "Once" }]);
+  });
+
+  it("does the work once for identical requests at the same moment, and refuses the key for another", async () => {
+    const org = newOrg();
+    await withMembers(org, ["bot-1"]);
+    const key = { [IDEMPOTENCY_HEADER]: `k-${crypto.randomUUID()}` };
+    const path = `/v1/organizations/${org}/tasks`;
+    const replies = await Promise.all([1, 2, 3, 4].map(async () => (await post(path, { tasks: [{ title: "Once" }] }, key)).json()));
+    expect(replies[0]).toMatchObject({ created: [{ key: null }] });
+    for (const r of replies) expect(r).toEqual(replies[0]);
+    expect(await inOrg(org, (db) => db.all("SELECT title FROM tasks"))).toEqual([{ title: "Once" }]);
+    const other = await post(path, { tasks: [{ title: "Twice" }] }, key);
+    expect(other.status).toBe(409);
+    expect(await other.json()).toMatchObject({ error: { code: "conflict", reason: "idempotency_key_reused", operation: "report_needed" } });
+  });
+
+  it("keeps a reply for a day, then drops it; refusals and dry runs are not kept", async () => {
+    const org = newOrg();
+    const send = (key: string, title: string, now: number, dryRun = false) => stubOf(org).run("report_needed", { org, actor: "ana", now }, { organization: org, tasks: [{ title }] }, dryRun, { key, hash: title });
+    const kept = () => inOrg(org, (db) => db.all<{ key: string }>("SELECT key FROM replies ORDER BY key").map((r) => r.key));
+    const start = Date.now();
+    await send("dry", "A", start, true);
+    const refused = await stubOf(org).run("report_needed", { org, actor: "ana", now: start }, { organization: org, tasks: [{ title: "A", after: ["nope"] }] }, false, { key: "refused", hash: "A" });
+    expect(refused.ok).toBe(false);
+    expect(await kept()).toEqual([]);
+
+    const first = await send("k1", "A", start);
+    expect(await send("k1", "A", start + REPLAY_TTL_MS - 1)).toEqual(first);
+    expect(await send("k2", "B", start + REPLAY_TTL_MS)).not.toEqual(first);
+    expect(await kept()).toEqual(["k2"]);
   });
 
   it("refuses fields that belong to another outcome, before any lease is looked at", async () => {

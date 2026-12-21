@@ -6,8 +6,9 @@ import { DurableObject } from "cloudflare:workers";
 import type { OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../org/db.ts";
 import { nextExpiry } from "../org/leases.ts";
-import { dispatch, ensureOrganization, onAlarm, toReply, type OrgReply } from "../org/ops.ts";
+import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
+import type { KeyedRequest } from "../replay.ts";
 
 /** Thrown to roll a dry run's transaction back once its result is known. */
 class DryRun {
@@ -33,24 +34,24 @@ export class OrgDO extends DurableObject {
    * Run one operation. An answer that may wait is held until a change, its recheck time or its
    * wait_s, and the operation run again each time, with the time then.
    */
-  async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean): Promise<OrgReply> {
-    let reply = this.runOnce(name, call, input, dryRun);
+  async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null = null): Promise<OrgReply> {
+    let reply = this.runOnce(name, call, input, dryRun, keyed);
     const until = Date.now() + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
     while (reply.ok && reply.wait !== undefined && Date.now() < until) {
       await this.changeOrTimeout(Math.min(until - Date.now(), reply.wait.recheck_s * 1000));
-      reply = this.runOnce(name, { ...call, now: Date.now() }, input, dryRun);
+      reply = this.runOnce(name, { ...call, now: Date.now() }, input, dryRun, keyed);
     }
     await this.schedule();
     return reply;
   }
 
   /** One transaction. A dry run's changes are rolled back, as are a refused call's unless it says to keep them; the reply is kept. */
-  private runOnce(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean): OrgReply {
+  private runOnce(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null): OrgReply {
     let reply: OrgReply;
     try {
       reply = this.ctx.storage.transactionSync(() => {
         ensureOrganization(this.db, call);
-        const r = toReply(() => dispatch(this.db, name, call, input));
+        const r = answer(this.db, name, call, input, dryRun ? null : keyed);
         if (dryRun || (!r.ok && r.kept !== true)) throw new DryRun(r);
         return r;
       });

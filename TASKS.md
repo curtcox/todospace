@@ -137,10 +137,12 @@ fixes what it flags, or after.
 From a review on 2026-12-21: promises the code makes and does not keep, gaps earlier tasks left, and
 copies. Do these before new features.
 
-- [ ] Organization writes are exactly-once: keep the reply to an Idempotency-Key in the object's own transaction ^org-exactly-once who:claude needs:ts,tests after:report
+- [x] Organization writes are exactly-once: keep the reply to an Idempotency-Key in the object's own transaction ^org-exactly-once who:claude needs:ts,tests after:report done:2026-12-21
   worker/src/idempotency.ts promises this for phase 1, but the reply is still kept in D1 after the object commits: two identical requests at once both run, and a crash between the two loses the reply, so a retry creates the tasks again.
-- [ ] Kept replies are deleted once they are too old to replay ^idempotency-expiry who:claude needs:ts,tests after:org-exactly-once
+  Done: worker/src/org/replies.ts keeps the reply in a new replies table, in the transaction that does the write; the runner passes the key and request hash along for operations the organization serves and leaves D1 to the rest. What a key promises is written once (worker/src/replay.ts). An ask that found nothing is not kept, since it changed nothing. Checked: four identical report_needed calls at once make one task, a reused key is refused, dry runs and refusals are not kept (dropping the lookup fails three tests); the query-plan test sends keys, so the new queries are covered. Not covered: two identical create_organization or invite_member calls at the same moment can still both run (D1).
+- [x] Kept replies are deleted once they are too old to replay ^idempotency-expiry who:claude needs:ts,tests after:org-exactly-once done:2026-12-21
   Nothing deletes from the idempotency table: rows (invite_member's replies include codes in the clear) stay forever, though ^directory says 24 hours.
+  Done: both stores delete replies past a day whenever they keep a new one, along an index. So a row can outlive the day until the next keyed write, but is never replayed. Tested in worker/test/http.test.ts and test/org/report.test.ts.
 - [ ] An expired lease is not held: ask_for_work must not resume one before the alarm runs ^expired-held who:claude needs:ts,tests after:ask
   heldBy ignores expires_at, so with a late alarm a worker at its limit is given back a lease whose every call is refused.
 - [ ] Removing a member, or taking away the roles that let them work, revokes their leases at once ^revoke-leases who:claude needs:ts,tests after:members-admin,expired-held

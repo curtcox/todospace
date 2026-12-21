@@ -1,6 +1,7 @@
 import type { Infer, KnownOperation, Operation, OperationName } from "@todospace/spec";
 import type { Env } from "../env.ts";
 import type { Principal } from "../auth/principal.ts";
+import type { KeyedRequest } from "../replay.ts";
 
 /** The surface a call came in through. */
 export type Via = "rest" | "mcp";
@@ -12,6 +13,8 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   principal: P;
   now: number;
   dryRun: boolean;
+  /** Set when the organization serves the operation: its object keeps the reply with the write. */
+  keyed: KeyedRequest | null;
   via: Via;
   req: Request | null;
 }

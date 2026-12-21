@@ -2,9 +2,11 @@
 // every operation whose input names an organization has a handler here, or this does not compile.
 import type { ErrorCode, InputOf, OrgOperationName, ReplyOf } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
+import type { KeyedRequest } from "../replay.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { expireLeases, heartbeat, releaseLease } from "./leases.ts";
 import { Kept, Waiting, type Answer } from "./answers.ts";
+import { firstReply, keepReply } from "./replies.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listTasks, myLeases, outstanding } from "./views.ts";
 import { askForWork } from "./work.ts";
@@ -58,12 +60,21 @@ export function dispatch(db: OrgDb, name: OrgOperationName, call: OrgCall, input
 
 const refusal = (e: ApiError): Extract<OrgReply, { ok: false }> => ({ ok: false, error: { code: e.code, message: e.message, detail_json: JSON.stringify(e.detail) } });
 
-export function toReply(f: () => Answer): OrgReply {
+/**
+ * Run one operation to its reply. With an Idempotency-Key, a retry gets the first reply, and a
+ * first call's is kept with its changes. Refusals are not kept, so they can be retried, nor is an
+ * answer that may still wait: it changed nothing.
+ */
+export function answer(db: OrgDb, name: OrgOperationName, call: OrgCall, input: unknown, keyed: KeyedRequest | null): OrgReply {
   try {
-    const a = f();
+    const first = keyed && firstReply(db, call, name, keyed);
+    if (first !== null) return { ok: true, json: first };
+    const a = dispatch(db, name, call, input);
     if (a instanceof Kept) return { ...refusal(a.error), kept: true };
     if (a instanceof Waiting) return { ok: true, json: JSON.stringify(a.value), wait: { wait_s: a.wait_s, recheck_s: a.recheck_s } };
-    return { ok: true, json: JSON.stringify(a) };
+    const json = JSON.stringify(a);
+    if (keyed) keepReply(db, call, name, keyed, json);
+    return { ok: true, json };
   } catch (e) {
     if (e instanceof ApiError) return refusal(e);
     throw e;

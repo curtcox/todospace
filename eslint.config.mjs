@@ -16,7 +16,7 @@ const TABLE_OWNERS = {
   dev_recordings: "worker/src/providers/recorder.ts",
   dev_ledger: "worker/src/providers/local.ts",
   dev_reservations: "worker/src/providers/local.ts",
-  ...Object.fromEntries(["organization", "tasks", "edges", "leases", "attempts", "events", "alerts", "policies", "schema_migrations"].map((t) => [t, ORG_TABLE_OWNERS])),
+  ...Object.fromEntries(["organization", "tasks", "edges", "leases", "attempts", "events", "alerts", "policies", "replies", "schema_migrations"].map((t) => [t, ORG_TABLE_OWNERS])),
 };
 /** Where the operation list becomes routes, and local mode's dev routes. */
 const ROUTE_FILES = ["worker/src/http.ts", "worker/src/dev.ts"];

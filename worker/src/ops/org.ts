@@ -11,7 +11,7 @@ export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf
   return async (ctx, input) => {
     const org = input.organization;
     const stub = ctx.env.ORG.get(ctx.env.ORG.idFromName(org));
-    const reply = await stub.run(name, { org, actor: ctx.principal.id, now: ctx.now }, input, ctx.dryRun);
+    const reply = await stub.run(name, { org, actor: ctx.principal.id, now: ctx.now }, input, ctx.dryRun, ctx.keyed);
     if (!reply.ok) {
       const detail: unknown = JSON.parse(reply.error.detail_json);
       throw new ApiError(reply.error.code, reply.error.message, isRecord(detail) ? detail : {});

@@ -1,18 +1,16 @@
-// Idempotency-Key handling for writes (PLAN §3, rule 3). Replies are kept per principal and key
-// for a day. The same key with the same request replays the stored reply; with a different request
-// it is refused, as tally does. Failed calls are not stored, so they can be retried.
+// Idempotency-Key handling for writes (PLAN §3, rule 3): reading keys, hashing requests, and keeping
+// replies to the Worker's own operations in D1, per principal and key. Failed calls are not stored,
+// so they can be retried.
 //
-// Two identical requests arriving at the same moment can both run here. Writes inside an
-// organization will be made exactly-once by its Durable Object's transaction (phase 1).
+// Two identical requests arriving at the same moment can both run here. An organization's
+// operations do not use this store: its object keeps their replies in the transaction that did the
+// write (worker/src/org/replies.ts), so those are exactly-once.
 import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, isRecord, parseJson, validate } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
+import { REPLAY_TTL_MS, requireSameRequest, type FirstRequest } from "./replay.ts";
 
-const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
-
-interface StoredReply {
-  operation: string;
-  requestHash: string;
+interface StoredReply extends FirstRequest {
   response: unknown;
 }
 
@@ -26,15 +24,18 @@ export function d1IdempotencyStore(db: D1Database): IdempotencyStore {
     async get(principal, key, now) {
       const row = await db
         .prepare("SELECT operation, request_hash, response_json FROM idempotency WHERE principal = ? AND key = ? AND created_at > ?")
-        .bind(principal, key, now - IDEMPOTENCY_TTL_MS)
+        .bind(principal, key, now - REPLAY_TTL_MS)
         .first<{ operation: string; request_hash: string; response_json: string }>();
       return row ? { operation: row.operation, requestHash: row.request_hash, response: parseJson(row.response_json) } : null;
     },
     async put(principal, key, reply, now) {
-      await db
-        .prepare("INSERT OR REPLACE INTO idempotency (principal, key, operation, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(principal, key, reply.operation, reply.requestHash, JSON.stringify(reply.response), now)
-        .run();
+      await db.batch([
+        // Replies too old to replay go: invite_member's hold codes, which are kept nowhere else.
+        db.prepare("DELETE FROM idempotency WHERE created_at <= ?").bind(now - REPLAY_TTL_MS),
+        db
+          .prepare("INSERT OR REPLACE INTO idempotency (principal, key, operation, request_hash, response_json, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(principal, key, reply.operation, reply.requestHash, JSON.stringify(reply.response), now),
+      ]);
     },
   };
 }
@@ -61,8 +62,6 @@ export function checkKey(key: string): void {
 export async function replay(store: IdempotencyStore, principal: string, key: string, operation: string, hash: string, now: number): Promise<{ response: unknown } | null> {
   const prior = await store.get(principal, key, now);
   if (!prior) return null;
-  if (prior.operation !== operation || prior.requestHash !== hash) {
-    throw new ApiError("conflict", "this Idempotency-Key was already used for a different request", { reason: "idempotency_key_reused", operation: prior.operation });
-  }
+  requireSameRequest(prior, operation, hash);
   return { response: prior.response };
 }

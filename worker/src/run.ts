@@ -70,17 +70,19 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.
   if (key !== null && acceptsIdempotencyKey(op)) checkKey(key);
   const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun && principal !== null;
-  let hash = "";
-  if (keyed) {
-    hash = await requestHash(op.name, value);
+  const hash = keyed ? await requestHash(op.name, value) : "";
+  // An organization's object keeps its own replies, in the transaction that does the write.
+  const keptByOrganization = op.runsIn === "organization";
+  const keptHere = keyed && !keptByOrganization;
+  if (keptHere) {
     const prior = await replay(o.idempotency, principal.id, key, op.name, hash, now);
     if (prior) return prior.response;
   }
 
-  const ctx: OpCtx = { env: o.env, principal, now, dryRun, via: o.via, req: o.req };
+  const ctx: OpCtx = { env: o.env, principal, now, dryRun, keyed: keyed && keptByOrganization ? { key, hash } : null, via: o.via, req: o.req };
   const result = await handler(ctx, value);
   checkReply(op, result);
 
-  if (keyed) await o.idempotency.put(principal.id, key, { operation: op.name, requestHash: hash, response: result }, now);
+  if (keptHere) await o.idempotency.put(principal.id, key, { operation: op.name, requestHash: hash, response: result }, now);
   return result;
 }

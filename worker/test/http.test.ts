@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { acceptsDryRun, defineOperation as op, requestFor, s, type Operation } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { createApp } from "../src/http.ts";
+import { d1IdempotencyStore } from "../src/idempotency.ts";
+import { REPLAY_TTL_MS } from "../src/replay.ts";
 import type { HandlersFor } from "../src/ops/types.ts";
 
 const ops = [
@@ -223,6 +225,17 @@ describe("idempotency", () => {
     expect((await call("/v1/things", post({ title: "" }, "k4"))).status).toBe(422);
     expect((await call("/v1/things", post({ title: "ok" }, "k4"))).status).toBe(200);
     expect(made()).toBe(1);
+  });
+
+  it("keeps a reply for a day, then deletes it", async () => {
+    const store = d1IdempotencyStore((env as unknown as Env).DB);
+    const reply = { operation: "make_thing", requestHash: "h", response: { id: 1 } };
+    await store.put("ana", "old", reply, 0);
+    expect(await store.get("ana", "old", REPLAY_TTL_MS - 1)).toEqual(reply);
+    await store.put("ben", "new", reply, REPLAY_TTL_MS);
+    // Asked as of the start, so only a deleted row is missing.
+    expect(await store.get("ana", "old", 0)).toBeNull();
+    expect(await store.get("ben", "new", REPLAY_TTL_MS)).toEqual(reply);
   });
 
   it("refuses malformed keys", async () => {
