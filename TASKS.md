@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-21
-- **Phase:** 0 (scaffold) done; 1 (core queue) next.
+- **Phase:** 0 (scaffold) done; architecture cleanup next, then 1 (core queue).
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -45,16 +45,73 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 - [x] Instance files rendered to Wrangler configs; only example.com and .test in the repository ^instances who:claude needs:ts after:scaffold done:2026-12-21
   spec/src/instance.ts and spec/instance.schema.json; `todospace instance check|render|schema`; cli/test/generic.test.ts.
 
+## Architecture cleanup
+
+From an architecture review on 2026-12-21: places where a constant or rule is written twice, or a
+boundary is kept only by convention. Do these before phase 1 multiplies them.
+
+- [ ] dry_run on a write must not coerce its JSON body ^dryrun-coerce who:claude needs:ts,tests after:oplist
+  worker/src/http.ts passes `coerce: isBodyless(op) || "dry_run" in raw`, so `POST ?dry_run=1` with `{"n":"3"}` passes validation while the same call without dry_run fails. Coerce only what arrives as strings (query and path parameters). Test: a dry run and a real run of the same request validate the same way.
+- [ ] One module for the wire conventions the client, REST surface, runner and OpenAPI share ^wire who:claude needs:ts,tests after:dryrun-coerce
+  Path templates (parse, match, fill, the Hono form: the `\{(\w+)\}` regex is in four places), reserved parameters (dry_run is handled in five), array encoding in query strings, and `acceptsDryRun(op)` and `acceptsIdempotencyKey(op)` beside `isBodyless`. The runner accepts dry_run on every readOnly operation but OpenAPI advertises it only for `dryRun` ones: pick one rule and use the predicate in both.
+- [ ] Handler input typed from the operation's input schema ^typed-input who:claude needs:ts after:oplist
+  Infer TypeScript types from the `s.*` builders (or generate them), so HANDLERS is typed per operation and handlers never cast `input.x as string`.
+- [ ] Handler context typed by the operation: principal non-null unless the operation is public ^typed-ctx who:claude needs:ts after:typed-input
+  The runner already refuses anonymous calls to non-public operations, yet whoami checks again (worker/src/ops/meta.ts) and every handler would copy it. Remove the re-check.
+- [ ] Scope properties declared on the scope set ^scope-attrs who:claude needs:ts
+  "Only the system holds system:run" is a filter in spec/src/actions.ts and again in worker/src/auth/local.ts. Declare scopes as records (for example `systemOnly`) and derive ROLE_SCOPES.owner and LOCAL_DEFAULT_SCOPES from them.
+- [ ] Environment names in @todospace/spec ^environments who:claude needs:ts
+  ENVIRONMENTS lives in worker/src/env.ts while spec/src/instance.ts writes "production" and "staging" as literals. Move the set to spec and type the renderer's output by it.
+- [ ] The Worker's provider variables derived from PROVIDER_VARS ^env-vars who:claude needs:ts
+  A mapped type over PROVIDER_VARS replaces the hand-typed LEDGER_PROVIDER and the rest in worker/src/env.ts, and the `env as unknown as Record<…>` cast in worker/src/providers/index.ts.
+- [ ] Providers chosen from a declarative registry ^provider-registry who:claude needs:ts,tests after:env-vars
+  `{ kind: { choice: factory } }`, typed by ProviderChoice<K> as HANDLERS is by OperationName, so a provider choice without an implementation does not compile. Replaces the procedural checks in providers() and providerChoice().
+- [ ] One owner for each local-mode table ^dev-tables who:claude needs:ts,tests
+  worker/src/dev.ts writes dev_ledger directly and the recorder's clear() deletes the ledger's tables. The local ledger owns dev_ledger and dev_reservations (set a balance, reset); dev.ts and the recorder go through it. worker/test/setup.ts takes its table list from the migrations instead of a list of its own.
+- [ ] Closed sets in SQL CHECK constraints tested against spec ^sql-closed-sets who:claude needs:ts,tests
+  dev_recordings.provider repeats PROVIDER_KINDS, and the reservation states exist only in SQL. Declare the states once and add the test PLAN §14 promises, so ^schema starts with it.
+- [ ] run_worker_first tested against the app's routes ^worker-first who:claude needs:tests
+  worker/wrangler.jsonc lists /v1/*, /mcp, /dev/*, /llms.txt and /health a second time. A test fails when createApp registers a top-level route the list misses.
+- [ ] The error schema and the service's description written once ^shared-text who:claude needs:ts
+  spec/src/openapi.ts writes the Error schema by hand beside ErrorBody, and the service and auth descriptions are repeated in openapi.ts and llms.txt.
+- [ ] The UI's fetch rule names a file that exists ^ui-fetch-rule who:claude needs:ts
+  eslint.config.mjs exempts ui/src/transport.ts, which does not exist, while AGENTS.md says the UI calls operations through spec's client. Make them agree.
+
+## Checks that would have caught these
+
+Find and add tools that flag the issues above in `pnpm check` (so in CI) and before each release, so
+the next ones are caught by the build instead of a review. Turn each tool on in the same change that
+fixes what it flags, or after.
+
+- [ ] Survey tools for duplication, closed-set literals, unsafe casts, dead config references, table and route ownership and surface contracts; choose which to adopt ^tools-survey who:claude needs:ts,ci,docs
+  Run each candidate against the commit before the architecture cleanup and record which of the issues above it flags. The tasks below are the likely candidates: add or drop tasks as the survey finds. Record the chosen checks in AGENTS.md (Conventions).
+- [ ] typescript-eslint strict-type-checked, with consistent-type-assertions and no-unnecessary-condition ^tools-ts-strict who:claude needs:ts,ci after:tools-survey
+  Flags `as unknown as` casts, casts of handler input, and redundant null checks such as whoami's.
+- [ ] Copy-paste and repeated-literal detection, such as jscpd and sonarjs no-duplicate-string ^tools-dup who:claude needs:ci after:tools-survey
+  Flags the repeated path regex, dry_run handling and route lists.
+- [ ] An ESLint rule against closed-set values written as literals outside @todospace/spec ^tools-closed-set-lint who:claude needs:ts,ci after:tools-survey
+  Generated from spec's sets. Flags "production" in spec/src/instance.ts and the system:run filters.
+- [ ] Ownership rules: routes registered only in worker/src/http.ts and worker/src/dev.ts; each table's SQL only in its owning module ^tools-ownership who:claude needs:ts,ci after:tools-survey
+  no-restricted-syntax for `app.get`, `app.post` and the rest; a check of the table names in `prepare()` strings against a map of owners.
+- [ ] knip, and a check that every path named in the lint, boundary and Wrangler configs exists ^tools-dead-refs who:claude needs:ci after:tools-survey
+  Flags ui/src/transport.ts and unused exports.
+- [ ] Surface contract tests: each operation's request round-trips client to REST to runner identically; OpenAPI linted and fuzzed against local mode ^tools-contract who:claude needs:tests,ci after:tools-survey
+  Spectral or Redocly for the lint; Schemathesis or similar against `wrangler dev`. Flags advertised-but-refused or accepted-but-unadvertised parameters (dry_run) and the body coercion.
+- [ ] A ratchet on casts, eslint-disable comments and duplication ^tools-ratchet who:claude needs:ci after:tools-ts-strict,tools-dup
+  For what can't be zero yet: counts kept in the repository, and CI fails when one rises.
+- [ ] Release checklist with the slow checks and an architecture review before each release ^release-checks who:claude needs:docs,ci after:tools-contract,tools-dead-refs,tools-dup
+  There is no release process yet. Write docs/release.md: `pnpm check`, contract fuzzing, knip and the duplication report, and a review of new duplication and boundary exceptions since the last release. The owner runs it.
+
 ## Phase 1. Core queue
 
-- [ ] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist
+- [ ] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets
   PLAN §2 and §6.1. Every closed set declared once in spec, with a test against SQL CHECK constraints.
 - [ ] Directory in D1: organizations, memberships, invitations ^directory who:claude needs:ts after:schema
 - [ ] Readiness: unmet-dependency counts, cycle refusal, parts inherit dependencies ^readiness who:claude needs:ts,tests after:schema
   PLAN §5.2. Vectors in spec/vectors/readiness.json.
 - [ ] Leases with fences, heartbeats and expiry by DO alarm ^leases who:claude needs:ts,tests after:schema
   PLAN §5.6. Vectors for stale-fence refusal and expiry.
-- [ ] ask_for_work with its closed set of outcomes, WIP limits and resuming held leases ^ask who:claude needs:ts,tests after:readiness,leases
+- [ ] ask_for_work with its closed set of outcomes, WIP limits and resuming held leases ^ask who:claude needs:ts,tests after:readiness,leases,typed-ctx,wire
   PLAN §3.1 and §5.7. Long-poll with wait_s.
 - [ ] report_done (done, decomposed, failed) and report_needed, idempotent ^report who:claude needs:ts,tests after:ask
   PLAN §3.3 and §3.4. Decomposition is atomic; parts may keep the first lease.
@@ -79,7 +136,7 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
   PLAN §7.
 - [ ] Register the todospace audience with DBA ^dba-register who:curt needs:ops after:dba,q-domain
 - [ ] Roles kept by todospace, intersected with the DBA grant ^roles who:claude needs:ts after:dba,q-ecosystem
-- [ ] PayerDO per paying account with the tally meter; reserve from the OrgDO; budgets and per-member caps ^tally who:claude needs:ts after:report,q-payer
+- [ ] PayerDO per paying account with the tally meter; reserve from the OrgDO; budgets and per-member caps ^tally who:claude needs:ts after:report,q-payer,provider-registry
   PLAN §6.1 and §10.
 - [ ] Cost model, price generator and CI margin checks; GET /v1/prices ^prices who:claude needs:ts,ci after:tally
 - [ ] Register todospace with tally and store TALLY_KEY ^tally-register who:curt needs:ops after:tally
@@ -108,8 +165,8 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
   PLAN §4.1.
 - [ ] Monte Carlo forecasts with seeded vectors and the critical chain ^forecast who:claude needs:ts,tests after:scoring
   PLAN §4.2.
-- [ ] SubEtha alert topics with escalation and two-way acks ^alerts-subetha who:claude needs:ts after:detectors
-- [ ] cronly jobs for system runs and the daily digest ^cronly who:claude needs:ts after:dba
+- [ ] SubEtha alert topics with escalation and two-way acks ^alerts-subetha who:claude needs:ts after:detectors,provider-registry
+- [ ] cronly jobs for system runs and the daily digest ^cronly who:claude needs:ts after:dba,provider-registry
 - [ ] Assignment quality from history: affinity and exclusion rules ^assignment who:claude needs:ts after:capabilities
 
 ## Phase 6. Ecosystem and automation
@@ -119,7 +176,7 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
 - [ ] GitHub Actions todospace-report and todospace-done using setup-dba ^gh-actions who:claude needs:ci after:dba
 - [ ] AI-client plugin and worker skill ^plugin who:claude needs:ts,docs after:mcp
 - [ ] Python SDK with the work loop ^sdk-py who:claude after:report
-- [ ] HashBin evidence, audit snapshots and exports ^hashbin who:claude needs:ts after:dba
+- [ ] HashBin evidence, audit snapshots and exports ^hashbin who:claude needs:ts after:dba,provider-registry
 - [ ] Serve 256t-app.json and answer #r1. pick and report ^ecosystem-citizen who:claude needs:ts after:ui-basic
 - [ ] Organization export in a documented schema ^export who:claude needs:ts after:report
 
