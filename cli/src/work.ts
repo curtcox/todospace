@@ -2,8 +2,8 @@
 // task, runs the command with the task in its environment and on its stdin, heartbeats while it
 // runs, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
 // command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
-// was stopped in the middle of rather than failing it.
-import { ASK_LIMITS, ORGANIZATION_FIELD, WORK_EXIT, isLeaseLost, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
+// was stopped in the middle of rather than failing it. It asks again after an outage.
+import { ASK_LIMITS, ORGANIZATION_FIELD, WORK_EXIT, isLeaseLost, isPassing, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
 import { ENV, commandOperation, connect, refusal, requireValid, type GlobalFlag } from "./call.ts";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
@@ -57,6 +57,16 @@ function keepAlive(client: TodospaceClient, organization: string, grant: LeaseGr
   return () => clearInterval(timer);
 }
 
+/** Release a task that was not worked on to its end. */
+async function giveBack(client: TodospaceClient, on: InputOf<"release">, task: Given["task"], io: Io): Promise<void> {
+  try {
+    await client.call("release", on);
+    io.err(`gave ${task.id} back`);
+  } catch (e) {
+    io.err(`release ${task.id}: ${refusal(e)}`);
+  }
+}
+
 /** Run one leased task to its report. Answers whether it was reported done or decomposed. */
 async function workOn(client: TodospaceClient, organization: string, given: Given, command: readonly string[], run: Runner, io: Io): Promise<boolean> {
   const { lease, task } = given;
@@ -67,18 +77,23 @@ async function workOn(client: TodospaceClient, organization: string, given: Give
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(io.env ?? {})) if (v !== undefined) env[k] = v;
   Object.assign(env, { [TASK_ENV.task]: JSON.stringify(task), [TASK_ENV.id]: task.id, [TASK_ENV.title]: task.title });
-  const result = await run(command, env, JSON.stringify(task), lost.signal).finally(stopKeeping);
+  const on = { organization, lease: lease.id, fence: lease.fence };
+  const result = await run(command, env, JSON.stringify(task), lost.signal)
+    .finally(stopKeeping)
+    .catch(async (e: unknown) => {
+      // The command never ran: someone else may be able to do the task.
+      await giveBack(client, on, task, io);
+      throw e;
+    });
   if (lost.signal.aborted) {
     io.err(`lost the lease on ${task.id}: it was not reported`);
     return false;
   }
-  const on = { organization, lease: lease.id, fence: lease.fence };
+  if (io.stop?.aborted && result.code !== WORK_EXIT.done && result.code !== WORK_EXIT.decomposed) {
+    await giveBack(client, on, task, io);
+    return false;
+  }
   try {
-    if (io.stop?.aborted && result.code !== WORK_EXIT.done && result.code !== WORK_EXIT.decomposed) {
-      await client.call("release", on);
-      io.err(`stopped: gave ${task.id} back`);
-      return false;
-    }
     const outcome = outcomeOf(result.code, result.stdout);
     const effort_h = Math.round(((Date.now() - started) / HOUR_MS) * 1000) / 1000;
     const reply = await client.call("report_done", { ...on, ...outcome, effort_h });
@@ -90,13 +105,17 @@ async function workOn(client: TodospaceClient, organization: string, given: Give
   }
 }
 
+/** Wait, or less if stopped. It takes its listener off the signal, which a long run waits on many times. */
 const sleep = (ms: number, stop?: AbortSignal) =>
   new Promise<void>((resolve) => {
-    const t = setTimeout(resolve, ms);
-    stop?.addEventListener("abort", () => {
+    if (stop?.aborted) return resolve();
+    const done = () => {
       clearTimeout(t);
+      stop?.removeEventListener("abort", done);
       resolve();
-    });
+    };
+    const t = setTimeout(done, ms);
+    stop?.addEventListener("abort", done);
   });
 
 /** The loop. Exit 0 when stopped or, with --once, when its one task was done or decomposed (or none was ready). */
@@ -136,15 +155,25 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
     return 2;
   }
   const once = flags.has("once");
+  /** Whether an ask has been answered: until then, no answer more likely means a wrong address than an outage. */
+  let reached = false;
   while (!io.stop?.aborted) {
     let given: ReplyOf<"ask_for_work">;
     try {
       given = await client.call("ask_for_work", ask);
     } catch (e) {
       io.err(`ask: ${refusal(e)}`);
-      return 1;
+      if (once || !reached || !isPassing(e)) return 1;
+      await sleep(ASK_LIMITS.retry_after_s * 1000, io.stop);
+      continue;
     }
+    reached = true;
     if (given.outcome === "task") {
+      if (io.stop?.aborted) {
+        // Stopped while the ask was waiting: do not start on what it brought.
+        await giveBack(client, { organization, lease: given.lease.id, fence: given.lease.fence }, given.task, io);
+        break;
+      }
       const ok = await workOn(client, organization, given, command, run, io);
       if (once) return ok ? 0 : 1;
       continue;

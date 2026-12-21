@@ -1,6 +1,6 @@
 // Operation commands and `todospace work`, against a stand-in server (a fetch that answers by
 // route). e2e/tests/cli.spec.ts runs the real thing against wrangler dev.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDEMPOTENCY_HEADER, LOCALDEV_SCHEME, WORK_EXIT } from "@todospace/spec";
 import { main, type Runner } from "../src/cli.ts";
 import { parseFlags } from "../src/flags.ts";
@@ -26,10 +26,10 @@ function server(route: Route) {
   return { sent, fetch };
 }
 
-async function cli(args: string[], fetch: typeof globalThis.fetch, extra: { run?: Runner; env?: Record<string, string> } = {}) {
+async function cli(args: string[], fetch: typeof globalThis.fetch, extra: { run?: Runner; env?: Record<string, string>; stop?: AbortSignal } = {}) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(args, { out: (l) => out.push(l), err: (l) => err.push(l), env: { TODOSPACE_URL: "https://todospace.test", TODOSPACE_AS: "ana", TODOSPACE_ORG: ORG, ...extra.env }, fetch, ...(extra.run ? { run: extra.run } : {}) });
+  const code = await main(args, { out: (l) => out.push(l), err: (l) => err.push(l), env: { TODOSPACE_URL: "https://todospace.test", TODOSPACE_AS: "ana", TODOSPACE_ORG: ORG, ...extra.env }, fetch, ...(extra.run ? { run: extra.run } : {}), ...(extra.stop ? { stop: extra.stop } : {}) });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -148,6 +148,64 @@ describe("todospace work", () => {
     expect(reports).toHaveLength(1);
     expect(keys).toEqual([keys[0], keys[0]]);
     expect(keys[0]).not.toBeNull();
+  });
+
+  describe("over a long run", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const noWork = { body: { outcome: "try_again_later", retry_after_s: 1, reason: "no_ready_work" } };
+    const run: Runner = async () => ({ code: WORK_EXIT.done, stdout: "" });
+
+    it("asks again after an outage, once it has been answered, and leaves nothing on the stop signal", async () => {
+      vi.useFakeTimers();
+      const stop = new AbortController();
+      const listening = { now: 0, most: 0 };
+      const { addEventListener: add, removeEventListener: remove } = stop.signal;
+      stop.signal.addEventListener = (...a: Parameters<typeof add>) => (listening.most = Math.max(listening.most, ++listening.now), add.apply(stop.signal, a));
+      stop.signal.removeEventListener = (...a: Parameters<typeof remove>) => (listening.now--, remove.apply(stop.signal, a));
+      let asks = 0;
+      const { fetch } = server(() => {
+        asks += 1;
+        if (asks === 20) stop.abort();
+        // The client gives up on the third 503 in a row: asks 5 to 7 are one outage.
+        return asks >= 5 && asks <= 7 ? { status: 503, body: { error: { code: "unavailable", message: "deploying" } } } : noWork;
+      });
+      const done = cli(["work", "--wait-s", "0", "--", "make"], fetch, { run, stop: stop.signal });
+      await vi.advanceTimersByTimeAsync(120_000);
+      const r = await done;
+      expect(r).toMatchObject({ code: 0, err: expect.stringContaining("ask: unavailable: deploying") });
+      expect(asks).toBe(20);
+      expect(listening).toEqual({ now: 0, most: 1 });
+    });
+
+    it("stops at once when refused, or when it was never answered", async () => {
+      const refused = server(() => ({ status: 403, body: { error: { code: "not_a_member", message: "no" } } }));
+      expect((await cli(["work", "--", "make"], refused.fetch, { run })).code).toBe(1);
+      expect(refused.sent).toHaveLength(1);
+      vi.useFakeTimers();
+      const down = cli(["work", "--", "make"], async () => Promise.reject(new TypeError("fetch failed")), { run });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await down).toMatchObject({ code: 1, err: "ask: fetch failed" });
+    });
+  });
+
+  it("gives back a task it will not work on: one that came after it was stopped, or whose command cannot start", async () => {
+    const giving = () => server((s) => (s.path.endsWith("/work/ask") ? { body: { outcome: "task", lease: GRANT, task: TASK, resumed: false } } : s.path.endsWith("/release") ? { body: { released: true } } : undefined));
+    const released = (sent: Sent[]) => sent.filter((s) => s.path.endsWith("/release")).map((s) => s.body);
+
+    const stop = new AbortController();
+    const late = giving();
+    const stopping: typeof globalThis.fetch = (url, init) => (stop.abort(), late.fetch(url, init));
+    const ran: string[] = [];
+    const run: Runner = async (command) => (ran.push(...command), { code: WORK_EXIT.done, stdout: "" });
+    expect((await cli(["work", "--", "make"], stopping, { run, stop: stop.signal })).code).toBe(0);
+    expect(ran).toEqual([]);
+    expect(released(late.sent)).toEqual([{ fence: 1 }]);
+
+    const broken = giving();
+    expect(await cli(["work", "--", "nosuch"], broken.fetch, { run: async () => Promise.reject(new Error("spawn nosuch ENOENT")) })).toMatchObject({ code: 1, err: expect.stringContaining("spawn nosuch ENOENT") });
+    expect(released(broken.sent)).toEqual([{ fence: 1 }]);
   });
 
   it("needs a command and an organization", async () => {

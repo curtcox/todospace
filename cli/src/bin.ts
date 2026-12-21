@@ -9,8 +9,10 @@ const run: Runner = (command, env, stdin, signal) =>
     if (file === undefined) return reject(new Error("no command to run"));
     const child = spawn(file, args, { env, stdio: ["pipe", "pipe", "inherit"], signal });
     let stdout = "";
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString();
+    // Decoded as a stream, so a character split between two chunks stays whole.
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
       process.stdout.write(chunk);
     });
     child.stdin.on("error", () => {

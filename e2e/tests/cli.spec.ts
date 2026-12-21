@@ -46,3 +46,19 @@ test("works a task with a command, and reports what its exit code says", async (
   expect(nothing.code).toBe(0);
   expect(nothing.stderr).toContain("no task");
 });
+
+test("reads what a command prints whole, and gives the task back when the command cannot start", async () => {
+  const org = await newOrg();
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Plan" }] });
+
+  const missing = await todospace(org, ["work", "--once", "--", "no-such-command"]);
+  expect(missing.code).toBe(1);
+  expect(missing.stderr).toContain("ENOENT");
+  expect((await agent("ana").call("get_outstanding", { organization: org.id })).leases).toEqual([]);
+
+  // The é arrives in two pieces.
+  const planned = await todospace(org, ["work", "--once", "--", "sh", "-c", `printf 'Caf\\303'; sleep 0.2; printf '\\251\\n'; exit ${String(WORK_EXIT.decomposed)}`]);
+  expect(planned.stderr).toContain(": decomposed into");
+  const tasks = await agent("ana").call("list_tasks", { organization: org.id });
+  expect(tasks.tasks.map((t) => t.title)).toContain("Café");
+});

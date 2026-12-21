@@ -1,7 +1,7 @@
 // A small client for any todospace instance, generated from the operation list: the website, the
 // CLI and SDK users call operations by name and get typed errors. Works in browsers, Workers and
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
-import type { ErrorCode } from "./errors.ts";
+import { ERRORS, type ErrorCode } from "./errors.ts";
 import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName, type ReplyOf } from "./operations.ts";
 import { isRecord } from "./schema.ts";
 import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
@@ -20,6 +20,9 @@ export class TodospaceError extends Error {
 
 /** Whether a call was refused because its lease ended or moved on (PLAN §3.3): there is nothing left to report on. */
 export const isLeaseLost = (e: unknown): e is TodospaceError => e instanceof TodospaceError && e.code === ("lease_lost" satisfies ErrorCode);
+
+/** Whether a call failed for want of an answer, or because the instance could not serve it now: the same call may work later. */
+export const isPassing = (e: unknown): boolean => !(e instanceof TodospaceError) || e.status >= 500 || e.status === ERRORS.rate_limited.status;
 
 /** What went wrong, for a person: the message, with the problems the server listed unless it already names them. */
 export function explain(e: unknown): string {
