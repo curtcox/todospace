@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+worker/public/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+coverage/

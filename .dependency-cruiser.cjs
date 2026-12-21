@@ -1,0 +1,53 @@
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "spec-no-upstream",
+      comment: "AGENTS.md (Map): @todospace/spec is the standalone contract and imports nothing from worker, ui or cli.",
+      severity: "error",
+      from: { path: "^spec/src" },
+      to: { path: "^(worker|ui|cli)/" },
+    },
+    {
+      name: "ui-only-through-spec",
+      comment: "AGENTS.md (One operation list): the UI reaches the Worker only through @todospace/spec's client.",
+      severity: "error",
+      from: { path: "^ui/src" },
+      to: { path: "^(worker|cli)/" },
+    },
+    {
+      name: "cli-only-through-spec",
+      comment: "AGENTS.md (Map): the CLI is generated from @todospace/spec and imports neither worker nor ui.",
+      severity: "error",
+      from: { path: "^cli/src" },
+      to: { path: "^(worker|ui)/" },
+    },
+    {
+      name: "worker-no-ui-or-cli",
+      comment: "AGENTS.md (Map): the Worker imports the contract, never the UI or CLI.",
+      severity: "error",
+      from: { path: "^worker/src" },
+      to: { path: "^(ui|cli)/" },
+    },
+    {
+      name: "providers-only-from-adapters",
+      comment: "AGENTS.md (Providers behind adapters): vendored provider code is reached only through worker/src/providers.",
+      severity: "error",
+      from: { path: "^worker/src", pathNot: "^worker/src/(providers|vendor)/" },
+      to: { path: "^worker/src/vendor/" },
+    },
+    {
+      name: "no-circular",
+      comment: "Import cycles hide architecture (cloudmail found 15 late; PLAN §14).",
+      severity: "error",
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: "node_modules" },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: "tsconfig.base.json" },
+    enhancedResolveOptions: { exportsFields: ["exports"], conditionNames: ["import", "default"] },
+  },
+};

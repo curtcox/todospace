@@ -1,0 +1,36 @@
+{
+  "name": "todospace",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @todospace/ui build && pnpm --filter @todospace/worker dev",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "eslint --max-warnings 0 spec/src worker/src ui/src cli/src",
+    "check:boundaries": "depcruise --config .dependency-cruiser.cjs spec/src worker/src ui/src cli/src",
+    "check:arch": "pnpm run check:boundaries && pnpm run lint",
+    "check:tasks": "npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md",
+    "check": "pnpm run check:arch && pnpm typecheck && pnpm test && pnpm run check:tasks",
+    "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "4.1.12"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd",
+      "sharp"
+    ]
+  }
+}

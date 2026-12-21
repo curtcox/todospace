@@ -1,0 +1,21 @@
+// todospace Worker in local mode (`pnpm dev`): no Cloudflare account needed. Deployments are
+// described by instance files kept outside this repository (PLAN §6.4,
+// examples/instance.example.json); `todospace instance render` builds their Wrangler configs.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "todospace",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "ENVIRONMENT": "local",
+    "PUBLIC_URL": "http://localhost:8787"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/v1/*", "/mcp", "/dev/*", "/.well-known/*", "/llms.txt", "/health"]
+  },
+  "observability": { "enabled": true }
+}
