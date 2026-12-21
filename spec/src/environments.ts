@@ -2,6 +2,12 @@
 // one source for closed sets). The Worker's environment checks (worker/src/env.ts) and the
 // instance renderer (instance.ts) both read this.
 
+/**
+ * The Authorization scheme of local mode's credentials (PLAN §6.3): `LocalDev <name>`. Schemes
+ * compare without case; this is the lowercase form, also the principal's credential id.
+ */
+export const LOCALDEV_SCHEME = "localdev";
+
 export interface EnvironmentDefinition {
   name: string;
   /** Rendered from an instance file and deployed to Cloudflare. */

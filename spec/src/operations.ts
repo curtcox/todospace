@@ -4,7 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type Schema } from "./schema.ts";
 import type { Scope } from "./actions.ts";
-import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, IMPORTANCE, REPORT_OUTCOMES, VALUE_CURVE_KINDS, type IdKind } from "./tasks.ts";
+import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, IMPORTANCE, VALUE_CURVE_KINDS, type IdKind, type ReportOutcome } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /** One operation. I is its input's type, read from its schema; P whether it is public. */
@@ -108,16 +108,23 @@ export const OPERATIONS = [
     path: "/v1/organizations/{organization}/leases/{lease}/report",
     summary: "Report a leased task done, decomposed into parts, or failed. A late report (stale fence, ended lease) gets lease_lost and is kept for review",
     scope: "work:report",
-    input: s.obj({
-      ...lease,
-      outcome: s.enum(REPORT_OUTCOMES),
-      "effort_h?": s.num({ minimum: 0, description: "Hours spent" }),
-      "evidence?": s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 }),
-      "notes?": s.str({ maxLength: 20000 }),
-      "parts?": s.arr(NEW_TASK, { minItems: 1, maxItems: 100, description: "decomposed: the parts; each inherits the task's queue, needs and importance unless it gives its own" }),
-      "keep_first?": s.bool({ description: "decomposed: lease the first part to you, if it is ready" }),
-      "failure?": s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "failed: why" }),
-    }),
+    input: s.tagged(
+      "outcome",
+      {
+        ...lease,
+        "effort_h?": s.num({ minimum: 0, description: "Hours spent" }),
+        "evidence?": s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 }),
+        "notes?": s.str({ maxLength: 20000 }),
+      },
+      {
+        done: {},
+        decomposed: {
+          parts: s.arr(NEW_TASK, { minItems: 1, maxItems: 100, description: "The parts; each inherits the task's queue, needs and importance unless it gives its own" }),
+          "keep_first?": s.bool({ description: "Lease the first part to you, if it is ready" }),
+        },
+        failed: { failure: s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "Why" }) },
+      } satisfies Record<ReportOutcome, unknown>,
+    ),
     tags: ["work"],
     dryRun: true,
   }),

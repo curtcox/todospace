@@ -217,6 +217,10 @@ describe("idempotency", () => {
     const { call } = setup();
     const r = await call("/v1/things", post({ title: "a" }, "has space"));
     expect(r.body.error.reason).toBe("bad_idempotency_key");
+    // Even on a dry run, which would not use it (found by Schemathesis).
+    const dry = await call("/v1/things?dry_run=1", post({ title: "a" }, "has space"));
+    expect(dry.status).toBe(400);
+    expect(dry.body.error.reason).toBe("bad_idempotency_key");
   });
 });
 

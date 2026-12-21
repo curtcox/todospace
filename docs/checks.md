@@ -89,6 +89,7 @@ Everything below runs in `pnpm run check:arch`, which CI runs.
 | Repeated literals (^tools-dup) | scripts/src/dup.ts on scripts/src/literals.ts | 8 repeats; 7 named once (`apiJson` so worker answers are never cached, `noRoute`, `LOCALDEV_SCHEME`, `SERVICE_NAME`, `JSON_MEDIA_TYPE`), 1 accepted. Uses the TypeScript checker: a literal the compiler ties to a literal union is a use, not a copy. |
 | Closed-set literals (^tools-closed-set-lint) | scripts/src/closed-sets.ts | 8 findings; 7 typed (the client's fallback error codes, `LOCAL_DEFAULT_KIND`, `LOCAL_PROVIDER`), 1 coincidence accepted. A repository check rather than an ESLint rule: it shares the duplicate check's scanner, and finds the sets from spec's exported types, so none are listed by hand. |
 | OpenAPI lint (^tools-contract) | scripts/src/contract.ts | 2 warnings, both fixed: the licence identifier, and 4XX/5XX responses generated from errors.json. Runs Redocly's library in process, so its CLI's telemetry never starts. |
+| Schemathesis (^tools-fuzz) | `pnpm run fuzz` (scripts/src/fuzz.ts), before each release | Four findings, all fixed: a malformed Idempotency-Key was accepted on a dry run; report_done refused requests its schema allowed (which fields go with which outcome lived only in the handler: now `s.tagged`, one `oneOf` variant per outcome); an unknown task reference answered 422 though the schema can't know ids (now 404); and string lengths counted UTF-16 units, not characters, and patterns weren't Unicode-aware. Long polls need a request timeout above `wait_s`. |
 | Ratchet (^tools-ratchet) | scripts/src/ratchet.ts, scripts/ratchet.json | 15 type assertions, 10 non-null assertions, 7 suppressions, 1 accepted repeat, 1 accepted coincidence. A rise or a fall fails until the file says so. |
 
 Exceptions for the two literal checks are in `scripts/accepted.json`, each with its reason; an
@@ -98,5 +99,7 @@ entry no longer needed fails, as does a count that no longer matches.
 
 - knip needs test files as entries and a fix for loading worker/vitest.config.ts (it resolves
   `./migrations` from the wrong directory).
-- Schemathesis is a Python tool: run it from a pinned virtualenv against `wrangler dev`, with a
-  LocalDev credential (`-H "Authorization: LocalDev ana"`).
+- Schemathesis runs by `pnpm run fuzz`: a hash-pinned virtualenv in `.cache/fuzz-venv`, rebuilt
+  when scripts/fuzz/requirements.txt changes (regenerate it with pip-compile --generate-hashes
+  from requirements.in), against `wrangler dev` with throwaway state and a LocalDev credential.
+  Its stateful phase needs OpenAPI links from response schemas, which operations do not declare yet.

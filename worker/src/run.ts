@@ -41,10 +41,11 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   const value = v.value;
 
   const key = o.idempotencyKey;
+  // A malformed key is refused even where it would not be used (a dry run), so a client finds out.
+  if (key !== null && acceptsIdempotencyKey(op)) checkKey(key);
   const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun && principal !== null;
   let hash = "";
   if (keyed) {
-    checkKey(key);
     hash = await requestHash(op.name, value);
     const prior = await replay(o.idempotency, principal.id, key, op.name, hash, now);
     if (prior) return prior.response;

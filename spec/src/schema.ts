@@ -22,6 +22,7 @@ export type JsonSchema = {
   default?: unknown;
   $ref?: string;
   oneOf?: JsonSchema[];
+  not?: JsonSchema;
   [k: string]: unknown;
 };
 
@@ -46,6 +47,17 @@ export type ObjectOf<P extends Record<string, Schema>> = Simplify<
 
 type Opts = Omit<JsonSchema, "type">;
 
+/**
+ * The object type s.tagged builds: one shape per value of the tag, each with the shared fields
+ * and its own.
+ */
+export type TaggedOf<K extends string, B extends Record<string, Schema>, V extends Record<string, Record<string, Schema>>> = {
+  [T in keyof V & string]: Simplify<ObjectOf<B> & { [_ in K]: T } & ObjectOf<V[T]>>;
+}[keyof V & string];
+
+/** Matches nothing: a field one variant of a tagged object must leave out. */
+const NOTHING: JsonSchema = { not: {} };
+
 export const s = {
   str: (o: Opts = {}): Schema<string> => ({ type: "string", ...o }),
   int: (o: Opts = {}): Schema<number> => ({ type: "integer", ...o }),
@@ -66,6 +78,39 @@ export const s = {
       if (!opt) required.push(name);
     }
     return { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false, ...o };
+  },
+  /**
+   * An object whose fields depend on one of them, its tag (a tagged union). It stays one flat
+   * object, so its fields can still come from a path, query or body; oneOf says, for each tag,
+   * which fields it requires and which it may not have.
+   */
+  tagged: <K extends string, B extends Record<string, Schema>, V extends Record<string, Record<string, Schema>>>(
+    tag: K,
+    base: B,
+    variants: V,
+    o: Opts = {},
+  ): Schema<TaggedOf<K, B, V>> => {
+    const tags = Object.keys(variants);
+    const objOf = (props: Record<string, Schema>) => s.obj(props);
+    const shared = objOf(base);
+    const own = Object.fromEntries(tags.map((t) => [t, objOf(variants[t] ?? {})]));
+    const allFields = [...new Set(tags.flatMap((t) => Object.keys(own[t]?.properties ?? {})))];
+    return {
+      type: "object",
+      properties: { ...shared.properties, [tag]: { type: "string", enum: tags }, ...Object.assign({}, ...tags.map((t) => own[t]?.properties)) },
+      required: [...(shared.required ?? []), tag],
+      additionalProperties: false,
+      oneOf: tags.map((t) => {
+        const mine = own[t];
+        const forbidden = allFields.filter((f) => mine?.properties?.[f] === undefined);
+        return {
+          type: "object",
+          properties: { [tag]: { const: t }, ...Object.fromEntries(forbidden.map((f) => [f, NOTHING])) },
+          required: [tag, ...(mine?.required ?? [])],
+        };
+      }),
+      ...o,
+    };
   },
   /** An object whose every value matches one schema, under any key. */
   record: <T>(values: Schema<T>, o: Opts = {}): Schema<Record<string, T>> => ({ type: "object", additionalProperties: values, ...o }),
@@ -113,9 +158,11 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
   switch (schema.type) {
     case "string":
       if (typeof v !== "string") { problems.push({ path: at, message: "must be a string" }); break; }
-      if (schema.minLength !== undefined && v.length < schema.minLength) problems.push({ path: at, message: `must be at least ${schema.minLength} characters` });
-      if (schema.maxLength !== undefined && v.length > schema.maxLength) problems.push({ path: at, message: `must be at most ${schema.maxLength} characters` });
-      if (schema.pattern && !new RegExp(schema.pattern).test(v)) problems.push({ path: at, message: `must match ${schema.pattern}` });
+      // JSON Schema counts characters (code points), not UTF-16 units, and its patterns are Unicode-aware.
+      const chars = [...v].length;
+      if (schema.minLength !== undefined && chars < schema.minLength) problems.push({ path: at, message: `must be at least ${schema.minLength} characters` });
+      if (schema.maxLength !== undefined && chars > schema.maxLength) problems.push({ path: at, message: `must be at most ${schema.maxLength} characters` });
+      if (schema.pattern && !new RegExp(schema.pattern, "u").test(v)) problems.push({ path: at, message: `must match ${schema.pattern}` });
       if (schema.enum && !schema.enum.includes(v)) problems.push({ path: at, message: `must be one of ${schema.enum.join(", ")}` });
       break;
     case "integer":
@@ -157,6 +204,17 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
     }
     case undefined:
       break;
+  }
+  if (schema.not !== undefined && validate(schema.not, v, opts, path).problems.length === 0) problems.push({ path: at, message: "is not allowed here" });
+  if (schema.oneOf !== undefined) {
+    const each = schema.oneOf.map((variant) => validate(variant, v, opts, path).problems);
+    // Exactly one must match. Otherwise say what the one the value's tag picks needs (its const
+    // fields match), or the nearest when no tag matches.
+    if (each.filter((p) => p.length === 0).length !== 1) {
+      const tagged = schema.oneOf.findIndex((variant) => isRecord(v) && Object.entries(variant.properties ?? {}).every(([k, p]) => p.const === undefined || v[k] === p.const));
+      const nearest = each[tagged] ?? each.reduce((a, b) => (b.length < a.length ? b : a), each[0] ?? []);
+      problems.push(...(nearest.length ? nearest : [{ path: at, message: "matches more than one allowed shape" }]));
+    }
   }
   // The one place a value becomes its schema's type: every check above has passed when problems is empty.
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- validation above is what makes this the schema's type

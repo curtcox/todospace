@@ -59,7 +59,7 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[])
   const exists = (id: string) => db.one("SELECT 1 AS x FROM tasks WHERE id = ?", id) !== undefined;
   const resolve = (ref: string, field: string) => {
     const id = byKey.get(ref) ?? (exists(ref) ? ref : undefined);
-    if (id === undefined) throw new ApiError("validation_failed", `${field}: no task or key ${ref}`, { reason: "unknown_task", ref });
+    if (id === undefined) throw new ApiError("not_found", `${field}: no task or key ${ref}`, { reason: "unknown_task", ref });
     return id;
   };
 
@@ -68,7 +68,7 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[])
     const id = ids[i] ?? "";
     if (t.parent !== undefined) {
       const parent = db.one<{ state: TaskState }>("SELECT state FROM tasks WHERE id = ?", t.parent);
-      if (parent === undefined) throw new ApiError("validation_failed", `parent: no task ${t.parent}`, { reason: "unknown_task", ref: t.parent });
+      if (parent === undefined) throw new ApiError("not_found", `parent: no task ${t.parent}`, { reason: "unknown_task", ref: t.parent });
       if (parent.state !== "decomposed") throw new ApiError("conflict", `parts go under a decomposed task; ${t.parent} is ${parent.state}`, { reason: "parent_not_decomposed" });
     }
     db.run(

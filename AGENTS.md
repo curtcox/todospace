@@ -23,7 +23,8 @@ ui/        Preact + signals website, built by Vite into worker/public
 cli/       todospace CLI (generated from the operation list), `todospace instance render`
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
-           (eslint/), and the reviewed exceptions: accepted.json and ratchet.json
+           (eslint/), the reviewed exceptions (accepted.json, ratchet.json), and the fuzz run
+           (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt)
 docs/      checks.md: which tools catch which problems, and which were adopted
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -38,6 +39,8 @@ pnpm dev              # build the UI, then wrangler dev on http://localhost:8787
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
 pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
+pnpm run fuzz         # before a release: Schemathesis against a fresh local-mode wrangler dev
+                      # (needs Python 3.10+; Schemathesis options after --)
 pnpm todospace <op> --flags   # the CLI, from source
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts

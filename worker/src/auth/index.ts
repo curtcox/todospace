@@ -1,8 +1,9 @@
 // Authentication for every surface. DBA credentials arrive in phase 3 (TASKS.md ^dba); until then
 // only local mode's LocalDev credentials are accepted, and only in local and test environments.
+import { LOCALDEV_SCHEME } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { LOCALDEV_SCHEME, parseLocalDev } from "./local.ts";
+import { parseLocalDev } from "./local.ts";
 import type { Principal } from "./principal.ts";
 
 /** The principal for a request, or null when it presents no credential at all. */

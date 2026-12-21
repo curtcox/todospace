@@ -1,12 +1,9 @@
 // Local mode credentials (PLAN §6.3): `Authorization: LocalDev <name>`, with optional
 // `X-LocalDev-Kind: human|agent|workload` and `X-LocalDev-Scopes: work:ask,tasks:read`.
 // authenticate() refuses them outside local and test environments.
-import { GRANTABLE_SCOPES, PRINCIPAL_KINDS, isPrincipalKind, isScope, type PrincipalKind, type Scope } from "@todospace/spec";
+import { GRANTABLE_SCOPES, LOCALDEV_SCHEME, PRINCIPAL_KINDS, isPrincipalKind, isScope, type PrincipalKind, type Scope } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import type { Principal } from "./principal.ts";
-
-/** The Authorization scheme, lowercased as authenticate() compares it; also the principal's credential id. */
-export const LOCALDEV_SCHEME = "localdev";
 
 /** Who a LocalDev principal is unless X-LocalDev-Kind says otherwise. */
 export const LOCAL_DEFAULT_KIND: PrincipalKind = "human";

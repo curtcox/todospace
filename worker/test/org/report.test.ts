@@ -14,7 +14,8 @@ const newOrg = () => `org_${crypto.randomUUID()}`;
 const stubOf = (org: string) => orgs.get(orgs.idFromName(org));
 const inOrg = <T>(org: string, f: (db: OrgDb) => T): Promise<T> => runInDurableObject(stubOf(org), (_o: OrgDO, state) => f(new OrgDb(state.storage.sql)));
 
-type Body<N extends OrgOperationName> = Omit<InputOf<N>, "organization">;
+/** An operation's input without the organization, kept per variant of a tagged input. */
+type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends unknown ? Omit<I, "organization"> : never) : never;
 type Reply = { ok: boolean; value: Record<string, any>; code?: string; kept?: boolean };
 
 /** Call an operation on the organization's object as the given worker. */
@@ -64,7 +65,7 @@ describe("report_needed", () => {
   it("refuses a cycle and unknown references", async () => {
     const org = newOrg();
     expect(await call(org, "ana", "report_needed", { tasks: [{ key: "a", title: "A", after: ["b"] }, { key: "b", title: "B", after: ["a"] }] })).toMatchObject({ ok: false, code: "conflict", kept: false });
-    expect(await call(org, "ana", "report_needed", { tasks: [{ title: "A", after: ["nope"] }] })).toMatchObject({ ok: false, code: "validation_failed" });
+    expect(await call(org, "ana", "report_needed", { tasks: [{ title: "A", after: ["nope"] }] })).toMatchObject({ ok: false, code: "not_found" });
     expect(await inOrg(org, (db) => db.all("SELECT id FROM tasks"))).toEqual([]);
   });
 });
@@ -140,21 +141,11 @@ describe("report_done", () => {
     expect(await stateOf(org, t)).toBe("leased");
   });
 
-  it("refuses fields that belong to another outcome, and a dry run changes nothing", async () => {
+  it("a dry run changes nothing", async () => {
     const org = newOrg();
     const [t = ""] = await report(org, [{ title: "T" }]);
     const l = await lease(org, "bot");
-    const base = { lease: l.id, fence: l.fence };
-    for (const body of [
-      { ...base, outcome: "done" as const, parts: [{ title: "P" }] },
-      { ...base, outcome: "done" as const, failure: { class: "bug" as const } },
-      { ...base, outcome: "failed" as const, keep_first: true },
-      { ...base, outcome: "decomposed" as const },
-      { ...base, outcome: "failed" as const },
-    ]) {
-      expect(await call(org, "bot", "report_done", body), JSON.stringify(body)).toMatchObject({ ok: false, code: "validation_failed" });
-    }
-    expect((await call(org, "bot", "report_done", { ...base, outcome: "done" }, { dryRun: true })).value).toEqual({ outcome: "done", task: t });
+    expect((await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "done" }, { dryRun: true })).value).toEqual({ outcome: "done", task: t });
     expect(await stateOf(org, t)).toBe("leased");
   });
 });
@@ -175,6 +166,21 @@ describe("reports through the app", () => {
     const again = await post(`/v1/organizations/${org}/tasks`, { tasks: [{ title: "Once" }] }, key);
     expect(await again.json()).toEqual(await first.json());
     expect(await inOrg(org, (db) => db.all("SELECT title FROM tasks"))).toEqual([{ title: "Once" }]);
+  });
+
+  it("refuses fields that belong to another outcome, before any lease is looked at", async () => {
+    const path = `/v1/organizations/${newOrg()}/leases/ls_none/report`;
+    for (const body of [
+      { fence: 1, outcome: "done", parts: [{ title: "P" }] },
+      { fence: 1, outcome: "done", failure: { class: "bug" } },
+      { fence: 1, outcome: "failed", keep_first: true, failure: { class: "bug" } },
+      { fence: 1, outcome: "decomposed" },
+      { fence: 1, outcome: "failed" },
+    ]) {
+      const res = await post(path, body);
+      expect(res.status, JSON.stringify(body)).toBe(422);
+    }
+    expect(await (await post(path, { fence: 1, outcome: "done", failure: { class: "bug" } })).json()).toMatchObject({ error: { code: "validation_failed", problems: [{ path: "failure", message: "is not allowed here" }] } });
   });
 
   it("reports a leased task done, and answers 409 to a late report", async () => {
