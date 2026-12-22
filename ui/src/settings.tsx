@@ -1,7 +1,7 @@
 // An owner's settings (PLAN §7): the organization's name, whether it gives out work, the queues it
 // declares, and the policies that decide the order of work, limits and leases.
 import { useSignal } from "@preact/signals";
-import { POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, validate, type PauseReply, type PolicyView, type QueueView } from "@todospace/spec";
+import { POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, problemsText, validate, type PauseReply, type PolicyView, type QueueView } from "@todospace/spec";
 import { num, present, relative } from "./forms.ts";
 import { SAVED, typed, useChanges, type Change } from "./parts.tsx";
 import { client, current, loadOrganizations, org } from "./session.ts";
@@ -153,7 +153,7 @@ function Policy({ policy, change }: { policy: PolicyView; change: Change }) {
     await change(async () => {
       const settings = Object.fromEntries(keysOf(texts.value).map((k) => [k, num(texts.value[k] ?? "")]));
       const { value, problems } = validate(SET_POLICY_INPUT, { organization: org.value, kind: policy.kind, ...present(settings) });
-      if (problems.length > 0) throw new Error(problems.map((p) => `${p.path} ${p.message}`).join("; "));
+      if (problems.length > 0) throw new Error(problemsText(problems));
       const { first } = await client.value.call("set_policy", value);
       return first.length === 0 ? SAVED : `${SAVED} First now: ${first.slice(0, 5).map((t) => t.title).join(", ")}.`;
     });

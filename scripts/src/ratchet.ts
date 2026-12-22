@@ -3,7 +3,7 @@
 // fails too, until the file is lowered, so every gain is kept.
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { s, validate } from "@todospace/spec";
+import { problemsText, s, validate } from "@todospace/spec";
 import ts from "typescript";
 import { readAccepted, type Accepted } from "./accepted.ts";
 import { loadSources, type Sources } from "./literals.ts";
@@ -75,7 +75,7 @@ export function compare(counts: Record<string, number>, found: Record<string, st
 
 function readCounts(root: string): Record<string, number> {
   const { value, problems } = validate(s.record(s.int({ minimum: 0 })), JSON.parse(readFileSync(join(root, RATCHET_FILE), "utf8")));
-  if (problems.length > 0) throw new Error(`${RATCHET_FILE}: ${problems.map((p) => `${p.path || "/"} ${p.message}`).join("; ")}`);
+  if (problems.length > 0) throw new Error(`${RATCHET_FILE}: ${problemsText(problems)}`);
   return value;
 }
 

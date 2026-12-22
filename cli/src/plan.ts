@@ -1,6 +1,6 @@
 // What an import is to send, and what it leaves out (PLAN §8.9): a dry run prints it as JSON, a
 // person can read and change it, and a later run sends it as it then is.
-import { NEW_TASK, s, validate, type Infer } from "@todospace/spec";
+import { NEW_TASK, problemText, problemsText, s, validate, type Infer } from "@todospace/spec";
 import type { MappedTask, Question } from "./map.ts";
 import type { Reviewed } from "./review.ts";
 import type { TaskList } from "./tasklines.ts";
@@ -42,7 +42,7 @@ function sayQuestion(q: Question): string {
     case "cycle":
       return `it would wait for itself: ${[...q.through, q.through[0]].join(" → ")}`;
     case "unfit":
-      return `todospace would refuse it: ${q.problems.map((p) => `${p.path} ${p.message}`).join("; ")}`;
+      return `todospace would refuse it: ${problemsText(q.problems)}`;
   }
 }
 
@@ -100,7 +100,7 @@ export function readPlan(text: string): Plan {
     throw new Error("the plan is not JSON");
   }
   const { value: plan, problems } = validate(PLAN, json);
-  const wrong = problems.map((p) => `${p.path} ${p.message}`);
+  const wrong = problems.map(problemText);
   if (wrong.length === 0) {
     const refs = new Set(plan.send.map((t) => t.ref));
     if (refs.size < plan.send.length) wrong.push("send has the same ref twice");

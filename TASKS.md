@@ -301,8 +301,9 @@ From a ninth review on 2026-12-22, after ^ui-settings:
 - [x] One way for the website to show a list a page at a time ^one-paging who:claude needs:ts,tests after:ui-tasks done:2026-12-22
   The tasks and the workers each keep their own: pressing More twice adds the same page twice, and a slow first list replaces the search asked for after it. A task's older notes and attempts can't be seen at all.
   Done: useList (ui/src/parts.tsx) shows only the page asked for last, and serves the tasks, the workers, and a task's notes and attempts, whose older ones can now be asked for. Tested in e2e/tests/task.spec.ts and manage.spec.ts, which failed before. Found with it: some thirty text fields each spelled out how they keep what is typed, which is now typed().
-- [ ] One way to read back what was stored, and to say what is wrong with a value ^stored-values who:claude needs:ts after:add-note
+- [x] One way to read back what was stored, and to say what is wrong with a value ^stored-values who:claude needs:ts after:add-note done:2026-12-22
   Five places check a stored value against its schema and throw, and a dozen turn problems into a sentence, each with its own copy.
+  Done: stored() (worker/src/stored.ts), and problemText and problemsText (spec/src/schema.ts). Nothing but the words of a fault is changed.
 
 ## Phase 1. Core queue
 

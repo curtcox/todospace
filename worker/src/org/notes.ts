@@ -1,7 +1,8 @@
 // What is said of a task beside what it says itself (PLAN §3.5): notes on it, and what its workers
 // reported of each attempt, for whoever tries it next.
-import { ATTEMPT, EVIDENCE, LIST_LIMITS, isRecord, parseJson, validate, type AttemptOutcome, type InputOf, type NoteView, type ReplyOf } from "@todospace/spec";
+import { ATTEMPT, EVIDENCE, LIST_LIMITS, isRecord, parseJson, type AttemptOutcome, type InputOf, type NoteView, type ReplyOf } from "@todospace/spec";
 import { pageOf } from "../page.ts";
+import { stored } from "../stored.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { indexNotes } from "./texts.ts";
@@ -10,9 +11,7 @@ import { taskView } from "./views.ts";
 type NoteRow = { id: number; at: number; author: string; text: string; evidence_json: string | null };
 
 function toNote({ id, at, author, text, evidence_json }: NoteRow): NoteView {
-  const { value: evidence, problems } = validate(EVIDENCE, parseJson(evidence_json ?? "[]"));
-  if (problems.length > 0) throw new Error(`the evidence of note ${String(id)} is not evidence`);
-  return { id, at: iso(at), by: author, text, evidence };
+  return { id, at: iso(at), by: author, text, evidence: stored(EVIDENCE, parseJson(evidence_json ?? "[]"), `the evidence of note ${String(id)}`) };
 }
 
 /** add_note */
@@ -55,16 +54,15 @@ export function listAttempts(db: OrgDb, call: OrgCall, { task, limit = LIST_LIMI
   const { page, next } = pageOf(rows, limit, (a) => a.number);
   const attempts = page.map(({ started_at, ended_at, evidence_json, failure_json, late_report_json, ...row }) => {
     const late = parseJson(late_report_json ?? "null");
-    const { value, problems } = validate(ATTEMPT, {
+    const attempt = {
       ...row,
       started_at: iso(started_at),
       ended_at: isoOrNull(ended_at),
       evidence: parseJson(evidence_json ?? "[]"),
       failure: parseJson(failure_json ?? "null"),
       late_report: isRecord(late) && typeof late.at === "number" ? { ...late, at: iso(late.at) } : null,
-    });
-    if (problems.length > 0) throw new Error(`attempt ${String(row.number)} at ${task} is not an attempt: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
-    return value;
+    };
+    return stored(ATTEMPT, attempt, `attempt ${String(row.number)} at ${task}`);
   });
   return { attempts, next };
 }

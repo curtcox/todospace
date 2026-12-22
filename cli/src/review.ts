@@ -2,7 +2,7 @@
 // asked of a command the importer names, such as an AI in the checkout, and each answer is checked by
 // rule before it is used. One that fails goes back once, with why; after that the task stays
 // unsettled. Task text is passed as data. The command is to read the checkout, not change it.
-import { NEW_TASK, isRecord, s, validate, type Infer, type NewTaskInput } from "@todospace/spec";
+import { NEW_TASK, isRecord, problemText, s, validate, type Infer, type NewTaskInput } from "@todospace/spec";
 import { loops, type MappedTask, type Question } from "./map.ts";
 import type { ListedTask, TaskList } from "./tasklines.ts";
 
@@ -134,7 +134,7 @@ const allowed = (m: MappedTask): Answer["verdict"][] =>
 async function use(m: MappedTask, given: readonly unknown[], result: Working, by: Reviewer): Promise<string[]> {
   if (given.length !== 1) return [given.length === 0 ? "there is no answer for it" : "it has more than one answer"];
   const { value: answer, problems } = validate(ANSWER, given[0]);
-  if (problems.length > 0) return problems.map((p) => `${p.path} ${p.message}`);
+  if (problems.length > 0) return problems.map(problemText);
   if (!allowed(m).includes(answer.verdict)) return [`its verdict may be only ${allowed(m).join(" or ")}`];
 
   const evidence = answer.verdict === "finished" ? answer.evidence : answer.verdict === "remains" ? (answer.done?.evidence ?? []) : [];
@@ -165,7 +165,7 @@ async function use(m: MappedTask, given: readonly unknown[], result: Working, by
       for (const r of answer.tasks) for (const a of r.after ?? []) if (!known.has(a)) wrong.push(`${r.key} waits for ${a}, which is no key here nor an unfinished task's ref`);
       if (new Set(answer.tasks.map((r) => r.key)).size < answer.tasks.length) wrong.push("two of its tasks have the same key");
       const added = tasks.filter((t) => !result.tasks.includes(t));
-      for (const t of added) wrong.push(...validate(NEW_TASK, t.task).problems.map((p) => `${t.ref}: ${p.path} ${p.message}`));
+      for (const t of added) wrong.push(...validate(NEW_TASK, t.task).problems.map((p) => `${t.ref}: ${problemText(p)}`));
       // The file's own loops are asked about already.
       const sound = tasks.filter((t) => !t.questions.some((q) => q.kind === "cycle"));
       wrong.push(...loops(sound).map((l) => `these would wait for each other: ${l.join(", ")}`));

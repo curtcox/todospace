@@ -3,7 +3,7 @@
 // stale exceptions.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { s, validate, type Infer } from "@todospace/spec";
+import { problemsText, s, validate, type Infer } from "@todospace/spec";
 
 export const ACCEPTED_FILE = "scripts/accepted.json";
 
@@ -20,6 +20,6 @@ export type Accepted = Infer<typeof ACCEPTED_SCHEMA>;
 
 export function readAccepted(root: string): Accepted {
   const { value, problems } = validate(ACCEPTED_SCHEMA, JSON.parse(readFileSync(join(root, ACCEPTED_FILE), "utf8")));
-  if (problems.length > 0) throw new Error(`${ACCEPTED_FILE}: ${problems.map((p) => `${p.path || "/"} ${p.message}`).join("; ")}`);
+  if (problems.length > 0) throw new Error(`${ACCEPTED_FILE}: ${problemsText(problems)}`);
   return value;
 }

@@ -2,7 +2,7 @@
 // these tables (eslint: todospace/table-owner). The runner asks it whether a caller belongs to the
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
-import { INVITATION_CODE, MEMBER_CHANGE, ROLES, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, validate, type DirectoryEventType, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
+import { INVITATION_CODE, MEMBER_CHANGE, ROLES, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DirectoryEventType, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
 import { reachIn, reachesAny, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
@@ -10,6 +10,7 @@ import type { Write } from "./idempotency.ts";
 import { newId, randomDigits } from "./ids.ts";
 import { bothAllow, type QueueLimit } from "./analysis/queues.ts";
 import { pageOf } from "./page.ts";
+import { stored } from "./stored.ts";
 import { iso } from "./time.ts";
 
 /** Who joins, as a membership keeps them: their member id, kind and name. */
@@ -260,9 +261,7 @@ export async function memberChanges(db: D1Database, organization: string, limit:
   const { page, next } = pageOf(results, limit, (e) => e.seq);
   const changes = page.map(({ data_json, at, ...row }) => {
     const data = parseJson(data_json);
-    const { value, problems } = validate(MEMBER_CHANGE, { ...(isRecord(data) ? data : {}), ...row, at: iso(at) });
-    if (problems.length) throw new Error(`directory_events ${String(row.seq)} is not a change: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
-    return value;
+    return stored(MEMBER_CHANGE, { ...(isRecord(data) ? data : {}), ...row, at: iso(at) }, `directory event ${String(row.seq)}`);
   });
   return { changes, next };
 }

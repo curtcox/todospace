@@ -1,7 +1,7 @@
 // The operation runner: the one path every call takes, whatever the surface (REST or MCP).
 // Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
 // check of its reply.
-import { LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
+import { LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, problemsText, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
 import { withoutSecrets } from "./analysis/secrets.ts";
 import { holds, type Principal } from "./auth/principal.ts";
 import { requireMember } from "./directory.ts";
@@ -26,7 +26,7 @@ export interface RunOptions {
 }
 
 function refuseProblems(problems: SchemaProblem[]): void {
-  if (problems.length) throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems });
+  if (problems.length) throw new ApiError("validation_failed", problemsText(problems), { problems });
 }
 
 /**
@@ -38,7 +38,7 @@ function safeText(op: Operation, input: unknown): unknown {
   const { value, found } = withoutSecrets(input);
   if (found.length && op.input.properties?.[LEASE_FIELD] === undefined) {
     const problems = found.map((f) => ({ path: f.path, message: `looks like it holds a secret (${f.kind}): everyone in the organization could read it` }));
-    throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { reason: "contains_secret", problems });
+    throw new ApiError("validation_failed", problemsText(problems), { reason: "contains_secret", problems });
   }
   return value;
 }

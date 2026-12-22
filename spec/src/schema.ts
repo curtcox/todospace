@@ -131,6 +131,10 @@ export const s = {
 
 export interface SchemaProblem { path: string; message: string }
 
+/** What is wrong with a value, and where, for a person. */
+export const problemText = ({ path, message }: SchemaProblem): string => (path === "" ? message : `${path} ${message}`);
+export const problemsText = (problems: readonly SchemaProblem[]): string => problems.map(problemText).join("; ");
+
 /** A value JSON can carry: what operations return. */
 export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue | undefined };
 

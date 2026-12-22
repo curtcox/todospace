@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { InvalidInstance, assertInstance, instanceJsonSchema, parseJsonc, renderWrangler, type Instance, type RenderPaths, type WranglerBase } from "@todospace/spec";
+import { InvalidInstance, assertInstance, instanceJsonSchema, parseJsonc, problemText, renderWrangler, type Instance, type RenderPaths, type WranglerBase } from "@todospace/spec";
 import { parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -20,7 +20,7 @@ function readInstance(file: string): Instance {
   try {
     assertInstance(value);
   } catch (e) {
-    if (e instanceof InvalidInstance) throw new Error(`${file} is not a valid instance file:\n${e.problems.map((p) => `  ${p.path} ${p.message}`).join("\n")}`);
+    if (e instanceof InvalidInstance) throw new Error(`${file} is not a valid instance file:\n${e.problems.map((p) => `  ${problemText(p)}`).join("\n")}`);
     throw e;
   }
   return value;
