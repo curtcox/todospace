@@ -8,11 +8,16 @@ test.use({ launchOptions: { args: ["--enable-features=WebMCP"] } });
 /** The page's tools by name, as an agent finds them. */
 const tools = (page: Page): Promise<string[]> => page.evaluate("document.modelContext.getTools().then((ts) => ts.map((t) => t.name).sort())");
 
-/** Execute a tool as an agent does; the browser answers JSON text. */
+/**
+ * Execute a tool as an agent does; the browser answers JSON text. Chromium 159 takes the input as an
+ * object, and 153 as JSON text: each refuses the other before the tool runs, and our tools never reject.
+ */
 async function execute(page: Page, name: string, input: object): Promise<unknown> {
-  const text: string = await page.evaluate(
-    `document.modelContext.getTools().then((ts) => document.modelContext.executeTool(ts.find((t) => t.name === ${JSON.stringify(name)}), ${JSON.stringify(input)}))`,
-  );
+  const json = JSON.stringify(input);
+  const text: string = await page.evaluate(`document.modelContext.getTools().then((tools) => {
+    const tool = tools.find((t) => t.name === ${JSON.stringify(name)});
+    return document.modelContext.executeTool(tool, ${json}).catch(() => document.modelContext.executeTool(tool, ${JSON.stringify(json)}));
+  })`);
   return JSON.parse(text);
 }
 
