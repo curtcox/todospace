@@ -4,7 +4,7 @@
 // command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
 // was stopped in the middle of rather than failing it. It asks again after an outage.
 import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORK_EXIT, isLeaseLost, isPassing, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
-import { ENV, commandOperation, connect, definedIn, refusal, requireValid, type GlobalFlag } from "./call.ts";
+import { CONNECTION_FLAGS, CONNECTION_USAGE, ENV, commandOperation, connect, definedIn, refusal, requireValid } from "./call.ts";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
 
@@ -13,14 +13,16 @@ const TASK_ENV = { task: "TODOSPACE_TASK", id: "TODOSPACE_TASK_ID", title: "TODO
 
 export const WORK_USAGE = [
   "usage: todospace work [--organization <id>] [--capabilities a,b] [--queues a,b] [--wait-s <s>] [--once] -- <command> [args...]",
+  `  and ${CONNECTION_USAGE.flags}`,
   `  The command gets its task as JSON on stdin and in $${TASK_ENV.task}, with $${TASK_ENV.id} and $${TASK_ENV.title}.`,
   `  Exit ${String(WORK_EXIT.done)}: done. Exit ${String(WORK_EXIT.decomposed)}: decomposed into the parts it printed, one per line ("[a] First", "Then after: a"). Other: failed.`,
   `  --wait-s  How long each ask waits for work to become ready (default ${String(ASK_LIMITS.max_wait_s)}).`,
   "  --once  Work at most one task, then stop.",
+  ...CONNECTION_USAGE.lines,
 ];
 
 /** The flags `todospace work` takes, as fields: what it asks with, --once, and whom it calls. */
-const WORK_FLAGS = [ORGANIZATION_FIELD, "capabilities", QUEUES_FIELD, WAIT_FIELD, "once", ...(["url", "as"] satisfies GlobalFlag[])];
+const WORK_FLAGS = [ORGANIZATION_FIELD, "capabilities", QUEUES_FIELD, WAIT_FIELD, "once", ...CONNECTION_FLAGS];
 
 type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
 type Report = InputOf<"report_done">;

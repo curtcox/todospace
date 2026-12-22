@@ -197,9 +197,10 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 - [x] A revocation takes back a person's leases exactly when they are left with no way in ^session-leases who:claude needs:ts,tests after:dba done:2026-12-22
   Revoking a person's one device credential takes back what they hold in a browser still signed in with another; revoking the credential a browser signed in with ends the session but leaves its leases. If the call dies half way, DBA's retry finds no credential and gives nothing back.
   Done: a revocation ends the credential's sessions, then takes back the leases of whoever it called as or signed in, unless they have another credential that works or, for a person, another browser signed in (indexed by worker/migrations/0007_sessions_by_account.sql). What it finds stays, expired, so DBA's retry finishes what a first attempt left. Tested in worker/test/dba.test.ts.
-- [ ] `todospace work --dba <profile>` works, as its environment variable does ^work-dba who:claude needs:ts,tests after:dba,cli-strict-flags
+- [x] `todospace work --dba <profile>` works, as its environment variable does ^work-dba who:claude needs:ts,tests after:dba,cli-strict-flags done:2026-12-22
   `todospace work` and `todospace mcp` each list the flags that say whom to call; work's list was not updated.
-- [ ] One copy of what the MCP server looks up, and no source only tests use ^mcp-copies who:claude needs:ts,tests after:mcp
+  Done: CONNECTION_FLAGS and CONNECTION_USAGE (cli/src/call.ts) say it once for both commands. Tested in cli/test/credentials.test.ts.
+- [/] One copy of what the MCP server looks up, and no source only tests use ^mcp-copies who:claude needs:ts,tests after:mcp
   server.ts asks for the caller's organizations in three places and finds a resource's operation in two; directory.ts keeps addMember for tests alone; dba-local.ts has accountOf beside accountFor; an hour is written five ways.
 
 ## Phase 1. Core queue

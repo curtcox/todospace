@@ -17,8 +17,20 @@ const GLOBAL_FLAGS = {
   dry_run: "Say what it would do, and do nothing",
   [IDEMPOTENCY_ARGUMENT]: "Retries with the same key get the first reply",
 } as const;
-export type GlobalFlag = keyof typeof GLOBAL_FLAGS;
+type GlobalFlag = keyof typeof GLOBAL_FLAGS;
 const isGlobalFlag = (k: string): k is GlobalFlag => Object.hasOwn(GLOBAL_FLAGS, k);
+
+/** The global flags that say which instance to call, and as whom: instanceFrom reads them. */
+export const CONNECTION_FLAGS: readonly string[] = ["url", "dba", "as"] satisfies GlobalFlag[];
+/** How a command's usage lists them. */
+export const CONNECTION_USAGE = {
+  flags: "[--url <address>] [--dba <profile>] [--as <name>]",
+  lines: [
+    `  --url  The instance's address (default $${ENV.url})`,
+    `  --dba  Sign each call with this profile of the dba CLI (default $${ENV.dba}, then the token in $${ENV.token})`,
+    `  --as   Call as this name, in local mode (default $${ENV.as})`,
+  ],
+} as const;
 
 /** Short names for the commands used most. */
 export const ALIASES: Readonly<Record<string, { op: OperationName; defaults?: Record<string, unknown> }>> = {

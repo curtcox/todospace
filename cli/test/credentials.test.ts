@@ -50,3 +50,25 @@ describe("who the CLI calls as", () => {
     expect(r.err).toContain("is the profile work enrolled for todospace.test?");
   });
 });
+
+describe("who `todospace work` calls as", () => {
+  it("is the dba profile a flag names, for every call", async () => {
+    const ran: (readonly string[])[] = [];
+    const sent: (string | null)[] = [];
+    const code = await main(["work", "--dba", "ci", "--organization", "org_1", "--once", "--", "true"], {
+      out: () => undefined,
+      err: () => undefined,
+      env: { TODOSPACE_URL: URL_, TODOSPACE_AS: "ana" },
+      fetch: async (_, init) => {
+        sent.push(new Headers(init?.headers).get("authorization"));
+        return Response.json({ outcome: "try_again_later", retry_after_s: 1, reason: "no_ready_work" });
+      },
+      run: async (command) => {
+        ran.push(command);
+        return { code: 0, stdout: "Authorization: DBA abc\n" };
+      },
+    });
+    expect({ code, sent }).toEqual({ code: 0, sent: ["DBA abc"] });
+    expect(ran.map((c) => c.slice(0, 3))).toEqual([["dba", "--profile", "ci"]]);
+  });
+});

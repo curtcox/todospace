@@ -2,20 +2,16 @@
 // own server and its answers back, for clients that can't call a remote one. It adds only what
 // HTTP needs: who is calling, and the headers that repeat parts of the message.
 import { CONTENT_TYPE_HEADER, DISCOVERY_PATHS, EVENT_STREAM_MEDIA_TYPE, JSON_MEDIA_TYPE, MCP_HEADERS, MCP_HTTP_METHOD, MCP_META, MCP_METHODS, RPC_ERRORS, isRecord, mcpNameOf, metaOf, rpcMessage, toMcpHeader, type RpcId, type RpcMessage } from "@todospace/spec";
-import { ENV, instanceFrom, type GlobalFlag } from "./call.ts";
+import { CONNECTION_FLAGS, CONNECTION_USAGE, instanceFrom } from "./call.ts";
 import { parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 export const MCP_USAGE = [
-  "todospace mcp [--url <address>] [--dba <profile>] [--as <name>]",
+  `todospace mcp ${CONNECTION_USAGE.flags}`,
   "  An MCP server on standard input and output, for clients that can't call a remote server.",
   `  Clients that can should use the instance's ${DISCOVERY_PATHS.mcp} directly.`,
-  `  --url  The instance's address (default $${ENV.url})`,
-  `  --dba  Sign each call with this profile of the dba CLI (default $${ENV.dba}, then the token in $${ENV.token})`,
-  `  --as   Call as this name, in local mode (default $${ENV.as})`,
+  ...CONNECTION_USAGE.lines,
 ];
-
-const TAKES: readonly string[] = ["url", "dba", "as"] satisfies GlobalFlag[];
 
 /** The messages in a Server-Sent Events stream, as they arrive. */
 async function* eventsIn(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -129,7 +125,7 @@ class Bridge {
 /** Run until standard input ends and what it asked is answered. Exit 0 then, 2 for bad flags. */
 export async function mcpCommand(argv: readonly string[], io: Io): Promise<number> {
   const { flags, positional, command } = parseFlags(argv);
-  const stray = [...flags.keys()].find((f) => !TAKES.includes(f)) ?? positional[0] ?? command[0];
+  const stray = [...flags.keys()].find((f) => !CONNECTION_FLAGS.includes(f)) ?? positional[0] ?? command[0];
   if (stray !== undefined) {
     io.err(`todospace mcp does not take ${stray}`);
     return 2;
