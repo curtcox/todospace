@@ -51,8 +51,9 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
       ...(acceptsIdempotencyKey(o) ? [{ name: IDEMPOTENCY_HEADER, in: "header", required: false, schema: IDEMPOTENCY_KEY_SCHEMA }] : []),
     ];
     const bodyProps = Object.fromEntries(Object.entries(props).filter(([k]) => !params.includes(k)));
+    const bodyRequired = required.filter((r) => !params.includes(r));
     const body = !bodyless && Object.keys(bodyProps).length
-      ? { requestBody: { required: true, content: { [JSON_MEDIA_TYPE]: { schema: { ...o.input, properties: bodyProps, required: required.filter((r) => !params.includes(r)) } } } } }
+      ? { requestBody: { required: bodyRequired.length > 0, content: { [JSON_MEDIA_TYPE]: { schema: { ...o.input, properties: bodyProps, required: bodyRequired } } } } }
       : {};
     (paths[o.path] ??= {})[o.method.toLowerCase()] = {
       operationId: o.name,

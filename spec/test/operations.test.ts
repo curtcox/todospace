@@ -168,6 +168,17 @@ describe("OpenAPI", () => {
     expect(doc.paths["/v1/orgs/{org}/tasks/{task}/touch"]!.post!.responses["200"]!.links).toBeUndefined();
   });
 
+  it("requires a body only where one of its fields is required, as the server does", () => {
+    const required = (input: Operation["input"]) => {
+      const doc = openApi([{ ...sample, method: "POST", readOnly: false, input }], { serverUrl: "https://todospace.test", version: "0.0.0" }) as { paths: Record<string, { post: { requestBody?: { required: boolean } } }> };
+      return doc.paths[sample.path]!.post.requestBody?.required;
+    };
+    const path = { org: s.str(), task: s.str() };
+    expect(required(s.obj({ ...path, fence: s.int() }))).toBe(true);
+    expect(required(s.obj({ ...path, "note?": s.str() }))).toBe(false);
+    expect(required(s.obj(path))).toBeUndefined();
+  });
+
   it("advertises dry_run exactly where the runner accepts it: reads and writes marked dryRun", () => {
     const write = { ...sample, method: "POST" as const, readOnly: false };
     const names = (o: Operation) => {
