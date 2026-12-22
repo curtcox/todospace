@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
+import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -57,6 +57,7 @@ const TASK_FIELDS = {
   due: s.nullable(s.time({ description: "Its deadline, or the end of its window" })),
   parent: s.nullable(taskId),
   related_to: s.nullable(taskId),
+  external: s.nullable(EXTERNAL_REF, { description: "Its reference outside todospace, as its reporter gave it" }),
   attempts: count,
   reported_by: principalId,
   created_at: s.time(),
@@ -81,7 +82,17 @@ export const REPORT_DONE_REPLY = s.tagged("outcome", { task: taskId }, {
 } satisfies Record<ReportOutcome, unknown>);
 export type ReportDoneReply = Infer<typeof REPORT_DONE_REPLY>;
 
-export const REPORT_NEEDED_REPLY = s.obj({ created: s.arr(s.obj({ id: taskId, key: s.nullable(s.str()), possible_duplicate_of: s.nullable(taskId, { description: "An unfinished task from before whose title has the same words" }) })) });
+export const REPORT_NEEDED_REPLY = s.obj({
+  created: s.arr(
+    s.obj({
+      id: taskId,
+      key: s.nullable(s.str()),
+      existing: s.bool({ description: "The organization already had a task with this external reference: this is that task, and nothing on it changed" }),
+      possible_duplicate_of: s.nullable(taskId, { description: "An unfinished task from before whose title has the same words" }),
+    }),
+    { description: "One for each task reported, in order" },
+  ),
+});
 
 export const RELEASE_REPLY = s.obj({ released: s.lit(true) });
 

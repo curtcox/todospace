@@ -355,8 +355,9 @@ From a fifth review on 2026-12-22, after ^scoring, ^search, ^workers and ^audit-
 
 ## Phase 6. Ecosystem and automation
 
-- [ ] Give a task an external reference, unique in its organization, so reporting it twice creates it once ^external-refs who:claude needs:ts,tests after:report,indexes
+- [x] Give a task an external reference, unique in its organization, so reporting it twice creates it once ^external-refs who:claude needs:ts,tests after:report,indexes done:2026-12-22
   PLAN §8.9 and §5.1 (by_external_ref). An optional field on NEW_TASK naming the source and the id there, in a new column with a unique index. report_needed answers a reference it knows with the task there already is, marked as existing, and changes nothing on it; a key in the same call that names it still works in after:. Replies show the reference. Idempotency-Key does not cover this: it lasts a day and needs the same input.
+  Done: NEW_TASK takes `external: { source, id }`, kept in two columns with a unique index, and every reply that shows a task shows it. report_needed answers one entry for each task reported, in order, now with `existing`; a reference already known gives that task's id with nothing on it changed, whatever else the report says, and doesn't count against the limit on new tasks. The same reference twice in one call is refused (422 duplicate_reference), as is a part that takes one in use (409 reference_taken), since a part must be new. Checked by a test in worker/test/org/report.test.ts of all of these, a query plan test that the lookup uses its index, and pnpm check.
 - [ ] Read a Tasklines file in the CLI with Todo's own parser ^tasklines-read who:claude needs:ts,tests after:cli
   PLAN §8.9 and §12: vendored from curtcox/todo at a pinned version, with its licence, not rewritten. Gives typed tasks (status, notes, parts, fields) and people with their can:. Errors `tasklines check` would report stop the import; warnings are shown.
 - [ ] Work out the capabilities an assignee stands for ^import-needs who:claude needs:ts,tests after:tasklines-read

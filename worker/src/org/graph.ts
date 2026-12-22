@@ -2,7 +2,7 @@
 // edges, refusing cycles, and finishing a task, which updates every task waiting for it and rolls
 // up its parent. Each task's unmet count is kept here; worker/src/analysis/readiness.ts defines
 // what it must equal, and a test compares the two.
-import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, type NewTaskInput, type TaskState } from "@todospace/spec";
+import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, type ExternalRef, type NewTaskInput, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { titleKey } from "../analysis/words.ts";
 import { ApiError, requireInOrder } from "../errors.ts";
@@ -28,6 +28,8 @@ export interface NewTask {
   /** A decomposed task this is a part of. */
   parent?: string;
   related_to?: string;
+  /** Its reference outside todospace; the organization has at most one task for each. */
+  external?: ExternalRef;
   tags?: readonly string[];
 }
 
@@ -48,22 +50,35 @@ function storedWalk(db: OrgDb): GraphWalk {
   };
 }
 
-/** A new task with the id it will have. */
-interface Row {
+/** A reported task with its id: the one it will have, or the one of the task that already has its external reference. */
+export interface Reported {
   id: string;
   task: NewTask;
+  existing: boolean;
 }
 
-/** New ids for the tasks, in order, refusing a key used twice. */
-function identify(call: OrgCall, tasks: readonly NewTask[]): { rows: Row[]; byKey: ReadonlyMap<string, string> } {
+/** The task with this external reference. */
+const withReference = (db: OrgDb, { source, id }: ExternalRef): string | undefined =>
+  db.one<{ id: string }>("SELECT id FROM tasks WHERE external_source = ? AND external_id = ?", source, id)?.id;
+
+/** Ids for the tasks, in order, refusing a key or an external reference used twice. */
+function identify(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): { rows: Reported[]; byKey: ReadonlyMap<string, string> } {
   const byKey = new Map<string, string>();
-  const rows = tasks.map((task) => {
-    const id = newId("task", call.now);
+  const references = new Set<string>();
+  const rows = tasks.map((task, i) => {
+    const { external } = task;
+    if (external !== undefined) {
+      const reference = JSON.stringify([external.source, external.id]);
+      if (references.has(reference)) throw new ApiError("validation_failed", `tasks[${i}].external: an earlier task in this call has the same reference`, { reason: "duplicate_reference", external });
+      references.add(reference);
+    }
+    const known = external && withReference(db, external);
+    const id = known ?? newId("task", call.now);
     if (task.key !== undefined) {
       if (byKey.has(task.key)) throw new ApiError("validation_failed", `the key ${task.key} is used twice`, { reason: "duplicate_key", key: task.key });
       byKey.set(task.key, id);
     }
-    return { id, task };
+    return { id, task, existing: known !== undefined };
   });
   return { rows, byKey };
 }
@@ -82,11 +97,11 @@ function requireDecomposed(db: OrgDb, parent: string): void {
 }
 
 /** One task's row, open, its unmet count still to be worked out. */
-function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Row): void {
+function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
   db.run(
     `INSERT INTO tasks (id, queue, title, body, state, needs, importance, value_curve_json, not_before, est_p50_h, est_p90_h,
-                        parent, related_to, tags_json, reported_by, created_at, updated_at, due, title_key)
-     VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        parent, related_to, tags_json, reported_by, created_at, updated_at, due, title_key, external_source, external_id)
+     VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     t.queue ?? DEFAULT_QUEUE,
     t.title,
@@ -105,6 +120,8 @@ function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Row): void {
     call.now,
     dueOf(t.value_curve),
     titleKey(t.title),
+    t.external?.source ?? null,
+    t.external?.id ?? null,
   );
   indexTask(db, id, t);
 }
@@ -119,11 +136,16 @@ function joinParent(db: OrgDb, id: string, parent: string): void {
   db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", parent);
 }
 
-/** Insert tasks, all open, in queues the caller may report to, with their edges. Returns each new task's id, in order. */
-export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): string[] {
+/**
+ * Insert tasks, all open, in queues the caller may report to, with their edges. One whose external
+ * reference the organization has already is not inserted, and changes nothing on the task that has
+ * it, which its key then names. Returns each task's id, in order.
+ */
+export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): Reported[] {
   for (const t of tasks) requireQueue(call, t.queue ?? DEFAULT_QUEUE);
-  db.countNewTasks(tasks.length, call.now);
-  const { rows, byKey } = identify(call, tasks);
+  const { rows: reported, byKey } = identify(db, call, tasks);
+  const rows = reported.filter((r) => !r.existing);
+  db.countNewTasks(rows.length, call.now);
   const resolve = (ref: string, field: string): string => {
     const id = byKey.get(ref) ?? db.one<{ id: string }>("SELECT id FROM tasks WHERE id = ?", ref)?.id;
     if (id === undefined) throw new ApiError("not_found", `${field}: no task or key ${ref}`, { reason: "unknown_task", ref });
@@ -131,7 +153,8 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[])
   };
 
   const declared: (readonly [string, string])[] = [];
-  rows.forEach((row, i) => {
+  reported.forEach((row, i) => {
+    if (row.existing) return;
     requireSound(row.task, `tasks[${i}]`);
     if (row.task.parent !== undefined) requireDecomposed(db, row.task.parent);
     if (row.task.related_to !== undefined) resolve(row.task.related_to, `tasks[${i}].related_to`);
@@ -157,7 +180,15 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[])
   }
   const ids = rows.map((r) => r.id);
   if (rows.some((r) => r.task.parent !== undefined) || declared.length) markPrerequisites(db, ids);
-  return ids;
+  return reported;
+}
+
+/** Insert tasks that must all be new. Returns each one's id, in order. */
+export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): string[] {
+  return reportTasks(db, call, tasks).map(({ id, task: { external }, existing }) => {
+    if (existing) throw new ApiError("conflict", `${id} already has the external reference ${external?.id ?? ""}`, { reason: "reference_taken", task: id, external });
+    return id;
+  });
 }
 
 /**

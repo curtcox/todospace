@@ -66,6 +66,32 @@ describe("report_needed", () => {
     expect((await call(org, "ana", "report_needed", { tasks: [{ title: "B", related_to: a }] })).ok).toBe(true);
   });
 
+  it("creates one task for an external reference, however often it is reported", async () => {
+    const org = newOrg();
+    const external = { source: "https://git.example.com/team/repo TASKS.md", id: "store" };
+    const first = await call(org, "ana", "report_needed", { tasks: [{ title: "Store", external }] });
+    const id = first.value.created[0].id as string;
+    expect(first.value.created).toEqual([{ id, key: null, existing: false, possible_duplicate_of: null }]);
+    // Again, by someone else, with other fields, beside a task that waits for it by its key.
+    const again = { tasks: [{ key: "s", title: "Store, renamed", importance: 5, after: ["no-such-task"], external }, { title: "Use it", after: ["s"], external: { ...external, id: "use" } }] };
+    const before = await inOrg(org, (db) => db.one("SELECT * FROM tasks WHERE id = ?", id));
+    const second = await call(org, "bea", "report_needed", again);
+    expect(second.value.created).toEqual([{ id, key: "s", existing: true, possible_duplicate_of: null }, expect.objectContaining({ existing: false })]);
+    expect(await inOrg(org, (db) => db.one("SELECT * FROM tasks WHERE id = ?", id))).toEqual(before);
+    const use = second.value.created[1].id as string;
+    expect((await call(org, "ana", "get_task", { task: use })).value).toMatchObject({ unmet: 1, external: { ...external, id: "use" } });
+    // The same id elsewhere is another task; the same reference twice in one call is a mistake.
+    expect((await call(org, "ana", "report_needed", { tasks: [{ title: "Store", external: { ...external, source: "elsewhere" } }] })).value.created[0].existing).toBe(false);
+    expect(await call(org, "ana", "report_needed", { tasks: [{ title: "A", external: { source: "x", id: "1" } }, { title: "B", external: { source: "x", id: "1" } }] })).toMatchObject({ code: "validation_failed", value: { reason: "duplicate_reference" } });
+    // A finished task keeps its reference, and a part can't take one that is in use.
+    const l = await lease(org, "bot");
+    expect(await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "decomposed", parts: [{ title: "P", external: { ...external, id: "use" } }] })).toMatchObject({ code: "conflict", value: { reason: "reference_taken", task: use } });
+    await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "done" });
+    expect(l.task).toBe(id);
+    expect((await call(org, "ana", "report_needed", { tasks: [{ title: "Store", external }] })).value.created).toEqual([expect.objectContaining({ id, existing: true })]);
+    expect(await inOrg(org, (db, c) => checkGraph(db, c.now))).toEqual([]);
+  });
+
   it("refuses a cycle and unknown references", async () => {
     const org = newOrg();
     expect(await call(org, "ana", "report_needed", { tasks: [{ key: "a", title: "A", after: ["b"] }, { key: "b", title: "B", after: ["a"] }] })).toMatchObject({ ok: false, code: "conflict", kept: false });

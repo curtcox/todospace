@@ -4,7 +4,7 @@ import type { InputOf, ReplyOf, ReportDoneReply } from "@todospace/spec";
 import { isoOrNull } from "../time.ts";
 import { Kept } from "./answers.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { decompose, finishTask, insertTasks, newTaskFrom, possibleDuplicate } from "./graph.ts";
+import { decompose, finishTask, newTaskFrom, possibleDuplicate, reportTasks } from "./graph.ts";
 import { checkLease, endLease, issueLease, keepLateReport, reopen } from "./leases.ts";
 import { taskView } from "./views.ts";
 
@@ -41,6 +41,6 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
 }
 
 export function reportNeeded(db: OrgDb, call: OrgCall, i: InputOf<"report_needed">): ReplyOf<"report_needed"> {
-  const ids = insertTasks(db, call, i.tasks.map(newTaskFrom));
-  return { created: ids.map((id, n) => ({ id, key: i.tasks[n]?.key ?? null, possible_duplicate_of: possibleDuplicate(db, id, i.tasks[n]?.title ?? "") })) };
+  const reported = reportTasks(db, call, i.tasks.map(newTaskFrom));
+  return { created: reported.map(({ id, task, existing }) => ({ id, key: task.key ?? null, existing, possible_duplicate_of: existing ? null : possibleDuplicate(db, id, task.title) })) };
 }

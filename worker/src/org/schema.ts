@@ -187,6 +187,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
   INSERT INTO worker_attempts (worker, needs, outcome, n)
     SELECT a.worker, t.needs, a.outcome, COUNT(*) FROM attempts a JOIN tasks t ON t.id = a.task_id WHERE a.outcome IS NOT NULL GROUP BY 1, 2, 3;
   `,
+  `
+  -- A task's reference outside todospace (PLAN §8.9): both set or neither, and one task for each.
+  ALTER TABLE tasks ADD COLUMN external_source TEXT;
+  ALTER TABLE tasks ADD COLUMN external_id TEXT;
+  CREATE UNIQUE INDEX tasks_external ON tasks (external_source, external_id) WHERE external_source IS NOT NULL;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

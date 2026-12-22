@@ -1,6 +1,6 @@
 // Field schemas that operations' inputs and replies share, so an id or a queue name is described
 // the same way wherever it appears.
-import { s, type Schema } from "./schema.ts";
+import { s, type Infer, type Schema } from "./schema.ts";
 import { ID_PREFIXES, type IdKind } from "./tasks.ts";
 
 /** An id of the given kind: its prefix and a ULID. */
@@ -27,6 +27,13 @@ export const ASK_STATUS = s.obj({
 
 /** A name or title for people to read: some text, not only spaces. */
 export const shownText = (maxLength: number, description?: string): Schema<string> => s.str({ minLength: 1, maxLength, pattern: "\\S", ...(description !== undefined ? { description } : {}) });
+
+/** Where a task comes from outside todospace: a source, and its id there. An organization holds one task for each. */
+export const EXTERNAL_REF = s.obj({
+  source: shownText(500, "Where the task is from, such as a repository and the file that lists it"),
+  id: shownText(200, "Its id there"),
+});
+export type ExternalRef = Infer<typeof EXTERNAL_REF>;
 
 /** A task's id. */
 export const TASK_ID = idOf("task", "A task");

@@ -54,7 +54,7 @@ describe("query plans", () => {
         tasks: [
           { key: "a", title: "A", importance: 5 },
           { key: "b", title: "B", after: ["a"], queue: "docs" },
-          { title: "C", needs: ["ts"] },
+          { title: "C", needs: ["ts"], external: { source: "example", id: "c" } },
           { title: "Later", not_before: new Date(now + 3_600_000).toISOString() },
         ],
       });

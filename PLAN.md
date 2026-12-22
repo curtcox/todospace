@@ -268,6 +268,7 @@ failure.
     "after": ["tsk_…", "b"],             // existing ids or local keys
     "parent": "tsk_…",
     "related_to": "tsk_…",               // e.g. found while working on it
+    "external": {"source": "…", "id": "…"}, // its reference elsewhere; reported again, it adds nothing (§8.9)
     "tags": ["#bug"]
   }],
   "tasklines": "- [ ] …"                 // alternative: Tasklines text, parsed server side
