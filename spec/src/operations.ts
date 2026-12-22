@@ -6,7 +6,7 @@ import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema }
 import { ROLES, type Scope } from "./actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
 import { ASK_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
-import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type ReportOutcome } from "./tasks.ts";
+import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, type ReportOutcome, type ValueCurveKind } from "./tasks.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /**
@@ -87,13 +87,13 @@ export const NEW_TASK = s.obj({
   "queue?": { ...queue, description: "Default: default, or a part's parent's queue" },
   "needs?": s.arr(CAPABILITY_NAME, { maxItems: 20, description: "Capabilities a worker must offer to be given this task" }),
   "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
-  "value_curve?": s.obj({
-    kind: s.enum(VALUE_CURVE_KINDS),
-    "due?": s.time({ description: "deadline: full value until then" }),
-    "start_by?": s.time({ description: "decay: value falls after then" }),
-    "from?": s.time({ description: "window: valuable from then" }),
-    "until?": s.time({ description: "window: valuable until then" }),
-  }),
+  "value_curve?": s.tagged("kind", {}, {
+    standard: {},
+    deadline: { due: s.time({ description: "deadline: full value until then" }) },
+    decay: { "start_by?": s.time({ description: "decay: value falls after then; default once reported" }) },
+    expedite: {},
+    window: { from: s.time({ description: "window: valuable from then" }), until: s.time({ description: "window: valuable until then" }) },
+  } satisfies Record<ValueCurveKind, unknown>, { description: "How the task's value changes with time; default standard" }),
   "not_before?": s.time({ description: "Not ready before then" }),
   "est?": s.obj({ p50: s.num({ minimum: 0, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, description: "Hours, rarely over" }) }),
   "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),

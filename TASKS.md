@@ -209,8 +209,9 @@ From a fourth review on 2026-12-22, after ^order:
 - [x] Finished work is not lost, nor done again, when its report cannot be delivered ^report-delivery who:claude needs:ts,tests after:sdk-ts,client-retry done:2026-12-22
   worker() tries report_done for a second or so and then drops it: after a longer outage (a deployment), the next ask resumes the lease and the work is all done again. A report that is refused (a part's title too long) does the same, over and over until the lease lapses.
   Done: while no answer comes, worker() reports again every 30 s with one Idempotency-Key, keeping the lease alive, until the lease must have lapsed (BEATS_PER_LEASE beats unanswered, now named once for the server and the loop). A refused report is followed by one that says the task failed, and why, so it backs off instead of coming straight back. Tested in spec/test/worker.test.ts; the three new tests fail with the loop as it was.
-- [ ] A value curve says what its kind needs, and nothing its kind ignores ^curve-values who:claude needs:ts,tests after:order,real-values
+- [x] A value curve says what its kind needs, and nothing its kind ignores ^curve-values who:claude needs:ts,tests after:order,real-values done:2026-12-22
   A deadline without due, or with until, is accepted and then ordered as if it had no deadline.
+  Done: value_curve is a tagged object like report_done's outcome: deadline needs due, window needs from and until, decay may give start_by, and each refuses the others' times. The scoring rule still takes a curve without them. Not checked: that until is after from, or p90 at least p50, which a schema can't say. Tested in spec/test/operations.test.ts.
 - [ ] Leftovers: comments that say what is not so, and a page that mixes two filters ^leftovers who:claude needs:ts,docs after:mcp
   checkGraph says it runs nightly, and only tests run it; worker/src/mcp/server.ts has a comment on nothing and declarations out of order; More on the Manage page adds tasks by the filter as it is now to those listed by the filter as it was.
 

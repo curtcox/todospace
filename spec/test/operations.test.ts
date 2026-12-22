@@ -117,6 +117,14 @@ describe("a new task", () => {
     // Blank would need nothing, and a comma would make two needs of one.
     for (const bad of ["", " ", "a,b", " ts", "ts "]) expect(refused({ needs: [bad] }), JSON.stringify(bad)).toContain("needs[0]");
   });
+  it("needs a value curve to give the times its kind goes by, and no others", () => {
+    const at = "2027-01-05T00:00:00Z";
+    for (const curve of [{ kind: "standard" }, { kind: "expedite" }, { kind: "decay" }, { kind: "decay", start_by: at }, { kind: "deadline", due: at }, { kind: "window", from: at, until: at }]) expect(refused({ value_curve: curve }), JSON.stringify(curve)).toEqual([]);
+    expect(refused({ value_curve: { kind: "deadline" } })).toEqual(["value_curve.due"]);
+    expect(refused({ value_curve: { kind: "deadline", due: at, until: at } })).toEqual(["value_curve.until"]);
+    expect(refused({ value_curve: { kind: "window", from: at } })).toEqual(["value_curve.until"]);
+    expect(refused({ value_curve: { kind: "standard", due: at } })).toEqual(["value_curve.due"]);
+  });
 });
 
 describe("closed sets", () => {

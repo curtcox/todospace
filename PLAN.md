@@ -263,7 +263,7 @@ failure.
     "key": "a",                          // local key, for edges within this call
     "title": "…", "body": "…",
     "queue": "docs", "needs": ["docs"],
-    "importance": 3, "value_curve": {"kind":"deadline","due":"2027-01-05"},
+    "importance": 3, "value_curve": {"kind":"deadline","due":"2027-01-05T17:00:00Z"},
     "est": {"p50": 2, "p90": 6},
     "after": ["tsk_…", "b"],             // existing ids or local keys
     "parent": "tsk_…",

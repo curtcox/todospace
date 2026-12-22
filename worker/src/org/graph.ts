@@ -18,7 +18,7 @@ export interface NewTask {
   queue?: string;
   needs?: readonly string[];
   importance?: number;
-  value_curve?: Record<string, unknown>;
+  value_curve?: NewTaskInput["value_curve"];
   not_before?: number;
   est?: { p50: number; p90?: number };
   /** Existing task ids, or keys of tasks in the same call. */
@@ -183,9 +183,10 @@ export function decompose(db: OrgDb, call: OrgCall, id: string, parts: readonly 
 }
 
 /**
- * The full graph check (PLAN §5.0, run nightly): every stored count equals what the analysis
+ * The full graph check: every stored count equals what the analysis
  * functions derive from a snapshot, and nothing that should have rolled up is waiting. Returns
- * the differences; none means the incremental updates kept up.
+ * the differences; none means the incremental updates kept up. Tests run it; ^cronly is to run it
+ * nightly (PLAN §5.0).
  */
 export function checkGraph(db: OrgDb, now: number): string[] {
   const want = readiness(snapshot(db), now);
