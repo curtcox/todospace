@@ -115,7 +115,9 @@ describe("a new task", () => {
   const refused = (task: object) => validate(NEW_TASK, { title: "T", ...task }).problems.map((p) => p.path);
   it("needs a title people can read, and capabilities a signature can hold", () => {
     expect(refused({ needs: ["ts", "C++", "sign off"] })).toEqual([]);
-    expect(refused({ title: "  " })).toEqual(["title"]);
+    expect(refused({ title: "Größe – 日本語 🎉" })).toEqual([]);
+    // Nor what a terminal would obey, or an environment variable can't hold.
+    for (const title of ["  ", "a\0b", "\0", "\u001b[2J", "a\nb", "a\u009bb"]) expect(refused({ title }), JSON.stringify(title)).toEqual(["title"]);
     // Blank would need nothing, and a comma would make two needs of one.
     for (const bad of ["", " ", "a,b", " ts", "ts "]) expect(refused({ needs: [bad] }), JSON.stringify(bad)).toContain("needs[0]");
   });

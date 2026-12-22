@@ -16,18 +16,24 @@ afterEach(() => {
 /** An instance that answers asks with this, or holds them open, and what it was sent. */
 async function instance(asked: object | null) {
   const paths: string[] = [];
+  const bodies: unknown[] = [];
   let start = () => {};
   const started = new Promise<void>((resolve) => (start = resolve));
   server = createServer((req, res) => {
     paths.push(req.url ?? "");
     start();
     if (asked === null) return;
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(req.url?.endsWith("/ask") ? asked : { released: true }));
+    let text = "";
+    req.on("data", (chunk: Buffer) => (text += chunk.toString()));
+    req.on("end", () => {
+      bodies.push(JSON.parse(text));
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(req.url?.endsWith("/ask") ? asked : req.url?.endsWith("/report") ? { outcome: "failed", task: TASK.task.id, not_before: null } : { released: true }));
+    });
   });
   await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  return { paths, started, url: `http://127.0.0.1:${String(typeof address === "object" ? address?.port : 0)}` };
+  return { paths, bodies, started, url: `http://127.0.0.1:${String(typeof address === "object" ? address?.port : 0)}` };
 }
 
 const todospace = (url: string, args: string[]) => {
@@ -35,6 +41,27 @@ const todospace = (url: string, args: string[]) => {
   const ended = new Promise<{ code: number | null; signal: string | null }>((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
   return { child, ended };
 };
+
+describe("work, given a task its command can't be started with", () => {
+  // The first would stop a worker, and be open again for the next one to stop too.
+  it.each([
+    ["a title no environment variable can hold", { title: "a\0b" }],
+    ["more than one can hold", { title: "Long", body: "\u0001".repeat(30_000) }],
+  ])("reports it failed: %s", async (_what, task) => {
+    const { url, paths, bodies } = await instance({ ...TASK, task: { ...TASK.task, ...task } });
+    const { ended } = todospace(url, ["work", "--once", "--", "true"]);
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(paths.map((p) => p.split("/").at(-1))).toEqual(["ask", "report"]);
+    expect(bodies.at(-1)).toMatchObject({ outcome: "failed" });
+  });
+
+  it("but stops, giving the task back, when there is no such command", async () => {
+    const { url, paths } = await instance(TASK);
+    const { ended } = todospace(url, ["work", "--", "no-such-command-here"]);
+    expect(await ended).toEqual({ code: 1, signal: null });
+    expect(paths.map((p) => p.split("/").at(-1))).toEqual(["ask", "release"]);
+  });
+});
 
 describe("a signal", () => {
   it("ends an operation command at once", async () => {

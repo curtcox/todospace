@@ -256,6 +256,18 @@ From a sixth review on 2026-12-22, after ^tasklines-import:
   A refused decomposition names tasks[1].est.p50, a field report_done does not have, and a part's parent is accepted and ignored.
   Done: refusals name parts[1], and a part has no parent field, since the task it is split from is its parent. Tested in worker/test/org/report.test.ts and spec/test/operations.test.ts.
 
+From a seventh review on 2026-12-22, after ^mcp-tasks:
+
+- [x] No task can stop the workers it is given to ^poison-task who:claude needs:ts,tests after:work-loop,cli-stop done:2026-12-22
+  `todospace work` puts its task in environment variables, which can't hold a NUL or more than 128 KiB. A title with a NUL, or a body of control characters, kept the command from starting; the worker took that for a command that can't run, gave the task back and stopped, and the task was ready at once for the next worker.
+  Done: work reports such a task failed, so it waits before anyone tries it, and still stops when the command itself can't run. Titles, organizations' names and external references may hold no control characters (shownText in spec/src/fields.ts), which a terminal showing them would also obey. Tested on the real process in cli/test/bin.test.ts, failing before, and in spec/test/operations.test.ts.
+- [x] `pnpm check` runs its parts side by side ^check-together who:claude needs:ci done:2026-12-22
+  They ran one after another, though none needs another's result.
+  Done: one pnpm run of every part, which fails if any does (tried with a part that fails first and one that fails last). On a 4-core container it took 51 s, from 67. CI keeps its separate steps.
+- [x] Every operation in PLAN §9 has a task ^plan-gaps who:claude needs:docs done:2026-12-22
+  Compared with the operation list, several had neither an operation nor a task: those that maintain tasks and organizations, and some reads.
+  Done: ^cancel-task, ^edit-task, ^organization-upkeep and ^manager-reads. The others belong to tasks there were.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
@@ -374,6 +386,15 @@ From a sixth review on 2026-12-22, after ^tasklines-import:
 - [ ] cronly jobs for system runs and the daily digest ^cronly who:claude needs:ts after:dba,provider-registry
 - [ ] Assignment quality from history: affinity and exclusion rules ^assignment who:claude needs:ts after:capabilities
   PLAN §5.3 and §5.4. Also give a worker with rare capabilities the tasks only they can do first.
+
+- [ ] Cancel a task, and reopen one ^cancel-task who:claude needs:ts,tests after:report,audit-read
+  PLAN §2.2 and §9 (cancel_task, reopen_task). Today work reported by mistake stays open until a worker is given it, and what waits for it stays blocked. To settle: who may (PLAN says owners, or by policy), what a cancelled task's parts and holder are told, and whether what waited for it is freed, as SATISFIED_STATES has it.
+- [ ] Edit a task, its dependencies and its notes ^edit-task who:claude needs:ts,tests after:cancel-task
+  PLAN §9: edit_task (by its reporter or an owner), add_edge, remove_edge, satisfy_external and add_note. The event type edge.added is declared, and nothing writes it.
+- [ ] Rename, pause and delete an organization, and declare its queues ^organization-upkeep who:claude needs:ts after:roles
+  PLAN §9: update_organization, pause_organization, delete_organization and create_queue. The reason organization_paused is declared, and nothing answers it.
+- [ ] Managers read the graph around a task, one worker, and history ^manager-reads who:claude needs:ts after:workers,audit-read
+  PLAN §4.3 and §9: get_graph, get_worker and history.
 
 ## Phase 6. Ecosystem and automation
 

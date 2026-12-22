@@ -15,7 +15,7 @@
     "check:boundaries": "depcruise --config .dependency-cruiser.cjs spec/src worker/src ui/src cli/src scripts/src e2e",
     "check:arch": "pnpm run check:boundaries && pnpm run lint && pnpm run check:repo",
     "check:tasks": "npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md",
-    "check": "pnpm run check:arch && pnpm typecheck && pnpm test && pnpm run check:tasks",
+    "check": "pnpm run \"/^(check:(boundaries|repo|tasks)|lint|typecheck|test)$/\"",
     "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
     "check:repo": "node --experimental-strip-types --no-warnings scripts/src/main.ts",
     "conformance": "node --experimental-strip-types --no-warnings scripts/src/mcp-conformance.ts",

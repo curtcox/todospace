@@ -24,16 +24,20 @@ export const WORK_USAGE = [
 /** The flags `todospace work` takes, as fields: what it asks with, --once, and whom it calls. */
 const WORK_FLAGS = [ORGANIZATION_FIELD, "capabilities", QUEUES_FIELD, WAIT_FIELD, "once", ...CONNECTION_FLAGS];
 
+const failedWith = (detail: string): Outcome => ({ outcome: "failed", failure: { class: "other" satisfies FailureClass, detail } });
+
 /** What the command's exit says to report. */
 export function outcomeOf(code: number | null, stdout: string): Outcome {
-  const failed = (detail: string): Outcome => ({ outcome: "failed", failure: { class: "other" satisfies FailureClass, detail } });
   if (code === WORK_EXIT.done) return { outcome: "done" };
   if (code === WORK_EXIT.decomposed) {
     const found = parts(stdout);
-    return found.length > 0 ? { outcome: "decomposed", parts: found } : failed(`exited ${String(code)} to decompose, but printed no parts`);
+    return found.length > 0 ? { outcome: "decomposed", parts: found } : failedWith(`exited ${String(code)} to decompose, but printed no parts`);
   }
-  return failed(code === null ? "stopped by a signal" : `exited ${String(code)}`);
+  return failedWith(code === null ? "stopped by a signal" : `exited ${String(code)}`);
 }
+
+/** What spawn says when the environment is at fault, not the command: a NUL in a variable, or one too long. Only the task's varies. */
+const UNFIT = ["ERR_INVALID_ARG_VALUE", "E2BIG"];
 
 /** Do a task by running the command. */
 const running = (command: readonly string[], run: Runner, io: Io, stop: AbortSignal | undefined): Work => async (task, signal) => {
@@ -43,8 +47,10 @@ const running = (command: readonly string[], run: Runner, io: Io, stop: AbortSig
   try {
     result = await run(command, env, json, signal);
   } catch (e) {
-    // The command never ran: someone else may be able to do the task, and it would not run next time.
     io.err(explain(e));
+    // Given back, such a task would be ready at once, to stop the next worker too.
+    if (e instanceof Error && "code" in e && UNFIT.some((code) => code === e.code)) return failedWith(`its command could not be given the task: ${explain(e)}`);
+    // The command never ran: someone else may be able to do the task, and it would not run next time.
     return { give_back: "the worker could not run its command", stop: true };
   }
   const outcome = outcomeOf(result.code, result.stdout);

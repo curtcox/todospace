@@ -25,8 +25,11 @@ export const ASK_STATUS = s.obj({
   "note?": s.str({ maxLength: 2000 }),
 });
 
-/** A name or title for people to read: some text, not only spaces. */
-export const shownText = (maxLength: number, description?: string): Schema<string> => s.str({ minLength: 1, maxLength, pattern: "\\S", ...(description !== undefined ? { description } : {}) });
+/** Characters that do something rather than show: a terminal obeys some, and no environment variable can hold a NUL. */
+const CONTROL = "\\x00-\\x1f\\x7f-\\x9f";
+/** A name or title for people to read, on one line: some text, not only spaces. */
+export const shownText = (maxLength: number, description?: string): Schema<string> =>
+  s.str({ minLength: 1, maxLength, pattern: `^[^${CONTROL}]*[^\\s${CONTROL}][^${CONTROL}]*$`, ...(description !== undefined ? { description } : {}) });
 
 /** How a task's value changes with time. */
 export const VALUE_CURVE = s.tagged("kind", {}, {

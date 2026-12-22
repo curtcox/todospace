@@ -420,7 +420,7 @@ export const OPERATIONS = [
     path: "/v1/organizations/{organization}/search",
     summary: "Tasks with all of these words, or words that start with them, in the title and body or in the notes of one attempt; the best matches first",
     scope: "tasks:read",
-    input: s.obj({ organization, text: shownText(200, "The words to find, in any order"), "state?": s.enum(TASK_STATES), "queue?": queue, "limit?": listLimit }),
+    input: s.obj({ organization, text: s.str({ minLength: 1, maxLength: 200, pattern: "\\S", description: "The words to find, in any order" }), "state?": s.enum(TASK_STATES), "queue?": queue, "limit?": listLimit }),
     reply: SEARCH_REPLY,
     runsIn: "organization",
     tags: ["manage"],
