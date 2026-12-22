@@ -26,3 +26,11 @@ await worker({ client, organization: "org_…", ask: { status: { capabilities: [
   return { outcome: "done", notes: "did it" };
 });
 ```
+
+A repository that keeps its work in a Tasklines file can bring its unfinished tasks in, as often as
+it likes: each comes in once. Tasks in progress are left out unless a command, such as an AI run in
+the checkout, says what remains of them (`pnpm todospace help import`):
+
+```bash
+pnpm todospace import TASKS.md --dry-run
+```

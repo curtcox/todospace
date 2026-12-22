@@ -55,11 +55,12 @@ export interface Reported {
   id: string;
   task: NewTask;
   existing: boolean;
+  state: TaskState;
 }
 
 /** The task with this external reference. */
-const withReference = (db: OrgDb, { source, id }: ExternalRef): string | undefined =>
-  db.one<{ id: string }>("SELECT id FROM tasks WHERE external_source = ? AND external_id = ?", source, id)?.id;
+const withReference = (db: OrgDb, { source, id }: ExternalRef): { id: string; state: TaskState } | undefined =>
+  db.one<{ id: string; state: TaskState }>("SELECT id, state FROM tasks WHERE external_source = ? AND external_id = ?", source, id);
 
 /** Ids for the tasks, in order, refusing a key or an external reference used twice. */
 function identify(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): { rows: Reported[]; byKey: ReadonlyMap<string, string> } {
@@ -73,12 +74,12 @@ function identify(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): { rows: 
       references.add(reference);
     }
     const known = external && withReference(db, external);
-    const id = known ?? newId("task", call.now);
+    const id = known?.id ?? newId("task", call.now);
     if (task.key !== undefined) {
       if (byKey.has(task.key)) throw new ApiError("validation_failed", `the key ${task.key} is used twice`, { reason: "duplicate_key", key: task.key });
       byKey.set(task.key, id);
     }
-    return { id, task, existing: known !== undefined };
+    return { id, task, existing: known !== undefined, state: known?.state ?? "open" };
   });
   return { rows, byKey };
 }

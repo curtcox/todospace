@@ -12,7 +12,7 @@ export type Question =
   /** Marked in progress: only the repository shows what is left. */
   | { kind: "in_progress" }
   /** Its assignee may stand for more than it says it needs. */
-  | { kind: "needs"; doubt: Doubt; candidates: Capability[] }
+  | { kind: "needs"; assignees: readonly string[]; doubt: Doubt; candidates: Capability[] }
   /** Its box disagrees with something else about it. */
   | { kind: "state"; because: StateDoubt }
   /** It waits for a name no task has. */
@@ -59,6 +59,17 @@ const isFinished = (t: ListedTask) => t.status === "done" || t.status === "cance
 const dayStart = (date: string, later = 0): string => new Date(Date.parse(`${date}T00:00:00Z`) + later * DAY_MS).toISOString();
 const latest = (times: readonly string[]): string | undefined => [...times].sort().at(-1);
 
+const parentsIn = (tasks: readonly ListedTask[]) => {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return (t: ListedTask) => (t.parent === null ? undefined : byId.get(t.parent));
+};
+
+/** The finished tasks of the file, by the refs they had when they were unfinished. */
+export function finishedIn({ tasks, sections }: TaskList): { ref: string; title: string }[] {
+  const refs = refsOf(tasks, sections, parentsIn(tasks));
+  return tasks.filter(isFinished).map((t) => ({ ref: refs.get(t.id) ?? t.id, title: t.title }));
+}
+
 /** Every unfinished task of the file as one to report to todospace, in the file's order. */
 export function mapTasks({ tasks, sections, people }: TaskList, source: string): MappedTask[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -66,7 +77,7 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
     const t = byId.get(id);
     return t === undefined ? [] : [t];
   };
-  const parentOf = (t: ListedTask) => (t.parent === null ? undefined : byId.get(t.parent));
+  const parentOf = parentsIn(tasks);
   /** A task, what it is part of, and so on up. */
   const line = (t: ListedTask): ListedTask[] => {
     const parent = parentOf(t);
@@ -90,7 +101,7 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
 
   const mapped = tasks
     .filter((t) => !isFinished(t) && !line(t).some((x) => x.status === "cancelled"))
-    .map((t): MappedTask & { id: string; dependsOn: { id: string }[]; children: string[] } => {
+    .map((t): MappedTask => {
       const above = line(t);
       const parts = t.children.flatMap(find);
       const prerequisites = [...new Set([...above.flatMap(ownPrerequisites), ...parts.filter((p) => !isFinished(p))])];
@@ -127,16 +138,13 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
       const questions: Question[] = [
         ...(t.status === "active" ? [{ kind: "in_progress" } as const] : []),
         ...stateDoubts(t, parts, parentOf(t)).map((because) => ({ kind: "state", because }) as const),
-        ...(worked.sure ? [] : [{ kind: "needs", doubt: worked.doubt, candidates: worked.candidates } as const]),
+        ...(worked.sure ? [] : [{ kind: "needs", assignees, doubt: worked.doubt, candidates: worked.candidates } as const]),
         ...above.flatMap((x) => x.missing).map((missing) => ({ kind: "prerequisite", missing }) as const),
       ];
       // As it will be sent, but with short stand-ins for the ids of what it waits for.
       const { problems } = validate(NEW_TASK, { ...task, after: prerequisites.map((p) => p.id) });
       if (problems.length > 0) questions.push({ kind: "unfit", problems });
       return {
-        id: t.id,
-        dependsOn: prerequisites,
-        children: [],
         ref,
         line: t.source.line,
         task,
@@ -149,11 +157,16 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
     });
 
   // Todo finds the loops that after: makes; what tasks give each other can make more.
-  for (const loop of findCycles(mapped, new Map(mapped.map((m) => [m.id, m])), () => [])) {
-    const through = loop.flatMap(find).map(refOf);
-    for (const m of mapped) if (loop.includes(m.id)) m.questions.push({ kind: "cycle", through });
-  }
-  return mapped.map(({ id: _id, dependsOn: _dependsOn, children: _children, ...m }) => m);
+  for (const through of loops(mapped)) for (const m of mapped) if (through.includes(m.ref)) m.questions.push({ kind: "cycle", through });
+  return mapped;
+}
+
+/** The loops of tasks, by ref, that would wait for each other. */
+export function loops(tasks: readonly Pick<MappedTask, "ref" | "after">[]): string[][] {
+  const nodes = tasks.map((t, i) => ({ id: `t${String(i)}`, ref: t.ref }));
+  const idOf = new Map(nodes.map((n) => [n.ref, n.id]));
+  const waiting = tasks.map((t, i) => ({ id: `t${String(i)}`, children: [], dependsOn: t.after.flatMap((ref) => idOf.get(ref) ?? []).map((id) => ({ id })) }));
+  return findCycles(waiting, new Map(waiting.map((w) => [w.id, w])), () => []).map((loop) => loop.flatMap((id) => nodes.find((n) => n.id === id)?.ref ?? []));
 }
 
 /** What says that an unfinished task may be finished. */

@@ -1,6 +1,12 @@
 /** Runs a command: text on its stdin, its stdout kept, and shown too unless quiet. Aborting the signal stops it. */
 export type Runner = (command: readonly string[], env: Record<string, string>, stdin: string, signal: AbortSignal, opts?: { quiet?: boolean }) => Promise<{ code: number | null; stdout: string }>;
 
+/** The runner, which only a stand-in lacks. */
+export function runnerOf(io: Io): Runner {
+  if (!io.run) throw new Error("this CLI cannot run commands");
+  return io.run;
+}
+
 /** What the CLI touches outside itself, so tests can stand in for each. */
 export interface Io {
   out: (line: string) => void;

@@ -31,8 +31,11 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
            `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on
-           stdio, passed on to an instance), `todospace instance render`; src/tasklines.ts reads
-           Tasklines with Todo's parser, copied unchanged into vendor/ and never edited there
+           stdio, passed on to an instance), `todospace instance render`; `todospace import`
+           (src/import.ts): src/tasklines.ts reads the file with Todo's parser, copied unchanged
+           into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
+           (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
+           is sent
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
@@ -68,6 +71,7 @@ pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the o
                               # TODOSPACE_URL, TODOSPACE_ORG, and TODOSPACE_AS (local mode),
                               # TODOSPACE_DBA or TODOSPACE_TOKEN save repeating flags
 pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 decomposed (parts on stdout)
+pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file would send, and leave out
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 ```

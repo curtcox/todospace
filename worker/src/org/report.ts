@@ -42,5 +42,5 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
 
 export function reportNeeded(db: OrgDb, call: OrgCall, i: InputOf<"report_needed">): ReplyOf<"report_needed"> {
   const reported = reportTasks(db, call, i.tasks.map(newTaskFrom));
-  return { created: reported.map(({ id, task, existing }) => ({ id, key: task.key ?? null, existing, possible_duplicate_of: existing ? null : possibleDuplicate(db, id, task.title) })) };
+  return { created: reported.map(({ id, task, existing, state }) => ({ id, key: task.key ?? null, existing, state, possible_duplicate_of: existing ? null : possibleDuplicate(db, id, task.title) })) };
 }

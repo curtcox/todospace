@@ -88,6 +88,7 @@ export const REPORT_NEEDED_REPLY = s.obj({
       id: taskId,
       key: s.nullable(s.str()),
       existing: s.bool({ description: "The organization already had a task with this external reference: this is that task, and nothing on it changed" }),
+      state: s.enum(TASK_STATES, { description: "open for a new task; for an existing one, where it has got to" }),
       possible_duplicate_of: s.nullable(taskId, { description: "An unfinished task from before whose title has the same words" }),
     }),
     { description: "One for each task reported, in order" },

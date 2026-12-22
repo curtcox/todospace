@@ -6,7 +6,7 @@
 import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORKER_STOPPED, WORK_EXIT, explain, list, parts, validate, worker, type FailureClass, type InputOf, type OperationName, type Outcome, type TodospaceClient, type Work, type WorkerLog } from "@todospace/spec";
 import { CONNECTION_FLAGS, CONNECTION_USAGE, ENV, commandOperation, connect, definedIn, refusal, requireValid } from "./call.ts";
 import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
-import type { Io, Runner } from "./io.ts";
+import { runnerOf, type Io, type Runner } from "./io.ts";
 
 /** What the command learns of its task, beside the JSON on its stdin. */
 const TASK_ENV = { task: "TODOSPACE_TASK", id: "TODOSPACE_TASK_ID", title: "TODOSPACE_TASK_TITLE" } as const;
@@ -77,8 +77,7 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
     if (organization === null) io.err(`  Name the organization with --organization or $${ENV.organization}.`);
     return 2;
   }
-  const run = io.run;
-  if (!run) throw new Error("this CLI cannot run commands");
+  const run = runnerOf(io);
   let how: Omit<InputOf<"ask_for_work">, "organization">;
   let once: boolean;
   let client: TodospaceClient;

@@ -71,12 +71,12 @@ describe("report_needed", () => {
     const external = { source: "https://git.example.com/team/repo TASKS.md", id: "store" };
     const first = await call(org, "ana", "report_needed", { tasks: [{ title: "Store", external }] });
     const id = first.value.created[0].id as string;
-    expect(first.value.created).toEqual([{ id, key: null, existing: false, possible_duplicate_of: null }]);
+    expect(first.value.created).toEqual([{ id, key: null, existing: false, state: "open", possible_duplicate_of: null }]);
     // Again, by someone else, with other fields, beside a task that waits for it by its key.
     const again = { tasks: [{ key: "s", title: "Store, renamed", importance: 5, after: ["no-such-task"], external }, { title: "Use it", after: ["s"], external: { ...external, id: "use" } }] };
     const before = await inOrg(org, (db) => db.one("SELECT * FROM tasks WHERE id = ?", id));
     const second = await call(org, "bea", "report_needed", again);
-    expect(second.value.created).toEqual([{ id, key: "s", existing: true, possible_duplicate_of: null }, expect.objectContaining({ existing: false })]);
+    expect(second.value.created).toEqual([{ id, key: "s", existing: true, state: "open", possible_duplicate_of: null }, expect.objectContaining({ existing: false })]);
     expect(await inOrg(org, (db) => db.one("SELECT * FROM tasks WHERE id = ?", id))).toEqual(before);
     const use = second.value.created[1].id as string;
     expect((await call(org, "ana", "get_task", { task: use })).value).toMatchObject({ unmet: 1, external: { ...external, id: "use" } });
@@ -88,7 +88,7 @@ describe("report_needed", () => {
     expect(await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "decomposed", parts: [{ title: "P", external: { ...external, id: "use" } }] })).toMatchObject({ code: "conflict", value: { reason: "reference_taken", task: use } });
     await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "done" });
     expect(l.task).toBe(id);
-    expect((await call(org, "ana", "report_needed", { tasks: [{ title: "Store", external }] })).value.created).toEqual([expect.objectContaining({ id, existing: true })]);
+    expect((await call(org, "ana", "report_needed", { tasks: [{ title: "Store", external }] })).value.created).toEqual([expect.objectContaining({ id, existing: true, state: "done" })]);
     expect(await inOrg(org, (db, c) => checkGraph(db, c.now))).toEqual([]);
   });
 
