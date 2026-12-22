@@ -3,7 +3,7 @@
 // authenticate() refuses them outside local and test environments.
 import { GRANTABLE_SCOPES, LOCALDEV_SCHEME, PRINCIPAL_KINDS, isPrincipalKind, isScope, type PrincipalKind, type Scope } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
-import type { Principal } from "./principal.ts";
+import { everywhere, type Principal } from "./principal.ts";
 
 /** Who a LocalDev principal is unless X-LocalDev-Kind says otherwise. */
 const LOCAL_DEFAULT_KIND: PrincipalKind = "human";
@@ -34,7 +34,7 @@ export function parseLocalDev(header: string, headers: Headers): Principal {
     member: id,
     kind,
     displayName: name,
-    scopes: new Set(scopes),
+    grants: everywhere(scopes),
     credentialId: LOCALDEV_SCHEME,
     recheck: async () => undefined,
   };

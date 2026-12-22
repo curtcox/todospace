@@ -19,6 +19,7 @@ export const ME = s.obj({
   kind: s.enum(PRINCIPAL_KINDS),
   display_name: s.str(),
   scopes: s.arr(s.enum(SCOPES)),
+  limits: s.arr(s.obj({ scope: s.enum(SCOPES), resources: s.arr(s.str()) }), { description: "Scopes held only for some organizations or queues, and which: org:<organization>, or queue:<organization>/<name>; a * at the end stands for anything" }),
   credential_id: s.str(),
 });
 export type Me = Infer<typeof ME>;

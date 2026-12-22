@@ -5,15 +5,17 @@
 import type { AttemptOutcome, LeaseGrant, LeaseRefusal } from "@todospace/spec";
 import { expired, leaseTerms, refuseLease, retryDelay_s, type LeaseTerms } from "../analysis/leases.ts";
 import { ApiError } from "../errors.ts";
-import type { OrgCall, OrgDb } from "./db.ts";
+import { queueRefused, type OrgCall, type OrgDb } from "./db.ts";
+import { allowsQueue } from "../analysis/queues.ts";
 import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
 
-/** A row of leases. A type, not an interface, so OrgDb reads it as a row. */
+/** A row of leases, with its task's queue. A type, not an interface, so OrgDb reads it as a row. */
 export type Lease = {
   id: string;
   task_id: string;
+  queue: string;
   worker: string;
   fence: number;
   issued_at: number;
@@ -22,6 +24,7 @@ export type Lease = {
 };
 
 const LEASE_COLUMNS = "id, task_id, worker, fence, issued_at, heartbeat_at, expires_at";
+const SELECT_LEASES = `SELECT ${LEASE_COLUMNS}, (SELECT queue FROM tasks WHERE tasks.id = leases.task_id) AS queue FROM leases`;
 const MESSAGES: Record<LeaseRefusal, string> = {
   no_lease: "this lease has ended",
   stale_fence: "a newer lease on this task exists",
@@ -29,13 +32,13 @@ const MESSAGES: Record<LeaseRefusal, string> = {
   not_your_lease: "this lease belongs to another worker",
 };
 
-export const findLease = (db: OrgDb, id: string): Lease | null => db.one<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE id = ?`, id) ?? null;
+export const findLease = (db: OrgDb, id: string): Lease | null => db.one<Lease>(`${SELECT_LEASES} WHERE id = ?`, id) ?? null;
 
-/** The live lease a call names, or why not: lease_lost (PLAN §3.3), or forbidden for another worker's. */
+/** The live lease a call names, or why not: lease_lost (PLAN §3.3), forbidden for another worker's, or forbidden_queue. */
 export function checkLease(db: OrgDb, call: OrgCall, id: string, fence: number): { ok: true; lease: Lease } | { ok: false; refused: ApiError } {
   const lease = findLease(db, id);
   const refusal = refuseLease(lease, { fence, actor: call.actor }, call.now);
-  if (refusal === null && lease !== null) return { ok: true, lease };
+  if (refusal === null && lease !== null) return allowsQueue(call.queues, lease.queue) ? { ok: true, lease } : { ok: false, refused: queueRefused(call, lease.queue) };
   const reason = refusal ?? "no_lease";
   return { ok: false, refused: new ApiError(reason === "not_your_lease" ? "forbidden" : "lease_lost", MESSAGES[reason], { reason, lease: id }) };
 }
@@ -60,7 +63,7 @@ export function keepLateReport(db: OrgDb, call: OrgCall, leaseId: string, report
 
 /** The leases a worker holds: not one past its time that the object's alarm has yet to expire. */
 export const heldBy = (db: OrgDb, worker: string, now: number): Lease[] =>
-  db.all<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker = ? AND expires_at > ?`, worker, now);
+  db.all<Lease>(`${SELECT_LEASES} WHERE worker = ? AND expires_at > ?`, worker, now);
 
 /** What a worker is told about a lease it holds. */
 export const grantFor = (db: OrgDb, lease: Lease): LeaseGrant => grantOf(lease, terms(db, lease.task_id));
@@ -159,14 +162,13 @@ export const isAmong = (whose: Workers, worker: string): boolean => ("member" in
 /** The leases those workers hold. "0" is the character after "/", so the range is every id under the member. */
 const heldAmong = (db: OrgDb, whose: Workers, now: number): Lease[] =>
   "member" in whose
-    ? [...heldBy(db, whose.member, now), ...db.all<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker > ? AND worker < ? AND expires_at > ?`, `${whose.member}/`, `${whose.member}0`, now)]
+    ? [...heldBy(db, whose.member, now), ...db.all<Lease>(`${SELECT_LEASES} WHERE worker > ? AND worker < ? AND expires_at > ?`, `${whose.member}/`, `${whose.member}0`, now)]
     : heldBy(db, whose.principal, now);
 
 /** Take back the leases workers hold outside the queues they may still work in: their tasks are open again at once. */
 export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: readonly string[]): void {
   for (const lease of heldAmong(db, whose, call.now)) {
-    const queue = db.one<{ queue: string }>("SELECT queue FROM tasks WHERE id = ?", lease.task_id)?.queue;
-    if (queue !== undefined && allowed.includes(queue)) continue;
+    if (allowed.includes(lease.queue)) continue;
     endLease(db, call, lease, "revoked");
     reopen(db, call, lease.task_id, { backoff: false });
     db.event(call, "lease.revoked", lease.task_id, { lease: lease.id, worker: lease.worker });
@@ -176,7 +178,7 @@ export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: 
 /** Expire every lease past its time (the object's alarm runs this). Returns the expired lease ids. */
 export function expireLeases(db: OrgDb, call: OrgCall): string[] {
   // Narrowed along the index; the rule itself, and the order, are expired's.
-  const over = expired(db.all<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE expires_at <= ?`, call.now), call.now);
+  const over = expired(db.all<Lease>(`${SELECT_LEASES} WHERE expires_at <= ?`, call.now), call.now);
   for (const lease of over) {
     endLease(db, call, lease, "expired");
     reopen(db, call, lease.task_id, { backoff: true });

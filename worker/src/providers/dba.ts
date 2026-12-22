@@ -59,8 +59,8 @@ export interface DbaIdentity {
   status: string;
   /** ms since the epoch. */
   expiresAt: number;
-  /** Which of the actions asked about its grants allow, on every resource. */
-  actions: string[];
+  /** The resources its grants allow an action on now, as patterns: exact, or a prefix ending in "*". None when they do not allow it. */
+  allows: (action: string) => string[];
   /** Throws once the credential has expired or been revoked. */
   recheck: () => Promise<void>;
 }
@@ -87,8 +87,8 @@ async function recheck(verifier: Verifier, payload: CredentialPayload): Promise<
   if (over) throw credentialRevoked();
 }
 
-/** Who the request's credential says is calling, and which of these actions it allows. Throws when it does not hold. */
-export async function identify(env: Env, request: Request, actions: readonly string[]): Promise<DbaIdentity> {
+/** Who the request's credential says is calling, and what it allows. Throws when it does not hold. */
+export async function identify(env: Env, request: Request): Promise<DbaIdentity> {
   const verifier = verifierOf(env);
   const r = await verifier.authenticateRequest(request);
   if (!r.ok) throw refusal(r);
@@ -102,7 +102,12 @@ export async function identify(env: Env, request: Request, actions: readonly str
     credentialId: payload.cid,
     status: statusKey(payload.status.status_list),
     expiresAt: payload.exp * 1000,
-    actions: actions.filter((action) => verifier.decide(payload, { action }, evidence).allow),
+    allows: (action) => [...new Set(payload.grants.flatMap((grant) => {
+      const resources = grant.resources ?? ["*"];
+      // Each grant by itself, on a resource it names: whether its other conditions hold.
+      const resource = resources[0];
+      return resource !== undefined && verifier.decide({ ...payload, grants: [grant] }, { action, resource }, evidence).allow ? resources : [];
+    }))],
     recheck: () => recheck(verifier, payload),
   };
 }

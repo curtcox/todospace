@@ -2,6 +2,7 @@ import type { Infer, KnownOperation, Operation, OperationName } from "@todospace
 import type { Env } from "../env.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { Write } from "../idempotency.ts";
+import type { QueueLimit } from "../analysis/queues.ts";
 import type { KeyedRequest } from "../replay.ts";
 
 /** The surface a call came in through. */
@@ -12,8 +13,8 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   env: Env;
   /** Null only for public operations called anonymously. */
   principal: P;
-  /** The queues the caller is limited to in the organization the input names; null for every queue. */
-  queues: readonly string[] | null;
+  /** The queues the caller is limited to in the organization the input names. */
+  queues: QueueLimit;
   now: number;
   dryRun: boolean;
   /** The Idempotency-Key a write carried, for the organization's object, which keeps the reply with the write. */

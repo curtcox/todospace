@@ -11,13 +11,15 @@ export interface ScopeDefinition {
   summary: string;
   /** Held only by the system's own scheduled jobs: no role, member or local credential gets it. */
   systemOnly?: boolean;
+  /** May be granted for some queues only, as `queue:<organization>/<name>`; any other is for a whole organization. */
+  perQueue?: boolean;
 }
 
 /** Every scope, declared once with its properties (PLAN §7, action catalog). */
 export const SCOPE_DEFINITIONS = [
-  { name: "work:ask", summary: "Ask for work and hold its lease" },
-  { name: "work:report", summary: "Report leased work done, decomposed or failed" },
-  { name: "tasks:report", summary: "Report work that needs doing" },
+  { name: "work:ask", summary: "Ask for work and hold its lease", perQueue: true },
+  { name: "work:report", summary: "Report leased work done, decomposed or failed", perQueue: true },
+  { name: "tasks:report", summary: "Report work that needs doing", perQueue: true },
   { name: "tasks:read", summary: "Read tasks, queues, views and forecasts" },
   { name: "alerts:ack", summary: "Acknowledge alerts" },
   { name: "admin:members", summary: "Manage members, roles and invitations" },
@@ -57,4 +59,8 @@ export const SYSTEM_ACTOR = "system";
 export const isPrincipalKind = oneOf(PRINCIPAL_KINDS);
 export const isScope = oneOf(SCOPES);
 export const isSystemOnly = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.systemOnly === true;
+export const isPerQueue = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.perQueue === true;
+/** The resources a DBA grant may name (PLAN §7): an organization, or a queue in one. Either may end in "*". */
+export const organizationResource = (organization: string): string => `org:${organization}`;
+export const queueResource = (organization: string, queue: string): string => `queue:${organization}/${queue}`;
 export const qualify = (scope: Scope): string => `${NAMESPACE}:${scope}`;

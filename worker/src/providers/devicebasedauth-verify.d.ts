@@ -9,6 +9,8 @@ declare module "@devicebasedauth/verify" {
     exp: number;
     svc?: string;
     device?: { name?: string; kind?: string };
+    /** What it allows: conditions besides these are for `decide`. */
+    grants: { actions: string[]; resources?: string[] }[];
     status: { status_list: StatusEntry };
   }
   export interface StatusEntry {

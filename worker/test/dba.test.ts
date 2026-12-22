@@ -10,6 +10,71 @@ import { BASE, bearer, device, revokeAtIssuer, sendEvent } from "./dba-device.ts
 
 const testEnv = env as unknown as Env;
 
+/** An organization ana owns, with a task in each of these queues. */
+async function orgWith(queues: readonly string[]) {
+  const ana = await device("ana", { kind: "desktop" });
+  const { body } = await ana.call("POST", "/v1/organizations", { name: "Ops" });
+  const org: string = body.id;
+  await ana.call("POST", `/v1/organizations/${org}/tasks`, { tasks: queues.map((queue) => ({ title: `In ${queue}`, queue })) });
+  return { ana, org, at: (path: string) => `/v1/organizations/${org}/${path}` };
+}
+
+describe("a grant limited to some resources", () => {
+  it("reaches the organizations it names, and no other", async () => {
+    const [mine, other] = await Promise.all([orgWith(["docs"]), orgWith(["docs"])]);
+    for (const resource of [`org:${mine.org}`, `org:${mine.org}/*`]) {
+      const d = await device("ana", { actions: ["todospace:*"], resources: [resource] });
+      expect((await d.call("GET", mine.at("tasks"))).body.tasks, resource).toHaveLength(1);
+      expect((await d.call("GET", other.at("tasks"))).body.error, resource).toMatchObject({ code: "forbidden", reason: "grant_limited", scope: "todospace:tasks:read", resources: [resource] });
+      expect((await d.call("GET", mine.at("members"))).status, resource).toBe(200);
+      expect((await d.call("GET", "/v1/me")).body.limits, resource).toContainEqual({ scope: "tasks:read", resources: [resource] });
+    }
+  });
+
+  it("limits work to the queues it names, and gives nothing else", async () => {
+    const { org, at } = await orgWith(["build", "docs", "docs-api"]);
+    const bot = await device("ana", { actions: ["todospace:*"], resources: [`queue:${org}/docs*`] });
+    const asked = await bot.call("POST", at("work/ask"), { status: { max_tasks: 3 } });
+    expect(asked.body.task.queue).toBe("docs");
+    expect((await bot.call("POST", at("work/ask"), { status: { max_tasks: 3 } })).body).toMatchObject({ outcome: "task", resumed: expect.any(Boolean) as boolean, task: { queue: expect.stringMatching(/^docs/) as string } });
+    expect((await bot.call("POST", at("work/ask"), { queues: ["build"] })).body.error).toMatchObject({ code: "forbidden_queue", queue: "build" });
+    expect((await bot.call("POST", at("tasks"), { tasks: [{ title: "x", queue: "build" }] })).body.error.code).toBe("forbidden_queue");
+    expect((await bot.call("POST", at("tasks"), { tasks: [{ title: "x", queue: "docs-new" }] })).status).toBe(200);
+    expect((await bot.call("GET", at("tasks"))).body.error).toMatchObject({ reason: "grant_limited" });
+    expect((await bot.call("GET", at("members"))).body.error).toMatchObject({ reason: "grant_limited" });
+  });
+
+  it("meets the member's own queues", async () => {
+    const { ana, org, at } = await orgWith(["build", "docs"]);
+    const { body: invitation } = await ana.call("POST", at("invitations"), { roles: ["worker"], queues: ["docs"] });
+    await (await device("bo", { kind: "desktop" })).call("POST", "/v1/invitations/accept", { code: invitation.code });
+    const ask = async (resource: string) => (await (await device("bo", { resources: [resource] })).call("POST", at("work/ask"), {})).body;
+    expect(await ask(`queue:${org}/build`)).toMatchObject({ error: { code: "forbidden", reason: "grant_limited" } });
+    expect(await ask(`queue:${org}/*`)).toMatchObject({ outcome: "task", task: { queue: "docs" } });
+  });
+
+  it("does not act on a lease another of the person's devices holds outside it", async () => {
+    const { ana, org, at } = await orgWith(["build"]);
+    const { lease } = (await ana.call("POST", at("work/ask"), {})).body;
+    const phone = await device("ana", { kind: "phone", resources: [`queue:${org}/docs`] });
+    expect((await phone.call("GET", at("leases"))).body).toEqual({ leases: [] });
+    expect((await phone.call("POST", at("work/ask"), { status: { max_tasks: 1 } })).body).toMatchObject({ outcome: "try_again_later", reason: "wip_limit_reached" });
+    for (const [path, body] of [["heartbeat", {}], ["release", {}], ["report", { outcome: "done" }]] as const) {
+      expect((await phone.call("POST", at(`leases/${lease.id}/${path}`), { fence: lease.fence, ...body })).body.error, path).toMatchObject({ code: "forbidden_queue", queue: "build" });
+    }
+    expect((await ana.call("GET", at("leases"))).body.leases).toHaveLength(1);
+  });
+
+  it("offers an MCP client only what it reaches", async () => {
+    const { org } = await orgWith([]);
+    const client = await bearer("ana", { resources: [`queue:${org}/docs`] });
+    const res = await client.call("POST", "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" });
+    const names = (res.body.result.tools as { name: string }[]).map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["whoami", "ask_for_work", "report_needed"]));
+    expect(names).not.toContain("list_tasks");
+  });
+});
+
 describe("a DBA credential", () => {
   it("says which account and device is calling, and what it may do", async () => {
     const agent = await device("ana", { name: "bot", actions: ["todospace:work:*"] });
@@ -34,11 +99,6 @@ describe("a DBA credential", () => {
     expect((await SELF.fetch(`${BASE}/v1/organizations`, { headers: await d.headers("GET", "/v1/me") })).status).toBe(401);
     // A device's credential without its proof is no bearer token.
     expect((await SELF.fetch(`${BASE}/v1/me`, { headers: { authorization: headers.authorization!.replace("DBA", "Bearer") } })).status).toBe(401);
-  });
-
-  it("gives nothing by a grant limited to some resources, until todospace applies those", async () => {
-    const d = await device("ana", { actions: ["todospace:*"], resources: ["queue:docs"] });
-    expect((await d.call("GET", "/v1/me")).body.scopes).toEqual([]);
   });
 
   it("is refused once expired, forged, or for another site", async () => {

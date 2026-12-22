@@ -7,7 +7,7 @@ import {
   type McpPrompt, type McpTool, type Operation, type OrganizationView, type RpcMessage, type Scope,
 } from "@todospace/spec";
 import { authenticate } from "../auth/index.ts";
-import { holds, type Principal } from "../auth/principal.ts";
+import { holds, reachIn, type Principal } from "../auth/principal.ts";
 import { myOrganizations } from "../directory.ts";
 import type { Env } from "../env.ts";
 import { ApiError, NOT_JSON, methodNotAllowed, noCredential, toApiError } from "../errors.ts";
@@ -62,13 +62,16 @@ const PROGRESS_MS = 5000;
 const fresh = (ms: number) => ({ ttlMs: ms, cacheScope: "private" }) as const;
 const FRESH = { server: fresh(HOUR_MS), caller: fresh(60_000), data: fresh(0) } as const;
 
+/** Whether a member's roles and their credential both give a scope in the organization. */
+const mayIn = (principal: Principal, o: OrganizationView, scope: Scope): boolean => rolesGive(o.roles, scope) && reachIn(principal, o.id, scope) !== null;
+
 /**
  * Whether an operation is offered to this caller: their credential holds its scope and, once they
  * belong to an organization, a role they have in one gives it. Offering is a courtesy to the model:
  * the runner decides each call.
  */
 const offered = (principal: Principal, organizations: readonly OrganizationView[], scope: Scope | null): boolean =>
-  scope === null || (holds(principal, scope) && (organizations.length === 0 || organizations.some((o) => rolesGive(o.roles, scope))));
+  scope === null || (holds(principal, scope) && (organizations.length === 0 || organizations.some((o) => mayIn(principal, o, scope))));
 
 const textArgument = (params: Record<string, unknown>, name: string): string => {
   const v = params[name];
@@ -215,7 +218,7 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
     [MCP_METHODS.callTool]: callTool,
     "resources/list": async (c) => {
       const { title, description, name } = MCP_RESOURCES.summary;
-      const readable = holds(c.principal, "tasks:read") ? (await organizationsOf(c)).filter((o) => rolesGive(o.roles, "tasks:read")) : [];
+      const readable = (await organizationsOf(c)).filter((o) => mayIn(c.principal, o, "tasks:read"));
       return { resources: readable.map((o) => ({ uri: summaryUri(o.id), name: `${name}: ${o.name}`, title: `${title}: ${o.name}`, description, mimeType: JSON_MEDIA_TYPE })), ...FRESH.caller };
     },
     "resources/templates/list": async () => ({

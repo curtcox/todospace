@@ -7,7 +7,7 @@ import { sha256Hex } from "../hash.ts";
 import { randomDigits } from "../ids.ts";
 import { DAY_MS } from "../time.ts";
 import { clearCookie, readCookie, setCookie } from "./cookies.ts";
-import { dbaAccount, dbaMember, type Principal } from "./principal.ts";
+import { dbaAccount, dbaMember, everywhere, type Principal } from "./principal.ts";
 
 const COOKIE = "todospace_session";
 const LIFETIME_MS = 7 * DAY_MS;
@@ -58,7 +58,7 @@ export async function fromSession(env: Env, headers: Headers): Promise<Principal
     member,
     kind: "human",
     displayName: row.display_name,
-    scopes: new Set(GRANTABLE_SCOPES),
+    grants: everywhere(GRANTABLE_SCOPES),
     credentialId: row.credential_id ?? "browser-session",
     recheck: async () => {
       if ((await find(env, hash)) === null) throw over();

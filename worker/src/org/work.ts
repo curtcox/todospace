@@ -2,6 +2,7 @@
 // handed to the pure choice (worker/src/analysis/assign.ts), then a lease issued or resumed.
 import type { AskReply, InputOf } from "@todospace/spec";
 import { chooseWork, type Candidate } from "../analysis/assign.ts";
+import { allowsQueue } from "../analysis/queues.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { wipPolicy } from "./policies.ts";
@@ -26,7 +27,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
       ...(status.available_until !== undefined ? { available_until: Date.parse(status.available_until) } : {}),
       limit: Math.min(status.max_tasks ?? policy.per_worker, policy.per_worker_max),
     },
-    held.map((l) => ({ lease: l.id, issued_at: l.issued_at })),
+    held.map((l) => ({ lease: l.id, issued_at: l.issued_at, reachable: allowsQueue(call.queues, l.queue) })),
     candidates,
   );
   switch (choice.kind) {

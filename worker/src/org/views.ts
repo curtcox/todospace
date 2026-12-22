@@ -3,6 +3,7 @@
 import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type EventType, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
+import { allowsQueue } from "../analysis/queues.ts";
 import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
@@ -81,9 +82,9 @@ export const taskView = (db: OrgDb, id: string, now: number): TaskView => toView
 /** get_task: one task, as list_tasks shows it. */
 export const taskDetail = (db: OrgDb, id: string, now: number): TaskDetail => toDetail(taskRow(db, id), now);
 
-/** list_my_leases: the caller's live leases, longest held first. */
+/** list_my_leases: the caller's live leases, in the queues they may work in, longest held first. */
 export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
-  const held = heldBy(db, call.actor, call.now).sort((a, b) => a.issued_at - b.issued_at);
+  const held = heldBy(db, call.actor, call.now).filter((l) => allowsQueue(call.queues, l.queue)).sort((a, b) => a.issued_at - b.issued_at);
   return { leases: held.map((l) => ({ lease: grantFor(db, l), task: taskView(db, l.task_id, call.now) })) };
 }
 

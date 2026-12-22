@@ -1,4 +1,5 @@
 import { SIGN_IN_METHODS, audienceOf } from "@todospace/spec";
+import { EVERYTHING } from "../auth/principal.ts";
 import { allowsLocalDev } from "../env.ts";
 import { issuerOf } from "../providers/dba.ts";
 import type { HandlerOf } from "./types.ts";
@@ -8,7 +9,8 @@ export const whoami: HandlerOf<"whoami"> = async ({ principal: p }) => ({
   member: p.member,
   kind: p.kind,
   display_name: p.displayName,
-  scopes: [...p.scopes].sort(),
+  scopes: [...p.grants.keys()].sort(),
+  limits: [...p.grants].filter(([, resources]) => !resources.includes(EVERYTHING)).map(([scope, resources]) => ({ scope, resources: [...resources] })),
   credential_id: p.credentialId,
 });
 

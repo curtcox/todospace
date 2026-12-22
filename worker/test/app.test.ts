@@ -14,7 +14,7 @@ describe("the app", () => {
       headers: { authorization: "LocalDev bot-1", "x-localdev-kind": "agent", "x-localdev-scopes": "work:ask,work:report" },
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "local:bot-1", member: "local:bot-1", kind: "agent", display_name: "bot-1", scopes: ["work:ask", "work:report"], credential_id: "localdev" });
+    expect(await res.json()).toEqual({ id: "local:bot-1", member: "local:bot-1", kind: "agent", display_name: "bot-1", scopes: ["work:ask", "work:report"], limits: [], credential_id: "localdev" });
   });
 
   it("serves the OpenAPI document and llms.txt", async () => {

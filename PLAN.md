@@ -570,8 +570,9 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   device too, so its sessions share one worker.
 - **Browser sessions** last a week. The cookie is HttpOnly and counts only with a header that
   another site's page cannot send. Revoking the device credential used to sign in ends the session.
-- **Action catalog** (DBA grants name these; resources narrow them, but until `^roles` a grant
-  limited to resources gives nothing):
+- **Action catalog** (DBA grants name these; resources narrow them). `org:<org>`, alone or as
+  `org:<org>/*`, is the whole organization. `queue:<org>/<name>` counts only for asking for,
+  reporting on and reporting work. A `*` at the end matches any ending, as DBA defines it:
 
   | Action | Who | Resource examples |
   |---|---|---|
@@ -596,8 +597,11 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
 - **Queue limits** are part of the membership too (owner decision 2026-12-22). An owner can limit a
   member to some queues, in the invitation or later (`set_member_queues`): they ask for work and
   report it only there, and any other queue is refused with `forbidden_queue`. They still read
-  every task, so dependencies across queues stay visible. Once DBA grants name
-  `queue:<org>/<name>` resources, the two limits intersect like the scopes do.
+  every task, so dependencies across queues stay visible. A DBA grant that names
+  `queue:<org>/<name>` resources limits the credential the same way, and the two limits intersect.
+  One person's devices share their leases, so a credential can't act on a lease held in a queue it
+  does not reach, though the lease counts toward their WIP limit. `whoami` tells a caller its
+  credential's limits.
 - **Agents are members too**, with `kind: agent`. An owner can enroll an agent device with
   `dba enroll --aud <todospace host> --action todospace:work:*`, or issue a fleet enrollment token
   for many agents with fixed grants. Agent-reported tasks can be held for review by policy.

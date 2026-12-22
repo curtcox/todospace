@@ -26,9 +26,8 @@ export async function authenticate(env: Env, req: Request): Promise<Principal | 
   }
 }
 
-/** A scope counts only when the grant gives it on every resource: narrower grants give nothing until ^roles applies them. */
 async function fromDba(env: Env, req: Request): Promise<Principal> {
-  const who = await identify(env, req, SCOPES.map(qualify));
+  const who = await identify(env, req);
   const member = dbaMember(who.account);
   const id = who.kind === "human" ? member : `${member}/${who.device}`;
   await admit(env, { credentialId: who.credentialId, status: who.status, principal: id, member, expiresAt: who.expiresAt });
@@ -37,7 +36,7 @@ async function fromDba(env: Env, req: Request): Promise<Principal> {
     member,
     kind: who.kind,
     displayName: who.deviceName || who.account,
-    scopes: new Set(SCOPES.filter((scope) => who.actions.includes(qualify(scope)))),
+    grants: new Map(SCOPES.map((scope) => [scope, who.allows(qualify(scope))] as const).filter(([, resources]) => resources.length > 0)),
     credentialId: who.credentialId,
     recheck: async () => {
       await refuseRevoked(env, who.status);

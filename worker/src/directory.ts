@@ -3,11 +3,12 @@
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
 import { INVITATION_CODE, ROLES, isPrincipalKind, qualify, rolesGive, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
-import type { Principal } from "./auth/principal.ts";
+import { reachIn, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
 import type { Write } from "./idempotency.ts";
 import { newId, randomDigits } from "./ids.ts";
+import { bothAllow, type QueueLimit } from "./analysis/queues.ts";
 import { iso } from "./time.ts";
 
 /** Who joins, as a membership keeps them: their member id, kind and name. */
@@ -36,18 +37,25 @@ async function membership(db: D1Database, organization: string, principal: strin
 
 /**
  * The tenant boundary (PLAN §1, rule 4): the caller must belong to the organization, and one of its
- * roles must give the scope the operation needs (PLAN §7: the credential's scopes, which the runner
- * has checked, intersected with the member's roles). Answers the queues the member is limited to,
- * null for every queue, which the organization's object applies to what they ask for and report.
+ * roles, and their credential in this organization, must both give the scope the operation needs
+ * (PLAN §7). Answers the queues both allow, which the organization's object applies to what they
+ * ask for and report.
  */
-export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null): Promise<string[] | null> {
+export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null): Promise<QueueLimit> {
   const member = await membership(db, organization, principal.member);
   if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
   const { roles, queues } = member;
   if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });
   }
-  return queues;
+  if (scope === null) return queues;
+  const reach = reachIn(principal, organization, scope);
+  const both = reach && bothAllow(queues, reach.queues);
+  if (reach === null || both?.length === 0) {
+    const where = reach === null ? organization : `any of your queues in ${organization}`;
+    throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: principal.grants.get(scope) ?? [] });
+  }
+  return both;
 }
 
 /** Make an organization with its first owner, in one transaction. The id is new unless given (tests). */
