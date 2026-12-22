@@ -53,6 +53,10 @@ export const rolesGive = (roles: readonly Role[], scope: Scope): boolean => role
 export const PRINCIPAL_KINDS = ["human", "agent", "workload"] as const;
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
+/** What the directory's record of changes holds (PLAN §11): what was done to an organization, its members and its invitations. */
+export const DIRECTORY_EVENT_TYPES = ["organization.created", "invitation.made", "invitation.revoked", "member.joined", "member.roles_set", "member.queues_set", "member.removed"] as const;
+export type DirectoryEventType = (typeof DIRECTORY_EVENT_TYPES)[number];
+
 /** Who events name for what no caller did: a lease expiring, a credential revoked. */
 export const SYSTEM_ACTOR = "system";
 

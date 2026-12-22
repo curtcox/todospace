@@ -824,7 +824,8 @@ organization. Edits to tasks come from reporters, owners and the system.
   limit on waiting calls. Flagging report bursts waits for the detectors.
 - **Fencing and idempotency** everywhere (§3). **Audit**: every change to an
   organization's work is an event with the caller's id and the credential used, which DBA ties to a
-  device. Changes to members and invitations are not events yet.
+  device. Changes to members and invitations are recorded the same way in D1, in the transaction
+  that makes them.
 - **Deletion:** organization delete is soft for 30 days (with an export offered first), then hard.
   Personal data in events is limited to principal ids and display names.
 

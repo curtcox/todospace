@@ -11,9 +11,10 @@ const db = (env as unknown as { DB: D1Database }).DB;
 export async function withMembers(org: string, names: readonly string[], roles: readonly Role[] = ["worker"]): Promise<void> {
   const now = Date.now();
   const write = plainWrite(db);
-  await createOrganization(db, write, { id: "local:owner", kind: "human", displayName: "owner" }, org, now, org);
+  const change = { by: "local:owner", credential: "localdev", now };
+  await createOrganization(db, write, { id: "local:owner", kind: "human", displayName: "owner" }, org, change, org);
   for (const name of names) {
-    const { code } = await invite(db, write, org, "local:owner", roles, null, now + 1000, now);
-    await accept(db, write, code, { id: `local:${name}`, kind: "agent", displayName: name }, now);
+    const { code } = await invite(db, write, org, roles, null, now + 1000, change);
+    await accept(db, write, code, { id: `local:${name}`, kind: "agent", displayName: name }, { ...change, by: `local:${name}` });
   }
 }

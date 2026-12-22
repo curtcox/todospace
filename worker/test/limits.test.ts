@@ -63,10 +63,11 @@ describe("quotas", () => {
     const [db, now] = [testEnv.DB, Date.now()];
     const { body: org } = await post("/v1/organizations", { name: "First" });
     const ana = { id: "local:ana", kind: "human", displayName: "ana" } as const;
-    await Promise.all(Array.from({ length: 49 }, () => createOrganization(db, plainWrite(db), ana, "x", now)));
+    const change = { by: ana.id, credential: "localdev", now };
+    await Promise.all(Array.from({ length: 49 }, () => createOrganization(db, plainWrite(db), ana, "x", change)));
     expect((await post("/v1/organizations", { name: "One more" })).body.error).toMatchObject({ code: "conflict", reason: "quota_reached", limit: 50 });
 
-    const open = await Promise.all(Array.from({ length: 200 }, () => invite(db, plainWrite(db), org.id, ana.id, ["worker"], null, now + 60_000, now)));
+    const open = await Promise.all(Array.from({ length: 200 }, () => invite(db, plainWrite(db), org.id, ["worker"], null, now + 60_000, change)));
     const another = () => post(`/v1/organizations/${org.id}/invitations`, { roles: ["worker"] });
     expect((await another()).body.error).toMatchObject({ reason: "quota_reached", limit: 200 });
     expect((await call({}, `/v1/organizations/${org.id}/invitations/${open[0]!.id}`, { method: "DELETE" })).status).toBe(200);

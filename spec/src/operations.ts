@@ -5,7 +5,7 @@
 import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
-import { ASK_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { ASK_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, type ReportOutcome, type ValueCurveKind } from "./tasks.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
@@ -78,6 +78,7 @@ export const INVITATION_LIMITS = { default_h: 168, max_h: 720 } as const;
 
 /** How many items a list operation returns. */
 export const LIST_LIMITS = { default: 50, max: 200 } as const;
+const listLimit = s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` });
 
 /** A task to create (PLAN §3.4): in report_needed, and as a part in report_done. */
 export const NEW_TASK = s.obj({
@@ -246,6 +247,21 @@ export const OPERATIONS = [
     tags: ["directory"],
     destructive: true,
   }),
+  op({
+    name: "list_member_changes",
+    method: "GET",
+    path: "/v1/organizations/{organization}/member-changes",
+    summary: "What was done to the organization's members and invitations, newest first: who did it, with which credential, and what it set",
+    scope: "admin:members",
+    input: s.obj({
+      organization,
+      "limit?": listLimit,
+      "before?": s.int({ minimum: 1, description: "The last page's next: only changes before this one" }),
+    }),
+    reply: MEMBER_CHANGES_REPLY,
+    tags: ["directory"],
+    readOnly: true,
+  }),
 
   // ---- Worker (PLAN §3)
   op({
@@ -363,7 +379,7 @@ export const OPERATIONS = [
       "state?": s.enum(TASK_STATES),
       "view?": s.enum(OPEN_VIEWS, { description: "Open tasks in this view only" }),
       "queue?": queue,
-      "limit?": s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` }),
+      "limit?": listLimit,
       "after?": { ...task, description: "The last page's next: only tasks older than this one" },
     }),
     reply: TASK_LIST_REPLY,

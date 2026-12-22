@@ -3,7 +3,7 @@
 // them, and their types are read from them: the Worker's handlers are typed to return them and
 // the client's call() returns them, so none of these can drift apart.
 import { s, type Infer, type Schema } from "./schema.ts";
-import { PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
+import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
 import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
@@ -141,3 +141,23 @@ export const INVITATION_VIEW = s.obj({ id: INVITATION_ID, roles, queues, created
 export const INVITATIONS_REPLY = s.obj({ invitations: s.arr(INVITATION_VIEW) });
 
 export const REVOKE_INVITATION_REPLY = s.obj({ revoked: INVITATION_ID });
+
+/** One change to an organization, its members or its invitations, with what it set. */
+export const MEMBER_CHANGE = s.obj({
+  seq: s.int({ minimum: 1 }),
+  at: s.time(),
+  actor: { ...principalId, description: "Who made the change" },
+  credential: s.str({ description: "The id of the credential it was made with" }),
+  type: s.enum(DIRECTORY_EVENT_TYPES),
+  subject: s.str({ description: "The member or invitation changed" }),
+  "name?": s.str({ description: "What the organization was called" }),
+  "roles?": roles,
+  "queues?": queues,
+  "invitation?": { ...INVITATION_ID, description: "The invitation they joined with" },
+  "expires_at?": s.time({ description: "When the invitation's code stops working" }),
+});
+
+export const MEMBER_CHANGES_REPLY = s.obj({
+  changes: s.arr(MEMBER_CHANGE),
+  next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }),
+});

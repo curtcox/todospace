@@ -93,8 +93,8 @@ describe("invitations", () => {
     expect((await call("bo", "POST", "/v1/invitations/accept", { code: "inv_00000000000000000000000000000000" })).status).toBe(404);
 
     const now = Date.now();
-    const old = await invite(db, plainWrite(db), org, "local:ana", ["worker"], null, now + 1000, now);
-    await expect(accept(db, plainWrite(db), old.code, { id: "local:cy", kind: "human", displayName: "cy" }, now + 1000)).rejects.toMatchObject({ code: "not_found" });
+    const old = await invite(db, plainWrite(db), org, ["worker"], null, now + 1000, { by: "local:ana", credential: "localdev", now });
+    await expect(accept(db, plainWrite(db), old.code, { id: "local:cy", kind: "human", displayName: "cy" }, { by: "local:cy", credential: "localdev", now: now + 1000 })).rejects.toMatchObject({ code: "not_found" });
   });
 });
 
@@ -268,7 +268,7 @@ describe("a write with an Idempotency-Key", () => {
     const org = await newOrg("ana");
     const old = { key: "k", hash: "h" };
     const ana = { id: "local:ana", kind: "human", displayName: "ana" } as const;
-    await createOrganization(db, keyedWrite(db, ana.id, "create_organization", old, 0), ana, "Old", 0);
+    await createOrganization(db, keyedWrite(db, ana.id, "create_organization", old, 0), ana, "Old", { by: ana.id, credential: "localdev", now: 0 });
     expect(await replay(db, ana.id, "create_organization", old, 1)).not.toBeNull();
     const demote = () => call("ana", "PUT", `/v1/organizations/${org}/members/${encodeURIComponent("local:ana")}/roles`, { roles: ["worker"] }, "demote");
     expect((await demote()).body.error).toMatchObject({ reason: "last_owner" });
@@ -289,5 +289,64 @@ describe("an invitation", () => {
     expect((await call("ana", "GET", `/v1/organizations/${org}/invitations`)).body.invitations).toEqual([]);
     expect((await call("ana", "DELETE", `/v1/organizations/${org}/members/local:mal`)).status).toBe(200);
     expect((await call("mal", "POST", "/v1/invitations/accept", { code: kept })).body.error).toMatchObject({ code: "not_found" });
+  });
+});
+
+describe("the record of changes", () => {
+  const changes = async (org: string, query = "") => (await call("ana", "GET", `/v1/organizations/${org}/member-changes${query}`)).body as ReplyOf<"list_member_changes">;
+  /** Oldest first, without when and with what. */
+  const record = async (org: string) =>
+    (await changes(org)).changes.reverse().map(({ seq: _seq, at: _at, credential, actor, type, subject, ...set }) => {
+      expect(credential).toBe("localdev");
+      return [actor, type, subject, set] as const;
+    });
+
+  it("says who did what to whom, once for each change, and never an invitation's code", async () => {
+    const org = await newOrg("ana");
+    const invitations = `/v1/organizations/${org}/invitations`;
+    const { id, code } = (await call("ana", "POST", invitations, { roles: ["worker"], queues: ["docs"] }, "invite")).body;
+    await call("ana", "POST", invitations, { roles: ["worker"], queues: ["docs"] }, "invite");
+    await call("bo", "POST", "/v1/invitations/accept", { code });
+    const unused = (await call("ana", "POST", invitations, { roles: ["manager"] })).body;
+    await call("ana", "DELETE", `${invitations}/${unused.id}`);
+    const bo = `/v1/organizations/${org}/members/local:bo`;
+    await call("ana", "PUT", `${bo}/roles`, { roles: ["worker", "manager"] });
+    await call("ana", "PUT", `${bo}/queues`, {});
+    await call("ana", "DELETE", bo, undefined, "remove");
+    await call("ana", "DELETE", bo, undefined, "remove");
+
+    const kept = await record(org);
+    expect(kept).toEqual([
+      ["local:ana", "organization.created", "local:ana", { name: "Acme" }],
+      ["local:ana", "invitation.made", id, { roles: ["worker"], queues: ["docs"], expires_at: expect.any(String) }],
+      ["local:bo", "member.joined", "local:bo", { invitation: id, roles: ["worker"], queues: ["docs"] }],
+      ["local:ana", "invitation.made", unused.id, { roles: ["manager"], queues: null, expires_at: expect.any(String) }],
+      ["local:ana", "invitation.revoked", unused.id, {}],
+      ["local:ana", "member.roles_set", "local:bo", { roles: ["manager", "worker"] }],
+      ["local:ana", "member.queues_set", "local:bo", { queues: null }],
+      ["local:ana", "member.removed", "local:bo", {}],
+    ]);
+    for (const secret of [code, unused.code]) expect(JSON.stringify(kept)).not.toContain(secret);
+  });
+
+  it("has nothing of a change that was refused", async () => {
+    const org = await newOrg("ana");
+    const ana = `/v1/organizations/${org}/members/local:ana`;
+    expect((await call("ana", "PUT", `${ana}/roles`, { roles: ["worker"] })).status).toBe(409);
+    expect((await call("ana", "DELETE", ana)).status).toBe(409);
+    expect((await call("ana", "DELETE", `/v1/organizations/${org}/members/local:nobody`)).status).toBe(404);
+    expect((await call("bo", "POST", "/v1/invitations/accept", { code: "inv_00000000000000000000000000000000" })).status).toBe(404);
+    expect((await record(org)).map(([, type]) => type)).toEqual(["organization.created"]);
+  });
+
+  it("is read by owners, a page at a time, newest first, and only their own organization's", async () => {
+    const org = await newOrg("ana");
+    await newOrg("ana", "Other");
+    await join("ana", org, "bo", ["manager"]);
+    const first = await changes(org, "?limit=2");
+    expect(first.changes.map((c) => c.type)).toEqual(["member.joined", "invitation.made"]);
+    const last = await changes(org, `?limit=2&before=${String(first.next)}`);
+    expect(last).toMatchObject({ changes: [{ type: "organization.created", name: "Acme" }], next: null });
+    expect((await call("bo", "GET", `/v1/organizations/${org}/member-changes`)).body.error).toMatchObject({ reason: "role_lacks_scope" });
   });
 });

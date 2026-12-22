@@ -2,7 +2,7 @@
 // these tables (eslint: todospace/table-owner). The runner asks it whether a caller belongs to the
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
-import { INVITATION_CODE, ROLES, isPrincipalKind, qualify, rolesGive, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
+import { INVITATION_CODE, MEMBER_CHANGE, ROLES, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, validate, type DirectoryEventType, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
 import { reachIn, reachesAny, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
@@ -13,6 +13,23 @@ import { iso } from "./time.ts";
 
 /** Who joins, as a membership keeps them: their member id, kind and name. */
 export type Joiner = Pick<Principal, "id" | "kind" | "displayName">;
+
+/** Who makes a change, from which credential, and when: for the record of it. */
+export interface Change {
+  /** The principal's id. */
+  by: string;
+  credential: string;
+  now: number;
+}
+
+/**
+ * The record of a change (PLAN §11). It goes last in the change's transaction, and is written only
+ * if the statement before it changed something, so there is one for each change made and no other.
+ */
+const recorded = (db: D1Database, { by, credential, now }: Change, organization: string, type: DirectoryEventType, subject: string, data: Record<string, unknown> = {}): D1PreparedStatement =>
+  db
+    .prepare("INSERT INTO directory_events (organization, at, actor, credential, type, subject, data_json) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0")
+    .bind(organization, now, by, credential, type, subject, JSON.stringify(data));
 
 /** Roles as the tables keep them: sorted and comma-joined. */
 const joinRoles = (roles: readonly Role[]): string => [...new Set(roles)].sort().join(",");
@@ -66,11 +83,13 @@ export const countMadeBy = async (db: D1Database, member: string): Promise<numbe
   (await db.prepare("SELECT COUNT(*) AS n FROM organizations WHERE created_by = ?").bind(member).first<{ n: number }>())?.n ?? 0;
 
 /** Make an organization with its first owner, in one transaction. The id is new unless given (tests). */
-export async function createOrganization(db: D1Database, write: Write, owner: Joiner, name: string, now: number, id = newId("organization", now)): Promise<OrganizationView> {
+export async function createOrganization(db: D1Database, write: Write, owner: Joiner, name: string, change: Change, id = newId("organization", change.now)): Promise<OrganizationView> {
+  const { now } = change;
   const view: OrganizationView = { id, name, roles: [OWNER], queues: null, created_at: iso(now) };
   const statements = [
     db.prepare("INSERT INTO organizations (id, name, created_by, created_at) VALUES (?, ?, ?, ?)").bind(id, name, owner.id, now),
     db.prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner.id, joinRoles([OWNER]), owner.displayName, owner.kind, now),
+    recorded(db, change, id, "organization.created", owner.id, { name }),
   ];
   await write(statements, view);
   return view;
@@ -102,14 +121,16 @@ const IS_OPEN = `i.accepted_by IS NULL AND i.expires_at > ? AND EXISTS (SELECT 1
 const newCode = (): string => INVITATION_CODE.prefix + randomDigits(INVITATION_CODE.length);
 
 /** A single-use invitation to the organization with these roles, in these queues (null for every one). Only its hash is kept. */
-export async function invite(db: D1Database, write: Write, organization: string, by: string, roles: readonly Role[], queues: readonly string[] | null, expiresAt: number, now: number): Promise<ReplyOf<"invite_member">> {
+export async function invite(db: D1Database, write: Write, organization: string, roles: readonly Role[], queues: readonly string[] | null, expiresAt: number, change: Change): Promise<ReplyOf<"invite_member">> {
   const code = newCode();
+  const { by, now } = change;
   const id = newId("invitation", now);
   const made = { id, code, roles: splitRoles(joinRoles(roles)), queues: splitQueues(joinQueues(queues)), expires_at: iso(expiresAt) };
   const insert = db
     .prepare("INSERT INTO invitations (id, code_hash, organization, roles, queues, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(id, await sha256Hex(code), organization, joinRoles(roles), joinQueues(queues), by, now, expiresAt);
-  await write([insert], made);
+  const { code: _secret, id: _subject, ...given } = made;
+  await write([insert, recorded(db, change, organization, "invitation.made", id, given)], made);
   return made;
 }
 
@@ -117,13 +138,14 @@ export async function invite(db: D1Database, write: Write, organization: string,
  * Join with an invitation's code. An unknown, expired or used code is not_found, alike, so a
  * guess learns nothing. A member keeps the code unused: it may be meant for someone else.
  */
-export async function accept(db: D1Database, write: Write, code: string, who: Joiner, now: number): Promise<OrganizationView> {
+export async function accept(db: D1Database, write: Write, code: string, who: Joiner, change: Change): Promise<OrganizationView> {
   const unknown = () => new ApiError("not_found", "no such invitation, or it expired or was used", { reason: "invitation_unknown" });
+  const { now } = change;
   const hash = await sha256Hex(code);
   const offered = await db
-    .prepare(`SELECT o.id, o.name, i.roles, i.queues, o.created_at FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND ${IS_OPEN}`)
+    .prepare(`SELECT o.id, o.name, i.roles, i.queues, o.created_at, i.id AS invitation FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND ${IS_OPEN}`)
     .bind(hash, now)
-    .first<OrgRow>();
+    .first<OrgRow & { invitation: string }>();
   if (offered === null) throw unknown();
   if ((await membership(db, offered.id, who.id)) !== null) {
     throw new ApiError("conflict", `you are already a member of ${offered.id}`, { reason: "already_member", organization: offered.id });
@@ -135,6 +157,7 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
     db
       .prepare("INSERT INTO memberships (organization, principal, roles, queues, display_name, kind, joined_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0")
       .bind(offered.id, who.id, offered.roles, offered.queues, who.displayName, who.kind, now),
+    recorded(db, change, offered.id, "member.joined", who.id, { invitation: offered.invitation, roles: joined.roles, queues: joined.queues }),
   ];
   if (!(await write(statements, joined))) throw unknown();
   return joined;
@@ -150,12 +173,13 @@ export async function openInvitations(db: D1Database, organization: string, now:
 }
 
 /** Revoke an invitation not yet accepted: it expires now. */
-export async function revokeInvitation(db: D1Database, write: Write, organization: string, id: string, now: number): Promise<ReplyOf<"revoke_invitation">> {
+export async function revokeInvitation(db: D1Database, write: Write, organization: string, id: string, change: Change): Promise<ReplyOf<"revoke_invitation">> {
+  const { now } = change;
   const revoked = { revoked: id };
   const expire = db
     .prepare("UPDATE invitations SET expires_at = ? WHERE id = ? AND organization = ? AND accepted_by IS NULL AND expires_at > ?")
     .bind(now, id, organization, now);
-  if (!(await write([expire], revoked))) throw new ApiError("not_found", `${organization} has no open invitation ${id}`, { reason: "invitation_unknown" });
+  if (!(await write([expire, recorded(db, change, organization, "invitation.revoked", id)], revoked))) throw new ApiError("not_found", `${organization} has no open invitation ${id}`, { reason: "invitation_unknown" });
   return revoked;
 }
 
@@ -190,29 +214,46 @@ async function refuseChange(db: D1Database, organization: string, principal: str
  * Give a member these roles. One statement, so two owners demoting each other at once cannot
  * both succeed: the organization always keeps an owner.
  */
-export async function setRoles(db: D1Database, write: Write, organization: string, principal: string, roles: readonly Role[]): Promise<Member> {
+export async function setRoles(db: D1Database, write: Write, organization: string, principal: string, roles: readonly Role[], change: Change): Promise<Member> {
   const member: Member = { ...(await requireMemberRow(db, organization, principal)), roles: splitRoles(joinRoles(roles)) };
   const update = db
     .prepare(`UPDATE memberships SET roles = ? WHERE organization = ? AND principal = ? AND (? OR ${ANOTHER_OWNER})`)
     .bind(joinRoles(roles), organization, principal, roles.includes(OWNER) ? 1 : 0, organization, principal);
-  return (await write([update], member)) ? member : refuseChange(db, organization, principal);
+  return (await write([update, recorded(db, change, organization, "member.roles_set", principal, { roles: member.roles })], member)) ? member : refuseChange(db, organization, principal);
 }
 
 /** Limit a member to these queues, or to none in particular (null: every queue). */
-export async function setQueues(db: D1Database, write: Write, organization: string, principal: string, queues: readonly string[] | null): Promise<Member> {
+export async function setQueues(db: D1Database, write: Write, organization: string, principal: string, queues: readonly string[] | null, change: Change): Promise<Member> {
   const member: Member = { ...(await requireMemberRow(db, organization, principal)), queues: splitQueues(joinQueues(queues)) };
   const update = db.prepare("UPDATE memberships SET queues = ? WHERE organization = ? AND principal = ?").bind(joinQueues(queues), organization, principal);
-  if (!(await write([update], member))) throw noSuchMember(organization, principal);
+  if (!(await write([update, recorded(db, change, organization, "member.queues_set", principal, { queues: member.queues })], member))) throw noSuchMember(organization, principal);
   return member;
 }
 
 /** Remove a member, unless that would leave the organization without an owner. */
-export async function removeMember(db: D1Database, write: Write, organization: string, principal: string): Promise<ReplyOf<"remove_member">> {
+export async function removeMember(db: D1Database, write: Write, organization: string, principal: string, change: Change): Promise<ReplyOf<"remove_member">> {
   const removed = { removed: principal };
   const remove = db
     .prepare(`DELETE FROM memberships WHERE organization = ? AND principal = ? AND (NOT ${holdsOwner("roles")} OR ${ANOTHER_OWNER})`)
     .bind(organization, principal, organization, principal);
-  return (await write([remove], removed)) ? removed : refuseChange(db, organization, principal);
+  return (await write([remove, recorded(db, change, organization, "member.removed", principal)], removed)) ? removed : refuseChange(db, organization, principal);
+}
+
+type EventRow = { seq: number; at: number; actor: string; credential: string; type: string; subject: string; data_json: string };
+
+/** The record of changes, newest first, a page at a time. */
+export async function memberChanges(db: D1Database, organization: string, limit: number, before: number | null): Promise<ReplyOf<"list_member_changes">> {
+  const { results } = await db
+    .prepare("SELECT seq, at, actor, credential, type, subject, data_json FROM directory_events WHERE organization = ? AND seq < ? ORDER BY seq DESC LIMIT ?")
+    .bind(organization, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
+    .all<EventRow>();
+  const changes = results.slice(0, limit).map(({ data_json, at, ...row }) => {
+    const data = parseJson(data_json);
+    const { value, problems } = validate(MEMBER_CHANGE, { ...(isRecord(data) ? data : {}), ...row, at: iso(at) });
+    if (problems.length) throw new Error(`directory_events ${String(row.seq)} is not a change: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
+    return value;
+  });
+  return { changes, next: results.length > limit ? (changes.at(-1)?.seq ?? null) : null };
 }
 
 /** A kind read back from the table, which its CHECK keeps to the closed set. */

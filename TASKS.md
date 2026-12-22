@@ -354,8 +354,11 @@ From a fourth review on 2026-12-22, after ^order:
 - [x] Keep the credential used on each event ^audit-credential who:claude needs:ts after:security done:2026-12-22
   PLAN §11 says every event has the credential id and device key; events have the caller's id, which names an agent's device but not a person's.
   events have a credential column with the id of the credential the call was made with: DBA's id, which names the device there, localdev in local mode, and none for what the system does. It is not shown by any operation yet. Checked with one person's two devices, whose events differ only by it. Found on the way: changes to members and invitations leave no record at all (^audit-directory).
-- [ ] Keep a record of changes to members, roles, queues and invitations ^audit-directory who:claude needs:ts after:audit-credential
+- [x] Keep a record of changes to members, roles, queues and invitations ^audit-directory who:claude needs:ts after:audit-credential done:2026-12-22
   PLAN §11. The directory is in D1, which keeps only how things stand; who removed or promoted whom is lost.
+  Done: a directory_events table in D1 (worker/migrations/0009_directory_events.sql) with who, from which credential, when, what (DIRECTORY_EVENT_TYPES in spec) and to whom. Each change writes its event last in its own transaction, only if it changed something, so a refused change or a retry leaves none and a lost race can't leave a false one. Codes are never in it. Owners read it, newest first, with the new operation list_member_changes. Tested in worker/test/directory.test.ts. Not yet: a page for it on the website; an organization's own events (^audit-read).
+- [ ] Let managers read an organization's events: who did what to a task, from which credential ^audit-read who:claude needs:ts after:audit-directory
+  They are kept, but no operation shows them.
 - [ ] Verify the self-hosting guide on a fresh account ^self-host who:curt needs:ops after:staging
 
 ## Upstream issues filed
