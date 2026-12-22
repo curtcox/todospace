@@ -305,6 +305,10 @@ From a ninth review on 2026-12-22, after ^ui-settings:
   Five places check a stored value against its schema and throw, and a dozen turn problems into a sentence, each with its own copy.
   Done: stored() (worker/src/stored.ts), and problemText and problemsText (spec/src/schema.ts). Nothing but the words of a fault is changed.
 
+- [x] The conformance run installs its suite once, and says what went wrong ^conformance-install who:claude needs:tests after:own-port done:2026-12-22
+  Its two runs each started npx at once. On a new machine that could leave the suite half installed in npx's cache, and from then on every run failed with only "no such directory", since what the suite printed was thrown away.
+  Done: installed before the two runs begin, and a run without results shows what the suite said. Checked with the damaged copy, which is now named, and with none: 146 checks passed, none failed. knip found nothing, and the fuzz run's 2295 cases passed.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
@@ -459,7 +463,7 @@ From a ninth review on 2026-12-22, after ^ui-settings:
   Done: create_queue, remove_queue and list_queues (worker/src/org/queues.ts). While any queue is declared, a new or moved task in another is refused (undeclared_queue, with those there are). The default queue always counts, tasks already in an undeclared queue stay there and are given out, and parts may stay in their task's queue. Tested in worker/test/org/queues.test.ts and query-plans.test.ts. Not yet: on the website (^ui-settings).
 - [x] Reporting to a queue nobody declared is refused once any is declared ^q-queues who:curt needs:decide done:2026-12-22
   Today a queue exists once a task names it, so a mistyped name makes one that no worker may ever ask for. Decided: declaring is optional, and once an organization declares any queue, only those declared are taken.
-- [ ] Managers read the graph around a task, one worker, and history ^manager-reads who:claude needs:ts after:workers,audit-read
+- [/] Managers read the graph around a task, one worker, and history ^manager-reads who:claude needs:ts after:workers,audit-read
   PLAN §4.3 and §9: get_graph, get_worker and history.
 
 ## Phase 6. Ecosystem and automation

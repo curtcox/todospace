@@ -47,19 +47,27 @@ function checksIn(folder: string): Check[] {
 
 const excused = (c: Check): boolean => Object.hasOwn(NOT_OFFERED, c.scenario) || NO_FIXTURE.some((r) => r.test(c.why));
 
-/** Run the suite for one revision; answers its checks. Its exit code is no use here: fixtures fail it. */
-function runSuite(url: string, revision: string, folder: string): Promise<Check[]> {
+/** Run the suite's command; answers how it exited and what it printed. */
+function suite(...args: string[]): Promise<{ code: number | null; said: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn("npx", ["--yes", SUITE, "server", "--url", url, "--requirements", revision, "-o", folder], { stdio: "ignore" });
+    const child = spawn("npx", ["--yes", SUITE, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    let said = "";
+    for (const out of [child.stdout, child.stderr]) out.setEncoding("utf8").on("data", (text: string) => (said += text));
     child.on("error", reject);
-    child.on("close", () => {
-      try {
-        resolve(checksIn(folder));
-      } catch (e) {
-        reject(new Error(`the suite left no results for ${revision}`, { cause: e }));
-      }
+    child.on("close", (code) => {
+      resolve({ code, said });
     });
   });
+}
+
+/** Run the suite for one revision; answers its checks. Its exit code is no use here: fixtures fail it. */
+async function runSuite(url: string, revision: string, folder: string): Promise<Check[]> {
+  const { said } = await suite("server", "--url", url, "--requirements", revision, "-o", folder);
+  try {
+    return checksIn(folder);
+  } catch (e) {
+    throw new Error(`the suite left no results for ${revision}. It said:\n${said.slice(-2000)}`, { cause: e });
+  }
 }
 
 /** The suite sends no credential, so it goes through a proxy that signs it in. */
@@ -82,6 +90,10 @@ function signingIn(target: string): Promise<{ url: string; close: () => void }> 
     });
   });
 }
+
+// Installed before the runs start together: two npx at once can leave it half installed in npx's cache, for good.
+const installed = await suite("--version");
+if (installed.code !== 0) throw new Error(`${SUITE} does not start; if its files are damaged, delete npx's copy of it (in ~/.npm/_npx). It said:\n${installed.said.slice(-2000)}`);
 
 const worker = await startLocalWorker();
 const results = mkdtempSync(join(tmpdir(), "todospace-conformance-"));
