@@ -42,9 +42,10 @@ export interface LocalWorker {
 export async function startLocalWorker(opts: { port?: number } = {}): Promise<LocalWorker> {
   run("pnpm", ["--filter", "@todospace/ui", "build"]);
   const state = mkdtempSync(join(tmpdir(), "todospace-local-"));
+  run("pnpm", ["run", "migrate:local", "--persist-to", state], WORKER);
+  // Chosen last, so that nothing else started meanwhile takes it.
   const port = opts.port ?? (await freePort());
   const base = `http://127.0.0.1:${String(port)}`;
-  run("pnpm", ["run", "migrate:local", "--persist-to", state], WORKER);
   const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state, "--var", `PUBLIC_URL:${base}`], { cwd: WORKER, env: QUIET_ENV, stdio: ["ignore", "ignore", "inherit"], detached: true });
   const stop = () => {
     // wrangler dev starts workerd as a child: stop the whole group.

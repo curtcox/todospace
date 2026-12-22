@@ -11,6 +11,8 @@ import { firstReply, keepReply } from "./replies.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
 import { askForWork } from "./work.ts";
+import { explainTask, setPolicy } from "./explain.ts";
+import { policies } from "./policies.ts";
 
 /** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
 type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => ReplyOf<N> | Waiting<ReplyOf<N>> | Kept };
@@ -28,6 +30,9 @@ const ORG_HANDLERS: OrgHandlers = {
   list_tasks: listTasks,
   get_task: (db, call, i) => taskDetail(db, i.task, call.now),
   get_outstanding: (db, call) => outstanding(db, call),
+  explain_task: (db, call, i) => explainTask(db, i.task, call.now),
+  list_policies: (db) => ({ policies: policies(db) }),
+  set_policy: setPolicy,
 };
 
 /**

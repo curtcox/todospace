@@ -28,7 +28,7 @@ test("offers tools while someone is signed in, which act as them", async ({ page
   expect(await tools(page)).toEqual([]);
 
   await signIn(page, "ana", org);
-  await expect.poll(() => tools(page)).toEqual(["get_outstanding", "get_task", "list_my_organizations", "list_tasks", "report_needed", "whoami"]);
+  await expect.poll(() => tools(page)).toEqual(["explain_task", "get_outstanding", "get_task", "list_my_organizations", "list_tasks", "report_needed", "whoami"]);
   await execute(page, "report_needed", { organization: org.id, tasks: [{ title: "From the browser" }] });
   expect(await execute(page, "list_tasks", { organization: org.id })).toMatchObject({ tasks: [{ title: "From the browser" }] });
   expect(await execute(page, "list_tasks", { organization: org.id, limit: 0 })).toMatchObject({ error: { code: "validation_failed" } });

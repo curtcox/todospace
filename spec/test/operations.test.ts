@@ -41,6 +41,7 @@ describe("the operation list", () => {
       { ...sample, name: "dup" },
       { ...sample, name: "dup", path: "/v1/other" },
       { ...sample, name: "missing_param", path: "/v1/orgs/{org}/x/{nope}" },
+      { ...sample, name: "tag_in_path", path: "/v1/t/{kind}", input: s.tagged("kind", {}, { a: { x: s.str() }, b: {} }) },
       { ...sample, name: "write_by_get", readOnly: false },
       { ...sample, name: "public_with_scope", path: "/v1/p", public: true },
       { ...sample, name: "reserved", path: "/v1/r", input: s.obj({ dry_run: s.bool() }) },
@@ -52,6 +53,7 @@ describe("the operation list", () => {
     expect(problems).toContain("Bad-Name: names are snake_case");
     expect(problems).toContain("dup: duplicate name");
     expect(problems).toContain("missing_param: path param nope");
+    expect(problems).toContain("tag_in_path: kind says which other fields there are");
     expect(problems).toContain("write_by_get: GET operations are readOnly");
     expect(problems).toContain("public_with_scope: a public operation has no scope");
     expect(problems).toContain("reserved: dry_run is reserved for every operation");

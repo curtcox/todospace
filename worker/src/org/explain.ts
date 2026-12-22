@@ -1,0 +1,62 @@
+// Why the organization's tasks go in the order they do (PLAN §5.3): explaining one, and changing
+// the policy that orders them all, with what comes first under it.
+import type { Explanation, InputOf, ReplyOf, TaskState, TaskView } from "@todospace/spec";
+import { DAY_MS, SATISFIED_STATES } from "@todospace/spec";
+import { iso, isoOrNull } from "../time.ts";
+import type { OrgCall, OrgDb } from "./db.ts";
+import { firstReady, markAll, scoreNow } from "./order.ts";
+import { policyView, scoringPolicy, writePolicy } from "./policies.ts";
+import { taskView } from "./views.ts";
+
+/** How many tasks each answer names. */
+const SHOWN = { waits_for: 100, first: 20 } as const;
+
+/** Why a task can be given to a worker now, or why not. */
+function because(db: OrgDb, t: TaskView, waiting: number): string {
+  switch (t.state) {
+    case "open":
+      if (waiting > 0) return `it waits for ${String(waiting)} unfinished task${waiting === 1 ? "" : "s"}`;
+      if (t.view === "later") return `it is not to start before ${t.not_before ?? "a later time"}`;
+      return `it is ready, for a worker in the queue ${t.queue}${t.needs.length > 0 ? ` who offers ${t.needs.join(", ")}` : ""}`;
+    case "leased": {
+      const lease = db.one<{ worker: string; expires_at: number }>("SELECT worker, expires_at FROM leases WHERE task_id = ?", t.id);
+      return lease === undefined ? "a worker holds it" : `${lease.worker} holds it, until ${iso(lease.expires_at)} unless they extend it`;
+    }
+    case "decomposed":
+      return "its work is in its parts: it is done when they all are";
+    case "reported":
+      return "it has been reported, and is not open yet";
+    case "done":
+    case "failed":
+    case "cancelled":
+      return `it is ${t.state}`;
+  }
+}
+
+/** explain_task */
+export function explainTask(db: OrgDb, id: string, now: number): Explanation {
+  const t = taskView(db, id, now);
+  const unmet = `FROM edges e JOIN tasks p ON p.id = e.after_id WHERE e.task_id = ? AND p.state NOT IN (${SATISFIED_STATES.map(() => "?").join(", ")})`;
+  const waiting = db.one<{ n: number }>(`SELECT COUNT(*) AS n ${unmet}`, id, ...SATISFIED_STATES)?.n ?? 0;
+  const waits_for = db.all<{ id: string; title: string; state: TaskState }>(`SELECT p.id, p.title, p.state ${unmet} ORDER BY e.after_id LIMIT ${String(SHOWN.waits_for)}`, id, ...SATISFIED_STATES);
+  const score = t.state === "open" ? scoreNow(db, id, now) : null;
+  return {
+    task: id,
+    state: t.state,
+    view: t.view,
+    because: because(db, t, waiting),
+    waits_for,
+    // The key leaves out the time that has passed, which is the same for every task: put it back.
+    // It doubles with waiting, so a task years old could pass the largest number there is.
+    score: score && { value: Math.min(Number.MAX_VALUE, 2 ** (score.key + now / (scoringPolicy(db).aging_days * DAY_MS))), why: score.why, changes_at: isoOrNull(score.until) },
+  };
+}
+
+/** set_policy. Under a new scoring policy every score is worked out again, here rather than at some worker's next ask. */
+export function setPolicy(db: OrgDb, call: OrgCall, { organization: _org, kind, ...settings }: InputOf<"set_policy">): ReplyOf<"set_policy"> {
+  writePolicy(db, call, kind, settings);
+  const view = policyView(db, kind);
+  if (kind !== "scoring") return { ...view, first: [] };
+  markAll(db);
+  return { ...view, first: firstReady(db, call.now, SHOWN.first).map((id) => ({ id, title: taskView(db, id, call.now).title, why: scoreNow(db, id, call.now).why })) };
+}

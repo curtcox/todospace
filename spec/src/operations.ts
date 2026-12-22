@@ -5,8 +5,8 @@
 import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
-import { ASK_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
-import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, type ReportOutcome, type ValueCurveKind } from "./tasks.ts";
+import { ASK_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind, type ValueCurveKind } from "./tasks.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /**
@@ -79,6 +79,29 @@ export const INVITATION_LIMITS = { default_h: 168, max_h: 720 } as const;
 /** How many items a list operation returns. */
 export const LIST_LIMITS = { default: 50, max: 200 } as const;
 const listLimit = s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` });
+
+/** A policy's settings, with the values they may have. One left out is its default. */
+const DAYS_S = 86_400;
+const seconds = (minimum: number, maximum: number, description: string) => s.int({ minimum, maximum, description });
+const SETTINGS = {
+  scoring: {
+    "aging_days?": s.num({ minimum: 1, maximum: 3650, description: "scoring: a score doubles each time a task has waited this many days more" }),
+    "per_waiting?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for each task waiting for it" }),
+    "default_p50_h?": s.num({ minimum: 0.25, maximum: 1000, description: "scoring: the hours assumed of a task with no estimate" }),
+  },
+  wip: {
+    "per_worker?": s.int({ minimum: 1, maximum: 100, description: "wip: how many tasks a worker holds at once, unless its ask says max_tasks" }),
+    "per_worker_max?": s.int({ minimum: 1, maximum: 100, description: "wip: the most max_tasks may ask for" }),
+  },
+  lease: {
+    "factor?": s.num({ minimum: 0.1, maximum: 100, description: "lease: a lease lasts the estimate's p90 times this" }),
+    "min_s?": seconds(60, 7 * DAYS_S, "lease: but at least this many seconds"),
+    "max_s?": seconds(60, 7 * DAYS_S, "lease: and at most this many"),
+    "default_s?": seconds(60, 7 * DAYS_S, "lease: how long with no estimate"),
+    "backoff_base_s?": seconds(0, 7 * DAYS_S, "lease: how long a task waits after its first expiry or failure, doubling with each"),
+    "backoff_max_s?": seconds(0, 7 * DAYS_S, "lease: the longest it waits"),
+  },
+} satisfies { [K in SettingsKind]: { [F in `${keyof (typeof POLICY_DEFAULTS)[K] & string}?`]: Schema<number> } };
 
 /** A task to create (PLAN §3.4): in report_needed, and as a part in report_done. */
 export const NEW_TASK = s.obj({
@@ -414,6 +437,45 @@ export const OPERATIONS = [
     readOnly: true,
     webmcp: true,
   }),
+  op({
+    name: "explain_task",
+    method: "GET",
+    path: "/v1/organizations/{organization}/tasks/{task}/explanation",
+    summary: "Why a task can or cannot be given to a worker now, what it waits for, and what its score comes from",
+    scope: "tasks:read",
+    input: s.obj({ organization, task }),
+    reply: EXPLANATION,
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
+    webmcp: true,
+  }),
+
+  // ---- Owner (PLAN §2.1): policies, which are data
+  op({
+    name: "list_policies",
+    method: "GET",
+    path: "/v1/organizations/{organization}/policies",
+    summary: "The organization's settings in force: how ready tasks are ordered (scoring), how many a worker holds (wip), and how long leases last (lease)",
+    scope: "tasks:read",
+    input: s.obj({ organization }),
+    reply: POLICIES_REPLY,
+    runsIn: "organization",
+    tags: ["admin"],
+    readOnly: true,
+  }),
+  op({
+    name: "set_policy",
+    method: "POST",
+    path: "/v1/organizations/{organization}/policies",
+    summary: "Replace the settings of one kind; those left out are their defaults. For scoring it answers which ready tasks now come first, so a dry run shows what a change would do",
+    scope: "admin:policies",
+    input: s.tagged("kind", { organization }, SETTINGS),
+    reply: SET_POLICY_REPLY,
+    runsIn: "organization",
+    tags: ["admin"],
+    dryRun: true,
+  }),
 ] as const;
 
 export type KnownOperation = (typeof OPERATIONS)[number];
@@ -449,6 +511,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     if (!o.path.startsWith("/v1/")) problems.push(`${o.name}: paths start with /v1/`);
     if (o.input.type !== "object") problems.push(`${o.name}: input is an object schema`);
     for (const p of pathParams(o.path)) if (!o.input.properties?.[p]) problems.push(`${o.name}: path param ${p} is not in the input schema`);
+    for (const p of pathParams(o.path)) if (o.input.oneOf?.some((v) => v.properties?.[p]?.const !== undefined)) problems.push(`${o.name}: ${p} says which other fields there are, so it goes with them in the body, not in the path`);
     if (o.public && o.scope !== null) problems.push(`${o.name}: a public operation has no scope`);
     if (o.readOnly && o.destructive) problems.push(`${o.name}: cannot be both readOnly and destructive`);
     if (o.readOnly && o.method !== "GET") problems.push(`${o.name}: readOnly operations use GET`);

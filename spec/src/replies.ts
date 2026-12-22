@@ -2,11 +2,11 @@
 // field names one). The Worker's runner checks every reply against its schema, OpenAPI publishes
 // them, and their types are read from them: the Worker's handlers are typed to return them and
 // the client's call() returns them, so none of these can drift apart.
-import { s, type Infer, type Schema } from "./schema.ts";
+import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
-import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
+import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -93,6 +93,44 @@ export type TaskDetail = Infer<typeof TASK_DETAIL>;
 export const TASK_LIST_REPLY = s.obj({
   tasks: s.arr(TASK_DETAIL),
   next: s.nullable(taskId, { description: "Pass as after for the next page; null on the last" }),
+});
+
+const TASK_NAME = { id: taskId, title: s.str() };
+
+/** explain_task: why a task is or is not ready, and what its place in the order comes from. */
+export const EXPLANATION = s.obj({
+  task: taskId,
+  state: s.enum(TASK_STATES),
+  view: s.nullable(s.enum(OPEN_VIEWS)),
+  because: s.str({ description: "Why it can be given to a worker now, or why not" }),
+  waits_for: s.arr(s.obj({ ...TASK_NAME, state: s.enum(TASK_STATES) }), { description: "The unfinished tasks it waits for, the first 100" }),
+  score: s.nullable(
+    s.obj({
+      value: s.num({ minimum: 0, description: "Higher goes first. It grows as the task waits, so compare scores of the same moment only" }),
+      why: s.str(),
+      changes_at: s.nullable(s.time({ description: "When something other than waiting changes it" })),
+    }),
+    { description: "For an open task" },
+  ),
+});
+export type Explanation = Infer<typeof EXPLANATION>;
+
+const POLICY_FIELDS = {
+  kind: s.enum(keysOf(POLICY_DEFAULTS)),
+  version: s.int({ minimum: 0, description: "0 for the defaults, which hold until a policy is set" }),
+  settings: s.record(s.num()),
+  set_by: s.nullable(principalId),
+  set_at: s.nullable(s.time()),
+};
+/** A policy in force. */
+export const POLICY = s.obj(POLICY_FIELDS);
+export type PolicyView = Infer<typeof POLICY>;
+
+export const POLICIES_REPLY = s.obj({ policies: s.arr(POLICY) });
+
+export const SET_POLICY_REPLY = s.obj({
+  ...POLICY_FIELDS,
+  first: s.arr(s.obj({ ...TASK_NAME, why: s.str() }), { description: "For scoring: the tasks that are ready now, in their order under this policy, the first 20" }),
 });
 
 /** A live lease, as a manager sees it. */

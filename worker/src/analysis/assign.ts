@@ -48,7 +48,7 @@ export type Choice =
   | { kind: "lease"; task: string }
   | { kind: "wait"; reason: TryAgainReason; retry_after_s: number };
 
-const byBest = (a: Candidate, b: Candidate) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1);
+export const byBest = (a: Candidate, b: Candidate) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1);
 
 export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks): Choice {
   if (ask.available_until !== undefined && ask.available_until <= ask.now) return { kind: "wait", reason: "outside_availability", retry_after_s: ASK_LIMITS.retry_after_s };

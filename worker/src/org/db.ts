@@ -41,6 +41,8 @@ const READIES: Record<EventType, boolean> = {
   "lease.expired": true,
   "lease.revoked": true,
   "report.late": false,
+  // A higher WIP limit lets a waiting worker have one more.
+  "policy.set": true,
 };
 
 const MINUTE_MS = 60_000;

@@ -305,8 +305,9 @@ From a fourth review on 2026-12-22, after ^order:
 - [x] Order ready tasks by a stored score that uses value curves, estimates and what waits for them ^order who:claude needs:ts,tests after:indexes,load-tests done:2026-12-22
   PLAN §5.1 and §5.3. Split from ^scoring, because an ask read every ready task.
   Done: worker/src/analysis/score.ts gives a key and when it must be worked out again (vectors in spec/vectors/score.json); worker/src/org/order.ts stores it, marks tasks when more work comes to wait for them, and works out those marked or due at the next ask. ask_for_work then reads the best of each capability signature from an index. Until now value curves and estimates were accepted and changed nothing, and importance always beat age; now 14 days of waiting are worth a step of importance, and half the work is worth one too. Aging multiplies where PLAN §5.3 added, so that time alone never changes the order. `pnpm run load` with 10,000 ready tasks: 73 claims a second, as with 100, up from 35. Its first run fell to 2: SQLite counted what waits for a task by reading every open one. query-plans.test.ts now refuses the automatic index that shows this, and a test counts the rows an ask reads. The first ask after many tasks are reported scores them all, once.
-- [ ] Set the scoring policy, with a dry run, and explain any task's score ^scoring who:claude needs:ts,tests after:order
-  PLAN §5.3. The policies table is read already (scoringPolicy), but no operation writes one or shows it: set_policy with a dry run of the top 20 (a change must mark every ready task to be scored again), and explain_task. Also affinity, exclusions, and the capability scarcity adjustment.
+- [x] Set the scoring policy, with a dry run, and explain any task's score ^scoring who:claude needs:ts,tests after:order done:2026-12-22
+  PLAN §5.3. Affinity, exclusions and the adjustment for scarce capabilities moved to ^assignment.
+  Done: set_policy (owners) replaces the settings of one kind, scoring, wip or lease, each within bounds; every version is kept, with an event. Setting scoring works out every score again in that call and answers the first 20 ready tasks, so a dry run shows what a change would do. list_policies shows what is in force, and explain_task says why a task is or is not ready, what it waits for, and its score. Tested in worker/test/org/policies.test.ts, with their queries in query-plans.test.ts. The fuzz run found that a field which decides the others cannot be in the path; the operation list check now refuses it. Not yet: a page for them on the website; policies of the kinds rule and detector (^rules, ^detectors).
 - [ ] search_tasks over title, body and notes with FTS5, and list filters by due, tag and reporter, each with its index ^search who:claude needs:ts after:indexes
   PLAN §5.1 and §9. Also first-pass duplicate detection (PLAN §5.9). worker/test/org/query-plans.test.ts checks the new queries.
 - [ ] Capabilities: granted, declared and demonstrated, with a vocabulary and aliases ^capabilities who:claude needs:ts after:ask
@@ -325,6 +326,7 @@ From a fourth review on 2026-12-22, after ^order:
 - [ ] SubEtha alert topics with escalation and two-way acks ^alerts-subetha who:claude needs:ts after:detectors,provider-registry
 - [ ] cronly jobs for system runs and the daily digest ^cronly who:claude needs:ts after:dba,provider-registry
 - [ ] Assignment quality from history: affinity and exclusion rules ^assignment who:claude needs:ts after:capabilities
+  PLAN §5.3 and §5.4. Also give a worker with rare capabilities the tasks only they can do first.
 
 ## Phase 6. Ecosystem and automation
 

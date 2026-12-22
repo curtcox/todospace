@@ -116,6 +116,10 @@ export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
 export const POLICY_KINDS = ["scoring", "rule", "detector", "wip", "lease"] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
+/** The policies that are settings, each a number, and what holds until an organization sets its own. The other kinds are lists of rules. */
+export const POLICY_DEFAULTS = { scoring: SCORING_POLICY_DEFAULTS, wip: WIP_POLICY_DEFAULTS, lease: LEASE_POLICY_DEFAULTS } as const satisfies Partial<Record<PolicyKind, Readonly<Record<string, number>>>>;
+export type SettingsKind = keyof typeof POLICY_DEFAULTS;
+
 /** What the append-only event log records (PLAN §2.1): the source of every view, webhook and export. */
 export const EVENT_TYPES = [
   "task.reported",
@@ -131,6 +135,7 @@ export const EVENT_TYPES = [
   "lease.expired",
   "lease.revoked",
   "report.late",
+  "policy.set",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

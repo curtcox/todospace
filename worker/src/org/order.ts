@@ -2,7 +2,7 @@
 // and when it must be worked out again (rescore_at: 0 for now, null for never). Whatever changes a
 // key marks its task; an ask first works out those that are marked or due, then reads in order.
 import { DEFAULT_VALUE_CURVE, VALUE_CURVE_KINDS, isRecord, parseJson, type TaskState } from "@todospace/spec";
-import type { Candidate, ReadyTasks } from "../analysis/assign.ts";
+import { byBest, type Candidate, type ReadyTasks } from "../analysis/assign.ts";
 import { scoreOf, type Score, type Scored } from "../analysis/score.ts";
 import type { OrgDb } from "./db.ts";
 import { scoringPolicy } from "./policies.ts";
@@ -68,6 +68,11 @@ export function markPrerequisites(db: OrgDb, added: readonly string[]): void {
   );
 }
 
+/** Mark every task that may be given out, now or once it is open again: the policy is new. */
+export function markAll(db: OrgDb): void {
+  db.run("UPDATE tasks SET rescore_at = 0 WHERE state IN (?, ?)", "open" satisfies TaskState, "leased" satisfies TaskState);
+}
+
 /** Work out the keys that are marked or due. */
 function rescore(db: OrgDb, now: number): void {
   const due = db.all<Row>(`SELECT ${COLUMNS} FROM tasks INDEXED BY tasks_rescore WHERE ${READY} AND rescore_at <= ?`, now);
@@ -102,4 +107,18 @@ export function readyTasks(db: OrgDb, now: number): ReadyTasks {
         needs,
       ),
   };
+}
+
+/** The ids of the first tasks that can be given out now, whatever they need, in order. */
+export function firstReady(db: OrgDb, now: number, limit: number): string[] {
+  const ready = readyTasks(db, now);
+  const best = ready.signatures().flatMap((needs) => {
+    const mine: Candidate[] = [];
+    for (const c of ready.bestFirst(needs)) {
+      if (c.not_before === null || c.not_before <= now) mine.push(c);
+      if (mine.length === limit) break;
+    }
+    return mine;
+  });
+  return best.sort(byBest).slice(0, limit).map((c) => c.id);
 }

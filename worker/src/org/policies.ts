@@ -1,16 +1,40 @@
 // An organization's policies (PLAN §2.1): versioned JSON, the highest version in force, every
-// numeric field falling back to the default spec declares.
-import { LEASE_POLICY_DEFAULTS, SCORING_POLICY_DEFAULTS, WIP_POLICY_DEFAULTS, isRecord, keysOf, type LeasePolicy, type PolicyKind, type ScoringPolicy, type WipPolicy } from "@todospace/spec";
-import type { OrgDb } from "./db.ts";
+// setting falling back to the default spec declares. The kinds here are settings, each a number;
+// rules and detectors come with their tasks (^rules, ^detectors).
+import { POLICY_DEFAULTS, isRecord, keysOf, parseJson, type LeasePolicy, type PolicyView, type ScoringPolicy, type SettingsKind, type WipPolicy } from "@todospace/spec";
+import { isoOrNull } from "../time.ts";
+import type { OrgCall, OrgDb } from "./db.ts";
 
-function numericPolicy<D extends Record<string, number>>(db: OrgDb, kind: PolicyKind, defaults: D): { -readonly [K in keyof D]: number } {
-  const row = db.one<{ body_json: string }>("SELECT body_json FROM policies WHERE kind = ? ORDER BY version DESC LIMIT 1", kind);
-  const body: unknown = row ? JSON.parse(row.body_json) : {};
-  const policy: { -readonly [K in keyof D]: number } = { ...defaults };
-  if (isRecord(body)) for (const k of keysOf(defaults)) if (typeof body[k] === "number") policy[k] = body[k];
-  return policy;
+type Settings<D> = { -readonly [K in keyof D]: number };
+type Row = { version: number; body_json: string; set_by: string; set_at: number };
+
+const inForce = (db: OrgDb, kind: SettingsKind): Row | undefined => db.one<Row>("SELECT version, body_json, set_by, set_at FROM policies WHERE kind = ? ORDER BY version DESC LIMIT 1", kind);
+
+/** The defaults, with the numbers a policy gives in their place. */
+function withDefaults<D extends Readonly<Record<string, number>>>(defaults: D, body: unknown): Settings<D> {
+  const settings: Settings<D> = { ...defaults };
+  if (isRecord(body)) for (const k of keysOf(defaults)) if (typeof body[k] === "number") settings[k] = body[k];
+  return settings;
 }
 
-export const leasePolicy = (db: OrgDb): LeasePolicy => numericPolicy(db, "lease", LEASE_POLICY_DEFAULTS);
-export const wipPolicy = (db: OrgDb): WipPolicy => numericPolicy(db, "wip", WIP_POLICY_DEFAULTS);
-export const scoringPolicy = (db: OrgDb): ScoringPolicy => numericPolicy(db, "scoring", SCORING_POLICY_DEFAULTS);
+const settingsOf = <D extends Readonly<Record<string, number>>>(db: OrgDb, kind: SettingsKind, defaults: D): Settings<D> => withDefaults(defaults, parseJson(inForce(db, kind)?.body_json ?? "{}"));
+
+export const leasePolicy = (db: OrgDb): LeasePolicy => settingsOf(db, "lease", POLICY_DEFAULTS.lease);
+export const wipPolicy = (db: OrgDb): WipPolicy => settingsOf(db, "wip", POLICY_DEFAULTS.wip);
+export const scoringPolicy = (db: OrgDb): ScoringPolicy => settingsOf(db, "scoring", POLICY_DEFAULTS.scoring);
+
+/** The policy of a kind in force, as it is shown. */
+export function policyView(db: OrgDb, kind: SettingsKind): PolicyView {
+  const row = inForce(db, kind);
+  return { kind, version: row?.version ?? 0, settings: withDefaults(POLICY_DEFAULTS[kind], parseJson(row?.body_json ?? "{}")), set_by: row?.set_by ?? null, set_at: isoOrNull(row?.set_at ?? null) };
+}
+
+/** list_policies: every kind of settings. */
+export const policies = (db: OrgDb): PolicyView[] => keysOf(POLICY_DEFAULTS).map((kind) => policyView(db, kind));
+
+/** Put a new version in force. The ones before it stay, as the record of what held when. */
+export function writePolicy(db: OrgDb, call: OrgCall, kind: SettingsKind, settings: Readonly<Record<string, number>>): void {
+  const version = (inForce(db, kind)?.version ?? 0) + 1;
+  db.run("INSERT INTO policies (kind, version, body_json, set_by, set_at) VALUES (?, ?, ?, ?, ?)", kind, version, JSON.stringify(settings), call.actor, call.now);
+  db.event(call, "policy.set", kind, { version, settings });
+}
