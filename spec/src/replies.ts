@@ -54,6 +54,7 @@ const TASK_FIELDS = {
   tags: s.arr(s.str()),
   est: s.nullable(s.obj({ p50_h: s.num({ minimum: 0 }), p90_h: s.nullable(s.num({ minimum: 0 })) })),
   not_before: s.nullable(s.time()),
+  due: s.nullable(s.time({ description: "Its deadline, or the end of its window" })),
   parent: s.nullable(taskId),
   related_to: s.nullable(taskId),
   attempts: count,
@@ -80,7 +81,7 @@ export const REPORT_DONE_REPLY = s.tagged("outcome", { task: taskId }, {
 } satisfies Record<ReportOutcome, unknown>);
 export type ReportDoneReply = Infer<typeof REPORT_DONE_REPLY>;
 
-export const REPORT_NEEDED_REPLY = s.obj({ created: s.arr(s.obj({ id: taskId, key: s.nullable(s.str()) })) });
+export const REPORT_NEEDED_REPLY = s.obj({ created: s.arr(s.obj({ id: taskId, key: s.nullable(s.str()), possible_duplicate_of: s.nullable(taskId, { description: "An unfinished task from before whose title has the same words" }) })) });
 
 export const RELEASE_REPLY = s.obj({ released: s.lit(true) });
 
@@ -132,6 +133,8 @@ export const SET_POLICY_REPLY = s.obj({
   ...POLICY_FIELDS,
   first: s.arr(s.obj({ ...TASK_NAME, why: s.str() }), { description: "For scoring: the tasks that are ready now, in their order under this policy, the first 20" }),
 });
+
+export const SEARCH_REPLY = s.obj({ tasks: s.arr(TASK_DETAIL, { description: "The best matches first" }) });
 
 /** One thing that happened in an organization (PLAN §2.1). */
 export const ORGANIZATION_EVENT = s.obj({

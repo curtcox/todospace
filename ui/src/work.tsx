@@ -253,7 +253,7 @@ function ReportNew({ say }: { say: Say }) {
     };
     await attempt(say, async () => {
       const reply = await client.value.call("report_needed", { organization: org.value, tasks: [task] });
-      say(`Reported “${task.title}” (${reply.created.map((c) => c.id).join(", ")}).`);
+      say(`Reported “${task.title}” (${reply.created.map((c) => (c.possible_duplicate_of === null ? c.id : `${c.id}, which may repeat ${c.possible_duplicate_of}`)).join(", ")}).`);
       // Every field starts over, so the next task does not quietly inherit this one's queue or needs.
       title.value = body.value = queue.value = needs.value = after.value = "";
       importance.value = String(IMPORTANCE.default);

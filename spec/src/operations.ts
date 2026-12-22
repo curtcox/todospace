@@ -5,7 +5,7 @@
 import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
-import { ASK_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { ASK_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind, type ValueCurveKind } from "./tasks.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
@@ -103,6 +103,8 @@ const SETTINGS = {
   },
 } satisfies { [K in SettingsKind]: { [F in `${keyof (typeof POLICY_DEFAULTS)[K] & string}?`]: Schema<number> } };
 
+const tag = s.str({ minLength: 1, maxLength: 64 });
+
 /** A task to create (PLAN §3.4): in report_needed, and as a part in report_done. */
 export const NEW_TASK = s.obj({
   "key?": s.str({ minLength: 1, maxLength: 64, description: "A local name, so other tasks in the same call can wait for this one" }),
@@ -123,7 +125,7 @@ export const NEW_TASK = s.obj({
   "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),
   "parent?": task,
   "related_to?": task,
-  "tags?": s.arr(s.str({ minLength: 1, maxLength: 64 }), { maxItems: 20 }),
+  "tags?": s.arr(tag, { maxItems: 20 }),
 });
 export type NewTaskInput = Infer<typeof NEW_TASK>;
 
@@ -395,17 +397,33 @@ export const OPERATIONS = [
     name: "list_tasks",
     method: "GET",
     path: "/v1/organizations/{organization}/tasks",
-    summary: "Tasks, newest first, filtered by state, by open view (ready, blocked, later) or by queue",
+    summary: "Tasks, newest first, filtered by state, open view (ready, blocked, later), queue, tag or reporter; or those due before a time, soonest first",
     scope: "tasks:read",
     input: s.obj({
       organization,
       "state?": s.enum(TASK_STATES),
       "view?": s.enum(OPEN_VIEWS, { description: "Open tasks in this view only" }),
       "queue?": queue,
+      "tag?": tag,
+      "reported_by?": PRINCIPAL_ID,
+      "due_before?": s.time({ description: "Only tasks with a deadline, or a window that ends, before then; the soonest first" }),
       "limit?": listLimit,
-      "after?": { ...task, description: "The last page's next: only tasks older than this one" },
+      "after?": { ...task, description: "The last page's next: only tasks that come after this one" },
     }),
     reply: TASK_LIST_REPLY,
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
+    name: "search_tasks",
+    method: "GET",
+    path: "/v1/organizations/{organization}/search",
+    summary: "Tasks with all of these words, or words that start with them, in the title and body or in the notes of one attempt; the best matches first",
+    scope: "tasks:read",
+    input: s.obj({ organization, text: shownText(200, "The words to find, in any order"), "state?": s.enum(TASK_STATES), "queue?": queue, "limit?": listLimit }),
+    reply: SEARCH_REPLY,
     runsIn: "organization",
     tags: ["manage"],
     readOnly: true,

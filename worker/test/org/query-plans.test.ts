@@ -85,6 +85,14 @@ describe("query plans", () => {
       for (const v of OPEN_VIEWS) op("list_tasks", "mia", { view: v, queue: "docs" });
       const page = op("list_tasks", "mia", { limit: 1 });
       op("list_tasks", "mia", { queue: "docs", after: page.next, limit: 2 });
+      const day = new Date(now + 86_400_000).toISOString();
+      for (const filter of [{ tag: "docs" }, { reported_by: "ana" }, { due_before: day }, { due_before: day, tag: "docs", reported_by: "ana" }]) {
+        op("list_tasks", "mia", { ...filter, state: "open" });
+        const { next } = op("list_tasks", "mia", { ...filter, limit: 1 });
+        op("list_tasks", "mia", { ...filter, after: next ?? first.task.id });
+      }
+      op("search_tasks", "mia", { text: "later", state: "open", queue: "default" });
+      op("search_tasks", "mia", { text: "p1" });
       for (const task of [first, second, third, fourth]) op("explain_task", "mia", { task: task.task.id });
       op("list_policies", "mia", {});
       const events = op("list_events", "mia", { limit: 1 });
@@ -100,6 +108,8 @@ describe("query plans", () => {
         const plan = state.storage.sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`, ...args).toArray();
         for (const { detail } of plan) {
           // SCAN reads a whole table or index; SEARCH uses one. A recursive query scans what it has found so far.
+          // The full-text index says M where it is searched for a match.
+          if (/VIRTUAL TABLE INDEX \d+:\S*M/.test(detail)) continue;
           if (/^SCAN /.test(detail) && !/^SCAN (s|up|down|json_each|CONSTANT ROW)\b/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
           // An index made for one query: it reads all of something to find a few.
           if (/AUTOMATIC/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);

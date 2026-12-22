@@ -155,10 +155,33 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX tasks_rescore ON tasks (rescore_at) WHERE state = 'open' AND unmet = 0;
   DROP INDEX tasks_ready;
   `,
+  `
+  -- Finding tasks (PLAN §5.1; worker/src/org/texts.ts, search.ts). One row in task_texts for a
+  -- task's title and body, and one for each attempt's notes. The full-text index has the same
+  -- rowids, and holds no copy of the text.
+  CREATE TABLE task_texts (id INTEGER PRIMARY KEY, task_id TEXT NOT NULL);
+  CREATE VIRTUAL TABLE task_search USING fts5(title, body, notes, content='', tokenize='unicode61 remove_diacritics 2');
+  -- A word in the title counts for more.
+  INSERT INTO task_search (task_search, rank) VALUES ('rank', 'bm25(5.0, 1.0, 1.0)');
+  CREATE TABLE task_tags (tag TEXT NOT NULL, task_id TEXT NOT NULL, PRIMARY KEY (tag, task_id)) WITHOUT ROWID;
+  ALTER TABLE tasks ADD COLUMN due INTEGER;   -- the deadline, or the window's end; null without either
+  ALTER TABLE tasks ADD COLUMN title_key TEXT; -- the title's words, to notice repeats; null on tasks from before this
+
+  INSERT INTO task_texts (task_id) SELECT id FROM tasks ORDER BY id;
+  INSERT INTO task_search (rowid, title, body, notes) SELECT x.id, t.title, t.body, '' FROM task_texts x JOIN tasks t ON t.id = x.task_id;
+  INSERT INTO task_texts (id, task_id) SELECT (SELECT COUNT(*) FROM tasks) + a.rowid, a.task_id FROM attempts a WHERE a.notes IS NOT NULL;
+  INSERT INTO task_search (rowid, title, body, notes) SELECT (SELECT COUNT(*) FROM tasks) + a.rowid, '', '', a.notes FROM attempts a WHERE a.notes IS NOT NULL;
+  INSERT OR IGNORE INTO task_tags (tag, task_id) SELECT j.value, t.id FROM tasks t, json_each(t.tags_json) j;
+  UPDATE tasks SET due = CAST(ROUND((julianday(COALESCE(json_extract(value_curve_json, '$.due'), json_extract(value_curve_json, '$.until'))) - 2440587.5) * 86400000) AS INTEGER);
+
+  CREATE INDEX tasks_due ON tasks (due, id) WHERE due IS NOT NULL;
+  CREATE INDEX tasks_reporter ON tasks (reported_by, id);
+  CREATE INDEX tasks_title ON tasks (title_key, id) WHERE state IN ('reported', 'open', 'leased', 'decomposed');
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */
-export const ORG_TABLES: readonly string[] = ORG_MIGRATIONS.flatMap((m) => [...m.matchAll(/CREATE TABLE (\w+)/g)].map((x) => x[1] ?? ""));
+export const ORG_TABLES: readonly string[] = ORG_MIGRATIONS.flatMap((m) => [...m.matchAll(/CREATE (?:VIRTUAL )?TABLE (\w+)/g)].map((x) => x[1] ?? ""));
 
 /** Apply the migrations this object has not run yet, each in its own transaction. */
 export function migrate(storage: DurableObjectStorage): void {

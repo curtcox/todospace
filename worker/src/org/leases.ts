@@ -10,6 +10,7 @@ import { allowsQueue } from "../analysis/queues.ts";
 import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
+import { indexNotes } from "./texts.ts";
 
 /** A row of leases, with its task's queue. A type, not an interface, so OrgDb reads it as a row. */
 export type Lease = {
@@ -131,6 +132,7 @@ export function endLease(db: OrgDb, call: OrgCall, lease: Lease, outcome: Attemp
     report.failure === undefined ? null : JSON.stringify(report.failure),
     lease.id,
   );
+  if (report.notes !== undefined) indexNotes(db, lease.task_id, report.notes);
 }
 
 /** Back to open; after an expiry or a failure, not before the backoff for that many (PLAN §5.6). Returns that time. */

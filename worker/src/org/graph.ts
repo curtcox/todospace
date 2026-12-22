@@ -4,10 +4,12 @@
 // what it must equal, and a test compares the two.
 import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, type NewTaskInput, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
+import { titleKey } from "../analysis/words.ts";
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { newId } from "../ids.ts";
 import { markPrerequisites } from "./order.ts";
+import { dueOf, indexTask } from "./texts.ts";
 
 /** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
 export interface NewTask {
@@ -77,8 +79,8 @@ function requireDecomposed(db: OrgDb, parent: string): void {
 function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Row): void {
   db.run(
     `INSERT INTO tasks (id, queue, title, body, state, needs, importance, value_curve_json, not_before, est_p50_h, est_p90_h,
-                        parent, related_to, tags_json, reported_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                        parent, related_to, tags_json, reported_by, created_at, updated_at, due, title_key)
+     VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     t.queue ?? DEFAULT_QUEUE,
     t.title,
@@ -95,8 +97,15 @@ function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Row): void {
     call.actor,
     call.now,
     call.now,
+    dueOf(t.value_curve),
+    titleKey(t.title),
   );
+  indexTask(db, id, t);
 }
+
+/** An unfinished task from before this one whose title has the same words, if there is one (PLAN §5.9). */
+export const possibleDuplicate = (db: OrgDb, id: string, title: string): string | null =>
+  db.one<{ id: string }>("SELECT id FROM tasks WHERE title_key = ? AND id < ? AND state IN ('reported', 'open', 'leased', 'decomposed') ORDER BY id LIMIT 1", titleKey(title), id)?.id ?? null;
 
 /** A part inherits everything its parent waits for, own or inherited (PLAN §5.2), and its parent waits for it. */
 function joinParent(db: OrgDb, id: string, parent: string): void {

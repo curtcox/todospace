@@ -7,7 +7,8 @@ import { newOrg, stubOf } from "./harness.ts";
 describe("the organization schema", () => {
   it("creates every table, once", async () => {
     await runInDurableObject(stubOf(newOrg()), (_o, state) => {
-      const tables = state.storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").toArray().map((r) => r.name);
+      // Without the tables SQLite keeps for the full-text index.
+      const tables = state.storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'task_search_%'").toArray().map((r) => r.name);
       expect(tables.sort()).toEqual([...ORG_TABLES, "schema_migrations"].sort());
       migrate(state.storage);
       expect(state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM schema_migrations").one().n).toBe(ORG_MIGRATIONS.length);

@@ -1,0 +1,23 @@
+// What tasks are found by besides their own columns: their words, in the full-text index, and
+// their tags. Written with the change each belongs to; read in search.ts and views.ts.
+import type { NewTaskInput } from "@todospace/spec";
+import type { OrgDb } from "./db.ts";
+
+/** One text of a task: its title and body, or the notes one attempt ended with. */
+function addText(db: OrgDb, task: string, text: { title?: string; body?: string; notes?: string }): void {
+  db.run("INSERT INTO task_texts (task_id) VALUES (?)", task);
+  db.run("INSERT INTO task_search (rowid, title, body, notes) VALUES (last_insert_rowid(), ?, ?, ?)", text.title ?? "", text.body ?? "", text.notes ?? "");
+}
+
+export function indexTask(db: OrgDb, id: string, { title, body = "", tags = [] }: { title: string; body?: string; tags?: readonly string[] }): void {
+  addText(db, id, { title, body });
+  for (const tag of tags) db.run("INSERT OR IGNORE INTO task_tags (tag, task_id) VALUES (?, ?)", tag, id);
+}
+
+export const indexNotes = (db: OrgDb, task: string, notes: string): void => addText(db, task, { notes });
+
+/** When a task is due, in ms: its deadline, or the end of its window. */
+export function dueOf(curve: NewTaskInput["value_curve"]): number | null {
+  if (curve?.kind === "deadline") return Date.parse(curve.due);
+  return curve?.kind === "window" ? Date.parse(curve.until) : null;
+}

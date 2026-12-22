@@ -9,7 +9,7 @@ import type { OrgCall, OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
-type TaskRow = {
+export type TaskRow = {
   id: string;
   queue: string;
   title: string;
@@ -21,6 +21,7 @@ type TaskRow = {
   est_p50_h: number | null;
   est_p90_h: number | null;
   not_before: number | null;
+  due: number | null;
   unmet: number;
   parent: string | null;
   related_to: string | null;
@@ -29,7 +30,7 @@ type TaskRow = {
   created_at: number;
 };
 
-const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, not_before, unmet, parent, related_to, attempts, reported_by, created_at";
+export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, not_before, due, unmet, parent, related_to, attempts, reported_by, created_at";
 
 /**
  * Each open view as SQL over the tasks table: the rule openView (worker/src/analysis/readiness.ts)
@@ -61,6 +62,7 @@ function toView(r: TaskRow, now: number): TaskView {
     tags: stringList(r.tags_json),
     est: r.est_p50_h === null ? null : { p50_h: r.est_p50_h, p90_h: r.est_p90_h },
     not_before: isoOrNull(r.not_before),
+    due: isoOrNull(r.due),
     parent: r.parent,
     related_to: r.related_to,
     attempts: r.attempts,
@@ -69,7 +71,7 @@ function toView(r: TaskRow, now: number): TaskView {
   };
 }
 
-const toDetail = (r: TaskRow, now: number): TaskDetail => ({ ...toView(r, now), unmet: r.unmet });
+export const toDetail = (r: TaskRow, now: number): TaskDetail => ({ ...toView(r, now), unmet: r.unmet });
 
 function taskRow(db: OrgDb, id: string): TaskRow {
   const r = db.one<TaskRow>(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = ?`, id);
@@ -88,7 +90,10 @@ export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
   return { leases: held.map((l) => ({ lease: grantFor(db, l), task: taskView(db, l.task_id, call.now) })) };
 }
 
-/** list_tasks: newest first (ids sort by creation), a page at a time. */
+/**
+ * list_tasks: newest first (ids sort by creation), or with due_before the soonest due first, a page
+ * at a time. Tags and due times have an index of their own, which the query is made to read in order.
+ */
 export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): ReplyOf<"list_tasks"> {
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -99,9 +104,20 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   if (i.state !== undefined) filter("state = ?", i.state);
   if (i.view !== undefined) filter(viewSql(i.view, call.now));
   if (i.queue !== undefined) filter("queue = ?", i.queue);
-  if (i.after !== undefined) filter("id < ?", i.after);
+  if (i.reported_by !== undefined) filter("reported_by = ?", i.reported_by);
+  let [from, order] = ["tasks", "id DESC"];
+  if (i.due_before !== undefined) {
+    [from, order] = ["tasks INDEXED BY tasks_due", "due, id"];
+    filter("due < ?", Date.parse(i.due_before));
+    if (i.tag !== undefined) filter("EXISTS (SELECT 1 FROM task_tags WHERE tag = ? AND task_id = id)", i.tag);
+    if (i.after !== undefined) filter("(due, id) > ((SELECT due FROM tasks WHERE id = ?), ?)", i.after, i.after);
+  } else if (i.tag !== undefined) {
+    [from, order] = ["task_tags CROSS JOIN tasks ON id = task_id", "task_id DESC"];
+    filter("tag = ?", i.tag);
+    if (i.after !== undefined) filter("task_id < ?", i.after);
+  } else if (i.after !== undefined) filter("id < ?", i.after);
   const limit = i.limit ?? LIST_LIMITS.default;
-  const rows = db.all<TaskRow>(`SELECT ${TASK_COLUMNS} FROM tasks ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`, ...args, limit + 1);
+  const rows = db.all<TaskRow>(`SELECT ${TASK_COLUMNS} FROM ${from} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`, ...args, limit + 1);
   const page = rows.slice(0, limit);
   return { tasks: page.map((r) => toDetail(r, call.now)), next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
 }
