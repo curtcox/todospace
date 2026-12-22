@@ -327,7 +327,14 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 - [ ] Shard large organizations by queue ^sharding who:claude needs:ts after:ask
 - [ ] Load tests for claims per second per organization ^load-tests who:claude needs:tests after:ask
 - [ ] Reconcile meters against the Cloudflare invoice ^reconcile who:curt needs:ops after:prices
-- [ ] Security review ^security who:claude needs:ts after:dba,report
+- [x] Security review ^security who:claude needs:ts after:dba,report done:2026-12-22
+  a review of the Worker, the website and the MCP server, written up in docs/security.md. Fixed: an owner who was demoted or removed could let themselves back in, as an owner, with an invitation they had made before (an invitation now works only while its maker may invite); request bodies were read whole whatever their size, /hooks/dba's before any credential was checked (now 8 MiB and 256 KiB, too_large); the website's files are served without the Worker, so carried none of its security headers (ui/public/_headers now sets a content security policy, no framing, nosniff and no referrer); and a credential limited to some organizations was shown the names of the others. Found missing and made tasks: ^rate-limits, ^secret-text and ^audit-credential. Checked: 2 new Worker tests and one end to end in Chromium, the invitation test failing before the fix. Not done: a review by anyone else, or against a deployed instance.
+- [ ] Rate limits per principal and per organization, answered as rate_limited ^rate-limits who:claude needs:ts after:security
+  PLAN §11. Organizations and invitations made, tasks reported, and long polls and streams held at once. Limits belong in one place, on every surface.
+- [ ] Refuse credential-shaped text in tasks, notes and evidence ^secret-text who:claude needs:ts,tests after:security
+  PLAN §11: refused, or redacted with a visible marker.
+- [ ] Keep the credential used on each event ^audit-credential who:claude needs:ts after:security
+  PLAN §11 says every event has the credential id and device key; events have the caller's id, which names an agent's device but not a person's.
 - [ ] Verify the self-hosting guide on a fresh account ^self-host who:curt needs:ops after:staging
 
 ## Upstream issues filed

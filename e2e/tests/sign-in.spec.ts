@@ -25,6 +25,17 @@ test("signs in, makes an organization, switches away and back, and signs out", a
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
+test("is served so that no other site can frame it, and runs under its own policy", async ({ page }) => {
+  const complaints: string[] = [];
+  page.on("console", (m) => m.type() === "error" && complaints.push(m.text()));
+  const headers = (await page.goto("/"))?.headers() ?? {};
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  // Not signed in is a 401, which the browser reports too.
+  expect(complaints.filter((c) => !c.includes("401"))).toEqual([]);
+});
+
 test("refuses a name local mode does not accept", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Name").fill("not a name!");

@@ -2,7 +2,7 @@
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
 import { INVITATION_LIMITS, rolesGive } from "@todospace/spec";
-import { accept, createOrganization, invite, members, myOrganizations, openInvitations, removeMember, revokeInvitation, setQueues, setRoles, type Joiner } from "../directory.ts";
+import { accept, createOrganization, invite, members, openInvitations, organizationsOf, removeMember, revokeInvitation, setQueues, setRoles, type Joiner } from "../directory.ts";
 import type { Principal } from "../auth/principal.ts";
 import { HOUR_MS } from "../time.ts";
 import { revokeMember } from "./org.ts";
@@ -12,7 +12,7 @@ const joiner = (p: Principal): Joiner => ({ id: p.member, kind: p.kind, displayN
 
 export const create_organization: HandlerOf<"create_organization"> = async ({ env, write, principal, now }, { name }) => createOrganization(env.DB, write, joiner(principal), name.trim(), now);
 
-export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await myOrganizations(env.DB, principal.member) });
+export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await organizationsOf(env.DB, principal) });
 
 export const invite_member: HandlerOf<"invite_member"> = async ({ env, write, principal, now }, i) =>
   invite(env.DB, write, i.organization, principal.id, i.roles, i.queues ?? null, now + (i.expires_in_h ?? INVITATION_LIMITS.default_h) * HOUR_MS, now);

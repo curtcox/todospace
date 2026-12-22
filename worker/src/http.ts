@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, authChallenge, RESERVED_PARAMS, SPEC_VERSION, fieldOf, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
+import { BODY_LIMIT, readText } from "./body.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv } from "./env.ts";
 import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
@@ -36,7 +37,7 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
     else if (bodyless) raw[k] = fromQuery(fieldOf(op.input, k), url.searchParams, k);
   }
   if (!bodyless) {
-    const text = await req.text();
+    const text = await readText(req, BODY_LIMIT.call);
     if (text) {
       let body: unknown;
       try {

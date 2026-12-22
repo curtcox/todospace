@@ -1,0 +1,40 @@
+# Security
+
+What protects an instance, where each protection lives, and what is not there yet. PLAN §7 and §11
+hold the design. Report a problem privately to the instance's owner, not in a public issue.
+
+## Who may do what
+
+| Boundary | How it is kept |
+|---|---|
+| Who is calling | `worker/src/auth/`: devicebasedauth.org credentials verified offline (DPoP proofs work once), a browser session, or in local mode a name. Local mode's names, its pretend issuer and `/dev/*` answer only in local and test environments. |
+| Which organization | `requireMember` (`worker/src/directory.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
+| What there | The member's roles and queues, intersected with the credential's grants: `reachIn` (`worker/src/auth/principal.ts`). |
+| Someone who leaves | Removing a member or revoking a credential takes back its leases and ends its held calls and streams. Invitations stop working when whoever made them may no longer invite. |
+
+## Input
+
+- Every input is checked against its operation's schema, which refuses unknown fields. Fields are looked up as own properties only.
+- Bodies are read up to a limit (`worker/src/body.ts`).
+- SQL is bound, and each table's SQL is in one file (lint rules).
+- Task text is data. MCP instructions, prompts, `llms.txt` and WebMCP annotations say so.
+
+## Browsers
+
+- The session cookie is HttpOnly, SameSite=Lax and `__Host-` over HTTPS. It counts only with a header that other sites' pages cannot send.
+- The website's files carry a content security policy (`ui/public/_headers`): only its own scripts, and no framing.
+- No CORS headers are sent, so another site's page can read nothing. MCP also checks `Origin`.
+
+## Secrets
+
+- Session tokens and invitation codes are kept as hashes only. The exception is a reply kept for `Idempotency-Key` retries, which holds a new invitation's code for 24 hours.
+- No secret is in the repository or in rendered configuration.
+
+## Not there yet
+
+- Rate limits (`^rate-limits`): until then a signed-in caller can make any number of organizations, tasks and streams.
+- Refusing credential-shaped text in tasks (`^secret-text`).
+- Events that name the credential used, not only the caller (`^audit-credential`).
+- Approval for owner-only changes (`^step-up`).
+- `create_organization` and `accept_invitation` need a credential but no scope, so a credential limited to little may still make or join an organization for its account. It gains nothing there beyond its own grants.
+- `Strict-Transport-Security` is left to the owner of the domain.

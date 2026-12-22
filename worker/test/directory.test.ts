@@ -277,3 +277,17 @@ describe("a write with an Idempotency-Key", () => {
     expect((await demote()).status).toBe(200);
   });
 });
+
+describe("an invitation", () => {
+  it("lets no one in once whoever made it may no longer invite", async () => {
+    const org = await newOrg("ana");
+    await join("ana", org, "mal", ["owner"]);
+    const made = async () => (await call("mal", "POST", `/v1/organizations/${org}/invitations`, { roles: ["owner"] })).body.code as string;
+    const [kept, forFriend] = [await made(), await made()];
+    expect((await call("ana", "PUT", `/v1/organizations/${org}/members/local:mal/roles`, { roles: ["worker"] })).status).toBe(200);
+    expect((await call("friend", "POST", "/v1/invitations/accept", { code: forFriend })).body.error).toMatchObject({ code: "not_found", reason: "invitation_unknown" });
+    expect((await call("ana", "GET", `/v1/organizations/${org}/invitations`)).body.invitations).toEqual([]);
+    expect((await call("ana", "DELETE", `/v1/organizations/${org}/members/local:mal`)).status).toBe(200);
+    expect((await call("mal", "POST", "/v1/invitations/accept", { code: kept })).body.error).toMatchObject({ code: "not_found" });
+  });
+});

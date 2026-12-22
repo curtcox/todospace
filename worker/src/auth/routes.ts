@@ -2,6 +2,7 @@
 // DBA, so they are routes rather than operations.
 import type { Hono } from "hono";
 import { DISCOVERY_PATHS, SIGN_IN_PATHS, SIGN_IN_PROBLEM_PARAM, SYSTEM_ACTOR, audienceFile, isRecord, mcpResource, type SignInProblem } from "@todospace/spec";
+import { BODY_LIMIT, readText } from "../body.ts";
 import { myOrganizations } from "../directory.ts";
 import type { AppEnv, Env } from "../env.ts";
 import { revokeWorker } from "../ops/org.ts";
@@ -88,7 +89,7 @@ export function registerAuthRoutes(app: Hono<AppEnv>): void {
 
   app.post(SIGN_IN_PATHS.events, async (c) => {
     const now = Date.now();
-    const revocations = await readEvent(c.env, await c.req.text());
+    const revocations = await readEvent(c.env, await readText(c.req.raw, BODY_LIMIT.event));
     for (const r of revocations) await applyRevocation(c.env, r, now);
     return apiJson({ received: revocations.length });
   });

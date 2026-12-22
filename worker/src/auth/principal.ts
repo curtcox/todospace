@@ -40,6 +40,9 @@ export const dbaAccount = (member: string): string | null => (member.startsWith(
 /** Whether the credential holds the scope, if only somewhere: reachIn says where. */
 export const holds = (p: Principal, scope: Scope): boolean => p.grants.has(scope);
 
+/** Whether any of the credential's scopes reaches the organization. */
+export const reachesAny = (p: Principal, organization: string): boolean => [...p.grants.keys()].some((scope) => reachIn(p, organization, scope) !== null);
+
 /**
  * How far the credential's scope reaches in an organization: the queues it is limited to there, or
  * null when it does not reach it at all. `org:<organization>`, alone or with `/*`, is all of it.

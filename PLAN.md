@@ -590,7 +590,8 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   caller the owner of a new `org_<ULID>`, and others join by accepting an owner's single-use
   invitation (`invite_member`, `accept_invitation`), kept in D1 as the code's hash only. Owners
   list and revoke open invitations by id, change roles and remove members; an organization always
-  keeps an owner.
+  keeps an owner. An invitation works only while whoever made it may still invite, so a removed
+  owner can't return with a code kept from before.
 - **Roles live in todospace** because DBA has no organizations (§13). The effective permission is
   the **intersection** of the DBA grant (what this device may do) and the membership role (what
   this principal may do in this organization), as in cloudmail.

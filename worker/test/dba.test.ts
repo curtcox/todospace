@@ -27,6 +27,7 @@ describe("a grant limited to some resources", () => {
       expect((await d.call("GET", mine.at("tasks"))).body.tasks, resource).toHaveLength(1);
       expect((await d.call("GET", other.at("tasks"))).body.error, resource).toMatchObject({ code: "forbidden", reason: "grant_limited", scope: "todospace:tasks:read", resources: [resource] });
       expect((await d.call("GET", mine.at("members"))).status, resource).toBe(200);
+      expect((await d.call("GET", "/v1/organizations")).body.organizations, resource).toMatchObject([{ id: mine.org }]);
       expect((await d.call("GET", "/v1/me")).body.limits, resource).toContainEqual({ scope: "tasks:read", resources: [resource] });
     }
   });

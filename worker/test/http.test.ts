@@ -3,6 +3,7 @@
 import { SELF, env, createExecutionContext } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { acceptsDryRun, defineOperation as op, requestFor, s, type Operation } from "@todospace/spec";
+import { BODY_LIMIT } from "../src/body.ts";
 import type { Env } from "../src/env.ts";
 import { createApp } from "../src/http.ts";
 import { keyedWrite, replay } from "../src/idempotency.ts";
@@ -54,6 +55,18 @@ function setup(beforeWrite: BeforeWrite = async () => {}) {
   const raw = (path: string, method: string) => app.fetch(new Request(`https://todospace.test${path}`, { method }), env as unknown as Env, createExecutionContext());
   return { call, raw, made: () => made };
 }
+
+describe("a request body", () => {
+  it("is refused past a size, wherever it is read", async () => {
+    const { call } = setup();
+    const long = JSON.stringify({ title: "x".repeat(BODY_LIMIT.call) });
+    for (const [path, init] of [["/v1/things", { as: "ana", body: long }], ["/mcp", { as: "ana", body: long }], ["/hooks/dba", { body: long.slice(0, BODY_LIMIT.event + 1) }]] as const) {
+      expect(await call(path, { method: "POST", ...init }), path).toMatchObject({ status: 413, body: { error: { code: "too_large" } } });
+    }
+    const { body } = await call("/v1/things", { method: "POST", as: "ana", body: JSON.stringify({ title: "é€😀".repeat(50_000) }) });
+    expect(body.title).toBe("é€😀".repeat(50_000));
+  });
+});
 
 describe("handler types (checked by pnpm typecheck)", () => {
   it("follow each operation's schema, and give a principal unless the operation is public", () => {

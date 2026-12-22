@@ -8,7 +8,8 @@ import {
 } from "@todospace/spec";
 import { authenticate } from "../auth/index.ts";
 import { holds, reachIn, type Principal } from "../auth/principal.ts";
-import { myOrganizations } from "../directory.ts";
+import { BODY_LIMIT, readText } from "../body.ts";
+import { organizationsOf } from "../directory.ts";
 import type { Env } from "../env.ts";
 import { ApiError, NOT_JSON, methodNotAllowed, noCredential, toApiError } from "../errors.ts";
 import { changesIn } from "../ops/org.ts";
@@ -28,7 +29,6 @@ export interface Served {
 }
 
 /** The organizations the caller belongs to. */
-const organizationsOf = ({ env, principal }: McpCall): Promise<OrganizationView[]> => myOrganizations(env.DB, principal.member);
 
 /** Tell a client that asked for progress how long its call has been held, until the signal. */
 async function tellProgress(c: McpCall, { send }: Stream, total: number, until: AbortSignal): Promise<void> {
@@ -192,7 +192,7 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   }
 
   const promptsFor = async (c: McpCall): Promise<readonly McpPrompt[]> => {
-    const organizations = await organizationsOf(c);
+    const organizations = await organizationsOf(c.env.DB, c.principal);
     return MCP_PROMPTS.filter((p) => p.scopes.every((scope) => offered(c.principal, organizations, scope)));
   };
 
@@ -212,13 +212,13 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   /** What both generations answer. */
   const methods: Readonly<Record<string, (c: McpCall) => Promise<Result | Response>>> = {
     "tools/list": async (c) => {
-      const organizations = await organizationsOf(c);
+      const organizations = await organizationsOf(c.env.DB, c.principal);
       return { tools: [...served.values()].filter(({ op }) => offered(c.principal, organizations, op.scope)).map(({ tool }) => tool), ...FRESH.caller };
     },
     [MCP_METHODS.callTool]: callTool,
     "resources/list": async (c) => {
       const { title, description, name } = MCP_RESOURCES.summary;
-      const readable = (await organizationsOf(c)).filter((o) => mayIn(c.principal, o, "tasks:read"));
+      const readable = (await organizationsOf(c.env.DB, c.principal)).filter((o) => mayIn(c.principal, o, "tasks:read"));
       return { resources: readable.map((o) => ({ uri: summaryUri(o.id), name: `${name}: ${o.name}`, title: `${title}: ${o.name}`, description, mimeType: JSON_MEDIA_TYPE })), ...FRESH.caller };
     },
     "resources/templates/list": async () => ({
@@ -258,12 +258,13 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
     // Refused as REST refuses it, with the status clients sign in on.
     const principal = await authenticate(env, req);
     if (!principal) throw noCredential("the MCP server");
+    const text = await readText(req, BODY_LIMIT.call);
 
     let message: RpcMessage | null = null;
     try {
       let body: unknown;
       try {
-        body = await req.json();
+        body = JSON.parse(text);
       } catch {
         throw new RpcError("parse_error", NOT_JSON, { status: 400 });
       }

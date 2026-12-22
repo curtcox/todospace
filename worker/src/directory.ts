@@ -3,7 +3,7 @@
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
 import { INVITATION_CODE, ROLES, isPrincipalKind, qualify, rolesGive, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
-import { reachIn, type Principal } from "./auth/principal.ts";
+import { reachIn, reachesAny, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
 import type { Write } from "./idempotency.ts";
@@ -24,8 +24,11 @@ const splitQueues = (text: string | null): string[] | null => (text === null ? n
 
 /** The role an organization must always have someone in. */
 const OWNER = "owner" satisfies Role;
-/** SQL: whether a kept roles column includes the owner role. */
-const holdsOwner = (column: string) => `(',' || ${column} || ',') LIKE '%,${OWNER},%'`;
+/** SQL: whether a kept roles column includes a role. */
+const holdsRole = (column: string, role: Role) => `(',' || ${column} || ',') LIKE '%,${role},%'`;
+const holdsOwner = (column: string) => holdsRole(column, OWNER);
+/** The roles whose holders may invite. */
+const INVITERS = ROLES.filter((r) => rolesGive([r], "admin:members"));
 /** SQL, binding organization and principal: whether someone else in the organization is an owner. */
 const ANOTHER_OWNER = `EXISTS (SELECT 1 FROM memberships o WHERE o.organization = ? AND o.principal <> ? AND ${holdsOwner("o.roles")})`;
 
@@ -81,6 +84,16 @@ export async function myOrganizations(db: D1Database, principal: string): Promis
   return results.map(toView);
 }
 
+/** The organizations a caller may be shown: theirs, less any their credential is limited away from. */
+export const organizationsOf = async (db: D1Database, p: Principal): Promise<OrganizationView[]> => (await myOrganizations(db, p.member)).filter((o) => p.grants.size === 0 || reachesAny(p, o.id));
+
+/**
+ * SQL: whether an invitation (i) is open, binding the time. Whoever made it, as a member or through
+ * an agent of theirs, must still be one who may invite: else someone removed could let themselves back in.
+ */
+const IS_OPEN = `i.accepted_by IS NULL AND i.expires_at > ? AND EXISTS (SELECT 1 FROM memberships m WHERE m.organization = i.organization
+  AND (m.principal = i.created_by OR m.principal || '/' = substr(i.created_by, 1, length(m.principal) + 1)) AND (${INVITERS.map((r) => holdsRole("m.roles", r)).join(" OR ")}))`;
+
 /** A new invitation code: 160 random bits. */
 const newCode = (): string => INVITATION_CODE.prefix + randomDigits(INVITATION_CODE.length);
 
@@ -104,7 +117,7 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
   const unknown = () => new ApiError("not_found", "no such invitation, or it expired or was used", { reason: "invitation_unknown" });
   const hash = await sha256Hex(code);
   const offered = await db
-    .prepare("SELECT o.id, o.name, i.roles, i.queues, o.created_at FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND i.accepted_by IS NULL AND i.expires_at > ?")
+    .prepare(`SELECT o.id, o.name, i.roles, i.queues, o.created_at FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND ${IS_OPEN}`)
     .bind(hash, now)
     .first<OrgRow>();
   if (offered === null) throw unknown();
@@ -113,7 +126,7 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
   }
   const joined = toView(offered);
   const statements = [
-    db.prepare("UPDATE invitations SET accepted_by = ?, accepted_at = ? WHERE code_hash = ? AND accepted_by IS NULL AND expires_at > ?").bind(who.id, now, hash, now),
+    db.prepare(`UPDATE invitations AS i SET accepted_by = ?, accepted_at = ? WHERE i.code_hash = ? AND ${IS_OPEN}`).bind(who.id, now, hash, now),
     // Used once: a member only if the statement before this one marked the code used.
     db
       .prepare("INSERT INTO memberships (organization, principal, roles, queues, display_name, kind, joined_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0")
@@ -126,7 +139,7 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
 /** Invitations not yet accepted that still work, oldest first. */
 export async function openInvitations(db: D1Database, organization: string, now: number): Promise<ReplyOf<"list_invitations">["invitations"]> {
   const { results } = await db
-    .prepare("SELECT id, roles, queues, created_by, created_at, expires_at FROM invitations WHERE organization = ? AND accepted_by IS NULL AND expires_at > ? ORDER BY created_at, id")
+    .prepare(`SELECT i.id, i.roles, i.queues, i.created_by, i.created_at, i.expires_at FROM invitations i WHERE i.organization = ? AND ${IS_OPEN} ORDER BY i.created_at, i.id`)
     .bind(organization, now)
     .all<{ id: string; roles: string; queues: string | null; created_by: string; created_at: number; expires_at: number }>();
   return results.map((r) => ({ id: r.id, roles: splitRoles(r.roles), queues: splitQueues(r.queues), created_by: r.created_by, created_at: iso(r.created_at), expires_at: iso(r.expires_at) }));
