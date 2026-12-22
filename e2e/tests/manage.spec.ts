@@ -57,7 +57,10 @@ test("shows what was asked for last, though an earlier list comes after it", asy
     await searched;
     await route.continue();
   });
+  // Asked for once the page has been drawn, which can be after the form can be typed in.
+  const listed = page.waitForRequest(/\/tasks\?/);
   await signIn(page, "ana", org, "/manage");
+  await listed;
   const tasks = panel(page, "Tasks");
   await tasks.getByLabel("Words").fill("paint");
   await tasks.getByRole("button", { name: "Show" }).click();
