@@ -40,7 +40,7 @@ scripts/   @todospace/scripts: repository checks (src/, run by check:repo), loca
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
