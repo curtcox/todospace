@@ -8,6 +8,7 @@ import type { OrgCall, OrgDb } from "./db.ts";
 import { expireLeases, heartbeat, releaseLease } from "./leases.ts";
 import { Kept, Waiting, type Answer } from "./answers.ts";
 import { firstReply, keepReply } from "./replies.ts";
+import { cancelTask, reopenTask } from "./upkeep.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listEvents } from "./events.ts";
 import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
@@ -29,6 +30,8 @@ const ORG_HANDLERS: OrgHandlers = {
   release: (db, call, i) => releaseLease(db, call, i.lease, i.fence, i.reason),
   report_done: reportDone,
   report_needed: reportNeeded,
+  cancel_task: cancelTask,
+  reopen_task: reopenTask,
   list_my_leases: (db, call) => myLeases(db, call),
   list_tasks: listTasks,
   search_tasks: searchTasks,

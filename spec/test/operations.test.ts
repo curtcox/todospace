@@ -47,6 +47,7 @@ describe("the operation list", () => {
       { ...sample, name: "reserved", path: "/v1/r", input: s.obj({ dry_run: s.bool() }) },
       { ...sample, name: "list_reply", path: "/v1/l", reply: s.arr(s.str()) },
       { ...sample, name: "org_without_org", path: "/v1/o/{task}", runsIn: "organization" },
+      { ...sample, name: "others_nowhere", path: "/v1/n", forOthers: "admin:tasks" },
       { ...sample, name: "bad_links", path: "/v1/b", links: { nowhere: {}, bad_links: { nope: "/id", task: "/missing" } } },
     ];
     const problems = checkOperations(bad).join("\n");
@@ -59,6 +60,7 @@ describe("the operation list", () => {
     expect(problems).toContain("reserved: dry_run is reserved for every operation");
     expect(problems).toContain("list_reply: the reply is an object schema");
     expect(problems).toContain("org_without_org: an operation its organization serves names the organization in its path");
+    expect(problems).toContain("others_nowhere: forOthers goes with a scope");
     expect(problems).toContain("bad_links: links to unknown operation nowhere");
     expect(problems).toContain("bad_links: links to bad_links.nope, which is not in its input");
     expect(problems).toContain("bad_links: link to bad_links.task reads /missing, which its reply does not have");

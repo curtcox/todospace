@@ -5,7 +5,7 @@
 import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
 import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
+import { ASK_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
@@ -34,6 +34,8 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   summary: string;
   /** Required scope; null means any authenticated principal. */
   scope: Scope | null;
+  /** For an operation on what the caller reported: the scope that, beside its own, lets it reach what others did. */
+  forOthers?: Scope;
   /** Answers anonymous callers too (scope must be null). */
   public?: P;
   input: Schema<I>;
@@ -348,11 +350,39 @@ export const OPERATIONS = [
     scope: "tasks:report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
-    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" } },
+    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" } },
     runsIn: "organization",
     tags: ["work"],
     dryRun: true,
     webmcp: true,
+  }),
+  op({
+    name: "cancel_task",
+    method: "POST",
+    path: "/v1/organizations/{organization}/tasks/{task}/cancel",
+    summary: "Cancel a task that is not to be done, with its unfinished parts. Whoever holds one loses the lease, and what waited for it no longer does. For its reporter, or an owner",
+    scope: "tasks:report",
+    forOthers: "admin:tasks",
+    input: s.obj({ organization, task, "reason?": s.str({ maxLength: 2000, description: "Why, for the task's events" }) }),
+    reply: CANCEL_REPLY,
+    links: { reopen_task: { task: "/cancelled/0" } },
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "reopen_task",
+    method: "POST",
+    path: "/v1/organizations/{organization}/tasks/{task}/reopen",
+    summary: "Open a done or cancelled task again. What waits for it is blocked again, and so is a task it is a part of. A task that was split is reopened by its parts. For its reporter, or an owner",
+    scope: "tasks:report",
+    forOthers: "admin:tasks",
+    input: s.obj({ organization, task, "reason?": s.str({ maxLength: 2000, description: "Why, for the task's events" }) }),
+    reply: REOPEN_REPLY,
+    links: { cancel_task: { task: "/reopened/0" } },
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
   }),
   op({
     name: "list_my_leases",
@@ -558,6 +588,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     for (const p of pathParams(o.path)) if (!o.input.properties?.[p]) problems.push(`${o.name}: path param ${p} is not in the input schema`);
     for (const p of pathParams(o.path)) if (o.input.oneOf?.some((v) => v.properties?.[p]?.const !== undefined)) problems.push(`${o.name}: ${p} says which other fields there are, so it goes with them in the body, not in the path`);
     if (o.public && o.scope !== null) problems.push(`${o.name}: a public operation has no scope`);
+    if (o.forOthers !== undefined && (o.scope === null || o.runsIn !== "organization")) problems.push(`${o.name}: forOthers goes with a scope, on an operation its organization serves`);
     if (o.readOnly && o.destructive) problems.push(`${o.name}: cannot be both readOnly and destructive`);
     if (o.readOnly && o.method !== "GET") problems.push(`${o.name}: readOnly operations use GET`);
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);

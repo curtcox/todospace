@@ -109,7 +109,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   it as a path parameter; the runner checks membership, and that a role gives the scope, before
   the handler runs (worker/src/directory.ts `requireMember`). The queues a member is limited to go
   along in the call, and code that takes a queue from the caller checks it with `requireQueue`
-  (worker/src/org/db.ts).
+  (worker/src/org/db.ts). An operation on what its caller reported names the scope that reaches what
+  others did in `forOthers`, and its handler asks `call.others`.
 - **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.

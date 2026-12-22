@@ -96,6 +96,10 @@ export const REPORT_NEEDED_REPLY = s.obj({
   ),
 });
 
+/** What cancel_task and reopen_task answer: the task first, then those that changed with it. */
+export const CANCEL_REPLY = s.obj({ cancelled: s.arr(taskId, { description: "The task, then the parts cancelled with it" }) });
+export const REOPEN_REPLY = s.obj({ reopened: s.arr(taskId, { description: "The task, then the tasks it is a part of that wait for it again" }) });
+
 export const RELEASE_REPLY = s.obj({ released: s.lit(true) });
 
 export const MY_LEASES_REPLY = s.obj({ leases: s.arr(s.obj({ lease: LEASE_GRANT, task: TASK_VIEW })) });

@@ -140,6 +140,9 @@ scoping (`queue:<org>/<queue>`).
   (Tasklines' rollup), and it counts as satisfied for `after:` edges only then.
 - `failed` is a terminal outcome of an **attempt**, not necessarily of the task. A policy decides
   whether the task reopens (retry with backoff, up to N attempts) or stays failed.
+- A task is cancelled or reopened by whoever reported it, or an owner (owner decision 2026-12-22).
+  Cancelling one cancels its unfinished parts and takes back their leases, and frees what waited for
+  it. Reopening one blocks what waits for it again; a task that was split is reopened by its parts.
 
 ### 2.3 Importance and the value of time
 
@@ -230,8 +233,8 @@ failure.
 
 ### 3.2 Hold, extend, give back
 
-- `heartbeat {lease, fence, progress?, note?}` extends the lease (§5.6). Its reply can carry
-  `cancel_requested: true` if the task was cancelled or a policy took it back.
+- `heartbeat {lease, fence, progress?, note?}` extends the lease (§5.6). It is refused with
+  `lease_lost` if the task was cancelled or a policy took it back.
 - `release {lease, fence, reason}` gives the task back without failing it.
 
 ### 3.3 Report something done: `report_done`
@@ -588,7 +591,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   | `todospace:tasks:read` | managers, workers | `org:<org>/*` |
   | `todospace:events:read` | managers | `org:<org>` |
   | `todospace:alerts:ack` | managers | `org:<org>` |
-  | `todospace:admin:members`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
+  | `todospace:admin:members`, `…:admin:tasks`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
   | `todospace:system:run` | the cronly job credential | `org:<org>` |
   | `todospace:account:read` | the DBA cross-site summary | none |
 

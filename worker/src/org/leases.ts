@@ -169,13 +169,21 @@ const heldAmong = (db: OrgDb, whose: Workers, now: number): Lease[] =>
     ? [...heldBy(db, whose.member, now), ...db.all<Lease>(`${SELECT_LEASES} WHERE worker > ? AND worker < ? AND expires_at > ?`, `${whose.member}/`, `${whose.member}0`, now)]
     : heldBy(db, whose.principal, now);
 
+/** End a lease its worker did not: what becomes of the task is the caller's to say. */
+export function takeBack(db: OrgDb, call: OrgCall, lease: Lease): void {
+  endLease(db, call, lease, "revoked");
+  db.event(call, "lease.revoked", lease.task_id, { lease: lease.id, worker: lease.worker });
+}
+
+/** The live lease on a task. */
+export const leaseOn = (db: OrgDb, taskId: string): Lease | null => db.one<Lease>(`${SELECT_LEASES} WHERE task_id = ?`, taskId) ?? null;
+
 /** Take back the leases workers hold outside the queues they may still work in: their tasks are open again at once. */
 export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: readonly string[]): void {
   for (const lease of heldAmong(db, whose, call.now)) {
     if (allowed.includes(lease.queue)) continue;
-    endLease(db, call, lease, "revoked");
+    takeBack(db, call, lease);
     reopen(db, call, lease.task_id, { backoff: false });
-    db.event(call, "lease.revoked", lease.task_id, { lease: lease.id, worker: lease.worker });
   }
 }
 

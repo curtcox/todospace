@@ -12,6 +12,8 @@ export interface OrgCall {
   credential: string | null;
   /** The queues the caller may work in: ask for, report on and report to. */
   queues: QueueLimit;
+  /** Whether the caller may act on what others reported, where an operation asks; left out, not. */
+  others?: boolean;
   now: number;
 }
 

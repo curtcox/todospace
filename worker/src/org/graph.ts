@@ -2,7 +2,7 @@
 // edges, refusing cycles, and finishing a task, which updates every task waiting for it and rolls
 // up its parent. Each task's unmet count is kept here; worker/src/analysis/readiness.ts defines
 // what it must equal, and a test compares the two.
-import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, type ExternalRef, type NewTaskInput, type PartInput, type TaskState } from "@todospace/spec";
+import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, isSatisfied, type ExternalRef, type NewTaskInput, type PartInput, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { iso } from "../time.ts";
 import { titleKey } from "../analysis/words.ts";
@@ -94,10 +94,13 @@ function requireSound({ est, value_curve: curve }: NewTask, at: string): void {
   if (curve?.kind === "window") requireInOrder([`${at}.value_curve.from`, Date.parse(curve.from)], [`${at}.value_curve.until`, Date.parse(curve.until)]);
 }
 
+/** A call names a task there is not: the message says where. */
+export const unknownTask = (message: string, ref: string): ApiError => new ApiError("not_found", message, { reason: "unknown_task", ref });
+
 /** Parts go only under a decomposed task. */
 function requireDecomposed(db: OrgDb, parent: string): void {
   const row = db.one<{ state: TaskState }>("SELECT state FROM tasks WHERE id = ?", parent);
-  if (row === undefined) throw new ApiError("not_found", `parent: no task ${parent}`, { reason: "unknown_task", ref: parent });
+  if (row === undefined) throw unknownTask(`parent: no task ${parent}`, parent);
   if (row.state !== "decomposed") throw new ApiError("conflict", `parts go under a decomposed task; ${parent} is ${row.state}`, { reason: "parent_not_decomposed" });
 }
 
@@ -154,7 +157,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   db.countNewTasks(rows.length, call.now);
   const resolve = (ref: string, at: string): string => {
     const id = byKey.get(ref) ?? db.one<{ id: string }>("SELECT id FROM tasks WHERE id = ?", ref)?.id;
-    if (id === undefined) throw new ApiError("not_found", `${at}: no task or key ${ref}`, { reason: "unknown_task", ref });
+    if (id === undefined) throw unknownTask(`${at}: no task or key ${ref}`, ref);
     return id;
   };
 
@@ -212,6 +215,20 @@ export function finishTask(db: OrgDb, call: OrgCall, id: string, state: (typeof 
   if (parent === undefined) return;
   db.run("UPDATE tasks SET open_parts = open_parts - 1 WHERE id = ?", parent.id);
   if (parent.state === "decomposed" && parent.open_parts === 1) finishTask(db, call, parent.id, "done", { rollup: true });
+}
+
+/**
+ * A finished task is not, after all: what waits for it has one more unmet prerequisite, and the
+ * tasks it is a part of, if they finished, are decomposed again. Answers those that changed.
+ */
+export function unfinishTask(db: OrgDb, call: OrgCall, id: string, state: "open" | "decomposed", data: Record<string, unknown> = {}): string[] {
+  db.run("UPDATE tasks SET state = ?, updated_at = ?, version = version + 1 WHERE id = ?", state, call.now, id);
+  db.event(call, "task.reopened", id, data);
+  db.run("UPDATE tasks SET unmet = unmet + 1, updated_at = ?, version = version + 1 WHERE id IN (SELECT task_id FROM edges WHERE after_id = ?)", call.now, id);
+  const parent = db.one<{ id: string; state: TaskState }>("SELECT p.id, p.state FROM tasks t JOIN tasks p ON p.id = t.parent WHERE t.id = ?", id);
+  if (parent === undefined) return [id];
+  db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", parent.id);
+  return [id, ...(isSatisfied(parent.state) ? unfinishTask(db, call, parent.id, "decomposed", { part: id }) : [])];
 }
 
 /** The graph as the analysis functions take it: declared edges only (they work out inheritance). */

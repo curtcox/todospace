@@ -77,6 +77,12 @@ describe("query plans", () => {
       now += 24 * 3_600_000;
       onAlarm(db, now);
       nextExpiry(db);
+      // Cancelled with its parts, and open again.
+      const split = op("report_needed", "ana", { tasks: [{ title: "S", importance: 5, queue: "split" }] }).created[0].id;
+      const whole = op("ask_for_work", "sam", { queues: ["split"] });
+      const { parts } = op("report_done", "sam", { lease: whole.lease.id, fence: whole.lease.fence, outcome: "decomposed", parts: [{ title: "S1" }], keep_first: true });
+      expect(op("cancel_task", "ana", { task: split }).cancelled).toEqual([split, ...parts]);
+      expect(op("reopen_task", "ana", { task: parts[0] }).reopened).toEqual([...parts, split]);
       // Every read, with every filter.
       op("get_outstanding", "mia", {});
       op("list_tasks", "mia", {});

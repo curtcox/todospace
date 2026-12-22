@@ -2,7 +2,7 @@
 // (worker/src/analysis/readiness.ts), through the full graph check.
 import { describe, expect, it } from "vitest";
 import { readiness } from "../../src/analysis/readiness.ts";
-import { checkGraph, decompose, finishTask, insertTasks, snapshot } from "../../src/org/graph.ts";
+import { checkGraph, decompose, finishTask, insertTasks, snapshot, unfinishTask } from "../../src/org/graph.ts";
 import { inOrg, newOrg } from "./harness.ts";
 
 describe("inserting tasks", () => {
@@ -75,7 +75,11 @@ describe("the full graph check", () => {
         const open = snapshot(db).tasks.filter((t) => t.state === "open").map((t) => t.id);
         const all = snapshot(db).tasks.map((t) => t.id);
         const roll = random();
-        if (roll < 0.4 || open.length === 0) {
+        const whole = new Set(snapshot(db).tasks.map((t) => t.parent));
+        const finished = snapshot(db).tasks.filter((t) => (t.state === "done" || t.state === "cancelled") && !whole.has(t.id)).map((t) => t.id);
+        const again = random() < 0.15 ? pick(finished) : undefined;
+        if (again !== undefined) unfinishTask(db, call, again, "open");
+        else if (roll < 0.4 || open.length === 0) {
           const after = all.length ? [...new Set([pick(all), pick(all)].filter((x): x is string => x !== undefined))] : [];
           insertTasks(db, call, [{ title: `t${step}`, after }]);
         } else if (roll < 0.55) {

@@ -59,23 +59,23 @@ async function membership(db: D1Database, organization: string, principal: strin
  * The tenant boundary (PLAN §1, rule 4): the caller must belong to the organization, and one of its
  * roles, and their credential in this organization, must both give the scope the operation needs
  * (PLAN §7). Answers the queues both allow, which the organization's object applies to what they
- * ask for and report.
+ * ask for and report, and whether both also give forOthers, the scope to act on what others reported.
  */
-export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null): Promise<QueueLimit> {
+export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<{ queues: QueueLimit; others: boolean }> {
   const member = await membership(db, organization, principal.member);
   if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
   const { roles, queues } = member;
   if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });
   }
-  if (scope === null) return queues;
+  if (scope === null) return { queues, others: false };
   const reach = reachIn(principal, organization, scope);
   const both = reach && bothAllow(queues, reach.queues);
   if (reach === null || both?.length === 0) {
     const where = reach === null ? organization : `any of your queues in ${organization}`;
     throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: principal.grants.get(scope) ?? [] });
   }
-  return both;
+  return { queues: both, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers) !== null };
 }
 
 /** How many organizations a member has made. */

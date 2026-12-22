@@ -24,6 +24,7 @@ export const SCOPE_DEFINITIONS = [
   { name: "events:read", summary: "Read an organization's events, who did what with which credential, and its workers' records" },
   { name: "alerts:ack", summary: "Acknowledge alerts" },
   { name: "admin:members", summary: "Manage members, roles and invitations" },
+  { name: "admin:tasks", summary: "Cancel or reopen tasks that others reported" },
   { name: "admin:policies", summary: "Change an organization's policies" },
   { name: "admin:billing", summary: "Manage the payer, budgets and caps" },
   { name: "system:run", summary: "Run an organization's system: ordering, detectors and rules", systemOnly: true },

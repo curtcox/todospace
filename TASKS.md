@@ -387,8 +387,11 @@ From a seventh review on 2026-12-22, after ^mcp-tasks:
 - [ ] Assignment quality from history: affinity and exclusion rules ^assignment who:claude needs:ts after:capabilities
   PLAN §5.3 and §5.4. Also give a worker with rare capabilities the tasks only they can do first.
 
-- [ ] Cancel a task, and reopen one ^cancel-task who:claude needs:ts,tests after:report,audit-read
-  PLAN §2.2 and §9 (cancel_task, reopen_task). Today work reported by mistake stays open until a worker is given it, and what waits for it stays blocked. To settle: who may (PLAN says owners, or by policy), what a cancelled task's parts and holder are told, and whether what waited for it is freed, as SATISFIED_STATES has it.
+- [x] Whoever reported a task, and owners, may cancel or reopen it ^q-cancel who:curt needs:decide done:2026-12-22
+  Asked while working ^cancel-task. Managers still only read.
+- [x] Cancel a task, and reopen one ^cancel-task who:claude needs:ts,tests after:report,audit-read,q-cancel done:2026-12-22
+  PLAN §2.2 and §9 (cancel_task, reopen_task). Today work reported by mistake stays open until a worker is given it, and what waits for it stays blocked.
+  Done: cancel_task and reopen_task (worker/src/org/upkeep.ts), for the task's reporter (a person, for their agents too), the reporter of a task it is a part of, or an owner, who holds the new scope admin:tasks. An operation says so with forOthers, and the runner checks it. Cancelling takes in the unfinished parts, takes back leases (the holder is told lease_lost, and a late report is kept) and frees what waited. Reopening blocks it again, and a task it is a part of is decomposed again; one that was split is reopened by its parts. Tested in worker/test/org/upkeep.test.ts, in the long random history of graph.test.ts, and in query-plans.test.ts. Not yet: buttons for them on the website; by policy (^rules).
 - [ ] Edit a task, its dependencies and its notes ^edit-task who:claude needs:ts,tests after:cancel-task
   PLAN §9: edit_task (by its reporter or an owner), add_edge, remove_edge, satisfy_external and add_note. The event type edge.added is declared, and nothing writes it.
 - [ ] Rename, pause and delete an organization, and declare its queues ^organization-upkeep who:claude needs:ts after:roles

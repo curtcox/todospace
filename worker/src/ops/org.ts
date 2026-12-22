@@ -10,7 +10,7 @@ import type { Workers } from "../org/leases.ts";
 import type { Handler, OpCtx } from "./types.ts";
 
 /** Who is calling the organization, and when, as its object is told. */
-const callOf = ({ principal, queues, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, now });
+const callOf = ({ principal, queues, others, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, others, now });
 
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));

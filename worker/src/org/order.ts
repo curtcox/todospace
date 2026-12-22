@@ -54,17 +54,17 @@ export function scoreNow(db: OrgDb, id: string, now: number): Score {
   return scoreOf(scored(db, row), scoringPolicy(db), now);
 }
 
-/** Mark what new tasks wait for: more is waiting for it now. */
-export function markPrerequisites(db: OrgDb, added: readonly string[]): void {
+/** Mark tasks that are new, cancelled or open again, and what they wait for: more or less is waiting for it now. */
+export function markPrerequisites(db: OrgDb, changed: readonly string[]): void {
   db.run(
     `WITH RECURSIVE up (id) AS (
        SELECT value FROM json_each(?)
        UNION SELECT e.after_id FROM up CROSS JOIN edges e ON e.task_id = up.id
        UNION SELECT t.id FROM up CROSS JOIN tasks t ON t.parent = up.id
-       LIMIT ${String(REACH + added.length)}
+       LIMIT ${String(REACH + changed.length)}
      )
      UPDATE tasks SET rescore_at = 0 WHERE id IN (SELECT id FROM up)`,
-    JSON.stringify(added),
+    JSON.stringify(changed),
   );
 }
 

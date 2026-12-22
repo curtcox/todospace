@@ -15,6 +15,8 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   principal: P;
   /** The queues the caller is limited to in the organization the input names. */
   queues: QueueLimit;
+  /** Whether they may act on what others reported there: they hold the operation's forOthers. */
+  others: boolean;
   now: number;
   dryRun: boolean;
   /** The Idempotency-Key a write carried, for the organization's object, which keeps the reply with the write. */
