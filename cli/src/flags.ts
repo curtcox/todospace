@@ -13,6 +13,22 @@ const fieldName = (flag: string): string => flag.replaceAll("-", "_");
 /** A field as the flag that sets it. */
 export const flagName = (field: string): string => field.replaceAll("_", "-");
 
+type Flags = ReadonlyMap<string, string | true>;
+
+/** A flag that takes text; undefined when it is not given. */
+export function textFlag(flags: Flags, field: string): string | undefined {
+  const v = flags.get(field);
+  if (v === true) throw new Error(`--${flagName(field)} needs a value`);
+  return v;
+}
+
+/** Whether a flag that takes no value is given: --name, or --name=true. */
+export function bareFlag(flags: Flags, field: string): boolean {
+  const v = flags.get(field) ?? "false";
+  if (v !== true && v !== "true" && v !== "false") throw new Error(`--${flagName(field)} takes no value, not ${v}`);
+  return v !== "false";
+}
+
 export function parseFlags(argv: readonly string[]): Parsed {
   const flags = new Map<string, string | true>();
   const positional: string[] = [];

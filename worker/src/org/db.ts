@@ -52,7 +52,8 @@ type Row = Record<string, SqlStorageValue>;
 
 export class OrgDb {
   private readonly sql: SqlStorage;
-  private readied = false;
+  /** What the transaction under way has done, which counts only once it is kept. */
+  private pending = { readied: false, tasks: 0 };
   private burst = { minute: 0, tasks: 0 };
   private readonly tasksAMinute: number;
   constructor(sql: SqlStorage, tasksAMinute: number = TASKS_A_MINUTE) {
@@ -60,15 +61,15 @@ export class OrgDb {
     this.tasksAMinute = tasksAMinute;
   }
 
-  /** Count new tasks. Refused past so many in a minute; counted in memory, which lasts while the object is busy. */
+  /** Count new tasks. Refused past so many kept in a minute; counted in memory, which lasts while the object is busy. */
   countNewTasks(n: number, now: number): void {
     const minute = Math.floor(now / MINUTE_MS);
     if (this.burst.minute !== minute) this.burst = { minute, tasks: 0 };
-    if (this.burst.tasks + n > this.tasksAMinute) {
+    if (this.burst.tasks + this.pending.tasks + n > this.tasksAMinute) {
       const retry_after_s = Math.ceil(((minute + 1) * MINUTE_MS - now) / 1000);
       throw new ApiError("rate_limited", `an organization takes at most ${String(this.tasksAMinute)} new tasks a minute`, { retry_after_s, limit: this.tasksAMinute });
     }
-    this.burst.tasks += n;
+    this.pending.tasks += n;
   }
 
   /** Rows one at a time, for a reader that may stop early. Write nothing until it has. */
@@ -91,13 +92,14 @@ export class OrgDb {
   /** Append to the event log (PLAN §2.1). */
   event(call: OrgCall, type: EventType, subject: string | null, data: Record<string, unknown> = {}): void {
     this.run("INSERT INTO events (at, actor, credential, type, subject, data_json) VALUES (?, ?, ?, ?, ?, ?)", call.now, call.actor, call.credential, type, subject, JSON.stringify(data));
-    if (READIES[type]) this.readied = true;
+    if (READIES[type]) this.pending.readied = true;
   }
 
-  /** Whether an event since the last time this was asked may have made work ready. */
-  takeReadied(): boolean {
-    const was = this.readied;
-    this.readied = false;
-    return was;
+  /** The transaction is over: count what it did if it was kept. Answers whether it may have made work ready. */
+  settle(kept: boolean): boolean {
+    const { readied, tasks } = this.pending;
+    this.pending = { readied: false, tasks: 0 };
+    if (kept) this.burst.tasks += tasks;
+    return kept && readied;
   }
 }

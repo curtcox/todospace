@@ -5,7 +5,7 @@
 import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, type NewTaskInput, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { titleKey } from "../analysis/words.ts";
-import { ApiError } from "../errors.ts";
+import { ApiError, requireInOrder } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { newId } from "../ids.ts";
 import { markPrerequisites } from "./order.ts";
@@ -68,6 +68,12 @@ function identify(call: OrgCall, tasks: readonly NewTask[]): { rows: Row[]; byKe
   return { rows, byKey };
 }
 
+/** Refuse a task whose estimate or window is the wrong way round, which its schema can't say. */
+function requireSound({ est, value_curve: curve }: NewTask, at: string): void {
+  if (est?.p90 !== undefined) requireInOrder([`${at}.est.p50`, est.p50], [`${at}.est.p90`, est.p90]);
+  if (curve?.kind === "window") requireInOrder([`${at}.value_curve.from`, Date.parse(curve.from)], [`${at}.value_curve.until`, Date.parse(curve.until)]);
+}
+
 /** Parts go only under a decomposed task. */
 function requireDecomposed(db: OrgDb, parent: string): void {
   const row = db.one<{ state: TaskState }>("SELECT state FROM tasks WHERE id = ?", parent);
@@ -126,7 +132,9 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[])
 
   const declared: (readonly [string, string])[] = [];
   rows.forEach((row, i) => {
+    requireSound(row.task, `tasks[${i}]`);
     if (row.task.parent !== undefined) requireDecomposed(db, row.task.parent);
+    if (row.task.related_to !== undefined) resolve(row.task.related_to, `tasks[${i}].related_to`);
     insertRow(db, call, row);
     for (const ref of row.task.after ?? []) declared.push([row.id, resolve(ref, `tasks[${i}].after`)]);
   });

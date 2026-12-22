@@ -40,6 +40,12 @@ describe("search_tasks", () => {
     expect(await find("certificate", { state: "done" })).toEqual([]);
   });
 
+  it("finds text however its characters were written", async () => {
+    const org = newOrg();
+    await reply(org, "ana", "report_needed", { tasks: [{ title: "Paint 20 m²" }, { title: "Ｆｕｌｌ width" }, { title: "한글".normalize("NFD") }, { title: "Café" }] });
+    for (const text of ["m²", "m2", "full", "한글", "cafe", "Café".normalize("NFD")]) expect((await reply(org, "mia", "search_tasks", { text })).tasks, text).toHaveLength(1);
+  });
+
   it("is not changed by a dry run", async () => {
     const org = newOrg();
     expect((await run(org, "ana", "report_needed", { tasks: [{ title: "Ghost" }] }, { dryRun: true })).ok).toBe(true);

@@ -12,6 +12,6 @@ export interface Io {
   run?: Runner;
   /** Standard input, a line at a time, read only when asked for: `mcp` takes its messages from it. */
   lines?: () => AsyncIterable<string>;
-  /** Set when the CLI should stop: `work` asks for no more tasks. */
-  stop?: AbortSignal;
+  /** From now on, be told to stop rather than ended: `work` asks for no more tasks, and gives back the one it holds. */
+  stop?: () => AbortSignal;
 }

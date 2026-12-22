@@ -62,8 +62,16 @@ export function requestFor(op: Operation, input: Record<string, unknown>, baseUr
   return { method: op.method, url: url.toString(), ...(bodyless ? {} : { body: JSON.stringify(rest) }) };
 }
 
-/** The first answer, trying again after each delay when there is none; then whatever the last try gave. */
-async function answered(once: () => Promise<Response>, delays: readonly number[]): Promise<Response> {
+/** An answer that arrived whole. */
+interface Answer {
+  status: number;
+  ok: boolean;
+  type: string;
+  text: string;
+}
+
+/** The first answer, trying again after each delay when there is none, or only part of one; then whatever the last try gave. */
+async function answered(once: () => Promise<Answer>, delays: readonly number[]): Promise<Answer> {
   for (const ms of delays) {
     const res = await once().catch(() => null);
     if (res !== null && !NO_ANSWER.includes(res.status)) return res;
@@ -83,10 +91,10 @@ export function createClient(opts: ClientOptions) {
   async function send(op: Operation, input: Record<string, unknown>, extra: CallOptions = {}): Promise<unknown> {
     const req = requestFor(op, input, opts.baseUrl, extra);
     const key = extra.idempotencyKey ?? (acceptsIdempotencyKey(op) && op.repeatable !== true && extra.dryRun !== true ? crypto.randomUUID() : undefined);
-    const once = async () => {
+    const once = async (): Promise<Answer> => {
       // Asked for each time: a DPoP proof is good for one request.
       const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : (opts.headers ?? {});
-      return f(req.url, {
+      const res = await f(req.url, {
         method: req.method,
         headers: {
           ...(req.body ? { [CONTENT_TYPE_HEADER]: JSON_MEDIA_TYPE } : {}),
@@ -96,13 +104,14 @@ export function createClient(opts: ClientOptions) {
         ...(req.body ? { body: req.body } : {}),
         ...(opts.credentials ? { credentials: opts.credentials } : {}),
       });
+      return { status: res.status, ok: res.ok, type: res.headers.get(CONTENT_TYPE_HEADER) ?? "", text: await res.text() };
     };
     const res = await answered(once, delays);
-    const type = res.headers.get(CONTENT_TYPE_HEADER) ?? "";
+    const { type } = res;
     if (!type.includes(JSON_MEDIA_TYPE)) {
       throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
     }
-    const body: unknown = await res.json();
+    const body: unknown = JSON.parse(res.text);
     if (!res.ok) throw new TodospaceError(res.status, isRecord(body) && isRecord(body.error) ? { error: body.error } : {});
     return body;
   }

@@ -1,7 +1,7 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
-import { flagName, parseFlags } from "./flags.ts";
+import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, validate, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 /** Where the CLI finds its instance, who it calls as, and the organization it works in by default. */
@@ -97,13 +97,9 @@ export const definedIn = (env: Readonly<Record<string, string | undefined>>): Re
  */
 export function instanceFrom(flags: Map<string, string | true>, io: Io): { url: string; headers: Signer } {
   const env = io.env ?? {};
-  const url = flags.get("url" satisfies GlobalFlag) ?? env[ENV.url];
-  if (typeof url !== "string" || url === "") throw new Error(`Set ${ENV.url}, or pass --url, to say which instance to call`);
-  const flag = (name: GlobalFlag) => {
-    const v = flags.get(name);
-    if (v === true) throw new Error(`--${name} needs a value`);
-    return v;
-  };
+  const flag = (name: GlobalFlag) => textFlag(flags, name);
+  const url = flag("url") ?? env[ENV.url];
+  if (url === undefined || url === "") throw new Error(`Set ${ENV.url}, or pass --url, to say which instance to call`);
   const [dbaFlag, asFlag] = [flag("dba"), flag("as")];
   const dba = dbaFlag ?? (asFlag === undefined ? env[ENV.dba] : undefined);
   if (dba) return { url, headers: signedBy(dba, io) };
@@ -127,8 +123,8 @@ export function requireValid(op: Operation, problems: readonly SchemaProblem[]):
 
 /** The input an operation command's flags give, checked against its schema. */
 function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, defaults: Record<string, unknown> = {}): Record<string, unknown> {
-  const given = flags.get("input");
-  const base = typeof given === "string" ? readJson("--input", given) : {};
+  const given = textFlag(flags, "input" satisfies GlobalFlag);
+  const base = given === undefined ? {} : readJson("--input", given);
   if (!isRecord(base)) throw new Error("--input must be a JSON object");
   const raw: Record<string, unknown> = { ...defaults, ...base };
   const organization = io.env?.[ENV.organization];
@@ -155,17 +151,21 @@ export async function callCommand(op: Operation, argv: readonly string[], io: Io
   }
   let input: Record<string, unknown>;
   let client: TodospaceClient;
+  let options: CallOptions;
+  let oneLine: boolean;
   try {
+    const key = textFlag(flags, IDEMPOTENCY_ARGUMENT);
+    options = { dryRun: bareFlag(flags, "dry_run" satisfies GlobalFlag), ...(key === undefined ? {} : { idempotencyKey: key }) };
+    oneLine = bareFlag(flags, "json" satisfies GlobalFlag);
     input = inputFrom(op, flags, io, defaults);
     client = connect(flags, io);
   } catch (e) {
     io.err(e instanceof Error ? e.message : String(e));
     return 2;
   }
-  const key = flags.get(IDEMPOTENCY_ARGUMENT);
   try {
-    const reply = await client.send(op, input, { dryRun: flags.has("dry_run"), ...(typeof key === "string" ? { idempotencyKey: key } : {}) });
-    io.out(flags.has("json") ? JSON.stringify(reply) : JSON.stringify(reply, null, 2));
+    const reply = await client.send(op, input, options);
+    io.out(oneLine ? JSON.stringify(reply) : JSON.stringify(reply, null, 2));
     return 0;
   } catch (e) {
     io.err(refusal(e));

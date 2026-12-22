@@ -138,6 +138,17 @@ describe("a worker", () => {
     expect(second).not.toBe(first);
   });
 
+  it("asks again at once after an ask that waited for work it can do, and waits when told to for any other reason", async () => {
+    const stop = new AbortController();
+    const no = (reason: string) => ({ ...NOTHING, reason });
+    const { client, of } = standIn({ ask_for_work: [no("no_ready_work"), no("no_matching_capability"), no("rate_limited"), no("wip_limit_reached")] });
+    const ended = worker({ client, organization, stop: stop.signal }, done);
+    await vi.advanceTimersByTimeAsync(8000);
+    stop.abort();
+    expect(await ended).toBe(true);
+    expect(of("ask_for_work").map((s) => s.at)).toEqual([0, 0, 0, 7]);
+  });
+
   it("throws what an ask is refused with", async () => {
     const { client } = standIn({ ask_for_work: [refused(403, "not_a_member")] });
     await expect(worker({ client, organization }, done)).rejects.toMatchObject({ code: "not_a_member" });

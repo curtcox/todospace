@@ -34,7 +34,7 @@ function refuseProblems(problems: SchemaProblem[]): void {
  * is refused; a call on a lease goes on with them removed, since refusing it could lose finished work.
  */
 function safeText(op: Operation, input: unknown): unknown {
-  if (op.runsIn !== "organization") return input;
+  if (op.runsIn !== "organization" || op.readOnly === true) return input;
   const { value, found } = withoutSecrets(input);
   if (found.length && op.input.properties?.[LEASE_FIELD] === undefined) {
     const problems = found.map((f) => ({ path: f.path, message: `looks like it holds a secret (${f.kind}): everyone in the organization could read it` }));

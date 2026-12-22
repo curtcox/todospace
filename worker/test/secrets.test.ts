@@ -48,6 +48,9 @@ describe("a call with a credential in its text", () => {
     const r = await call(`/${org.id}/tasks`, { tasks: [{ title: "A" }, { title: "B", body: `log in with ${secret}` }] });
     expect(r).toMatchObject({ status: 422, body: { error: { code: "validation_failed", reason: "contains_secret", problems: [{ path: "tasks[1].body" }] } } });
     expect(JSON.stringify(r.body)).not.toContain(secret);
+    // Looking for one that leaked keeps nothing.
+    const found = await SELF.fetch(`https://todospace.test/v1/organizations/${org.id}/search?text=${secret}`, { headers: { authorization: "LocalDev ana" } });
+    expect([found.status, await found.json()]).toEqual([200, { tasks: [] }]);
   });
 
   it("is kept with the credential removed when it is about a lease, so finished work is not lost", async () => {

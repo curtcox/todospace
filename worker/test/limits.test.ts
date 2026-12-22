@@ -80,6 +80,12 @@ describe("one organization", () => {
     const org = newOrg();
     const now = Math.floor(Date.now() / 60_000) * 60_000 + 15_000;
     const report = (n: number, at = now) => run(org, "ana", "report_needed", { tasks: Array.from({ length: n }, () => ({ title: "T" })) }, { now: at });
+    const full = { tasks: Array.from({ length: 100 }, () => ({ title: "T" })) };
+    // Neither a dry run nor a refused call makes any, however many there are.
+    for (let tried = 0; tried < TASKS_A_MINUTE; tried += 100) {
+      expect((await run(org, "ana", "report_needed", full, { now, dryRun: true })).ok).toBe(true);
+      expect((await run(org, "ana", "report_needed", { tasks: full.tasks.map((t) => ({ ...t, after: ["none"] })) }, { now })).ok).toBe(false);
+    }
     for (let made = 0; made < TASKS_A_MINUTE; made += 100) expect((await report(100)).ok).toBe(true);
     const refused = await report(1);
     expect(refused).toMatchObject({ ok: false, error: { code: "rate_limited" } });

@@ -216,6 +216,27 @@ From a fourth review on 2026-12-22, after ^order:
   checkGraph says it runs nightly, and only tests run it; worker/src/mcp/server.ts has a comment on nothing and declarations out of order; More on the Manage page adds tasks by the filter as it is now to those listed by the filter as it was.
   Done: the comment names ^cronly, which is to run the check; server.ts is in order; More goes on with the list there is (tested in e2e/tests/manage.spec.ts). Also a test of the rate limiter that failed when its 601 calls straddled a minute.
 
+From a fifth review on 2026-12-22, after ^scoring, ^search, ^workers and ^audit-read:
+
+- [x] Only work that was kept counts against the limit on new tasks ^kept-counts who:claude needs:ts,tests after:rate-limits done:2026-12-22
+  A dry run, or a call that is refused, uses up the organization's 2000 new tasks a minute: twenty dry runs of 100 tasks and the real call is refused.
+  Done: OrgDb.settle counts new tasks, and wakes waiting asks, only once their transaction is kept; the object's three transactions go through one method. Tested in worker/test/limits.test.ts.
+- [x] Reported work makes sense: related_to names a task there is, and a pair of values is the right way round ^sound-values who:claude needs:ts,tests after:real-values,curve-values,scoring done:2026-12-22
+  related_to takes any id, though after and parent are checked. A p90 below its p50, a window that ends before it begins, and a policy whose minimum is above its maximum are accepted (^curve-values left the first two).
+  Done: related_to is looked up like after. requireInOrder (worker/src/errors.ts) refuses a pair the wrong way round with validation_failed, reason out_of_order, naming the field; for policies the pairs are POLICY_ORDER in spec, checked with the defaults filled in. The fuzz run allows 422 for those three operations only. Tested in worker/test/org/report.test.ts and policies.test.ts.
+- [x] Search finds what the text says, whatever form its characters take ^search-forms who:claude needs:ts,tests after:search done:2026-12-22
+  The query is put in one Unicode form and the indexed text is not, so "m²", full-width letters and decomposed Hangul are never found. A search for a leaked key is refused as if it were kept.
+  Done: oneForm (worker/src/analysis/words.ts) is used for both. Text indexed before this keeps its form (nothing is deployed). Reads are no longer checked for secrets, since they keep nothing. Tested in worker/test/org/search.test.ts and worker/test/secrets.test.ts.
+- [x] Stopping the CLI stops it, and gives back what `todospace work` holds ^cli-stop who:claude needs:ts,tests after:work-loop done:2026-12-22
+  The first Ctrl-C is ignored by every command but work. A supervisor's SIGTERM ends work at once, and its task waits for the lease to lapse.
+  Done: only work takes over the signals, and SIGTERM is passed on to its command. A second one ends it at once. Tested on the real process in cli/test/bin.test.ts. An ask that is waiting still ends only when it is answered, up to 25 s later.
+- [x] The CLI's own flags are checked like an operation's ^cli-own-flags who:claude needs:ts,tests after:cli-strict-flags done:2026-12-22
+  --dry-run=false is a dry run, and --idempotency-key or --input without a value is ignored.
+  Done: textFlag and bareFlag (cli/src/flags.ts), for operation commands, work and mcp. Tested in cli/test/commands.test.ts.
+- [x] A worker offered nothing it can do waits once, and an answer cut short is asked for again ^client-waits who:claude needs:ts,tests after:sdk-ts,client-retry done:2026-12-22
+  worker() sleeps 30 s after an ask that already waited 25 s, when the reason is no_matching_capability. The client retries a call with no answer, but not one whose answer breaks off.
+  Done: worker() asks again at once after either reason an ask waits on. The client reads an answer whole before it counts as one. Tested in spec/test/worker.test.ts and client.test.ts.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21

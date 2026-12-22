@@ -76,7 +76,7 @@ const refusal = (e: ApiError): Extract<OrgReply, { ok: false }> => ({ ok: false,
 /**
  * Run one operation to its reply. With an Idempotency-Key, a retry gets the first reply, and a
  * first call's is kept with its changes. Refusals are not kept, so they can be retried, nor is an
- * answer that may still wait: it changed nothing.
+ * answer that may still wait: the caller is to ask again.
  */
 export function answer(db: OrgDb, name: OrgOperationName, call: OrgCall, input: unknown, keyed: KeyedRequest | null): OrgReply {
   try {

@@ -73,25 +73,32 @@ export class OrgDO extends DurableObject<OrgEnv> {
     return reply;
   }
 
-  /** One transaction. A dry run's changes are rolled back, as are a refused call's unless it says to keep them; the reply is kept. */
-  private runOnce(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null): OrgReply {
-    let reply: OrgReply;
+  /** One transaction on the tables. If it is kept, asks it may have readied work for look again. */
+  private transact<T>(change: () => T): T {
+    let kept = false;
     try {
-      reply = this.ctx.storage.transactionSync(() => {
+      const result = this.ctx.storage.transactionSync(change);
+      kept = true;
+      return result;
+    } finally {
+      if (this.db.settle(kept)) this.wakePolls();
+      this.wakeWatchers();
+    }
+  }
+
+  /** Run an operation in a transaction. A dry run's changes are rolled back, as are a refused call's unless it says to keep them; the reply is kept. */
+  private runOnce(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null): OrgReply {
+    try {
+      return this.transact(() => {
         ensureOrganization(this.db, call);
         const r = answer(this.db, name, call, input, dryRun ? null : keyed);
         if (dryRun || (!r.ok && r.kept !== true)) throw new DryRun(r);
         return r;
       });
     } catch (e) {
-      if (!(e instanceof DryRun)) throw e;
-      reply = e.reply;
+      if (e instanceof DryRun) return e.reply;
+      throw e;
     }
-    // Asked even when the changes were rolled back, so they do not count for the next call.
-    const readied = this.db.takeReadied();
-    if (readied && reply.ok && !dryRun) this.wakePolls();
-    this.wakeWatchers();
-    return reply;
   }
 
   /**
@@ -124,14 +131,12 @@ export class OrgDO extends DurableObject<OrgEnv> {
    */
   async revokeWorker(call: OrgCall, whose: Workers, allowed: readonly string[]): Promise<void> {
     for (const p of this.polls) if (isAmong(whose, p.actor)) p.over = true;
-    this.ctx.storage.transactionSync(() => {
+    this.transact(() => {
       ensureOrganization(this.db, call);
       revokeLeases(this.db, call, whose, allowed);
     });
-    this.db.takeReadied();
     // Every poll, since the worker's own must end though nothing became ready.
     this.wakePolls();
-    this.wakeWatchers();
     await this.schedule();
   }
 
@@ -147,9 +152,7 @@ export class OrgDO extends DurableObject<OrgEnv> {
 
   /** Lease expiry (PLAN §5.0: time per lease runs on the object's alarm). */
   override async alarm(): Promise<void> {
-    this.ctx.storage.transactionSync(() => onAlarm(this.db, Date.now()));
-    if (this.db.takeReadied()) this.wakePolls();
-    this.wakeWatchers();
+    this.transact(() => onAlarm(this.db, Date.now()));
     await this.schedule();
   }
 

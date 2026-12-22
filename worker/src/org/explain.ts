@@ -1,7 +1,8 @@
 // Why the organization's tasks go in the order they do (PLAN §5.3): explaining one, and changing
 // the policy that orders them all, with what comes first under it.
 import type { Explanation, InputOf, ReplyOf, TaskState, TaskView } from "@todospace/spec";
-import { DAY_MS, SATISFIED_STATES } from "@todospace/spec";
+import { DAY_MS, POLICY_ORDER, SATISFIED_STATES } from "@todospace/spec";
+import { requireInOrder } from "../errors.ts";
 import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { firstReady, markAll, scoreNow } from "./order.ts";
@@ -56,6 +57,7 @@ export function explainTask(db: OrgDb, id: string, now: number): Explanation {
 export function setPolicy(db: OrgDb, call: OrgCall, { organization: _org, kind, ...settings }: InputOf<"set_policy">): ReplyOf<"set_policy"> {
   writePolicy(db, call, kind, settings);
   const view = policyView(db, kind);
+  for (const [low, high] of POLICY_ORDER[kind]) requireInOrder([low, view.settings[low] ?? 0], [high, view.settings[high] ?? 0]);
   if (kind !== "scoring") return { ...view, first: [] };
   markAll(db);
   return { ...view, first: firstReady(db, call.now, SHOWN.first).map((id) => ({ id, title: taskView(db, id, call.now).title, why: scoreNow(db, id, call.now).why })) };

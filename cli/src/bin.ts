@@ -1,7 +1,10 @@
 #!/usr/bin/env -S node --experimental-strip-types --no-warnings
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { main, type Runner } from "./cli.ts";
+
+/** The commands running now. */
+const running = new Set<ChildProcess>();
 
 /** Run a command: its stdout is kept, and shown unless quiet; its stderr is shown. */
 const run: Runner = (command, env, stdin, signal, opts = {}) =>
@@ -23,16 +26,29 @@ const run: Runner = (command, env, stdin, signal, opts = {}) =>
     child.on("error", (e) => {
       if (e.name !== "AbortError") reject(e);
     });
-    child.on("close", (code) => resolve({ code, stdout }));
+    running.add(child);
+    child.on("close", (code) => {
+      running.delete(child);
+      resolve({ code, stdout });
+    });
   });
 
-// Ctrl-C once: finish the task at hand (its command gets the signal too) and ask for no more.
-// Twice: leave now.
-const stop = new AbortController();
-process.on("SIGINT", () => {
-  if (stop.signal.aborted) process.exit(130);
-  stop.abort();
-});
+/**
+ * For `work`: Ctrl-C or a supervisor's SIGTERM once ends the task at hand and asks for no more.
+ * Twice: leave now. Every other command just ends, as any program does.
+ */
+function stop(): AbortSignal {
+  const told = new AbortController();
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) {
+    process.on(signal, () => {
+      if (told.signal.aborted) process.exit(code);
+      told.abort();
+      // A terminal sends Ctrl-C to the command too; SIGTERM comes to this process alone.
+      if (signal === "SIGTERM") for (const child of running) child.kill(signal);
+    });
+  }
+  return told.signal;
+}
 
 process.exitCode = await main(process.argv.slice(2), {
   out: (line) => process.stdout.write(line + "\n"),
@@ -40,5 +56,5 @@ process.exitCode = await main(process.argv.slice(2), {
   env: process.env,
   run,
   lines: () => createInterface({ input: process.stdin }),
-  stop: stop.signal,
+  stop,
 });

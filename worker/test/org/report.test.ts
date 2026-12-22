@@ -55,6 +55,17 @@ describe("report_needed", () => {
     expect(await inOrg(org, (db) => db.one("SELECT queue, needs, est_p90_h, tags_json FROM tasks WHERE id = ?", a ?? ""))).toEqual({ queue: "docs", needs: "docs", est_p90_h: 6, tags_json: '["#bug"]' });
   });
 
+  it("refuses an estimate or a window the wrong way round, and a related task there is not", async () => {
+    const org = newOrg();
+    const [from, until] = ["2027-01-02T00:00:00Z", "2027-01-01T23:00:00-02:00"];
+    for (const task of [{ est: { p50: 2, p90: 1 } }, { value_curve: { kind: "window", from: until, until: from } }] as const) {
+      expect(await call(org, "ana", "report_needed", { tasks: [{ title: "A" }, { title: "B", ...task }] })).toMatchObject({ ok: false, code: "validation_failed", value: { reason: "out_of_order", problems: [{ path: expect.stringMatching(/^tasks\[1\]\./) }] } });
+    }
+    expect(await call(org, "ana", "report_needed", { tasks: [{ title: "A", related_to: "tsk_01JFM3Z8Q4T5V6W7X8Y9ZABCDE" }] })).toMatchObject({ ok: false, code: "not_found", value: { reason: "unknown_task" } });
+    const [a = ""] = await report(org, [{ title: "A", est: { p50: 1, p90: 1 }, value_curve: { kind: "window", from, until } }]);
+    expect((await call(org, "ana", "report_needed", { tasks: [{ title: "B", related_to: a }] })).ok).toBe(true);
+  });
+
   it("refuses a cycle and unknown references", async () => {
     const org = newOrg();
     expect(await call(org, "ana", "report_needed", { tasks: [{ key: "a", title: "A", after: ["b"] }, { key: "b", title: "B", after: ["a"] }] })).toMatchObject({ ok: false, code: "conflict", kept: false });

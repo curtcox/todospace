@@ -51,6 +51,15 @@ describe("policies", () => {
     expect(got.map((g) => (g.outcome === "task" ? g.task.title : g.reason))).toEqual(["Unknown", "Blocked", "Small"]);
   });
 
+  it("are refused when a minimum is above its maximum, counting the defaults", async () => {
+    const org = newOrg();
+    for (const policy of [{ kind: "wip", per_worker: 5 }, { kind: "lease", min_s: 120, max_s: 60 }, { kind: "lease", backoff_max_s: 30 }] as const) {
+      expect(await run(org, "ana", "set_policy", policy), JSON.stringify(policy)).toMatchObject({ ok: false, error: { code: "validation_failed" } });
+    }
+    expect((await reply(org, "ana", "list_policies", {})).policies.map((p) => p.version)).toEqual([0, 0, 0]);
+    expect((await run(org, "ana", "set_policy", { kind: "wip", per_worker: 5, per_worker_max: 5 })).ok).toBe(true);
+  });
+
   it("are set by owners only, in numbers that can work", async () => {
     const org = newOrg();
     await withMembers(org, ["bot"]);

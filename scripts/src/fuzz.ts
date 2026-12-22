@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ASK_LIMITS, DISCOVERY_PATHS, LOCALDEV_SCHEME, createClient } from "@todospace/spec";
+import { ASK_LIMITS, DISCOVERY_PATHS, ERRORS, LOCALDEV_SCHEME, createClient, type OperationName } from "@todospace/spec";
 import { ROOT, run, startLocalWorker } from "./local-worker.ts";
 
 const requirements = join(ROOT, "scripts/fuzz/requirements.txt");
@@ -37,13 +37,22 @@ const PASSES = [
 ];
 
 /**
+ * Operations that refuse, with validation_failed, what their schemas can't rule out: a pair of
+ * values the wrong way round. The rest must take whatever their schema allows (Schemathesis's own
+ * list of statuses, without 422).
+ */
+const MAY_REFUSE = (["report_needed", "report_done", "set_policy"] satisfies OperationName[])
+  .map((op) => `[[operations]]\ninclude-operation-id = "${op}"\nchecks.positive_data_acceptance.expected-statuses = ["2xx", "3xx", "401", "403", "404", "409", "429", "5xx", "${String(ERRORS.validation_failed.status)}"]\n\n`)
+  .join("");
+
+/**
  * A pass's Schemathesis settings, written to .cache: every operation in an organization calls in
  * one the fuzz principal owns, or nearly all would be refused as not_a_member.
  */
 function configFile(organization: string, settings: string | null, n: number): string {
   const file = join(dirname(venv), `fuzz-${n}.toml`);
   const pinned = `[parameters]\n"path.organization" = ${JSON.stringify(organization)}\n\n`;
-  writeFileSync(file, pinned + (settings === null ? "" : readFileSync(settings, "utf8")));
+  writeFileSync(file, pinned + MAY_REFUSE + (settings === null ? "" : readFileSync(settings, "utf8")));
   return file;
 }
 

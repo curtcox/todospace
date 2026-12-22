@@ -50,6 +50,9 @@ export interface WorkerOptions {
   log?: WorkerLog;
 }
 
+/** What an ask waits to change: work that is ready, and that the worker can do. */
+const WAITED_FOR: readonly TryAgainReason[] = ["no_ready_work", "no_matching_capability"];
+
 /** Why a task comes back from a worker told to stop. */
 export const WORKER_STOPPED = "the worker was stopped";
 
@@ -220,8 +223,9 @@ export async function worker(o: WorkerOptions, work: Work): Promise<boolean> {
     }
     o.log?.nothingReady?.(given.reason);
     if (o.once) return true;
-    // Waiting for work already took wait_s; anything else, wait as told.
-    if (given.reason !== "no_ready_work" || ask.wait_s === 0) await sleep(given.retry_after_s * 1000, o.stop);
+    // Waiting for work it can do already took wait_s; anything else, wait as told.
+    const waited = ask.wait_s !== 0 && WAITED_FOR.includes(given.reason);
+    if (!waited) await sleep(given.retry_after_s * 1000, o.stop);
   }
   return true;
 }

@@ -1,7 +1,10 @@
 // The words of a text, for finding tasks (worker/src/org/search.ts) and noticing repeated ones.
 
+/** Text in one form, whichever way its characters were written: ² as 2, full-width letters as plain ones, accents joined on. */
+export const oneForm = (text: string): string => text.normalize("NFKC");
+
 /** Runs of letters, their marks, and digits, in lower case: what SQLite's unicode61 tokenizer indexes. */
-const wordsOf = (text: string): string[] => text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+const wordsOf = (text: string): string[] => oneForm(text).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
 /**
  * The FTS5 query for text a person typed: every word, or the start of one, in any order. Quoted,

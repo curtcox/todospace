@@ -17,6 +17,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Refuse two values when the first is more than the second. Times are given in ms. */
+export function requireInOrder([low, least]: readonly [path: string, value: number], [high, most]: readonly [path: string, value: number]): void {
+  if (least > most) throw new ApiError("validation_failed", `${low} must not be more than ${high}`, { reason: "out_of_order", problems: [{ path: low, message: `must not be more than ${high}` }] });
+}
+
 /** Any failure as a typed one: an unexpected one is logged, and told only as internal. */
 export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;

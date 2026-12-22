@@ -1,12 +1,13 @@
 // What tasks are found by besides their own columns: their words, in the full-text index, and
 // their tags. Written with the change each belongs to; read in search.ts and views.ts.
 import type { NewTaskInput } from "@todospace/spec";
+import { oneForm } from "../analysis/words.ts";
 import type { OrgDb } from "./db.ts";
 
-/** One text of a task: its title and body, or the notes one attempt ended with. */
+/** One text of a task: its title and body, or the notes one attempt ended with. Indexed in the form queries are put in. */
 function addText(db: OrgDb, task: string, text: { title?: string; body?: string; notes?: string }): void {
   db.run("INSERT INTO task_texts (task_id) VALUES (?)", task);
-  db.run("INSERT INTO task_search (rowid, title, body, notes) VALUES (last_insert_rowid(), ?, ?, ?)", text.title ?? "", text.body ?? "", text.notes ?? "");
+  db.run("INSERT INTO task_search (rowid, title, body, notes) VALUES (last_insert_rowid(), ?, ?, ?)", ...[text.title, text.body, text.notes].map((t = "") => oneForm(t)));
 }
 
 export function indexTask(db: OrgDb, id: string, { title, body = "", tags = [] }: { title: string; body?: string; tags?: readonly string[] }): void {

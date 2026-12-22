@@ -1,6 +1,6 @@
 // Work as plain text, read the same way by the website, the CLI and SDKs: comma lists, and the
-// parts of a decomposition one per line. Until Tasklines import (^tasklines-bridge), parts use
-// this small line format: an optional [key], the title, and "after:" with keys it waits for.
+// parts of a decomposition one per line. Parts use this
+// small line format: an optional [key], the title, and "after:" with keys it waits for.
 import type { NewTaskInput } from "./operations.ts";
 
 /** "ts, Docs ,, gpu" → ["ts", "Docs", "gpu"]. */

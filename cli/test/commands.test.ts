@@ -29,7 +29,7 @@ function server(route: Route) {
 async function cli(args: string[], fetch: typeof globalThis.fetch, extra: { run?: Runner; env?: Record<string, string>; stop?: AbortSignal } = {}) {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(args, { out: (l) => out.push(l), err: (l) => err.push(l), env: { TODOSPACE_URL: "https://todospace.test", TODOSPACE_AS: "ana", TODOSPACE_ORG: ORG, ...extra.env }, fetch, ...(extra.run ? { run: extra.run } : {}), ...(extra.stop ? { stop: extra.stop } : {}) });
+  const code = await main(args, { out: (l) => out.push(l), err: (l) => err.push(l), env: { TODOSPACE_URL: "https://todospace.test", TODOSPACE_AS: "ana", TODOSPACE_ORG: ORG, ...extra.env }, fetch, ...(extra.run ? { run: extra.run } : {}), ...(extra.stop ? { stop: () => extra.stop! } : {}) });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -56,6 +56,8 @@ describe("operation commands", () => {
     expect(sent[0]?.body).toEqual({ tasks: [{ title: "Write it" }] });
     expect((await cli(["done", "--lease", "ls_1", "--fence", "2", "--dry-run"], fetch)).code).toBe(0);
     expect(sent[1]).toMatchObject({ path: `/v1/organizations/${ORG}/leases/ls_1/report?dry_run=true`, body: { outcome: "done", fence: 2 } });
+    expect((await cli(["done", "--lease", "ls_1", "--fence", "2", "--dry-run=false"], fetch)).code).toBe(0);
+    expect(sent[2]?.path).toBe(`/v1/organizations/${ORG}/leases/ls_1/report`);
   });
 
   it("refuse bad flags before calling, and say what the server refused", async () => {
@@ -63,6 +65,8 @@ describe("operation commands", () => {
     expect(await cli(["tasks", "--nope", "1"], fetch)).toMatchObject({ code: 2, err: "list_tasks has no --nope: see todospace help list_tasks" });
     expect(await cli(["tasks", "--constructor", "1"], fetch)).toMatchObject({ code: 2, err: expect.stringContaining("has no --constructor") });
     expect(await cli(["tasks", "--limit", "many"], fetch)).toMatchObject({ code: 2, err: expect.stringContaining("limit must be") });
+    expect(await cli(["tasks", "--json", "open"], fetch)).toMatchObject({ code: 2, err: "--json takes no value, not open" });
+    for (const flag of ["--idempotency-key", "--input", "--as", "--url"]) expect(await cli(["report", "--tasks", '[{"title":"T"}]', flag], fetch)).toMatchObject({ code: 2, err: `${flag} needs a value` });
     expect(sent).toHaveLength(0);
     expect(await cli(["tasks"], fetch)).toMatchObject({ code: 1, err: "not_a_member: local:ana is not a member" });
     expect(await cli(["tasks"], fetch, { env: { TODOSPACE_URL: "" } })).toMatchObject({ code: 2, err: expect.stringContaining("TODOSPACE_URL") });

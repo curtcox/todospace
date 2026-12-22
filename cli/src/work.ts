@@ -1,11 +1,11 @@
 // `todospace work -- <command>` (PLAN §8.4): the work loop (spec/src/worker.ts) for scripts and
 // agents. It does each task by running the command, with the task in its environment and on its
 // stdin, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
-// command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
+// command printed, or failed. Stopped (Ctrl-C, or SIGTERM), it asks for no more, and gives back a task it
 // was stopped in the middle of rather than failing it.
 import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORKER_STOPPED, WORK_EXIT, explain, list, parts, validate, worker, type FailureClass, type InputOf, type OperationName, type Outcome, type TodospaceClient, type Work, type WorkerLog } from "@todospace/spec";
 import { CONNECTION_FLAGS, CONNECTION_USAGE, ENV, commandOperation, connect, definedIn, refusal, requireValid } from "./call.ts";
-import { flagName, parseFlags } from "./flags.ts";
+import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
 
 /** What the command learns of its task, beside the JSON on its stdin. */
@@ -36,7 +36,7 @@ export function outcomeOf(code: number | null, stdout: string): Outcome {
 }
 
 /** Do a task by running the command. */
-const running = (command: readonly string[], run: Runner, io: Io): Work => async (task, signal) => {
+const running = (command: readonly string[], run: Runner, io: Io, stop: AbortSignal | undefined): Work => async (task, signal) => {
   const json = JSON.stringify(task);
   const env = { ...definedIn(io.env ?? {}), [TASK_ENV.task]: json, [TASK_ENV.id]: task.id, [TASK_ENV.title]: task.title };
   let result: Awaited<ReturnType<Runner>>;
@@ -48,7 +48,7 @@ const running = (command: readonly string[], run: Runner, io: Io): Work => async
     return { give_back: "the worker could not run its command", stop: true };
   }
   const outcome = outcomeOf(result.code, result.stdout);
-  return io.stop?.aborted && outcome.outcome === "failed" ? { give_back: WORKER_STOPPED } : outcome;
+  return stop?.aborted && outcome.outcome === "failed" ? { give_back: WORKER_STOPPED } : outcome;
 };
 
 const CALLS: Partial<Record<OperationName, string>> = { ask_for_work: "ask", report_done: "report" };
@@ -79,28 +79,28 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
   }
   const run = io.run;
   if (!run) throw new Error("this CLI cannot run commands");
-  const capabilities = flags.get("capabilities");
-  const queues = flags.get(QUEUES_FIELD);
-  const wait = flags.get(WAIT_FIELD) ?? String(ASK_LIMITS.max_wait_s);
-  const ask: InputOf<"ask_for_work"> = {
-    organization,
-    wait_s: Number(wait === true ? NaN : wait),
-    ...(typeof capabilities === "string" ? { status: { capabilities: list(capabilities) } } : {}),
-    ...(typeof queues === "string" ? { queues: list(queues) } : {}),
-  };
+  let how: Omit<InputOf<"ask_for_work">, "organization">;
+  let once: boolean;
   let client: TodospaceClient;
   try {
-    for (const f of ["capabilities", QUEUES_FIELD]) if (flags.get(f) === true) throw new Error(`--${f} needs a value`);
+    const capabilities = textFlag(flags, "capabilities");
+    const queues = textFlag(flags, QUEUES_FIELD);
+    how = {
+      wait_s: Number(textFlag(flags, WAIT_FIELD) ?? ASK_LIMITS.max_wait_s),
+      ...(capabilities === undefined ? {} : { status: { capabilities: list(capabilities) } }),
+      ...(queues === undefined ? {} : { queues: list(queues) }),
+    };
+    once = bareFlag(flags, "once");
     const asking = commandOperation("ask_for_work" satisfies OperationName);
-    if (asking) requireValid(asking.op, validate(asking.op.input, ask).problems);
+    if (asking) requireValid(asking.op, validate(asking.op.input, { organization, ...how }).problems);
     client = connect(flags, io);
   } catch (e) {
     io.err(e instanceof Error ? e.message : String(e));
     return 2;
   }
-  const { organization: _named, ...how } = ask;
+  const stop = io.stop?.();
   try {
-    return (await worker({ client, organization, ask: how, once: flags.has("once"), log: logTo(io), ...(io.stop ? { stop: io.stop } : {}) }, running(command, run, io))) ? 0 : 1;
+    return (await worker({ client, organization, ask: how, once, log: logTo(io), ...(stop ? { stop } : {}) }, running(command, run, io, stop))) ? 0 : 1;
   } catch (e) {
     io.err(`ask: ${refusal(e)}`);
     return 1;

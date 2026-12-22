@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { IDEMPOTENCY_HEADER, createClient } from "../src/index.ts";
 
-type Answer = "dropped" | number;
+type Answer = "dropped" | "cut short" | number;
 
 /** A client whose server gives these answers in turn (the last one from then on), and the keys it was sent. */
 function client(...answers: Answer[]) {
@@ -14,6 +14,11 @@ function client(...answers: Answer[]) {
       keys.push(new Headers(init?.headers).get(IDEMPOTENCY_HEADER));
       const a = answers[Math.min(keys.length, answers.length) - 1] ?? 200;
       if (a === "dropped") throw new TypeError("fetch failed");
+      if (a === "cut short") {
+        let sent = false;
+        const part = () => (sent ? Promise.reject(new TypeError("terminated")) : ((sent = true), Promise.resolve(new TextEncoder().encode('{"ok":'))));
+        return new Response(new ReadableStream({ pull: async (c) => part().then((p) => c.enqueue(p), (e: unknown) => c.error(e)) }), { headers: { "content-type": "application/json" } });
+      }
       const body = a === 200 ? { ok: true } : { error: { code: a === 503 ? "unavailable" : "conflict", message: "no" } };
       return new Response(JSON.stringify(body), { status: a, headers: { "content-type": "application/json" } });
     },
@@ -32,6 +37,13 @@ describe("the client", () => {
     expect(keys[3]).not.toBe(keys[0]);
     await c.call("create_organization", { name: "Acme" }, { idempotencyKey: "mine" });
     expect(keys[4]).toBe("mine");
+  });
+
+  it("asks again when an answer breaks off, with the same key", async () => {
+    const { c, keys } = client("cut short", 200);
+    expect(await c.call("create_organization", { name: "Acme" })).toEqual({ ok: true });
+    expect(keys).toEqual([keys[0], keys[0]]);
+    await expect(client("cut short").c.call("whoami", {})).rejects.toThrow("terminated");
   });
 
   it("gives up after its retries, with the last failure", async () => {
