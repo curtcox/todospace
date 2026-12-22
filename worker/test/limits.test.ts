@@ -1,8 +1,8 @@
 // How much one caller or organization may do (worker/src/limits.ts and the organization's object).
-import { createExecutionContext, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { createExecutionContext, env, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it, vi } from "vitest";
 import { ENVIRONMENTS } from "@todospace/spec";
-import { HELD_PER_CALLER } from "../src/durable/organization.ts";
+import { HELD_PER_CALLER, type OrgDO } from "../src/durable/organization.ts";
 import { createOrganization, invite } from "../src/directory.ts";
 import type { Env } from "../src/env.ts";
 import { plainWrite } from "../src/idempotency.ts";
@@ -108,5 +108,32 @@ describe("one organization", () => {
     expect(await stubOf(org).changes("bot", at, 1000)).toBeNull();
     expect(await stubOf(org).changes("other", at, 0)).toBe(at);
     expect(await Promise.all(watching)).not.toContain(null);
+  });
+
+  it("wakes those watching for a change only for one", async () => {
+    const org = newOrg();
+    await reply(org, "ana", "report_needed", { tasks: [{ title: "T" }] });
+    const got = await reply(org, "bot", "ask_for_work", {});
+    if (got.outcome !== "task") throw new Error("expected a task");
+    const at = (await stubOf(org).changes("mia", 0, 0)) ?? 0;
+    const woken = await runInDurableObject(stubOf(org), async (o: OrgDO) => {
+      const call = { org, actor: "bot", credential: null, queues: null, now: Date.now() };
+      const looks = vi.spyOn(o as unknown as { latestChange: () => number }, "latestChange");
+      const change = o.changes("mia", at, 5000);
+      const after = async (what: () => Promise<unknown>) => {
+        looks.mockClear();
+        await what();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return looks.mock.calls.length;
+      };
+      const lease = { organization: org, lease: got.lease.id, fence: got.lease.fence };
+      const heartbeat = await after(() => o.run("heartbeat", call, lease, false));
+      const read = await after(() => o.run("list_tasks", call, { organization: org }, false));
+      const dryRun = await after(() => o.run("report_needed", call, { organization: org, tasks: [{ title: "U" }] }, true));
+      const real = await after(() => o.run("release", call, lease, false));
+      return { heartbeat, read, dryRun, real, at: await change };
+    });
+    expect(woken).toMatchObject({ heartbeat: 0, read: 0, dryRun: 0, real: 1 });
+    expect(woken.at).toBeGreaterThan(at);
   });
 });

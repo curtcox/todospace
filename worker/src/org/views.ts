@@ -1,12 +1,12 @@
 // How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
 // operation that returns one, and the reads behind the worker console and the manager view.
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type EventType, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { allowsQueue } from "../analysis/queues.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
-import type { OrgCall, OrgDb } from "./db.ts";
+import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
@@ -147,5 +147,5 @@ export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
   };
 }
 
-/** The last event that changed more than a lease's time: 0 before the first. */
-export const lastChange = (db: OrgDb): number => db.one<{ seq: number }>("SELECT seq FROM events WHERE type <> ? ORDER BY seq DESC LIMIT 1", "lease.extended" satisfies EventType)?.seq ?? 0;
+/** The last event but for heartbeats: 0 before the first. It reads back past every heartbeat since. */
+export const lastChange = (db: OrgDb): number => db.one<{ seq: number }>("SELECT seq FROM events WHERE type <> ? ORDER BY seq DESC LIMIT 1", HEARTBEAT)?.seq ?? 0;

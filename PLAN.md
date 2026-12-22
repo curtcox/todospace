@@ -348,8 +348,8 @@ cronly is used where its visibility is the point.
 
 All indexes are in the organization DO's SQLite, maintained in the same transaction as the write:
 
-- `tasks_order`: ready tasks keyed by **capability signature** (sorted `needs`) and score, so
-  `ask_for_work` is a few index probes over the signatures the worker covers, not a scan.
+- `tasks_order`: ready tasks keyed by queue, **capability signature** (sorted `needs`) and score, so
+  `ask_for_work` is a few index probes over the queues and signatures the worker covers, not a scan.
 - `by_state`, `by_queue`, `by_parent`, `by_worker` (leases), `by_due`, `by_tag`,
   `by_reporter`, `by_external_ref`.
 - **FTS5** over title, body and notes, for search and first-pass duplicate detection.

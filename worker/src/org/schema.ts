@@ -193,6 +193,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
   ALTER TABLE tasks ADD COLUMN external_id TEXT;
   CREATE UNIQUE INDEX tasks_external ON tasks (external_source, external_id) WHERE external_source IS NOT NULL;
   `,
+  `
+  -- The order of ready tasks, by queue first: an ask for some queues reads nothing of the others.
+  DROP INDEX tasks_order;
+  CREATE INDEX tasks_order ON tasks (queue, needs, score_key DESC, created_at, id) WHERE state = 'open' AND unmet = 0;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

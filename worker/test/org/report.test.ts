@@ -113,6 +113,21 @@ describe("report_done", () => {
     expect((await lease(org, "bot")).task).toBe(u);
   });
 
+  it("decomposed: a part that is refused is named as the caller gave it", async () => {
+    const org = newOrg();
+    await report(org, [{ title: "Big" }]);
+    const l = await lease(org, "bot");
+    const split = (part: { title: string; est?: { p50: number; p90: number }; after?: string[]; external?: { source: string; id: string } }) =>
+      run(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "decomposed", parts: [{ title: "Fine", external: { source: "s", id: "1" } }, part] });
+    const refused = async (part: Parameters<typeof split>[0]) => {
+      const r = await split(part);
+      return r.ok ? "" : r.error.message;
+    };
+    expect(await refused({ title: "P", est: { p50: 5, p90: 1 } })).toContain("parts[1].est.p50");
+    expect(await refused({ title: "P", after: ["nope"] })).toContain("parts[1].after");
+    expect(await refused({ title: "P", external: { source: "s", id: "1" } })).toContain("parts[1].external");
+  });
+
   it("decomposed: parts inherit, the first can be kept, and the task rolls up when they finish", async () => {
     const org = newOrg();
     const [t = ""] = await report(org, [{ title: "Big", queue: "build", needs: ["ts"], importance: 4 }]);

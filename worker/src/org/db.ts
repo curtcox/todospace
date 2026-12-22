@@ -45,6 +45,9 @@ const READIES: Record<EventType, boolean> = {
   "policy.set": true,
 };
 
+/** The event that says only that a lease goes on. They come all day, and change nothing anyone watches for. */
+export const HEARTBEAT = "lease.extended" satisfies EventType;
+
 /** New tasks an organization takes in a minute. */
 export const TASKS_A_MINUTE = 2000;
 
@@ -53,7 +56,7 @@ type Row = Record<string, SqlStorageValue>;
 export class OrgDb {
   private readonly sql: SqlStorage;
   /** What the transaction under way has done, which counts only once it is kept. */
-  private pending = { readied: false, tasks: 0 };
+  private pending = { changed: false, readied: false, tasks: 0 };
   private burst = { minute: 0, tasks: 0 };
   private readonly tasksAMinute: number;
   constructor(sql: SqlStorage, tasksAMinute: number = TASKS_A_MINUTE) {
@@ -92,14 +95,15 @@ export class OrgDb {
   /** Append to the event log (PLAN §2.1). */
   event(call: OrgCall, type: EventType, subject: string | null, data: Record<string, unknown> = {}): void {
     this.run("INSERT INTO events (at, actor, credential, type, subject, data_json) VALUES (?, ?, ?, ?, ?, ?)", call.now, call.actor, call.credential, type, subject, JSON.stringify(data));
+    if (type !== HEARTBEAT) this.pending.changed = true;
     if (READIES[type]) this.pending.readied = true;
   }
 
-  /** The transaction is over: count what it did if it was kept. Answers whether it may have made work ready. */
-  settle(kept: boolean): boolean {
-    const { readied, tasks } = this.pending;
-    this.pending = { readied: false, tasks: 0 };
+  /** The transaction is over: count what it did if it was kept. Answers whether it changed anything but how long a lease lasts, and may have made work ready. */
+  settle(kept: boolean): { changed: boolean; readied: boolean } {
+    const { changed, readied, tasks } = this.pending;
+    this.pending = { changed: false, readied: false, tasks: 0 };
     if (kept) this.burst.tasks += tasks;
-    return kept && readied;
+    return { changed: kept && changed, readied: kept && readied };
   }
 }

@@ -244,6 +244,18 @@ From a fifth review on 2026-12-22, after ^scoring, ^search, ^workers and ^audit-
   Found while running fuzz beside conformance: each built the website into worker/public, which the other's wrangler dev was watching, so it started again and answered the call it was on with 503, and the fuzz run failed.
   Done: scripts/src/local-worker.ts builds the site beside each server's own state and serves it from there, so neither another run nor `pnpm dev` is disturbed. Checked by running e2e, conformance and fuzz side by side in one checkout.
 
+From a sixth review on 2026-12-22, after ^tasklines-import:
+
+- [x] An ask for some queues reads nothing of the others ^queue-order who:claude needs:ts,tests after:order,queue-grants done:2026-12-22
+  Ready tasks are indexed by what they need and not by queue, so a worker limited to a queue with nothing ready reads every ready task in the others, on each ask and each time a held one is woken: 1009 rows with 1000 ready.
+  Done: tasks_order begins with the queue, and the choice of work goes through groups (queue and capability signature), passing over other queues' whole. The same vectors hold. Tested in worker/test/org/order.test.ts by rows read. An ask now probes once or twice for each queue and signature with ready work, rather than for each signature. Tasks passed over for max_effort_h or not_before are still read one by one.
+- [x] Watching an organization costs nothing until it changes ^quiet-watch who:claude needs:ts,tests after:mcp done:2026-12-22
+  Every call to an organization, reads and heartbeats too, wakes every subscriptions/listen stream there, and each then reads back through the heartbeats since the last change.
+  Done: OrgDb.settle says whether a kept transaction changed anything but how long a lease lasts, and only then are streams woken. The object remembers the latest change, so it is looked up once. Tested in worker/test/limits.test.ts, which fails with streams woken as before.
+- [x] What is wrong with a part is said of the part ^part-fields who:claude needs:ts,tests after:sound-values done:2026-12-22
+  A refused decomposition names tasks[1].est.p50, a field report_done does not have, and a part's parent is accepted and ignored.
+  Done: refusals name parts[1], and a part has no parent field, since the task it is split from is its parent. Tested in worker/test/org/report.test.ts and spec/test/operations.test.ts.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21

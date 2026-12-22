@@ -1,6 +1,6 @@
 // The stored order of ready tasks: what an ask reads is what working out every score afresh gives.
 import { describe, expect, it } from "vitest";
-import type { NewTaskInput } from "@todospace/spec";
+import type { InputOf, NewTaskInput } from "@todospace/spec";
 import { OrgDb } from "../../src/org/db.ts";
 import { readyTasks, scoreNow } from "../../src/org/order.ts";
 import { askForWork } from "../../src/org/work.ts";
@@ -10,13 +10,13 @@ const DAY_MS = 24 * 3_600_000;
 const iso = (at: number) => new Date(at).toISOString();
 const report = async (org: string, tasks: NewTaskInput[]) => (await reply(org, "ana", "report_needed", { tasks })).created.map((c) => c.id);
 
-/** Each signature's tasks as an ask would read them, and by their scores worked out now. */
+/** Each group's tasks as an ask would read them, and by their scores worked out now. */
 const orders = (db: OrgDb, now: number) => {
   const ready = readyTasks(db, now);
-  return ready.signatures().map((needs) => {
-    const stored = [...ready.bestFirst(needs)];
+  return ready.groups().map((group) => {
+    const stored = [...ready.bestFirst(group)];
     const fresh = stored.map((c) => ({ ...c, score_key: scoreNow(db, c.id, now).key })).sort((a, b) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
-    return { needs, stored, fresh };
+    return { ...group, stored, fresh };
   });
 };
 
@@ -57,33 +57,43 @@ describe("the stored order", () => {
     expect(next).toMatchObject({ task: { title: "First", why: "first of the ready tasks you can do: importance 3, 2 waiting for it, no estimate" } });
   });
 
+  /** An ask's answer, and the rows it read, with that many tasks ready and all of them scored. */
+  const costs = async (ready: number, body: Omit<InputOf<"ask_for_work">, "organization">) => {
+    const org = newOrg();
+    const work = Array.from({ length: ready }, (_, i): NewTaskInput => ({ title: "T", queue: i % 4 < 2 ? "big" : "vast", needs: i % 2 ? ["ts"] : [] }));
+    for (let i = 0; i < ready; i += 100) await report(org, work.slice(i, i + 100));
+    return inOrg(org, (_db, call, state) => {
+      const cursors: { rowsRead: number }[] = [];
+      const counting = new OrgDb({
+        exec: (query: string, ...args: SqlStorageValue[]) => {
+          const cursor = state.storage.sql.exec(query, ...args);
+          cursors.push(cursor);
+          return cursor;
+        },
+      } as unknown as SqlStorage);
+      const ask = (actor: string) => {
+        cursors.length = 0;
+        const answer = askForWork(counting, { ...call, actor }, { organization: org, ...body });
+        return { outcome: answer.outcome, rows: cursors.reduce((n, c) => n + c.rowsRead, 0) };
+      };
+      return { first: ask("a"), next: ask("b") };
+    });
+  };
+
   it("costs an ask no more rows however many tasks are ready", async () => {
-    const read = async (ready: number) => {
-      const org = newOrg();
-      const work = Array.from({ length: ready }, (_, i): NewTaskInput => ({ title: "T", needs: i % 2 ? ["ts"] : [] }));
-      for (let i = 0; i < ready; i += 100) await report(org, work.slice(i, i + 100));
-      return inOrg(org, (_db, call, state) => {
-        const cursors: { rowsRead: number }[] = [];
-        const counting = new OrgDb({
-          exec: (query: string, ...args: SqlStorageValue[]) => {
-            const cursor = state.storage.sql.exec(query, ...args);
-            cursors.push(cursor);
-            return cursor;
-          },
-        } as unknown as SqlStorage);
-        const ask = (actor: string) => {
-          cursors.length = 0;
-          expect(askForWork(counting, { ...call, actor }, { organization: org, status: { capabilities: ["ts"] } }).outcome).toBe("task");
-          return cursors.reduce((n, c) => n + c.rowsRead, 0);
-        };
-        return { first: ask("a"), next: ask("b") };
-      });
-    };
-    const [few, many] = [await read(100), await read(1000)];
-    expect(many.next).toBeLessThanOrEqual(few.next + 5);
-    expect(many.next).toBeLessThan(60);
+    const [few, many] = await Promise.all([costs(100, { status: { capabilities: ["ts"] } }), costs(1000, { status: { capabilities: ["ts"] } })]);
+    expect(many.next.outcome).toBe("task");
+    expect(many.next.rows).toBeLessThanOrEqual(few.next.rows + 5);
+    expect(many.next.rows).toBeLessThan(60);
     // The first ask scores each new task, once.
-    expect(many.first).toBeLessThan(1000 * 10);
+    expect(many.first.rows).toBeLessThan(1000 * 10);
+  });
+
+  it("costs an ask nothing for the tasks in queues it does not ask for", async () => {
+    const [few, many] = await Promise.all([costs(100, { queues: ["small"], status: { capabilities: ["ts"] } }), costs(1000, { queues: ["small"], status: { capabilities: ["ts"] } })]);
+    expect(many.next.outcome).toBe("try_again_later");
+    expect(many.next.rows).toBeLessThanOrEqual(few.next.rows + 5);
+    expect(many.next.rows).toBeLessThan(60);
   });
 
   it("is what ask_for_work follows", async () => {

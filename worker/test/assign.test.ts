@@ -2,12 +2,13 @@
 // (spec/vectors/assign.json).
 import { describe, expect, it } from "vitest";
 import vectors from "@todospace/spec/vectors/assign.json" with { type: "json" };
-import { chooseWork, type Candidate, type ReadyTasks } from "../src/analysis/assign.ts";
+import { chooseWork, type Candidate, type Group, type ReadyTasks } from "../src/analysis/assign.ts";
 
 /** Tasks in order, as the organization's index gives them. */
-function inOrder(tasks: readonly (Candidate & { needs: string })[]): ReadyTasks {
+function inOrder(tasks: readonly (Candidate & Group)[]): ReadyTasks {
   const sorted = [...tasks].sort((a, b) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
-  return { signatures: () => [...new Set(tasks.map((t) => t.needs))], bestFirst: (needs) => sorted.filter((t) => t.needs === needs) };
+  const groups = new Map(tasks.map(({ queue, needs }) => [`${queue} ${needs}`, { queue, needs }]));
+  return { groups: () => [...groups.values()], bestFirst: (g) => sorted.filter((t) => t.queue === g.queue && t.needs === g.needs) };
 }
 
 describe("assignment vectors", () => {

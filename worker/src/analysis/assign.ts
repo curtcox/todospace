@@ -7,7 +7,6 @@ import { allowsQueue } from "./queues.ts";
 /** An open task with every prerequisite met; not_before may still be in the future. A type, not an interface, so OrgDb reads it as a row. */
 export type Candidate = {
   id: string;
-  queue: string;
   /** Its place in the order: higher goes first. */
   score_key: number;
   created_at: number;
@@ -15,12 +14,19 @@ export type Candidate = {
   not_before: number | null;
 };
 
+/** Tasks alike in who may be given them. */
+export type Group = {
+  queue: string;
+  /** Their capability signature. */
+  needs: string;
+};
+
 /** The open tasks with every prerequisite met. */
 export interface ReadyTasks {
-  /** Each capability signature some of them have, once. */
-  signatures: () => readonly string[];
-  /** Those with one signature, the best first. */
-  bestFirst: (needs: string) => Iterable<Candidate>;
+  /** Each group some of them are in, once. */
+  groups: () => readonly Group[];
+  /** Those in one group, the best first. */
+  bestFirst: (group: Group) => Iterable<Candidate>;
 }
 
 /** A lease the worker already holds. */
@@ -59,12 +65,12 @@ export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks): 
   }
 
   const offered = new Set(ask.offered.map((n) => n.trim().toLowerCase()));
-  const able = (needs: string) => capabilitiesOf(needs).every((n) => offered.has(n));
-  const fits = (c: Candidate) => allowsQueue(ask.queues ?? null, c.queue) && (ask.max_effort_h === undefined || c.est_p50_h === null || c.est_p50_h <= ask.max_effort_h);
-  /** The best with a signature that is ready, and when the first of the others read on the way will be. */
-  const look = (needs: string) => {
+  const able = ({ needs }: Group) => capabilitiesOf(needs).every((n) => offered.has(n));
+  const fits = (c: Candidate) => ask.max_effort_h === undefined || c.est_p50_h === null || c.est_p50_h <= ask.max_effort_h;
+  /** The best in a group that is ready, and when the first of the others read on the way will be. */
+  const look = (group: Group) => {
     let soonest = Infinity;
-    for (const c of tasks.bestFirst(needs)) {
+    for (const c of tasks.bestFirst(group)) {
       if (!fits(c)) continue;
       if (c.not_before === null || c.not_before <= ask.now) return { ready: [c], soonest };
       soonest = Math.min(soonest, c.not_before);
@@ -72,13 +78,14 @@ export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks): 
     return { ready: [], soonest };
   };
 
-  const signatures = tasks.signatures();
-  const looks = signatures.filter(able).map(look);
+  // A group in another queue is passed over whole, however many tasks it has.
+  const groups = tasks.groups().filter((g) => allowsQueue(ask.queues ?? null, g.queue));
+  const looks = groups.filter(able).map(look);
   const best = looks.flatMap((l) => l.ready).sort(byBest)[0];
   if (best !== undefined) return { kind: "lease", task: best.id };
   // Ask again when the next task this worker could do becomes ready, if that is sooner than the default.
   const soonest = Math.min(...looks.map((l) => l.soonest));
   const retry_after_s = Math.max(1, Math.min(ASK_LIMITS.retry_after_s, Math.ceil((soonest - ask.now) / 1000)));
-  const reason: TryAgainReason = signatures.some((s) => !able(s) && look(s).ready.length > 0) ? "no_matching_capability" : "no_ready_work";
+  const reason: TryAgainReason = groups.some((g) => !able(g) && look(g).ready.length > 0) ? "no_matching_capability" : "no_ready_work";
   return { kind: "wait", reason, retry_after_s };
 }

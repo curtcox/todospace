@@ -191,3 +191,13 @@ describe("OpenAPI", () => {
     expect(names(sample)).not.toContain("Idempotency-Key");
   });
 });
+
+describe("the parts of a decomposed task", () => {
+  it("name no parent, which is the task they are split from", () => {
+    const report = OPERATIONS.find((o) => o.name === "report_done")!;
+    const problems = (part: Record<string, unknown>) =>
+      validate(report.input, { organization: "org_a", lease: "ls_a", fence: 1, outcome: "decomposed", parts: [{ title: "P", ...part }] }).problems.map((p) => p.path);
+    expect(problems({ parent: "tsk_other" })).toEqual(["parts[0].parent"]);
+    expect(problems({ after: ["tsk_other"], keeps_urgency: true })).toEqual([]);
+  });
+});

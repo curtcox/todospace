@@ -48,6 +48,8 @@ export class OrgDO extends DurableObject<OrgEnv> {
   private readonly polls = new Set<LongPoll>();
   /** Calls to changes() waiting for one. */
   private readonly watchers = new Map<() => void, string>();
+  /** The latest change, once someone has asked for it; null when there may have been one since. */
+  private latest: number | null = null;
 
   /**
    * Run one operation. An answer that may wait is held until a change, its recheck time or its
@@ -73,7 +75,7 @@ export class OrgDO extends DurableObject<OrgEnv> {
     return reply;
   }
 
-  /** One transaction on the tables. If it is kept, asks it may have readied work for look again. */
+  /** One transaction on the tables. If it is kept, asks it may have readied work for look again, and those watching hear of a change. */
   private transact<T>(change: () => T): T {
     let kept = false;
     try {
@@ -81,8 +83,9 @@ export class OrgDO extends DurableObject<OrgEnv> {
       kept = true;
       return result;
     } finally {
-      if (this.db.settle(kept)) this.wakePolls();
-      this.wakeWatchers();
+      const { changed, readied } = this.db.settle(kept);
+      if (readied) this.wakePolls();
+      if (changed) this.wakeWatchers();
     }
   }
 
@@ -109,7 +112,7 @@ export class OrgDO extends DurableObject<OrgEnv> {
     if ([...this.watchers.values()].filter((w) => w === caller).length >= HELD_PER_CALLER) return null;
     const until = Date.now() + wait_ms;
     for (;;) {
-      const at = lastChange(this.db);
+      const at = this.latestChange();
       const left = until - Date.now();
       if (at > since || left <= 0) return at;
       await new Promise<void>((resolve) => {
@@ -140,8 +143,13 @@ export class OrgDO extends DurableObject<OrgEnv> {
     await this.schedule();
   }
 
-  /** Watchers look for a change. One costs them a single read, so a call that made none may wake them. */
+  private latestChange(): number {
+    return (this.latest ??= lastChange(this.db));
+  }
+
+  /** There is a change for watchers to look for. */
   private wakeWatchers(): void {
+    this.latest = null;
     for (const wake of this.watchers.keys()) wake();
   }
 

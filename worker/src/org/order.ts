@@ -2,7 +2,7 @@
 // and when it must be worked out again (rescore_at: 0 for now, null for never). Whatever changes a
 // key marks its task; an ask first works out those that are marked or due, then reads in order.
 import { DEFAULT_VALUE_CURVE, VALUE_CURVE_KINDS, isRecord, parseJson, type TaskState } from "@todospace/spec";
-import { byBest, type Candidate, type ReadyTasks } from "../analysis/assign.ts";
+import { byBest, type Candidate, type Group, type ReadyTasks } from "../analysis/assign.ts";
 import { scoreOf, type Score, type Scored } from "../analysis/score.ts";
 import type { OrgDb } from "./db.ts";
 import { scoringPolicy } from "./policies.ts";
@@ -88,22 +88,20 @@ function rescore(db: OrgDb, now: number): void {
 export function readyTasks(db: OrgDb, now: number): ReadyTasks {
   rescore(db, now);
   return {
-    // One probe for each signature, however many tasks have it.
-    signatures: () =>
-      db
-        .all<{ needs: string }>(
-          `WITH RECURSIVE s (needs) AS (
-             SELECT (SELECT needs FROM tasks INDEXED BY tasks_order WHERE ${READY} AND needs >= '' ORDER BY needs LIMIT 1)
-             UNION ALL
-             SELECT (SELECT needs FROM tasks INDEXED BY tasks_order WHERE ${READY} AND needs > s.needs ORDER BY needs LIMIT 1) FROM s WHERE s.needs IS NOT NULL
-           )
-           SELECT needs FROM s WHERE needs IS NOT NULL`,
-        )
-        .map((r) => r.needs),
-    bestFirst: (needs) =>
+    // Two probes for each group at most, however many tasks are in it. (One for "(queue, needs) >"
+    // would read all of the queue: SQLite seeks by the first column only.) No queue's name is empty.
+    groups: () => {
+      const first = (where: string, ...args: string[]) => db.one<Group>(`SELECT queue, needs FROM tasks INDEXED BY tasks_order WHERE ${READY} AND ${where} ORDER BY queue, needs LIMIT 1`, ...args);
+      const after = ({ queue, needs }: Group) => first("queue = ? AND needs > ?", queue, needs) ?? first("queue > ?", queue);
+      const found: Group[] = [];
+      for (let g = first("queue > ?", ""); g !== undefined; g = after(g)) found.push(g);
+      return found;
+    },
+    bestFirst: ({ queue, needs }) =>
       db.each<Candidate>(
-        `SELECT id, queue, score_key, created_at, est_p50_h, not_before FROM tasks INDEXED BY tasks_order
-         WHERE ${READY} AND needs = ? ORDER BY score_key DESC, created_at, id`,
+        `SELECT id, score_key, created_at, est_p50_h, not_before FROM tasks INDEXED BY tasks_order
+         WHERE ${READY} AND queue = ? AND needs = ? ORDER BY score_key DESC, created_at, id`,
+        queue,
         needs,
       ),
   };
@@ -112,9 +110,9 @@ export function readyTasks(db: OrgDb, now: number): ReadyTasks {
 /** The ids of the first tasks that can be given out now, whatever they need, in order. */
 export function firstReady(db: OrgDb, now: number, limit: number): string[] {
   const ready = readyTasks(db, now);
-  const best = ready.signatures().flatMap((needs) => {
+  const best = ready.groups().flatMap((group) => {
     const mine: Candidate[] = [];
-    for (const c of ready.bestFirst(needs)) {
+    for (const c of ready.bestFirst(group)) {
       if (c.not_before === null || c.not_before <= now) mine.push(c);
       if (mine.length === limit) break;
     }

@@ -125,9 +125,11 @@ const NEW_TASK_FIELDS = {
 export const NEW_TASK = s.obj(NEW_TASK_FIELDS);
 export type NewTaskInput = Infer<typeof NEW_TASK>;
 
+/** A part has a parent: the task it is split from. */
+const { "parent?": _parent, ...PART_FIELDS } = NEW_TASK_FIELDS;
 /** A part of a decomposed task, in report_done. Whether it is as urgent as the task is for whoever splits it to say. */
 const PART = s.obj({
-  ...NEW_TASK_FIELDS,
+  ...PART_FIELDS,
   "keeps_urgency?": s.bool({ description: "It must be done by the task's deadline, or is as urgent in the way the task's value_curve says. Without it, or a value_curve of its own, the part can wait" }),
 });
 export type PartInput = Infer<typeof PART>;
