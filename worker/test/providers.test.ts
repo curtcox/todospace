@@ -94,8 +94,13 @@ describe("dev routes", () => {
 
 describe("outbound HTTP", () => {
   it("knows private hosts", () => {
-    for (const h of ["localhost", "a.localhost", "10.1.2.3", "127.0.0.1", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "[::1]", "fd00::1", "x.internal"]) expect(isPrivateHost(h)).toBe(true);
-    for (const h of ["example.com", "172.32.0.1", "8.8.8.8", "100.128.0.1"]) expect(isPrivateHost(h)).toBe(false);
+    const isPrivate = (h: string) => isPrivateHost(new URL(`https://${h}/`).hostname);
+    const inside = ["localhost", "a.localhost", "x.internal", "printer.local", "0.0.0.0", "10.1.2.3", "127.0.0.1", "127.1", "2130706433", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "239.1.1.1"];
+    const insideV6 = ["[::]", "[::1]", "[fd00::1]", "[fe80::1]", "[fe90::1]", "[ff02::1]", "[::ffff:10.0.0.1]", "[::ffff:127.0.0.1]"];
+    for (const h of [...inside, ...insideV6]) expect([h, isPrivate(h)]).toEqual([h, true]);
+    // A name says nothing by how it starts.
+    const names = ["example.com", "fcbarcelona.com", "fd.example", "10.example.com", "localhost.example.com", "internal.example.com"];
+    for (const h of [...names, "172.32.0.1", "8.8.8.8", "100.128.0.1", "[2606:4700::1111]", "[::ffff:8.8.8.8]"]) expect([h, isPrivate(h)]).toEqual([h, false]);
   });
 
   it("refuses plain HTTP and private hosts outside local mode", async () => {

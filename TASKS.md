@@ -191,9 +191,10 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 - [x] Fields are only an object's own: input named `__proto__` or `constructor` is refused ^own-keys who:claude needs:ts,tests,ci after:real-values done:2026-12-22
   validate looks a field up through the prototype, so `constructor` passes as a known field, and what is under `__proto__` reaches the handler unchecked (an invitation that lasts 11,000 years). The CLI ignores --constructor. ^mcp fixed one case of this; a lint rule should find the rest.
   Done: fieldOf (spec/src/schema.ts) is the one way to look up a field by a caller's name; validate, the REST reader and the CLI use it, and validate and the REST reader no longer build objects by assignment, so `__proto__` is one more unknown field. A lint rule refuses `in` with a name that is not a literal; it cannot see the same mistake made by indexing (docs/checks.md). Tested in spec/test/schema.test.ts, worker/test/http.test.ts (body and query) and cli/test/commands.test.ts.
-- [ ] Private hosts are told by address, not by how a name starts ^private-hosts who:claude needs:ts,tests after:dba
+- [x] Private hosts are told by address, not by how a name starts ^private-hosts who:claude needs:ts,tests after:dba done:2026-12-22
   isPrivateHost refuses fcbarcelona.com and 10.example.com, and allows [::], [fe90::1] and [::ffff:10.0.0.1].
-- [ ] A revocation takes back a person's leases exactly when they are left with no way in ^session-leases who:claude needs:ts,tests after:dba
+  Done: isPrivateHost reads IPv4 and IPv6 addresses (IPv4 written as IPv6 too) and compares ranges; names are private only by their last part. Tested in worker/test/providers.test.ts on hostnames as the URL parser writes them.
+- [/] A revocation takes back a person's leases exactly when they are left with no way in ^session-leases who:claude needs:ts,tests after:dba
   Revoking a person's one device credential takes back what they hold in a browser still signed in with another; revoking the credential a browser signed in with ends the session but leaves its leases. If the call dies half way, DBA's retry finds no credential and gives nothing back.
 - [ ] `todospace work --dba <profile>` works, as its environment variable does ^work-dba who:claude needs:ts,tests after:dba,cli-strict-flags
   `todospace work` and `todospace mcp` each list the flags that say whom to call; work's list was not updated.
