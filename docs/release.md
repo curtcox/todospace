@@ -34,6 +34,10 @@ It stops at the first failure. In order:
 | `pnpm run conformance` | The MCP project's conformance suite against `/mcp` on a fresh local-mode `wrangler dev`, for both protocol generations (about 20 s) | Each failure names its scenario and check. Fix the server; excuse a check in scripts/src/mcp-conformance.ts only for a feature the server does not offer or a fixture it does not have. |
 | `pnpm run release:review` | Prints what changed since the last release in the reviewed exceptions: the ratchet's counts, accepted repeats and coincidences, suppression comments added, and the configuration that draws module boundaries | It only reports: step 3 reads it. |
 
+`pnpm run load` is not part of it: it measures how many tasks a second one organization hands out on
+this computer, with 100, 2,000 and 10,000 ready (under a minute). Run it before and after a change
+to how work is chosen or stored, with nothing else running.
+
 Options for Schemathesis go after `--`: `pnpm run fuzz -- --max-examples 500`.
 `pnpm run release:review <ref>` reviews since another commit or tag.
 

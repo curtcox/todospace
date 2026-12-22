@@ -19,6 +19,7 @@
     "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
     "check:repo": "node --experimental-strip-types --no-warnings scripts/src/main.ts",
     "conformance": "node --experimental-strip-types --no-warnings scripts/src/mcp-conformance.ts",
+    "load": "node --experimental-strip-types --no-warnings scripts/src/load.ts",
     "fuzz": "node --experimental-strip-types --no-warnings scripts/src/fuzz.ts",
     "e2e": "pnpm --filter @todospace/e2e exec playwright test",
     "knip": "knip --no-progress",

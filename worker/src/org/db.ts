@@ -53,17 +53,19 @@ export class OrgDb {
   private readonly sql: SqlStorage;
   private readied = false;
   private burst = { minute: 0, tasks: 0 };
-  constructor(sql: SqlStorage) {
+  private readonly tasksAMinute: number;
+  constructor(sql: SqlStorage, tasksAMinute: number = TASKS_A_MINUTE) {
     this.sql = sql;
+    this.tasksAMinute = tasksAMinute;
   }
 
   /** Count new tasks. Refused past so many in a minute; counted in memory, which lasts while the object is busy. */
   countNewTasks(n: number, now: number): void {
     const minute = Math.floor(now / MINUTE_MS);
     if (this.burst.minute !== minute) this.burst = { minute, tasks: 0 };
-    if (this.burst.tasks + n > TASKS_A_MINUTE) {
+    if (this.burst.tasks + n > this.tasksAMinute) {
       const retry_after_s = Math.ceil(((minute + 1) * MINUTE_MS - now) / 1000);
-      throw new ApiError("rate_limited", `an organization takes at most ${String(TASKS_A_MINUTE)} new tasks a minute`, { retry_after_s, limit: TASKS_A_MINUTE });
+      throw new ApiError("rate_limited", `an organization takes at most ${String(this.tasksAMinute)} new tasks a minute`, { retry_after_s, limit: this.tasksAMinute });
     }
     this.burst.tasks += n;
   }

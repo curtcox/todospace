@@ -3,8 +3,8 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import { isRecord, parseJson, type OrgOperationName, type TryAgainReason } from "@todospace/spec";
-import { OrgDb, type OrgCall } from "../org/db.ts";
+import { environmentDefinition, isRecord, parseJson, type OrgOperationName, type TryAgainReason } from "@todospace/spec";
+import { OrgDb, TASKS_A_MINUTE, type OrgCall } from "../org/db.ts";
 import { isAmong, nextExpiry, revokeLeases, type Workers } from "../org/leases.ts";
 import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
@@ -31,12 +31,17 @@ class DryRun {
   }
 }
 
-export class OrgDO extends DurableObject {
+/** All the object needs of the Worker's Env (worker/src/env.ts, which names this class). */
+interface OrgEnv {
+  ENVIRONMENT: string;
+}
+
+export class OrgDO extends DurableObject<OrgEnv> {
   private readonly db: OrgDb;
 
-  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
+  constructor(ctx: DurableObjectState, env: OrgEnv) {
     super(ctx, env);
-    this.db = new OrgDb(ctx.storage.sql);
+    this.db = new OrgDb(ctx.storage.sql, environmentDefinition(env.ENVIRONMENT).limits ? TASKS_A_MINUTE : Infinity);
     void ctx.blockConcurrencyWhile(async () => migrate(ctx.storage));
   }
 

@@ -1,7 +1,7 @@
 // How much one caller or organization may do (PLAN §11), so that one cannot spend what serves the
 // rest. Two kinds: calls in a minute, counted by Cloudflare's rate limiter (near enough: each of
 // its locations counts for itself), at the rates in worker/wrangler.jsonc; and how much may pile up.
-// Local mode has neither the calls limit nor the quotas: its fuzz and load runs are one caller.
+// Local mode has none of these, nor a limit on new tasks: its fuzz and load runs are one caller.
 import { environmentDefinition } from "@todospace/spec";
 import type { Principal } from "./auth/principal.ts";
 import type { Env } from "./env.ts";
