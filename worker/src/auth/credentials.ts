@@ -25,12 +25,13 @@ interface Caller {
 export async function admit(env: Env, c: Caller): Promise<void> {
   const [revoked] = await env.DB.batch([
     revokedAt(env.DB, c.status),
-    // Writes only the first time, and when the credential has been renewed.
-    env.DB.prepare("INSERT INTO credentials (id, principal, member, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET expires_at = excluded.expires_at WHERE excluded.expires_at > expires_at").bind(
+    // Writes only the first time, and when the credential has been renewed; nothing for a revoked one.
+    env.DB.prepare("INSERT INTO credentials (id, principal, member, expires_at) SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM revocations WHERE status = ?) ON CONFLICT (id) DO UPDATE SET expires_at = excluded.expires_at WHERE excluded.expires_at > expires_at").bind(
       c.credentialId,
       c.principal,
       c.member,
       c.expiresAt,
+      c.status,
     ),
   ]);
   if (revoked && revoked.results.length > 0) throw credentialRevoked();

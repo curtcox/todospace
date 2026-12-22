@@ -55,6 +55,9 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
   return { raw, reserved };
 }
 
+/** A fetched response, whose headers can't be set, as one of ours. */
+const copied = (res: Response): Response => new Response(res.body, res);
+
 export function createApp<O extends Operation>(opts: AppOptions<O>) {
   const app = new Hono<AppEnv>();
 
@@ -102,7 +105,8 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
   for (const route of routesOf(opts.operations)) {
     app.all(routerPath(route.path), (c) => methodNotAllowed(c.req.method, route.path, route.allow));
   }
-  app.all("/v1/*", () => errorResponse(noRoute(`no such endpoint; see ${DISCOVERY_PATHS.openapi}`)));
-  app.get("*", (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text("The todospace API is running. Build the website with `pnpm --filter @todospace/ui build`.")));
+  // Where nothing is a page: a client looking for a document must not be given the website.
+  for (const under of ["/v1/*", "/.well-known/*", "/auth/*", "/hooks/*", "/dev/*"]) app.all(under, () => errorResponse(noRoute(`no such endpoint; see ${DISCOVERY_PATHS.openapi}`)));
+  app.get("*", async (c) => (c.env.ASSETS ? copied(await c.env.ASSETS.fetch(c.req.raw)) : c.text("The todospace API is running. Build the website with `pnpm --filter @todospace/ui build`.")));
   return app;
 }

@@ -1,6 +1,6 @@
 // The HTTP surface and the operation runner, driven by sample operations so every path is covered
 // before the real operations exist.
-import { env, createExecutionContext } from "cloudflare:test";
+import { SELF, env, createExecutionContext } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { acceptsDryRun, defineOperation as op, requestFor, s, type Operation } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
@@ -310,4 +310,13 @@ describe("the client and the REST surface agree (spec/src/wire.ts)", () => {
       });
     }
   }
+});
+
+describe("paths that are not pages", () => {
+  it("are not found, as JSON, rather than the website", async () => {
+    for (const path of ["/v1/nope", "/.well-known/oauth-authorization-server", "/auth/nope", "/hooks/nope", "/dev/nope"]) {
+      const res = await SELF.fetch(`https://todospace.test${path}`);
+      expect([path, res.status, res.headers.get("content-type")]).toEqual([path, 404, "application/json"]);
+    }
+  });
 });

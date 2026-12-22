@@ -11,7 +11,7 @@ export interface Issued {
   credential_id: string;
 }
 
-export async function issue(body: Record<string, unknown>): Promise<Issued> {
+async function issue(body: Record<string, unknown>): Promise<Issued> {
   const res = await SELF.fetch(`${DEV}/credentials`, { method: "POST", body: JSON.stringify(body) });
   if (res.status !== 201) throw new Error(await res.text());
   return res.json();

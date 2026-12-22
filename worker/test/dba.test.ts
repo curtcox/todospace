@@ -82,6 +82,8 @@ describe("revoking a credential", () => {
     expect(await leased()).toBe(1);
     expect((await agents[0].call("GET", "/v1/me")).body.error.code).toBe("credential_revoked");
     expect((await agents[1].call("GET", "/v1/me")).status).toBe(200);
+    const kept = await testEnv.DB.prepare("SELECT 1 FROM credentials WHERE id = ?").bind(agents[0].id).first();
+    expect(kept).toBeNull();
     // Sent again, as DBA does until it is answered: nothing more happens.
     expect((await sendEvent(event)).status).toBe(200);
     expect(await leased()).toBe(1);
