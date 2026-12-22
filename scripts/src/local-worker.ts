@@ -38,15 +38,20 @@ export interface LocalWorker {
   stop(): void;
 }
 
-/** Build the website, then start a local-mode Worker serving it, and wait until it answers. */
+/**
+ * Build the website, then start a local-mode Worker serving it, and wait until it answers. The
+ * site is built beside the server's state, not into worker/public: wrangler dev starts again when
+ * its assets change, so another build there would cut off the calls this one is answering.
+ */
 export async function startLocalWorker(opts: { port?: number } = {}): Promise<LocalWorker> {
-  run("pnpm", ["--filter", "@todospace/ui", "build"]);
   const state = mkdtempSync(join(tmpdir(), "todospace-local-"));
+  const site = join(state, "site");
+  run("pnpm", ["--filter", "@todospace/ui", "exec", "vite", "build", "--outDir", site]);
   run("pnpm", ["run", "migrate:local", "--persist-to", state], WORKER);
   // Chosen last, so that nothing else started meanwhile takes it.
   const port = opts.port ?? (await freePort());
   const base = `http://127.0.0.1:${String(port)}`;
-  const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state, "--var", `PUBLIC_URL:${base}`], { cwd: WORKER, env: QUIET_ENV, stdio: ["ignore", "ignore", "inherit"], detached: true });
+  const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state, "--assets", site, "--var", `PUBLIC_URL:${base}`], { cwd: WORKER, env: QUIET_ENV, stdio: ["ignore", "ignore", "inherit"], detached: true });
   const stop = () => {
     // wrangler dev starts workerd as a child: stop the whole group.
     if (dev.pid !== undefined && dev.exitCode === null) {

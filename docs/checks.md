@@ -103,7 +103,7 @@ entry no longer needed fails, as does a count that no longer matches.
 
 docs/release.md is the checklist; `pnpm run release:check` runs its automated steps.
 
-- knip runs with its defaults: its Vitest plugin takes the test files as entries, and
+- knip runs with its defaults, except that knip.json leaves out code copied into cli/vendor: its Vitest plugin takes the test files as entries, and
   worker/vitest.config.ts now resolves its paths from its own location, so knip can load it.
   Adopting it found 32 exports only their own file used (no longer exported), a dead helper
   (`isProduction`), and two unused dependencies (the root's `vitest`; `@preact/signals`, which

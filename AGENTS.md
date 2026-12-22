@@ -31,7 +31,8 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
            `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on
-           stdio, passed on to an instance), `todospace instance render`
+           stdio, passed on to an instance), `todospace instance render`; src/tasklines.ts reads
+           Tasklines with Todo's parser, copied unchanged into vendor/ and never edited there
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
