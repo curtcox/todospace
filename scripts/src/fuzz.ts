@@ -2,7 +2,7 @@
 // published OpenAPI document, checked against it, on a fresh `wrangler dev` with throwaway state.
 // Run before each release: `pnpm run fuzz`, with any Schemathesis options after `--`
 // (for example `pnpm run fuzz -- --max-examples 500`). Needs Python 3.10 or later.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -26,9 +26,13 @@ const ST_OPTIONS = [
 const PRINCIPAL = "fuzz";
 const AUTHORIZATION = `${LOCALDEV_SCHEME} ${PRINCIPAL}`;
 
-/** The passes, in order: each operation alone, then chains along the links (with stateful.toml's settings). */
+/**
+ * The passes, side by side, each in an organization of its own: each operation alone, with chosen
+ * values and with random ones, and chains along the links (with stateful.toml's settings).
+ */
 const PASSES = [
-  { phases: "examples,coverage,fuzzing", settings: null },
+  { phases: "examples,coverage", settings: null },
+  { phases: "fuzzing", settings: null },
   { phases: "stateful", settings: join(ROOT, "scripts/fuzz/stateful.toml") },
 ];
 
@@ -54,21 +58,34 @@ function ensureVenv(): void {
   writeFileSync(stamp, want);
 }
 
+/** One pass, its output kept until it ends so that passes do not mix. Answers its exit code. */
+const runPass = (args: readonly string[]): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const output: Buffer[] = [];
+    // Schemathesis keeps its example database in its working directory: run it in .cache too.
+    const child = spawn(st, args, { cwd: dirname(venv), stdio: ["ignore", "pipe", "pipe"] });
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk: Buffer) => output.push(chunk));
+    child.once("error", reject);
+    child.once("close", (code) => {
+      process.stdout.write(Buffer.concat(output));
+      resolve(code ?? 1);
+    });
+  });
+
 ensureVenv();
 const worker = await startLocalWorker();
-let status = 1;
+let failed = true;
 try {
   const extra = process.argv.slice(2).filter((a) => a !== "--");
   const owner = createClient({ baseUrl: worker.base, headers: { authorization: AUTHORIZATION } });
-  const { id } = await owner.call("create_organization", { name: "Fuzz" });
-  // Schemathesis keeps its example database in its working directory: run it in .cache too.
-  for (const [n, pass] of PASSES.entries()) {
-    const config = configFile(id, pass.settings, n);
-    const r = spawnSync(st, ["--config-file", config, "run", `${worker.base}${DISCOVERY_PATHS.openapi}`, "--url", worker.base, "-H", `Authorization: ${AUTHORIZATION}`, ...ST_OPTIONS, "--phases", pass.phases, ...extra], { stdio: "inherit", cwd: dirname(venv) });
-    status = r.status ?? 1;
-    if (status !== 0) break;
-  }
+  const codes = await Promise.all(
+    PASSES.map(async ({ phases, settings }, n) => {
+      const { id } = await owner.call("create_organization", { name: `Fuzz ${phases}` });
+      return runPass(["--config-file", configFile(id, settings, n), "run", `${worker.base}${DISCOVERY_PATHS.openapi}`, "--url", worker.base, "-H", `Authorization: ${AUTHORIZATION}`, ...ST_OPTIONS, "--phases", phases, ...extra]);
+    }),
+  );
+  failed = codes.some((code) => code !== 0);
 } finally {
   worker.stop();
 }
-process.exit(status);
+process.exit(failed ? 1 : 0);
