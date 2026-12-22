@@ -274,6 +274,7 @@ failure.
     "importance": 3, "value_curve": {"kind":"deadline","due":"2027-01-05T17:00:00Z"},
     "est": {"p50": 2, "p90": 6},
     "after": ["tsk_…", "b"],             // existing ids or local keys
+    "after_external": [{"source": "…", "id": "…"}], // outside the organization (§5.2)
     "parent": "tsk_…",
     "related_to": "tsk_…",               // e.g. found while working on it
     "external": {"source": "…", "id": "…"}, // its reference elsewhere; reported again, it adds nothing (§8.9)
@@ -373,7 +374,8 @@ All indexes are in the organization DO's SQLite, maintained in the same transact
 - Parts inherit their parent's dependencies (Tasklines' rule). A decomposed parent satisfies
   `after:` only when every part finishes.
 - Dependencies on another organization's tasks, or on outside events, are **external edges**
-  satisfied by an event (`satisfy_external`, or a webhook rule).
+  satisfied by an event (`satisfy_external`, or a webhook rule). Each is named by a source and its id
+  there, and may be satisfied before anything waits for it, since a webhook can come first.
 - Derived: the **downstream weight** of each task (the effort it transitively unblocks) and the
   critical path, both used for ordering and forecasts.
 
@@ -804,7 +806,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `history`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
 | Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `remove_member`, `set_capabilities`, `create_queue`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
-| Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `remove_edge`, `satisfy_external` |
+| Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |
 

@@ -5,6 +5,7 @@ import { readiness } from "../../src/analysis/readiness.ts";
 import { ApiError } from "../../src/errors.ts";
 import { decompose, insertTasks } from "../../src/org/adding.ts";
 import { addEdge, checkGraph, finishTask, removeEdge, snapshot, unfinishTask } from "../../src/org/graph.ts";
+import { externalId, satisfyExternal } from "../../src/org/outside.ts";
 import { inOrg, newOrg } from "./harness.ts";
 
 describe("inserting tasks", () => {
@@ -73,8 +74,8 @@ describe("the full graph check", () => {
       let seed = 7;
       const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
       const pick = <T>(xs: readonly T[]): T | undefined => xs[Math.floor(random() * xs.length)];
-      const counts = { added: 0, removed: 0, cycles: 0 };
-      for (let step = 0; step < 240; step++) {
+      const counts = { added: 0, removed: 0, cycles: 0, outside: 0, happened: 0 };
+      for (let step = 0; step < 320; step++) {
         const open = snapshot(db).tasks.filter((t) => t.state === "open").map((t) => t.id);
         const all = snapshot(db).tasks.map((t) => t.id);
         const roll = random();
@@ -84,7 +85,13 @@ describe("the full graph check", () => {
         const change = random();
         const declared = pick(snapshot(db).edges);
         if (again !== undefined) unfinishTask(db, call, again, "open");
-        else if (change < 0.2 && all.length > 1) {
+        else if (random() < 0.1 && all.length > 0) {
+          addEdge(db, call, pick(all) ?? "", externalId(db, call, { source: "test", id: String(step % 9) }));
+          counts.outside++;
+        } else if (random() < 0.08) {
+          satisfyExternal(db, call, { organization: call.org, external: { source: "test", id: String(step % 9) } });
+          counts.happened++;
+        } else if (change < 0.2 && all.length > 1) {
           try {
             addEdge(db, call, pick(all) ?? "", pick(all) ?? "");
             counts.added++;

@@ -20,6 +20,8 @@ export const HANDLERS: HandlersFor<KnownOperation> = {
   edit_task: orgHandler("edit_task"),
   add_edge: orgHandler("add_edge"),
   remove_edge: orgHandler("remove_edge"),
+  add_external_edge: orgHandler("add_external_edge"),
+  satisfy_external: orgHandler("satisfy_external"),
   reopen_task: orgHandler("reopen_task"),
   add_note: orgHandler("add_note"),
   list_notes: orgHandler("list_notes"),

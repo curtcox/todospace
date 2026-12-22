@@ -212,6 +212,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX attempts_task_number ON attempts (task_id, number);
   DROP INDEX attempts_task;
   `,
+  `
+  -- What tasks wait for outside the organization (worker/src/org/outside.ts): edges name it by id, as they do a task.
+  CREATE TABLE externals (id TEXT PRIMARY KEY, source TEXT NOT NULL, external_id TEXT NOT NULL, happened_at INTEGER, UNIQUE (source, external_id)) WITHOUT ROWID;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

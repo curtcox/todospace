@@ -10,7 +10,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 | Who is calling | `worker/src/auth/`: devicebasedauth.org credentials verified offline (DPoP proofs work once), a browser session, or in local mode a name. Local mode's names, its pretend issuer and `/dev/*` answer only in local and test environments. |
 | Which organization | `requireMember` (`worker/src/directory.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
 | What there | The member's roles and queues, intersected with the credential's grants: `reachIn` (`worker/src/auth/principal.ts`). |
-| Others' tasks | Cancelling, reopening or changing a task, or what it waits for, is for whoever reported it. The scope `admin:tasks`, from an owner's role and their credential both, reaches the rest (`forOthers` in the operation list; `worker/src/org/upkeep.ts`). |
+| Others' tasks | Cancelling, reopening or changing a task, or what it waits for, is for whoever reported it. The scope `admin:tasks`, from an owner's role and their credential both, reaches the rest, and alone may say that something outside has happened, which frees every task waiting for it (`forOthers` in the operation list; `worker/src/org/upkeep.ts`). |
 | Someone who leaves | Removing a member or revoking a credential takes back its leases and ends its held calls and streams. Invitations stop working when whoever made them may no longer invite. |
 
 ## Input

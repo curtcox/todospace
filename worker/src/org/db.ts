@@ -41,6 +41,7 @@ const READIES: Record<EventType, boolean> = {
   "task.noted": false,
   "edge.added": false,
   "edge.removed": true,
+  "external.satisfied": true,
   "lease.issued": false,
   "lease.extended": false,
   "lease.released": true,

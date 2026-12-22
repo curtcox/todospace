@@ -47,15 +47,19 @@ export const EVIDENCE = s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({
 /** Why an attempt at a task failed. */
 export const FAILURE = s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "Why" });
 
-/** Where a task comes from outside todospace: a source, and its id there. An organization holds one task for each. */
-export const EXTERNAL_REF = s.obj({
-  source: shownText(500, "Where the task is from, such as a repository and the file that lists it"),
-  id: shownText(200, "Its id there"),
-});
+/** Something outside the organization: a source, and its id there. */
+const outside = (source: string, id: string) => s.obj({ source: shownText(500, source), id: shownText(200, id) });
+/** Where a task comes from outside todospace. An organization holds one task for each. */
+export const EXTERNAL_REF = outside("Where the task is from, such as a repository and the file that lists it", "Its id there");
 export type ExternalRef = Infer<typeof EXTERNAL_REF>;
+/** What a task can wait for outside the organization. */
+export const AWAITED = outside("Where it happens, such as a repository, a service or another organization", "Its id there, such as a pull request's number");
 
 /** A task's id. */
 export const TASK_ID = idOf("task", "A task");
+
+/** What a task waits for: another task, or something outside the organization, by the id explain_task gives it. */
+export const PREREQUISITE_ID = s.str({ pattern: `^(${ID_PREFIXES.task}|${ID_PREFIXES.external})[0-9A-Za-z_-]{1,64}$`, description: "The task it waits for, or the id explain_task gives something outside that it waits for" });
 
 /** A place in list_tasks: after a task and, where tasks go by when they are due, that time in ms. The task may since have changed, or be due at another time. */
 export const TASK_PLACE = s.str({ pattern: `^(-?\\d{1,16}\\.)?${ID_PREFIXES.task}[0-9A-Za-z_-]{1,64}$` });

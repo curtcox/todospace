@@ -162,6 +162,39 @@ describe("edit_task", () => {
   });
 });
 
+describe("waiting for something outside", () => {
+  const merged = { source: "github.com/example/app", id: "pull/7" };
+
+  it("holds a task and its parts until it is said to have happened, and what is reported later not at all", async () => {
+    const org = newOrg();
+    const [a = ""] = await report(org, "ana", [{ title: "A", after_external: [merged, merged] }]);
+    expect(await reply(org, "ana", "get_task", { task: a })).toMatchObject({ view: "blocked", unmet: 1 });
+    const why = await reply(org, "ana", "explain_task", { task: a });
+    expect(why).toMatchObject({ because: "it waits for 1 thing outside the organization", waits_for: [], waits_for_external: [{ external: merged }] });
+    const [b = ""] = await report(org, "ana", [{ title: "B", after: [a] }]);
+    expect(await reply(org, "ana", "add_external_edge", { task: b, external: merged })).toMatchObject({ unmet: 2 });
+    expect((await reply(org, "ana", "explain_task", { task: b })).because).toBe("it waits for 1 unfinished task and 1 thing outside the organization");
+
+    expect(await reply(org, "ana", "satisfy_external", { external: merged })).toMatchObject({ waited: 2 });
+    expect(await reply(org, "ana", "satisfy_external", { external: merged })).toMatchObject({ waited: 0 });
+    expect(await reply(org, "ana", "get_task", { task: a })).toMatchObject({ view: "ready", unmet: 0 });
+    expect(await reply(org, "ana", "get_task", { task: b })).toMatchObject({ unmet: 1 });
+    const [c = ""] = await report(org, "ana", [{ title: "C", after_external: [merged] }]);
+    expect(await reply(org, "ana", "get_task", { task: c })).toMatchObject({ view: "ready", unmet: 0 });
+    expect((await eventsOf(org)).map((e) => e.type).filter((t) => t.startsWith("external."))).toEqual(["external.satisfied"]);
+  });
+
+  it("stops by the id explain_task gives, which another task can wait for too", async () => {
+    const org = newOrg();
+    const [a = ""] = await report(org, "ana", [{ title: "A", after_external: [merged] }]);
+    const [b = ""] = await report(org, "ana", [{ title: "B" }]);
+    const id = (await reply(org, "ana", "explain_task", { task: a })).waits_for_external[0]?.id ?? "";
+    expect(await reply(org, "ana", "add_edge", { task: b, after: id })).toMatchObject({ unmet: 1 });
+    expect(await reply(org, "ana", "remove_edge", { task: a, after: id })).toMatchObject({ view: "ready", unmet: 0 });
+    expect(await reply(org, "ana", "satisfy_external", { external: merged })).toMatchObject({ waited: 1 });
+  });
+});
+
 describe("add_edge and remove_edge", () => {
   it("block a task and free it, waking who waits, and refuse a cycle", async () => {
     const org = newOrg();

@@ -9,6 +9,7 @@ import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, withDefaults } from "./fields.ts";
 import { connect, unknownTask } from "./graph.ts";
 import { markPrerequisites } from "./order.ts";
+import { externalId } from "./outside.ts";
 import { curveFrom, indexTask } from "./texts.ts";
 
 /** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
@@ -25,6 +26,8 @@ export interface NewTask {
   est?: { p50: number; p90?: number };
   /** Existing task ids, or keys of tasks in the same call. */
   after?: readonly string[];
+  /** What it waits for outside the organization. */
+  after_external?: readonly ExternalRef[];
   /** A decomposed task this is a part of. */
   parent?: string;
   related_to?: string;
@@ -130,6 +133,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
     if (row.task.related_to !== undefined) resolve(row.task.related_to, `${field}[${i}].related_to`);
     insertRow(db, call, row);
     for (const ref of row.task.after ?? []) declared.push([row.id, resolve(ref, `${field}[${i}].after`)]);
+    for (const ref of row.task.after_external ?? []) declared.push([row.id, externalId(db, call, ref)]);
   });
 
   connect(db, rows.map(({ id, task }) => ({ id, parent: task.parent })), declared);

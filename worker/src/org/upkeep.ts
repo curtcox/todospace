@@ -7,6 +7,7 @@ import { columnsOf, requireSound, type TaskFields } from "./fields.ts";
 import { addEdge, finishTask, removeEdge, unfinishTask, unknownTask } from "./graph.ts";
 import { isAmong, leaseOn, takeBack } from "./leases.ts";
 import { markPrerequisites } from "./order.ts";
+import { externalId } from "./outside.ts";
 import { reindexTask } from "./texts.ts";
 import { taskDetail } from "./views.ts";
 
@@ -92,8 +93,15 @@ export function editTask(db: OrgDb, call: OrgCall, { organization: _org, task: i
 /** add_edge */
 export function dependOn(db: OrgDb, call: OrgCall, { task: id, after }: InputOf<"add_edge">): ReplyOf<"add_edge"> {
   requireUnfinished(db, call, id);
-  if (find(db, after) === undefined) throw unknownTask(`after: no task ${after}`, after);
+  if (find(db, after) === undefined && db.one("SELECT 1 AS yes FROM externals WHERE id = ?", after) === undefined) throw unknownTask(`after: no task ${after}`, after);
   addEdge(db, call, id, after);
+  return taskDetail(db, id, call.now);
+}
+
+/** add_external_edge */
+export function dependOnOutside(db: OrgDb, call: OrgCall, { task: id, external }: InputOf<"add_external_edge">): ReplyOf<"add_external_edge"> {
+  requireUnfinished(db, call, id);
+  addEdge(db, call, id, externalId(db, call, external));
   return taskDetail(db, id, call.now);
 }
 

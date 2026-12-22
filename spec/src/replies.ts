@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -145,6 +145,15 @@ export const ATTEMPTS_REPLY = s.obj({ attempts: s.arr(ATTEMPT), next: s.nullable
 
 const TASK_NAME = { id: taskId, title: s.str() };
 
+const EXTERNAL_ID = idOf("external", "Its id here, which add_edge and remove_edge take");
+
+/** satisfy_external: what happened, and how much it lets go on. */
+export const SATISFY_EXTERNAL_REPLY = s.obj({
+  id: EXTERNAL_ID,
+  happened_at: s.time({ description: "When it was first said to have happened" }),
+  waited: { ...count, description: "How many unfinished tasks waited for it until this call: 0 if it was known already" },
+});
+
 /** explain_task: why a task is or is not ready, and what its place in the order comes from. */
 export const EXPLANATION = s.obj({
   task: taskId,
@@ -152,6 +161,7 @@ export const EXPLANATION = s.obj({
   view: s.nullable(s.enum(OPEN_VIEWS)),
   because: s.str({ description: "Why it can be given to a worker now, or why not" }),
   waits_for: s.arr(s.obj({ ...TASK_NAME, state: s.enum(TASK_STATES) }), { description: "The unfinished tasks it waits for, the first 100" }),
+  waits_for_external: s.arr(s.obj({ id: EXTERNAL_ID, external: AWAITED }), { description: "What it waits for outside the organization, the first 100" }),
   score: s.nullable(
     s.obj({
       value: s.num({ minimum: 0, description: "Higher goes first. It grows as the task waits, so compare scores of the same moment only" }),
@@ -203,7 +213,7 @@ export const ORGANIZATION_EVENT = s.obj({
   actor: s.str({ description: `Who did it; ${SYSTEM_ACTOR} for what no caller did` }),
   credential: s.nullable(s.str(), { description: "The id of the credential it was done with; null for the system" }),
   type: s.enum(EVENT_TYPES),
-  subject: s.nullable(s.str(), { description: "The task it happened to, or the kind of policy set" }),
+  subject: s.nullable(s.str(), { description: "The task it happened to, the thing outside that did, or the kind of policy set" }),
   data: s.record(s.json(), { description: "What else is known of it, by type" }),
 });
 

@@ -4,8 +4,8 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ASK_STATUS, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
+import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
 import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
@@ -15,8 +15,8 @@ const organization = ORGANIZATION_ID;
 const lease = { organization, lease: idOf("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
 const task = TASK_ID;
 const queue = queueName();
-/** One dependency: a task, and the one it waits for. */
-const EDGE = s.obj({ organization, task, after: { ...TASK_ID, description: "The task it waits for" } });
+/** One dependency: a task, and what it waits for. */
+const EDGE = s.obj({ organization, task, after: PREREQUISITE_ID });
 const EDGE_PATH = "/v1/organizations/{organization}/tasks/{task}/after/{after}";
 /** ask_for_work's lease, for the calls made on it. */
 const ON_LEASE = { lease: "/lease/id", fence: "/lease/fence" };
@@ -64,6 +64,7 @@ const NEW_TASK_FIELDS = {
   "not_before?": s.time({ description: "Not ready before then" }),
   "est?": s.obj({ p50: s.num({ minimum: 0, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, description: "Hours, rarely over; at least p50" }) }),
   "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),
+  "after_external?": s.arr(AWAITED, { maxItems: 100, description: "What it waits for outside this organization, each until satisfy_external says it has happened. For a task of this organization, use after" }),
   "parent?": task,
   "related_to?": task,
   "external?": { ...EXTERNAL_REF, description: "The task's reference outside todospace. report_needed answers one it already has a task for with that task, unchanged, so reporting it again adds nothing" },
@@ -375,11 +376,37 @@ export const OPERATIONS = [
     name: "remove_edge",
     method: "DELETE",
     path: EDGE_PATH,
-    summary: "Stop a task waiting for another. What a part waits for because the task it is a part of does is removed there. For its reporter, or an owner",
+    summary: "Stop a task waiting for another, or for something outside. What a part waits for because the task it is a part of does is removed there. For its reporter, or an owner",
     scope: "tasks:report",
     forOthers: "admin:tasks",
     input: EDGE,
     reply: TASK_DETAIL,
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "add_external_edge",
+    method: "POST",
+    path: "/v1/organizations/{organization}/tasks/{task}/after-external",
+    summary: "Make an unfinished task, and its parts with it, wait for something outside the organization until satisfy_external says it has happened. For its reporter, or an owner",
+    scope: "tasks:report",
+    forOthers: "admin:tasks",
+    input: s.obj({ organization, task, external: AWAITED }),
+    reply: TASK_DETAIL,
+    links: { explain_task: {} },
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "satisfy_external",
+    method: "POST",
+    path: "/v1/organizations/{organization}/external",
+    summary: "Say that something outside the organization has happened: no task waits for it any more, nor will one that is reported later. For owners; whoever reported a task can stop it waiting with remove_edge",
+    scope: "admin:tasks",
+    input: s.obj({ organization, external: AWAITED }),
+    reply: SATISFY_EXTERNAL_REPLY,
     runsIn: "organization",
     tags: ["work"],
     dryRun: true,
