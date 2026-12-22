@@ -1,0 +1,174 @@
+// The work loop (PLAN §8.5): ask for a task, do it while its lease is kept alive, report what
+// happened, and ask again. SDK users give worker() a function that does a task; `todospace work`
+// gives it one that runs a command (cli/src/work.ts).
+import { isLeaseLost, isPassing, type TodospaceClient } from "./client.ts";
+import type { InputOf, OperationName, ReplyOf } from "./operations.ts";
+import { ASK_LIMITS, type FailureClass, type TryAgainReason } from "./tasks.ts";
+
+type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
+/** A task as ask_for_work gives it. */
+export type GivenTask = Given["task"];
+
+type WithoutLease<R> = R extends unknown ? Omit<R, "organization" | "lease" | "fence"> : never;
+/** What became of a task: report_done's input, but for the lease. effort_h is measured unless given. */
+export type Outcome = WithoutLease<InputOf<"report_done">>;
+/** For a task that was not worked on to its end: it is open again at once, for someone else. */
+export interface GiveBack {
+  give_back: string;
+  /** Ask for no more either: this worker cannot work. */
+  stop?: boolean;
+}
+
+/**
+ * Does one task. The signal is aborted if the lease is lost, when the task may be someone else's:
+ * stop, for nothing more will be reported. Throwing reports the task failed, or gives it back if
+ * the worker was told to stop.
+ */
+export type Work = (task: GivenTask, signal: AbortSignal) => Promise<Outcome | GiveBack>;
+
+/** What a worker says as it goes, for a log. */
+export interface WorkerLog {
+  started?: (task: GivenTask) => void;
+  reported?: (task: GivenTask, reply: ReplyOf<"report_done">) => void;
+  gaveBack?: (task: GivenTask) => void;
+  lostLease?: (task: GivenTask) => void;
+  nothingReady?: (reason: TryAgainReason) => void;
+  /** A call that failed, and did not end the loop. */
+  callFailed?: (operation: OperationName, error: unknown, task: GivenTask | null) => void;
+}
+
+export interface WorkerOptions {
+  client: TodospaceClient;
+  organization: string;
+  /** What to ask with: queues, status and wait_s (default as long as an ask may be held). */
+  ask?: Omit<InputOf<"ask_for_work">, "organization">;
+  /** Do at most one task, then stop. */
+  once?: boolean;
+  /** Aborted to stop: the task in hand is finished first, and no more are asked for. */
+  stop?: AbortSignal;
+  log?: WorkerLog;
+}
+
+/** Why a task comes back from a worker told to stop. */
+export const WORKER_STOPPED = "the worker was stopped";
+
+const HOUR_MS = 3_600_000;
+/** The longest texts report_done and release take; their schemas count characters. */
+const LONGEST = { detail: 20_000, reason: 2000 } as const;
+const cut = (text: string, max: number): string => [...text].slice(0, max).join("");
+
+/** Wait, or less if stopped. It takes its listener off the signal, which a long run waits on many times. */
+const sleep = (ms: number, stop?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (stop?.aborted) return resolve();
+    const done = () => {
+      clearTimeout(t);
+      stop?.removeEventListener("abort", done);
+      resolve();
+    };
+    const t = setTimeout(done, ms);
+    stop?.addEventListener("abort", done);
+  });
+
+/** Heartbeat every heartbeat_every_s until stopped; aborts `lost` if the lease is gone. */
+function keepAlive({ client, organization, log }: WorkerOptions, { lease, task }: Given, lost: AbortController): () => void {
+  const timer = setInterval(() => {
+    client.call("heartbeat", { organization, lease: lease.id, fence: lease.fence }).catch((e: unknown) => {
+      log?.callFailed?.("heartbeat", e, task);
+      if (isLeaseLost(e)) lost.abort();
+    });
+  }, lease.heartbeat_every_s * 1000);
+  return () => clearInterval(timer);
+}
+
+async function giveBack({ client, organization, log }: WorkerOptions, { lease, task }: Given, reason: string): Promise<void> {
+  try {
+    await client.call("release", { organization, lease: lease.id, fence: lease.fence, reason: cut(reason, LONGEST.reason) });
+    log?.gaveBack?.(task);
+  } catch (e) {
+    log?.callFailed?.("release", e, task);
+  }
+}
+
+/** Do one leased task, to its report or its return. */
+async function workOn(o: WorkerOptions, given: Given, work: Work): Promise<{ ok: boolean; then: "ask" | "wait" | "stop" }> {
+  const { client, organization, log, stop } = o;
+  const { lease, task } = given;
+  log?.started?.(task);
+  const lost = new AbortController();
+  const stopKeeping = keepAlive(o, given, lost);
+  const started = Date.now();
+  let result: Outcome | GiveBack;
+  try {
+    result = await work(task, lost.signal);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    result = stop?.aborted ? { give_back: why } : { outcome: "failed", failure: { class: "other" satisfies FailureClass, detail: cut(why, LONGEST.detail) } };
+  } finally {
+    stopKeeping();
+  }
+  if (lost.signal.aborted) {
+    log?.lostLease?.(task);
+    return { ok: false, then: "ask" };
+  }
+  if ("give_back" in result) {
+    await giveBack(o, given, result.give_back);
+    // It is ready again now: asking at once would only bring it back.
+    return { ok: false, then: result.stop ? "stop" : "wait" };
+  }
+  const effort_h = Math.round(((Date.now() - started) / HOUR_MS) * 1000) / 1000;
+  try {
+    const reply = await client.call("report_done", { effort_h, ...result, organization, lease: lease.id, fence: lease.fence });
+    log?.reported?.(task, reply);
+    return { ok: reply.outcome !== "failed", then: "ask" };
+  } catch (e) {
+    log?.callFailed?.("report_done", e, task);
+    // Still held, perhaps, and then the next ask brings it back: not at once.
+    return { ok: false, then: isLeaseLost(e) ? "ask" : "wait" };
+  }
+}
+
+/**
+ * Work until told to stop. After an outage it asks again; it throws what an ask was refused with,
+ * or why the first one got no answer, since a wrong address is likelier than an outage. Answers
+ * whether it ended well: false when its last task was given back with `stop`, or, with `once`, was
+ * not reported done or decomposed.
+ *
+ *     const client = createClient({ baseUrl: "https://todospace.example.com", headers: { authorization } });
+ *     await worker({ client, organization, ask: { status: { capabilities: ["ts"] } } }, async (task, signal) => {
+ *       await build(task.title, signal);
+ *       return { outcome: "done", notes: "built" };
+ *     });
+ */
+export async function worker(o: WorkerOptions, work: Work): Promise<boolean> {
+  const ask: InputOf<"ask_for_work"> = { wait_s: ASK_LIMITS.max_wait_s, ...o.ask, organization: o.organization };
+  let reached = false;
+  while (!o.stop?.aborted) {
+    let given: ReplyOf<"ask_for_work">;
+    try {
+      given = await o.client.call("ask_for_work", ask);
+    } catch (e) {
+      if (o.once || !reached || !isPassing(e)) throw e;
+      o.log?.callFailed?.("ask_for_work", e, null);
+      await sleep(ASK_LIMITS.retry_after_s * 1000, o.stop);
+      continue;
+    }
+    reached = true;
+    if (given.outcome === "task") {
+      if (o.stop?.aborted) {
+        // Stopped while the ask was waiting: do not start on what it brought.
+        await giveBack(o, given, WORKER_STOPPED);
+        break;
+      }
+      const { ok, then } = await workOn(o, given, work);
+      if (o.once || then === "stop") return ok;
+      if (then === "wait") await sleep(ASK_LIMITS.retry_after_s * 1000, o.stop);
+      continue;
+    }
+    o.log?.nothingReady?.(given.reason);
+    if (o.once) return true;
+    // Waiting for work already took wait_s; anything else, wait as told.
+    if (given.reason !== "no_ready_work" || ask.wait_s === 0) await sleep(given.retry_after_s * 1000, o.stop);
+  }
+  return true;
+}

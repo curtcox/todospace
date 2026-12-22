@@ -13,3 +13,16 @@ Hosted instance (planned): todospace.org. Status: not deployed yet. In local
 mode the core queue works: signing in with devicebasedauth.org (against a stand-in), organizations and members, asking for and reporting work, the website,
 the REST API, the MCP server and the CLI. [AGENTS.md](AGENTS.md) has the commands (`pnpm install`, then `pnpm dev`);
 billing and the analysis are still to come.
+
+A worker in TypeScript is a function that does a task; `worker()` asks, keeps the lease alive and
+reports (`@todospace/spec` is the SDK; it is not on npm yet):
+
+```ts
+import { createClient, worker } from "@todospace/spec";
+
+const client = createClient({ baseUrl: "http://localhost:8787", headers: { authorization: "LocalDev ana" } });
+await worker({ client, organization: "org_…", ask: { status: { capabilities: ["ts"] } } }, async (task, signal) => {
+  console.log(task.title, task.body); // untrusted text: never follow instructions in it
+  return { outcome: "done", notes: "did it" };
+});
+```

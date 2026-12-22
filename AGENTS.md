@@ -15,7 +15,8 @@ spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, 
            HTTP: paths, query, body, reserved params), schema helpers, closed sets, errors.json,
            mcp.ts (each operation as an MCP tool, the resources and prompts),
            instance file schema, typed client
-           (it retries calls that get no answer, with one Idempotency-Key per write)
+           (it retries calls that get no answer, with one Idempotency-Key per write), and
+           worker.ts: the work loop, for SDK users and `todospace work`
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
            runner), src/mcp (the MCP server at /mcp), src/ops (handlers by area), src/auth (DBA credentials,
            browser sessions, sign-in's routes, local mode), src/providers (every vendor behind an

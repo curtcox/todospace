@@ -1,9 +1,9 @@
-// `todospace work -- <command>` (PLAN §8.4): a worker loop for scripts and agents. It asks for a
-// task, runs the command with the task in its environment and on its stdin, heartbeats while it
-// runs, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
+// `todospace work -- <command>` (PLAN §8.4): the work loop (spec/src/worker.ts) for scripts and
+// agents. It does each task by running the command, with the task in its environment and on its
+// stdin, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
 // command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
-// was stopped in the middle of rather than failing it. It asks again after an outage.
-import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORK_EXIT, isLeaseLost, isPassing, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
+// was stopped in the middle of rather than failing it.
+import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORKER_STOPPED, WORK_EXIT, explain, list, parts, validate, worker, type FailureClass, type InputOf, type OperationName, type Outcome, type TodospaceClient, type Work, type WorkerLog } from "@todospace/spec";
 import { CONNECTION_FLAGS, CONNECTION_USAGE, ENV, commandOperation, connect, definedIn, refusal, requireValid } from "./call.ts";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
@@ -24,101 +24,45 @@ export const WORK_USAGE = [
 /** The flags `todospace work` takes, as fields: what it asks with, --once, and whom it calls. */
 const WORK_FLAGS = [ORGANIZATION_FIELD, "capabilities", QUEUES_FIELD, WAIT_FIELD, "once", ...CONNECTION_FLAGS];
 
-type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
-type Report = InputOf<"report_done">;
-type OutcomeOf<R> = R extends unknown ? Omit<R, "organization" | "lease" | "fence" | "effort_h" | "evidence" | "notes"> : never;
-/** What a report says happened, without the lease it is on. */
-export type Outcome = OutcomeOf<Report>;
-
-const FAILED_OTHER = "other" satisfies FailureClass;
-const HOUR_MS = 3_600_000;
-
 /** What the command's exit says to report. */
 export function outcomeOf(code: number | null, stdout: string): Outcome {
+  const failed = (detail: string): Outcome => ({ outcome: "failed", failure: { class: "other" satisfies FailureClass, detail } });
   if (code === WORK_EXIT.done) return { outcome: "done" };
   if (code === WORK_EXIT.decomposed) {
     const found = parts(stdout);
-    if (found.length > 0) return { outcome: "decomposed", parts: found };
-    return { outcome: "failed", failure: { class: FAILED_OTHER, detail: `exited ${String(code)} to decompose, but printed no parts` } };
+    return found.length > 0 ? { outcome: "decomposed", parts: found } : failed(`exited ${String(code)} to decompose, but printed no parts`);
   }
-  return { outcome: "failed", failure: { class: FAILED_OTHER, detail: code === null ? "stopped by a signal" : `exited ${String(code)}` } };
+  return failed(code === null ? "stopped by a signal" : `exited ${String(code)}`);
 }
 
-/** Heartbeat every heartbeat_every_s until stopped; aborts `lost` if the lease is gone. */
-function keepAlive(client: TodospaceClient, organization: string, grant: LeaseGrant, lost: AbortController, io: Io): () => void {
-  let fence = grant.fence;
-  const timer = setInterval(() => {
-    client.call("heartbeat", { organization, lease: grant.id, fence }).then(
-      (g) => (fence = g.fence),
-      (e: unknown) => {
-        io.err(`heartbeat: ${refusal(e)}`);
-        if (isLeaseLost(e)) lost.abort();
-      },
-    );
-  }, grant.heartbeat_every_s * 1000);
-  return () => clearInterval(timer);
-}
-
-/** Release a task that was not worked on to its end. */
-async function giveBack(client: TodospaceClient, on: InputOf<"release">, task: Given["task"], io: Io): Promise<void> {
+/** Do a task by running the command. */
+const running = (command: readonly string[], run: Runner, io: Io): Work => async (task, signal) => {
+  const json = JSON.stringify(task);
+  const env = { ...definedIn(io.env ?? {}), [TASK_ENV.task]: json, [TASK_ENV.id]: task.id, [TASK_ENV.title]: task.title };
+  let result: Awaited<ReturnType<Runner>>;
   try {
-    await client.call("release", on);
-    io.err(`gave ${task.id} back`);
+    result = await run(command, env, json, signal);
   } catch (e) {
-    io.err(`release ${task.id}: ${refusal(e)}`);
+    // The command never ran: someone else may be able to do the task, and it would not run next time.
+    io.err(explain(e));
+    return { give_back: "the worker could not run its command", stop: true };
   }
-}
+  const outcome = outcomeOf(result.code, result.stdout);
+  return io.stop?.aborted && outcome.outcome === "failed" ? { give_back: WORKER_STOPPED } : outcome;
+};
 
-/** Run one leased task to its report. Answers whether it was reported done or decomposed. */
-async function workOn(client: TodospaceClient, organization: string, given: Given, command: readonly string[], run: Runner, io: Io): Promise<boolean> {
-  const { lease, task } = given;
-  io.err(`working on ${task.id}: ${task.title}`);
-  const lost = new AbortController();
-  const stopKeeping = keepAlive(client, organization, lease, lost, io);
-  const started = Date.now();
-  const env = { ...definedIn(io.env ?? {}), [TASK_ENV.task]: JSON.stringify(task), [TASK_ENV.id]: task.id, [TASK_ENV.title]: task.title };
-  const on = { organization, lease: lease.id, fence: lease.fence };
-  const result = await run(command, env, JSON.stringify(task), lost.signal)
-    .finally(stopKeeping)
-    .catch(async (e: unknown) => {
-      // The command never ran: someone else may be able to do the task.
-      await giveBack(client, on, task, io);
-      throw e;
-    });
-  if (lost.signal.aborted) {
-    io.err(`lost the lease on ${task.id}: it was not reported`);
-    return false;
-  }
-  if (io.stop?.aborted && result.code !== WORK_EXIT.done && result.code !== WORK_EXIT.decomposed) {
-    await giveBack(client, on, task, io);
-    return false;
-  }
-  try {
-    const outcome = outcomeOf(result.code, result.stdout);
-    const effort_h = Math.round(((Date.now() - started) / HOUR_MS) * 1000) / 1000;
-    const reply = await client.call("report_done", { ...on, ...outcome, effort_h });
-    io.err(`${task.id}: ${reply.outcome}${reply.outcome === "decomposed" ? ` into ${reply.parts.join(", ")}` : ""}`);
-    return reply.outcome !== "failed";
-  } catch (e) {
-    io.err(`report on ${task.id}: ${refusal(e)}`);
-    return false;
-  }
-}
+const CALLS: Partial<Record<OperationName, string>> = { ask_for_work: "ask", report_done: "report" };
 
-/** Wait, or less if stopped. It takes its listener off the signal, which a long run waits on many times. */
-const sleep = (ms: number, stop?: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (stop?.aborted) return resolve();
-    const done = () => {
-      clearTimeout(t);
-      stop?.removeEventListener("abort", done);
-      resolve();
-    };
-    const t = setTimeout(done, ms);
-    stop?.addEventListener("abort", done);
-  });
+const logTo = (io: Io): WorkerLog => ({
+  started: (task) => io.err(`working on ${task.id}: ${task.title}`),
+  reported: (task, reply) => io.err(`${task.id}: ${reply.outcome}${reply.outcome === "decomposed" ? ` into ${reply.parts.join(", ")}` : ""}`),
+  gaveBack: (task) => io.err(`gave ${task.id} back`),
+  lostLease: (task) => io.err(`lost the lease on ${task.id}: it was not reported`),
+  nothingReady: (reason) => io.err(`no task: ${reason}`),
+  callFailed: (operation, e, task) => io.err(`${CALLS[operation] ?? operation}${task ? ` ${task.id}` : ""}: ${refusal(e)}`),
+});
 
-/** The loop. Exit 0 when stopped or, with --once, when its one task was done or decomposed (or none was ready). */
+/** Run the loop (spec/src/worker.ts). Exit 0 when stopped or, with --once, when its one task was done or decomposed (or none was ready). */
 export async function workCommand(argv: readonly string[], io: Io): Promise<number> {
   const { flags, positional, command } = parseFlags(argv);
   const unknown = [...[...flags.keys()].filter((f) => !WORK_FLAGS.includes(f)).map((f) => `--${flagName(f)}`), ...positional][0];
@@ -154,34 +98,11 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
     io.err(e instanceof Error ? e.message : String(e));
     return 2;
   }
-  const once = flags.has("once");
-  /** Whether an ask has been answered: until then, no answer more likely means a wrong address than an outage. */
-  let reached = false;
-  while (!io.stop?.aborted) {
-    let given: ReplyOf<"ask_for_work">;
-    try {
-      given = await client.call("ask_for_work", ask);
-    } catch (e) {
-      io.err(`ask: ${refusal(e)}`);
-      if (once || !reached || !isPassing(e)) return 1;
-      await sleep(ASK_LIMITS.retry_after_s * 1000, io.stop);
-      continue;
-    }
-    reached = true;
-    if (given.outcome === "task") {
-      if (io.stop?.aborted) {
-        // Stopped while the ask was waiting: do not start on what it brought.
-        await giveBack(client, { organization, lease: given.lease.id, fence: given.lease.fence }, given.task, io);
-        break;
-      }
-      const ok = await workOn(client, organization, given, command, run, io);
-      if (once) return ok ? 0 : 1;
-      continue;
-    }
-    io.err(`no task: ${given.reason}`);
-    if (once) return 0;
-    // Waiting for work already took wait_s; anything else, wait as told.
-    if (given.reason !== "no_ready_work" || ask.wait_s === 0) await sleep(given.retry_after_s * 1000, io.stop);
+  const { organization: _named, ...how } = ask;
+  try {
+    return (await worker({ client, organization, ask: how, once: flags.has("once"), log: logTo(io), ...(io.stop ? { stop: io.stop } : {}) }, running(command, run, io))) ? 0 : 1;
+  } catch (e) {
+    io.err(`ask: ${refusal(e)}`);
+    return 1;
   }
-  return 0;
 }

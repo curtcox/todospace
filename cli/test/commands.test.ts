@@ -202,11 +202,11 @@ describe("todospace work", () => {
     const run: Runner = async (command) => (ran.push(...command), { code: WORK_EXIT.done, stdout: "" });
     expect((await cli(["work", "--", "make"], stopping, { run, stop: stop.signal })).code).toBe(0);
     expect(ran).toEqual([]);
-    expect(released(late.sent)).toEqual([{ fence: 1 }]);
+    expect(released(late.sent)).toEqual([{ fence: 1, reason: "the worker was stopped" }]);
 
     const broken = giving();
     expect(await cli(["work", "--", "nosuch"], broken.fetch, { run: async () => Promise.reject(new Error("spawn nosuch ENOENT")) })).toMatchObject({ code: 1, err: expect.stringContaining("spawn nosuch ENOENT") });
-    expect(released(broken.sent)).toEqual([{ fence: 1 }]);
+    expect(released(broken.sent)).toEqual([{ fence: 1, reason: "the worker could not run its command" }]);
   });
 
   it("needs a command and an organization", async () => {
