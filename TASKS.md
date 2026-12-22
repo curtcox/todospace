@@ -186,6 +186,19 @@ From a second review on 2026-12-21, after the first was done:
   AGENTS.md tells readers to use isProduction, which ^release-checks deleted; dead-refs checks paths, not names.
   Done: AGENTS.md no longer names isProduction. dead-refs now also checks the files that AGENTS.md, README.md, docs/release.md and code comments name, and the code names AGENTS.md and the others put in code marks. Tested in scripts/test/dead-refs.test.ts; docs/checks.md records it.
 
+From a third review on 2026-12-22, after ^mcp and ^dba:
+
+- [/] Fields are only an object's own: input named `__proto__` or `constructor` is refused ^own-keys who:claude needs:ts,tests,ci after:real-values
+  validate looks a field up through the prototype, so `constructor` passes as a known field, and what is under `__proto__` reaches the handler unchecked (an invitation that lasts 11,000 years). The CLI ignores --constructor. ^mcp fixed one case of this; a lint rule should find the rest.
+- [ ] Private hosts are told by address, not by how a name starts ^private-hosts who:claude needs:ts,tests after:dba
+  isPrivateHost refuses fcbarcelona.com and 10.example.com, and allows [::], [fe90::1] and [::ffff:10.0.0.1].
+- [ ] A revocation takes back a person's leases exactly when they are left with no way in ^session-leases who:claude needs:ts,tests after:dba
+  Revoking a person's one device credential takes back what they hold in a browser still signed in with another; revoking the credential a browser signed in with ends the session but leaves its leases. If the call dies half way, DBA's retry finds no credential and gives nothing back.
+- [ ] `todospace work --dba <profile>` works, as its environment variable does ^work-dba who:claude needs:ts,tests after:dba,cli-strict-flags
+  `todospace work` and `todospace mcp` each list the flags that say whom to call; work's list was not updated.
+- [ ] One copy of what the MCP server looks up, and no source only tests use ^mcp-copies who:claude needs:ts,tests after:mcp
+  server.ts asks for the caller's organizations in three places and finds a resource's operation in two; directory.ts keeps addMember for tests alone; dba-local.ts has accountOf beside accountFor; an hour is written five ways.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
