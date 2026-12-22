@@ -17,7 +17,8 @@ export class ApiError extends Error {
   }
 }
 
-function toApiError(e: unknown): ApiError {
+/** Any failure as a typed one: an unexpected one is logged, and told only as internal. */
+export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
   console.error("unexpected error", e);
   return new ApiError("internal", "unexpected error; it has been logged");
@@ -27,6 +28,12 @@ export function errorResponse(e: unknown): Response {
   const err = toApiError(e);
   return apiJson(err.toJSON(), err.status);
 }
+
+/** A call that needs to know who is calling, made without saying. */
+export const noCredential = (what: string): ApiError => new ApiError("unauthenticated", `${what} needs a credential`, { reason: "no_credential" });
+
+/** A body that should have been JSON. */
+export const NOT_JSON = "the request body must be JSON";
 
 /** A path that exists, asked with a method it does not answer: 405, with the Allow header HTTP requires. */
 export function methodNotAllowed(method: string, path: string, allow: readonly string[]): Response {

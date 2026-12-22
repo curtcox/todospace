@@ -13,6 +13,7 @@ export * from "./fields.ts";
 export * from "./instance.ts";
 export * from "./jsonc.ts";
 export * from "./llms.ts";
+export * from "./mcp.ts";
 export * from "./openapi.ts";
 export * from "./operations.ts";
 export * from "./providers.ts";

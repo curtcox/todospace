@@ -10,6 +10,8 @@ export interface Io {
   fetch?: typeof fetch;
   /** Runs the command `todospace work` was given. */
   run?: Runner;
+  /** Standard input, a line at a time, read only when asked for: `mcp` takes its messages from it. */
+  lines?: () => AsyncIterable<string>;
   /** Set when the CLI should stop: `work` asks for no more tasks. */
   stop?: AbortSignal;
 }

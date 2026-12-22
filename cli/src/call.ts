@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -14,7 +14,7 @@ const GLOBAL_FLAGS = {
   input: "The whole input as JSON; flags add to it",
   json: "Print the reply on one line",
   dry_run: "Say what it would do, and do nothing",
-  idempotency_key: "Retries with the same key get the first reply",
+  [IDEMPOTENCY_ARGUMENT]: "Retries with the same key get the first reply",
 } as const;
 export type GlobalFlag = keyof typeof GLOBAL_FLAGS;
 const isGlobalFlag = (k: string): k is GlobalFlag => k in GLOBAL_FLAGS;
@@ -61,13 +61,19 @@ function readJson(what: string, text: string): unknown {
   }
 }
 
-/** A client for the instance the flags or environment name. */
-export function connect(flags: Map<string, string | true>, io: Io): TodospaceClient {
+/** The instance the flags or environment name, and the headers that say who is calling. */
+export function instanceFrom(flags: Map<string, string | true>, io: Io): { url: string; headers: Record<string, string> } {
   const env = io.env ?? {};
   const url = flags.get("url" satisfies GlobalFlag) ?? env[ENV.url];
   if (typeof url !== "string" || url === "") throw new Error(`Set ${ENV.url}, or pass --url, to say which instance to call`);
   const as = flags.get("as" satisfies GlobalFlag) ?? env[ENV.as];
-  return createClient({ baseUrl: url, headers: typeof as === "string" && as !== "" ? { authorization: `${LOCALDEV_SCHEME} ${as}` } : {}, ...(io.fetch ? { fetch: io.fetch } : {}) });
+  return { url, headers: typeof as === "string" && as !== "" ? { authorization: `${LOCALDEV_SCHEME} ${as}` } : {} };
+}
+
+/** A client for the instance the flags or environment name. */
+export function connect(flags: Map<string, string | true>, io: Io): TodospaceClient {
+  const { url, headers } = instanceFrom(flags, io);
+  return createClient({ baseUrl: url, headers, ...(io.fetch ? { fetch: io.fetch } : {}) });
 }
 
 /** Refuse input its operation's schema does not allow, naming each field as its flag. */
@@ -112,7 +118,7 @@ export async function callCommand(op: Operation, argv: readonly string[], io: Io
     io.err(e instanceof Error ? e.message : String(e));
     return 2;
   }
-  const key = flags.get("idempotency_key");
+  const key = flags.get(IDEMPOTENCY_ARGUMENT);
   try {
     const reply = await client.send(op, input, { dryRun: flags.has("dry_run"), ...(typeof key === "string" ? { idempotencyKey: key } : {}) });
     io.out(flags.has("json") ? JSON.stringify(reply) : JSON.stringify(reply, null, 2));

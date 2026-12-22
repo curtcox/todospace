@@ -1,12 +1,13 @@
-// The HTTP surface built from an operation list: each operation as a REST route, plus the OpenAPI
-// document, llms.txt and health (generated in @todospace/spec). The app is a function of its
+// The HTTP surface built from an operation list: each operation as a REST route and an MCP tool,
+// plus the OpenAPI document, llms.txt and health (generated in @todospace/spec). The app is a function of its
 // operations and handlers, so tests can drive it with their own.
 import { Hono } from "hono";
 import { DISCOVERY_PATHS, IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv } from "./env.ts";
-import { ApiError, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
+import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
+import { createMcp } from "./mcp/server.ts";
 import { eraseHandlers, type HandlersFor } from "./ops/types.ts";
 import { apiJson } from "./respond.ts";
 import { runOperation } from "./run.ts";
@@ -39,7 +40,7 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
       try {
         body = JSON.parse(text);
       } catch {
-        throw new ApiError("bad_request", "the request body must be JSON", { reason: "body_not_json" });
+        throw new ApiError("bad_request", NOT_JSON, { reason: "body_not_json" });
       }
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError("bad_request", "the request body must be a JSON object", { reason: "body_not_object" });
       Object.assign(raw, body);
@@ -87,6 +88,9 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
       return result instanceof Response ? result : apiJson(result);
     });
   }
+
+  const mcp = createMcp(opts.operations, handlers);
+  app.all(DISCOVERY_PATHS.mcp, (c) => mcp(c.env, c.req.raw, (work) => c.executionCtx.waitUntil(work)));
 
   // After every operation, so a path's own methods match first.
   for (const route of routesOf(opts.operations)) {

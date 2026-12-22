@@ -105,6 +105,11 @@ export const acceptsIdempotencyKey = (o: Pick<WireShape, "readOnly">): boolean =
 
 /** Every request and answer body is JSON. */
 export const JSON_MEDIA_TYPE = "application/json";
+/** An answer sent as it happens: Server-Sent Events. */
+export const EVENT_STREAM_MEDIA_TYPE = "text/event-stream";
+export const CONTENT_TYPE_HEADER = "content-type";
 
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
+/** What stands for the header where there are no headers: an MCP tool's argument, the CLI's flag. */
+export const IDEMPOTENCY_ARGUMENT = "idempotency_key";
 export const IDEMPOTENCY_KEY_SCHEMA = s.str({ minLength: 1, maxLength: 200, pattern: "^[\\x21-\\x7e]+$", description: "Retry with the same key and the same request to get the first reply again" });

@@ -13,10 +13,11 @@ comes from devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md) and th
 spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, CLI, OpenAPI),
            replies.ts (what each operation answers, as schemas), wire.ts (how a call travels over
            HTTP: paths, query, body, reserved params), schema helpers, closed sets, errors.json,
+           mcp.ts (each operation as an MCP tool, the resources and prompts),
            instance file schema, typed client
            (it retries calls that get no answer, with one Idempotency-Key per write)
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
-           runner), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
+           runner), src/mcp (the MCP server at /mcp), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
            vendor behind an adapter), src/durable (one Durable Object per organization),
            src/org (the code it runs: the only SQL on an organization's tables),
            src/directory.ts (D1: organizations, memberships, invitations), src/analysis
@@ -27,14 +28,16 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            (src/organizations.tsx) and members (src/members.tsx), every call through spec's client;
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
-           `todospace work -- <command>` (src/work.ts), `todospace instance render`
+           `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on
+           stdio, passed on to an instance), `todospace instance render`
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
            (eslint/), the reviewed exceptions (accepted.json, ratchet.json), the fuzz run
-           (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), and the throwaway
-           local-mode server the fuzz run and e2e start (src/local-worker.ts)
+           (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
+           run (src/mcp-conformance.ts), and the throwaway local-mode server they and e2e start
+           (src/local-worker.ts)
 docs/      checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
@@ -53,9 +56,11 @@ pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name som
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
 pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Playwright options
                       # follow, e.g. -g reload); CI runs it after pnpm check
-pnpm run release:check   # before a release (docs/release.md): check, knip, e2e, fuzz, release:review
+pnpm run release:check   # before a release (docs/release.md): check, knip, e2e, fuzz, conformance,
+                         # release:review
 pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
                       # Schemathesis options after --)
+pnpm run conformance  # the MCP project's own suite against a fresh local-mode /mcp
 pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the operations, and
                               # TODOSPACE_URL, TODOSPACE_AS and TODOSPACE_ORG save repeating flags
 pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 decomposed (parts on stdout)
@@ -78,7 +83,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   and reply schemas, plus a handler in `worker/src/ops/`; a handler without its operation, or one
   answering another type, does not compile. The runner checks every reply against its schema and
   never sends one the schema does not allow. Declare `links` where a reply's fields feed another
-  operation, so clients and the fuzzer can follow them. Never add a REST-only route
+  operation, so clients and the fuzzer can follow them, and `undo` where a call that may be held
+  must be put right if its caller hangs up. Never add a REST-only route
   for something an agent could use. The UI calls operations through `@todospace/spec`'s client,
   like any agent. Handlers are typed from their operation's schema (`HandlerOf<"name">`): never
   cast their input, and don't re-check what the runner guarantees (a principal, unless public).

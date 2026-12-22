@@ -2,12 +2,12 @@
 // and (unless restOnly) as an MCP tool; the website registers the WebMCP-marked ones; the CLI and
 // the OpenAPI document are generated from this list. The Worker's handler table is typed by
 // OperationName, so an operation without a handler does not compile.
-import { s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
+import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
 import { ASK_REPLY, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type ReportOutcome } from "./tasks.ts";
-import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
+import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /**
  * Calls a reply makes possible, for clients that follow them (OpenAPI links): for each operation
@@ -15,6 +15,15 @@ import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from ".
  * pointer. Path parameters both operations share (the organization) are passed on without listing.
  */
 export type ReplyLinks = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/**
+ * What undoes an operation whose caller hung up before its answer: the calls to make, as reply
+ * links, and where the reply says there is nothing to undo.
+ */
+export interface Undo {
+  calls: ReplyLinks;
+  unless?: string;
+}
 
 /** One operation. I is its input's type and R its reply's, read from their schemas; P whether it is public. */
 export interface Operation<N extends string = string, I = unknown, P extends boolean = boolean, R = unknown> {
@@ -31,6 +40,8 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   /** What it answers. The runner checks every reply against it. */
   reply: Schema<R>;
   links?: ReplyLinks;
+  /** For a call that may be held (wait_s): what puts it right if the caller has gone when it ends. */
+  undo?: Undo;
   tags: readonly string[];
   readOnly?: boolean;
   /** Can lose data. */
@@ -243,6 +254,7 @@ export const OPERATIONS = [
     }),
     reply: ASK_REPLY,
     links: { heartbeat: ON_LEASE, release: ON_LEASE, report_done: ON_LEASE },
+    undo: { calls: { release: ON_LEASE }, unless: "/resumed" },
     runsIn: "organization",
     tags: ["work"],
   }),
@@ -408,10 +420,12 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);
     if (o.readOnly && o.repeatable) problems.push(`${o.name}: readOnly operations are always repeatable; leave it out`);
     for (const r of RESERVED_PARAM_NAMES) if (o.input.properties?.[r]) problems.push(`${o.name}: ${r} is reserved for every operation; leave it out of the input`);
+    if (o.input.properties?.[IDEMPOTENCY_ARGUMENT]) problems.push(`${o.name}: ${IDEMPOTENCY_ARGUMENT} is what MCP tools call the Idempotency-Key; leave it out of the input`);
     if (o.webmcp && o.restOnly) problems.push(`${o.name}: a restOnly operation cannot be a WebMCP tool`);
     if (o.runsIn === "organization" && !pathParams(o.path).includes(ORGANIZATION_FIELD)) problems.push(`${o.name}: an operation its organization serves names the organization in its path`);
     if (o.reply.type !== undefined && o.reply.type !== "object") problems.push(`${o.name}: the reply is an object schema`);
-    for (const [target, fields] of Object.entries(o.links ?? {})) {
+    if (o.undo?.unless !== undefined && !atPointer(o.reply, o.undo.unless)) problems.push(`${o.name}: undo reads ${o.undo.unless}, which its reply does not have`);
+    for (const [target, fields] of [...Object.entries(o.links ?? {}), ...Object.entries(o.undo?.calls ?? {})]) {
       const to = ops.find((x) => x.name === target);
       if (!to) { problems.push(`${o.name}: links to unknown operation ${target}`); continue; }
       for (const [field, pointer] of Object.entries(fields)) {
@@ -436,4 +450,19 @@ export function atPointer(schema: JsonSchema, pointer: string): JsonSchema | nul
     if (!at) return null;
   }
   return at;
+}
+
+/** The value at a JSON pointer into a reply, or undefined. */
+export const valueAt = (reply: unknown, pointer: string): unknown =>
+  pointer.slice(1).split("/").reduce<unknown>((at, key) => (isRecord(at) && Object.hasOwn(at, key) ? at[key] : undefined), reply);
+
+/** The calls that undo an answer no one received: none when there is nothing to undo. */
+export function undoOf({ undo }: Operation, input: Record<string, unknown>, reply: unknown): { operation: string; input: Record<string, unknown> }[] {
+  if (!undo || (undo.unless !== undefined && valueAt(reply, undo.unless) === true)) return [];
+  const organization = input[ORGANIZATION_FIELD];
+  return Object.entries(undo.calls).flatMap(([operation, fields]) => {
+    const from = Object.entries(fields).map(([field, pointer]) => [field, valueAt(reply, pointer)] as const);
+    if (from.some(([, v]) => v === undefined)) return [];
+    return [{ operation, input: { ...(organization === undefined ? {} : { [ORGANIZATION_FIELD]: organization }), ...Object.fromEntries(from) } }];
+  });
 }

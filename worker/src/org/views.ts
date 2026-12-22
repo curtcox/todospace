@@ -1,6 +1,6 @@
 // How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
 // operation that returns one, and the reads behind the worker console and the manager view.
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type EventType, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { iso, isoOrNull } from "../time.ts";
@@ -123,3 +123,6 @@ export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
     leases: leases.map((l) => ({ id: l.id, task: l.task, title: l.title, worker: l.worker, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) })),
   };
 }
+
+/** The last event that changed more than a lease's time: 0 before the first. */
+export const lastChange = (db: OrgDb): number => db.one<{ seq: number }>("SELECT seq FROM events WHERE type <> ? ORDER BY seq DESC LIMIT 1", "lease.extended" satisfies EventType)?.seq ?? 0;

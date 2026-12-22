@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-22
-- **Phase:** 0 to 2 are mostly done (open: MCP, WebMCP, the SDK); 3 (identity, money and first deployment) is next. Tech debt comes before features.
+- **Phase:** 0 to 2 are mostly done (open: WebMCP, the SDK); 3 (identity, money and first deployment) is next. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -222,8 +222,14 @@ From a second review on 2026-12-21, after the first was done:
 
 ## Phase 2. Surfaces
 
-- [/] Custom MCP server at /mcp: tools filtered by permission, resources, prompts, SSE streaming for waits and notifications ^mcp who:claude needs:ts after:report,q-mcp
+- [x] Custom MCP server at /mcp: tools filtered by permission, resources, prompts, SSE streaming for waits and notifications ^mcp who:claude needs:ts after:report,q-mcp done:2026-12-22
   PLAN §8.3. Conformance test against the MCP spec's examples; check with real clients.
+  Done: worker/src/mcp/ serves the operation list as tools through the operation runner, for the stateless protocol of 2026-07-28 and for clients that open with initialize (2025-11-25, 2025-06-18), keeping nothing between requests. spec/src/mcp.ts turns an operation into a tool (no oneOf at the top of an input schema, which model APIs refuse: report_done's outcomes are told in words) and holds the resources, prompts and wire rules. A new operation, get_task, answers the task resource. ask_for_work with wait_s answers on a stream, with progress; subscriptions/listen, which replaced the GET stream the plan had, says when a watched summary or task changes. todospace mcp is the stdio bridge.
+  Found while checking against wrangler dev: a client that hung up while waiting was left holding a lease, because a stream learns that no one is there only from the second write after they leave. The server now writes twice before it hands over a held answer, and operations declare what undoes them (undo). A method named toString was looked up on Object's prototype.
+  Checked: 19 Worker tests, 10 in spec, 6 for the bridge, and 2 end to end (the bridge, and a real hang-up). The MCP project's conformance suite (0.2.0; pnpm run conformance, now part of release:check) fails nothing that is ours in either generation; the rest need its own test fixtures or features not offered, each excused with its reason in scripts/src/mcp-conformance.ts. Real clients in local mode: Claude Code 2.1 connects over HTTP, the MCP Inspector calls a tool, and the official TypeScript SDKs (1.32.3, and 2.6.0 in both generations) list, call, wait with progress and read. Not checked: Claude Desktop, and a model working through the prompts (docs/release.md, step 5).
+  Not yet: the alerts resource (^detectors), OAuth sign-in (^dba), waits longer than 25 s (^mcp-tasks).
+- [ ] MCP tasks extension: let ask_for_work wait longer than one call, where the client supports it ^mcp-tasks who:claude needs:ts after:mcp
+  PLAN §8.3. io.modelcontextprotocol/tasks (tasks/get, tasks/update). The conformance suite has scenarios for it, excused until then in scripts/src/mcp-conformance.ts.
 - [x] Website: worker console and a basic manager view ^ui-basic who:claude needs:ts after:report done:2026-12-21
   PLAN §8.1.
   Add @preact/signals back to ui/package.json when the UI first uses it: ^release-checks removed it as unused (knip).
@@ -239,7 +245,7 @@ From a second review on 2026-12-21, after the first was done:
 ## Phase 3. Identity, money and first deployment
 
 - [ ] DBA audience file, action catalog, vendored verifier, revocation webhook, a stub DBA issuer for local mode ^dba who:claude needs:ts after:report
-  PLAN §7.
+  PLAN §7. For MCP clients too: a 401 from /mcp names the protected-resource metadata in WWW-Authenticate, and subscriptions/listen, which can last an hour, must notice a revoked credential (it now rechecks membership only).
 - [ ] Register the todospace audience with DBA ^dba-register who:curt needs:ops after:dba,q-domain
 - [ ] Roles kept by todospace, intersected with the DBA grant ^roles who:claude needs:ts after:dba,q-ecosystem
   And a member's queues with the grant's queue:<org>/<name> resources (PLAN §7).
@@ -266,7 +272,7 @@ From a second review on 2026-12-21, after the first was done:
 - [ ] Rules for system-created tasks: decompose, review, investigate, root cause, repeat ^rules who:claude needs:ts,tests after:report,q-system-tasks
   PLAN §5.8. With runaway guards and dry-run reports.
 - [ ] Detectors and alerts with dedup, ack and auto-resolve ^detectors who:claude needs:ts,tests after:scoring
-  PLAN §5.9 and §5.10.
+  PLAN §5.9 and §5.10. With the MCP resource todospace://org/<org>/alerts (PLAN §8.3; an entry in MCP_RESOURCES).
 
 ## Phase 5. Managers
 

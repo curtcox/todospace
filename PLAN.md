@@ -211,7 +211,7 @@ take an `Idempotency-Key`.
     "max_effort_h": 2,          // "only give me something that fits"
     "note": "low on tokens"
   },
-  "wait_s": 20                  // long-poll up to this long (REST ≤ 25 s; MCP via task, §8.3)
+  "wait_s": 20                  // long-poll up to this long (≤ 25 s; longer waits over MCP, §8.3)
 }
 ```
 
@@ -523,7 +523,7 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
   coordinator plus `QueueDO`s), with cross-queue edges as external edges.
 - Long-polling: `ask_for_work` with `wait_s` parks on the DO, which wakes waiters on each new ready
   task (a WebSocket hibernation-style waiter list), so waiting costs nothing in compute. MCP
-  clients use SubEtha's `wait_for_message` or MCP tasks instead (§8.3).
+  clients wait the same way, on a stream (§8.3).
 - Reads for managers come from the DO's indexes for small views, and from **snapshots** (written
   by the DO after each analysis pass, kept in the DO and R2) for large dashboards and forecasts.
 
@@ -633,24 +633,39 @@ integrations.
 
 ### 8.3 MCP
 
-Streamable HTTP at `/mcp`. Tools are filtered by the caller's effective permissions, with
-readOnly, destructive and idempotent hints, and DBA connector OAuth. Resources:
-`todospace://org/<org>/summary`, `…/alerts`, `…/task/<id>`. Prompts: "work loop" (ask, do, report)
-and "triage" for managers. For waiting, `ask_for_work` supports an MCP **task** (long-running
-call) where the client supports it, and otherwise returns `try_again_later` with a SubEtha wake
-topic that the agent can `wait_for_message` on.
-
 **A custom MCP server** (decided 2026-12-21), hand-written like cloudmail's: JSON-RPC over
-Streamable HTTP, generated from the operation list, with no SDK dependency. todospace extends
-cloudmail's design in two places:
+Streamable HTTP at `/mcp`, generated from the operation list, with no SDK dependency. It serves two
+generations of the protocol and keeps nothing between requests for either:
 
-- POST responses may be an SSE stream, so `ask_for_work` can wait for work inside a call and send
-  progress notifications.
-- An optional `GET /mcp` stream carries server-to-client notifications (`notifications/resources/updated`
-  for a subscribed task or alert list).
+- **Stateless** (2026-07-28): every request carries its version and capabilities, repeated in
+  headers that must agree with the body. `server/discover` says what is offered.
+- **Handshake** (2025-11-25 and 2025-06-18): `initialize` first, as most clients still do. No
+  session id is given, so there is no `GET /mcp` stream.
 
-The server keeps a conformance test against the MCP spec's examples and is checked with real
-clients (Claude Code, Claude Desktop and the MCP Inspector) before each release.
+**Tools** are the operations, offered by what the credential holds and, once the caller belongs to
+an organization, what a role they have in one gives; the runner still decides each call. They carry
+readOnly, destructive and idempotent hints and their reply schemas. `dry_run` and `idempotency_key`
+are arguments. A refused call is a tool result with the typed error (§9), so the model can put it
+right.
+
+**Resources:** `todospace://org/<org>/summary` and `…/task/<id>`, each answered by a read operation.
+`…/alerts` comes with the detectors (§5.10). **Prompts:** `work_loop` (ask, do, report) and `triage`
+for managers.
+
+**Streams.** Two answers are Server-Sent Events:
+
+- `ask_for_work` with `wait_s` (up to 25 s, as over REST) holds the call, with progress
+  notifications if asked for. A client that hangs up is left with no lease: the operation declares
+  what undoes it (`undo`), unless the call had an `idempotency_key`, whose retry gets the same lease.
+- `subscriptions/listen` (stateless only; it replaced the `GET` stream and `resources/subscribe`)
+  sends `notifications/resources/updated` for the summaries and tasks watched. Each is read again as
+  the caller after a change, so someone removed hears nothing more. A stream lasts up to an hour.
+
+Waiting longer than one call goes through the protocol's tasks extension (`^mcp-tasks`) or a SubEtha
+wake topic (§8.6), and sign-in through DBA connector OAuth (`^dba`).
+
+The protocol's own conformance suite runs against it before each release (`pnpm run conformance`),
+and it is checked with real clients (docs/release.md).
 
 ### 8.4 CLI: `todospace`
 

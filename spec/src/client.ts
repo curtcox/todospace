@@ -4,7 +4,7 @@
 import { ERRORS, type ErrorCode } from "./errors.ts";
 import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName, type ReplyOf } from "./operations.ts";
 import { isRecord } from "./schema.ts";
-import { IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
+import { CONTENT_TYPE_HEADER, IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
   readonly code: ErrorCode | string;
@@ -89,7 +89,7 @@ export function createClient(opts: ClientOptions) {
       return f(req.url, {
         method: req.method,
         headers: {
-          ...(req.body ? { "content-type": JSON_MEDIA_TYPE } : {}),
+          ...(req.body ? { [CONTENT_TYPE_HEADER]: JSON_MEDIA_TYPE } : {}),
           ...(key !== undefined ? { [IDEMPOTENCY_HEADER]: key } : {}),
           ...auth,
         },
@@ -98,7 +98,7 @@ export function createClient(opts: ClientOptions) {
       });
     };
     const res = await answered(once, delays);
-    const type = res.headers.get("content-type") ?? "";
+    const type = res.headers.get(CONTENT_TYPE_HEADER) ?? "";
     if (!type.includes(JSON_MEDIA_TYPE)) {
       throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
     }

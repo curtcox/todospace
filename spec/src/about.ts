@@ -1,5 +1,5 @@
 // How todospace describes itself, written once for every surface that says it: OpenAPI, llms.txt
-// and, later, the MCP server's instructions and the website.
+// the MCP server's instructions and, later, the website.
 
 /** The service's name: the OpenAPI title, and the DBA action namespace (actions.ts). */
 export const SERVICE_NAME = "todospace";

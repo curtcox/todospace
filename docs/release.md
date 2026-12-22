@@ -31,6 +31,7 @@ It stops at the first failure. In order:
 | `pnpm run knip` | Unused files, dependencies and exports, with the test files as entries | Delete what is unused, or drop `export` from what only its own file uses. Something kept for a coming task comes back with that task: note it on the task, not in a knip ignore list. |
 | `pnpm run e2e` | Playwright: the website in Chromium against a fresh local-mode `wrangler dev` (about 20 s; CI runs it too) | Each failure names the test and the step; Playwright's error context is in `e2e/test-results/`. Fix the website or the test; a changed message is a changed test. |
 | `pnpm run fuzz` | Schemathesis against a fresh local-mode `wrangler dev`: requests generated from the published OpenAPI document, each operation alone and then chains of calls along its links, and every answer checked against it, replies included (about two minutes; needs Python 3.10+) | Each failure prints a `curl` to reproduce it and an `st replay` id (run it in `.cache/`). Fix the cause, in the contract or the code, with a test; never loosen a check or the schema to make it pass. |
+| `pnpm run conformance` | The MCP project's conformance suite against `/mcp` on a fresh local-mode `wrangler dev`, for both protocol generations (about 20 s) | Each failure names its scenario and check. Fix the server; excuse a check in scripts/src/mcp-conformance.ts only for a feature the server does not offer or a fixture it does not have. |
 | `pnpm run release:review` | Prints what changed since the last release in the reviewed exceptions: the ratchet's counts, accepted repeats and coincidences, suppression comments added, and the configuration that draws module boundaries | It only reports: step 3 reads it. |
 
 Options for Schemathesis go after `--`: `pnpm run fuzz -- --max-examples 500`.
@@ -70,13 +71,27 @@ The tools catch the patterns they were built for. Read the changes since the las
 Write what you find as tasks in TASKS.md; fix before releasing what would be hard to undo once
 released (anything in the published contract).
 
-## 5. Checks that arrive with later tasks
+## 5. Try real MCP clients
 
-- Real MCP clients (Claude Code, Claude Desktop, the MCP Inspector) against the server, once it
-  exists (PLAN §8.3, ^mcp).
+Conformance is run by `release:check`; real clients also have habits. With `pnpm dev` running, in
+Claude Code (and Claude Desktop, through `todospace mcp`):
+
+```bash
+claude mcp add --transport http todospace-local http://localhost:8787/mcp --header "Authorization: LocalDev me"
+claude mcp list
+```
+
+- It says Connected; ask it which organizations you belong to, and to make one.
+- Run the `work_loop` prompt in an organization with a task or two.
+- `npx @modelcontextprotocol/inspector --cli http://localhost:8787/mcp --transport http --header "Authorization: LocalDev me" --method tools/list` lists the tools.
+
+Remove it afterwards with `claude mcp remove todospace-local`.
+
+## 6. Checks that arrive with later tasks
+
 - A staging deployment from the instance file, checked by hand, once instances deploy (PLAN §6.4).
 
-## 6. Tag
+## 7. Tag
 
 ```bash
 git tag -a release-YYYY-MM-DD -m "Release YYYY-MM-DD"

@@ -18,11 +18,12 @@
     "check": "pnpm run check:arch && pnpm typecheck && pnpm test && pnpm run check:tasks",
     "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
     "check:repo": "node --experimental-strip-types --no-warnings scripts/src/main.ts",
+    "conformance": "node --experimental-strip-types --no-warnings scripts/src/mcp-conformance.ts",
     "fuzz": "node --experimental-strip-types --no-warnings scripts/src/fuzz.ts",
     "e2e": "pnpm --filter @todospace/e2e exec playwright test",
     "knip": "knip --no-progress",
     "release:review": "node --experimental-strip-types --no-warnings scripts/src/review.ts",
-    "release:check": "pnpm check && pnpm run knip && pnpm run e2e && pnpm run fuzz && pnpm run release:review"
+    "release:check": "pnpm check && pnpm run knip && pnpm run e2e && pnpm run fuzz && pnpm run conformance && pnpm run release:review"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",

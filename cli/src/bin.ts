@@ -1,5 +1,6 @@
 #!/usr/bin/env -S node --experimental-strip-types --no-warnings
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { main, type Runner } from "./cli.ts";
 
 /** Run a command for `todospace work`: stdin is the task, stdout is shown and kept, stderr is shown. */
@@ -38,5 +39,6 @@ process.exitCode = await main(process.argv.slice(2), {
   err: (line) => process.stderr.write(line + "\n"),
   env: process.env,
   run,
+  lines: () => createInterface({ input: process.stdin }),
   stop: stop.signal,
 });

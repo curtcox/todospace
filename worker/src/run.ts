@@ -1,11 +1,11 @@
-// The operation runner: the one path every call takes, whatever the surface (REST now, MCP next).
+// The operation runner: the one path every call takes, whatever the surface (REST or MCP).
 // Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
 // check of its reply.
 import { ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
 import { holds, type Principal } from "./auth/principal.ts";
 import { requireMember } from "./directory.ts";
 import type { Env } from "./env.ts";
-import { ApiError } from "./errors.ts";
+import { ApiError, noCredential } from "./errors.ts";
 import { checkKey, keyedWrite, plainWrite, replay, requestHash, type Write } from "./idempotency.ts";
 import type { ErasedHandler, Via } from "./ops/types.ts";
 import type { KeyedRequest } from "./replay.ts";
@@ -48,7 +48,7 @@ function checkReply(op: Operation, result: unknown): void {
 export async function runOperation(op: Operation, handler: ErasedHandler, raw: Record<string, unknown>, o: RunOptions): Promise<unknown> {
   const now = o.now ?? Date.now();
   const principal = o.principal;
-  if (!principal && !op.public) throw new ApiError("unauthenticated", `${op.name} needs a credential`, { reason: "no_credential" });
+  if (!principal && !op.public) throw noCredential(op.name);
   if (principal && op.scope && !holds(principal, op.scope)) {
     throw new ApiError("forbidden", `${op.name} needs ${qualify(op.scope)}, which this credential does not hold`, { reason: "missing_scope", scope: qualify(op.scope) });
   }

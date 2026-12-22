@@ -8,6 +8,7 @@ import { OrgDb, type OrgCall } from "../org/db.ts";
 import { nextExpiry, revokeLeases } from "../org/leases.ts";
 import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
+import { lastChange } from "../org/views.ts";
 import type { KeyedRequest } from "../replay.ts";
 
 /** A call held until something changes (see Waiting in worker/src/org/ops.ts). */
@@ -37,6 +38,8 @@ export class OrgDO extends DurableObject {
   }
 
   private readonly polls = new Set<LongPoll>();
+  /** Calls to changes() waiting for one. */
+  private readonly watchers = new Set<() => void>();
 
   /**
    * Run one operation. An answer that may wait is held until a change, its recheck time or its
@@ -77,7 +80,30 @@ export class OrgDO extends DurableObject {
     // Asked even when the changes were rolled back, so they do not count for the next call.
     const readied = this.db.takeReadied();
     if (readied && reply.ok && !dryRun) this.wakePolls();
+    this.wakeWatchers();
     return reply;
+  }
+
+  /**
+   * The organization's latest change (its last event but for heartbeats, which come and go all
+   * day), once it is after `since` or wait_ms has passed.
+   */
+  async changes(since: number, wait_ms: number): Promise<number> {
+    const until = Date.now() + wait_ms;
+    for (;;) {
+      const at = lastChange(this.db);
+      const left = until - Date.now();
+      if (at > since || left <= 0) return at;
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          this.watchers.delete(done);
+          resolve();
+        };
+        const timer = setTimeout(done, left);
+        this.watchers.add(done);
+      });
+    }
   }
 
   /**
@@ -94,7 +120,13 @@ export class OrgDO extends DurableObject {
     this.db.takeReadied();
     // Every poll, since the worker's own must end though nothing became ready.
     this.wakePolls();
+    this.wakeWatchers();
     await this.schedule();
+  }
+
+  /** Watchers look for a change. One costs them a single read, so a call that made none may wake them. */
+  private wakeWatchers(): void {
+    for (const wake of this.watchers) wake();
   }
 
   /** Waiting asks look again. */
@@ -106,6 +138,7 @@ export class OrgDO extends DurableObject {
   override async alarm(): Promise<void> {
     this.ctx.storage.transactionSync(() => onAlarm(this.db, Date.now()));
     if (this.db.takeReadied()) this.wakePolls();
+    this.wakeWatchers();
     await this.schedule();
   }
 

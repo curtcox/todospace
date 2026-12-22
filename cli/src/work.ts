@@ -3,7 +3,7 @@
 // runs, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
 // command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
 // was stopped in the middle of rather than failing it. It asks again after an outage.
-import { ASK_LIMITS, ORGANIZATION_FIELD, WORK_EXIT, isLeaseLost, isPassing, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
+import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORK_EXIT, isLeaseLost, isPassing, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
 import { ENV, commandOperation, connect, refusal, requireValid, type GlobalFlag } from "./call.ts";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
@@ -20,7 +20,7 @@ export const WORK_USAGE = [
 ];
 
 /** The flags `todospace work` takes, as fields: what it asks with, --once, and whom it calls. */
-const WORK_FLAGS = [ORGANIZATION_FIELD, "capabilities", "queues", "wait_s", "once", ...(["url", "as"] satisfies GlobalFlag[])];
+const WORK_FLAGS = [ORGANIZATION_FIELD, "capabilities", QUEUES_FIELD, WAIT_FIELD, "once", ...(["url", "as"] satisfies GlobalFlag[])];
 
 type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
 type Report = InputOf<"report_done">;
@@ -136,8 +136,8 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
   const run = io.run;
   if (!run) throw new Error("this CLI cannot run commands");
   const capabilities = flags.get("capabilities");
-  const queues = flags.get("queues");
-  const wait = flags.get("wait_s") ?? String(ASK_LIMITS.max_wait_s);
+  const queues = flags.get(QUEUES_FIELD);
+  const wait = flags.get(WAIT_FIELD) ?? String(ASK_LIMITS.max_wait_s);
   const ask: InputOf<"ask_for_work"> = {
     organization,
     wait_s: Number(wait === true ? NaN : wait),
@@ -146,7 +146,7 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
   };
   let client: TodospaceClient;
   try {
-    for (const f of ["capabilities", "queues"]) if (flags.get(f) === true) throw new Error(`--${f} needs a value`);
+    for (const f of ["capabilities", QUEUES_FIELD]) if (flags.get(f) === true) throw new Error(`--${f} needs a value`);
     const asking = commandOperation("ask_for_work" satisfies OperationName);
     if (asking) requireValid(asking.op, validate(asking.op.input, ask).problems);
     client = connect(flags, io);

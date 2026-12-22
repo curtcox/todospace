@@ -115,6 +115,11 @@ docs/release.md is the checklist; `pnpm run release:check` runs its automated st
   links operations declare (^reply-schemas), with scripts/fuzz/stateful.toml pinning
   ask_for_work's `wait_s` to 0: a chain of long polls took over ten minutes. Every reply is
   checked against its published schema in both.
+- `pnpm run conformance` (scripts/src/mcp-conformance.ts, ^mcp) runs the Model Context Protocol
+  project's suite, pinned, against local mode's `/mcp`, once per protocol generation (about 20 s).
+  Many of its scenarios call tools that only a test server has; the script excuses those by the
+  message that says so, and features not offered by name with a reason, and fails on the rest.
+  It cannot show what a client that hangs up leaves behind: e2e/tests/mcp.spec.ts does.
 - `pnpm run release:review` (scripts/src/review.ts) lists what changed in scripts/ratchet.json and
   scripts/accepted.json, the suppression comments added, and the boundary configuration
   (.dependency-cruiser.cjs, eslint.config.mjs, scripts/eslint/rules.mjs, scripts/src/dead-refs.ts)
