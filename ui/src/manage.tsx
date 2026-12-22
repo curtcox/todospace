@@ -1,7 +1,7 @@
 // A basic manager view (PLAN §8.1): what is outstanding, who holds what, and the tasks, filtered.
 // The full dashboard (flow, forecasts, alerts) waits for ^outstanding and the forecast tasks.
 import { useSignal } from "@preact/signals";
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { attempt, present, relative } from "./forms.ts";
 import { useMessage } from "./parts.tsx";
@@ -123,26 +123,28 @@ function Tasks() {
   const view = useSignal("");
   const queue = useSignal("");
   const tasks = useSignal<Listed[]>([]);
-  const next = useSignal<string | null>(null);
+  /** What asks for the page after those listed: the filter they were listed by, whatever the form says since. */
+  const next = useSignal<InputOf<"list_tasks"> | null>(null);
   const { say, message } = useMessage();
 
-  const load = async (after?: string) => {
+  const list = async (asked: InputOf<"list_tasks">) => {
     await attempt(say, async () => {
-      const reply = await client.value.call("list_tasks", {
-        organization: org.value,
-        limit: LIST_LIMITS.default,
-        ...present({
-          state: TASK_STATES.find((s) => s === state.value),
-          view: OPEN_VIEWS.find((v) => v === view.value),
-          queue: queue.value.trim(),
-          after,
-        }),
-      });
-      tasks.value = after ? [...tasks.value, ...reply.tasks] : reply.tasks;
-      next.value = reply.next;
+      const reply = await client.value.call("list_tasks", asked);
+      tasks.value = asked.after === undefined ? reply.tasks : [...tasks.value, ...reply.tasks];
+      next.value = reply.next === null ? null : { ...asked, after: reply.next };
       say("");
     });
   };
+  const load = () =>
+    list({
+      organization: org.value,
+      limit: LIST_LIMITS.default,
+      ...present({
+        state: TASK_STATES.find((s) => s === state.value),
+        view: OPEN_VIEWS.find((v) => v === view.value),
+        queue: queue.value.trim(),
+      }),
+    });
   useEffect(() => {
     void load();
   }, []);
@@ -216,7 +218,7 @@ function Tasks() {
         </table>
       )}
       {next.value && (
-        <button type="button" class="quiet" onClick={() => void load(next.value ?? undefined)}>
+        <button type="button" class="quiet" onClick={() => next.value && void list(next.value)}>
           More
         </button>
       )}

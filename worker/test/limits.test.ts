@@ -41,9 +41,10 @@ describe("call rates", () => {
   });
 
   it("are Cloudflare's to keep, with the bindings the configuration declares", async () => {
-    const outcomes = [];
-    for (let i = 0; i < 601; i++) outcomes.push((await testEnv.CALLER_RATE.limit({ key: "burst" })).success);
-    expect(outcomes.filter((ok) => !ok).length).toBeGreaterThan(0);
+    // The count starts over each minute, so calls that straddle that need as many again to pass it.
+    let refused = false;
+    for (let i = 0; i < 2 * 601 && !refused; i++) refused = !(await testEnv.CALLER_RATE.limit({ key: "someone" })).success;
+    expect(refused).toBe(true);
     expect((await testEnv.CALLER_RATE.limit({ key: "someone else" })).success).toBe(true);
   });
 

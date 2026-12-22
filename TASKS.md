@@ -212,8 +212,9 @@ From a fourth review on 2026-12-22, after ^order:
 - [x] A value curve says what its kind needs, and nothing its kind ignores ^curve-values who:claude needs:ts,tests after:order,real-values done:2026-12-22
   A deadline without due, or with until, is accepted and then ordered as if it had no deadline.
   Done: value_curve is a tagged object like report_done's outcome: deadline needs due, window needs from and until, decay may give start_by, and each refuses the others' times. The scoring rule still takes a curve without them. Not checked: that until is after from, or p90 at least p50, which a schema can't say. Tested in spec/test/operations.test.ts.
-- [ ] Leftovers: comments that say what is not so, and a page that mixes two filters ^leftovers who:claude needs:ts,docs after:mcp
+- [x] Leftovers: comments that say what is not so, and a page that mixes two filters ^leftovers who:claude needs:ts,docs after:mcp done:2026-12-22
   checkGraph says it runs nightly, and only tests run it; worker/src/mcp/server.ts has a comment on nothing and declarations out of order; More on the Manage page adds tasks by the filter as it is now to those listed by the filter as it was.
+  Done: the comment names ^cronly, which is to run the check; server.ts is in order; More goes on with the list there is (tested in e2e/tests/manage.spec.ts). Also a test of the rate limiter that failed when its 601 calls straddled a minute.
 
 ## Phase 1. Core queue
 

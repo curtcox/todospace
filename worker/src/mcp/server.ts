@@ -1,8 +1,8 @@
 // The MCP server (PLAN §8.3), generated from the operation list: each operation is a tool, a few
 // reads are resources too, and every call goes through the operation runner like REST's. It keeps
 // nothing between requests, for either generation of the protocol.
-import { HOUR_MS,
-  DISCOVERY_PATHS, MCP_HTTP_METHOD, MCP_INSTRUCTIONS, MCP_METHODS, IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, MCP_VERSIONS, JSON_MEDIA_TYPE,
+import {
+  DISCOVERY_PATHS, HOUR_MS, MCP_HTTP_METHOD, MCP_INSTRUCTIONS, MCP_METHODS, IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, MCP_VERSIONS, JSON_MEDIA_TYPE,
   acceptsIdempotencyKey, isHandshakeVersion, isRecord, isReservedParam, metaOf, resourceAt, rolesGive, rpcMessage, summaryUri, toolOf, undoOf, waitAsked,
   type McpPrompt, type McpTool, type Operation, type OrganizationView, type RpcMessage, type Scope,
 } from "@todospace/spec";
@@ -27,20 +27,6 @@ export interface Served {
   tool: McpTool;
 }
 
-/** The organizations the caller belongs to. */
-
-/** Tell a client that asked for progress how long its call has been held, until the signal. */
-async function tellProgress(c: McpCall, { send }: Stream, total: number, until: AbortSignal): Promise<void> {
-  const progressToken = metaOf(c.params).progressToken;
-  if (typeof progressToken !== "string" && typeof progressToken !== "number") return;
-  const start = Date.now();
-  for (;;) {
-    await pause(PROGRESS_MS, until);
-    if (until.aborted) return;
-    await send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken, progress: Math.round((Date.now() - start) / 1000), total, message: "Waiting for work to become ready" } });
-  }
-}
-
 /** One request's surroundings. */
 export interface McpCall {
   env: Env;
@@ -56,6 +42,18 @@ type Result = Record<string, unknown>;
 
 /** How often a held call tells the client it is still waiting. */
 const PROGRESS_MS = 5000;
+
+/** Tell a client that asked for progress how long its call has been held, until the signal. */
+async function tellProgress(c: McpCall, { send }: Stream, total: number, until: AbortSignal): Promise<void> {
+  const progressToken = metaOf(c.params).progressToken;
+  if (typeof progressToken !== "string" && typeof progressToken !== "number") return;
+  const start = Date.now();
+  for (;;) {
+    await pause(PROGRESS_MS, until);
+    if (until.aborted) return;
+    await send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken, progress: Math.round((Date.now() - start) / 1000), total, message: "Waiting for work to become ready" } });
+  }
+}
 
 /** How long a client may keep an answer, for itself alone: what the server offers, what it offers this caller, and data. */
 const fresh = (ms: number) => ({ ttlMs: ms, cacheScope: "private" }) as const;
