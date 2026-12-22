@@ -11,12 +11,13 @@ import { holds, type Principal } from "../auth/principal.ts";
 import { myOrganizations } from "../directory.ts";
 import type { Env } from "../env.ts";
 import { ApiError, NOT_JSON, methodNotAllowed, noCredential, toApiError } from "../errors.ts";
-import type { ErasedHandler } from "../ops/types.ts";
 import { changesIn } from "../ops/org.ts";
+import type { ErasedHandler } from "../ops/types.ts";
+import { apiJson } from "../respond.ts";
 import { runOperation } from "../run.ts";
+import { HOUR_MS } from "../time.ts";
 import { listen } from "./listen.ts";
 import { RpcError, SERVER_INFO, allowsOrigin, generationOf, refuse, resultMessage, type Exchange } from "./protocol.ts";
-import { apiJson } from "../respond.ts";
 import { pause, streamed, takesStream, type Stream } from "./stream.ts";
 
 /** An operation with what runs it. */
@@ -25,6 +26,9 @@ export interface Served {
   handler: ErasedHandler;
   tool: McpTool;
 }
+
+/** The organizations the caller belongs to. */
+const organizationsOf = ({ env, principal }: McpCall): Promise<OrganizationView[]> => myOrganizations(env.DB, principal.member);
 
 /** Tell a client that asked for progress how long its call has been held, until the signal. */
 async function tellProgress(c: McpCall, { send }: Stream, total: number, until: AbortSignal): Promise<void> {
@@ -56,7 +60,7 @@ const PROGRESS_MS = 5000;
 
 /** How long a client may keep an answer, for itself alone: what the server offers, what it offers this caller, and data. */
 const fresh = (ms: number) => ({ ttlMs: ms, cacheScope: "private" }) as const;
-const FRESH = { server: fresh(3_600_000), caller: fresh(60_000), data: fresh(0) } as const;
+const FRESH = { server: fresh(HOUR_MS), caller: fresh(60_000), data: fresh(0) } as const;
 
 /**
  * Whether an operation is offered to this caller: their credential holds its scope and, once they
@@ -145,13 +149,19 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
     }
   }
 
-  async function readResource(c: McpCall): Promise<Result> {
-    const uri = textArgument(c.params, "uri");
+  /** Reads the resource at a URI, as the text it is sent as; null for no resource of ours. */
+  function readerOf(c: McpCall, uri: string): (() => Promise<string>) | null {
     const at = resourceAt(uri);
     const read = at && served.get(at.resource.operation);
-    if (!at || !read) throw new RpcError("invalid_params", "Resource not found", { data: { uri } });
+    return at && read ? async () => JSON.stringify(await run(read, c, at.input)) : null;
+  }
+
+  async function readResource(c: McpCall): Promise<Result> {
+    const uri = textArgument(c.params, "uri");
+    const read = readerOf(c, uri);
+    if (!read) throw new RpcError("invalid_params", "Resource not found", { data: { uri } });
     try {
-      return { contents: [{ uri, mimeType: JSON_MEDIA_TYPE, text: JSON.stringify(await run(read, c, at.input)) }], ...FRESH.data };
+      return { contents: [{ uri, mimeType: JSON_MEDIA_TYPE, text: await read() }], ...FRESH.data };
     } catch (e) {
       const err = toApiError(e);
       throw new RpcError(err.status >= 500 ? "internal_error" : "invalid_params", err.message, { data: { uri, ...err.toJSON() } });
@@ -162,13 +172,12 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   async function openListen(c: McpCall): Promise<Response> {
     const work = listen(c.exchange, c.params, {
       read: async (uri) => {
-        const at = resourceAt(uri);
-        const tool = at && served.get(at.resource.operation);
-        if (!at || !tool) return null;
+        const read = readerOf(c, uri);
+        if (!read) return null;
         try {
           // The stream may outlast the credential it was opened with.
           await c.principal.recheck();
-          return JSON.stringify(await run(tool, c, at.input));
+          return await read();
         } catch (e) {
           if (e instanceof ApiError && e.status < 500) return null;
           throw e;
@@ -180,7 +189,7 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   }
 
   const promptsFor = async (c: McpCall): Promise<readonly McpPrompt[]> => {
-    const organizations = await myOrganizations(c.env.DB, c.principal.member);
+    const organizations = await organizationsOf(c);
     return MCP_PROMPTS.filter((p) => p.scopes.every((scope) => offered(c.principal, organizations, scope)));
   };
 
@@ -200,13 +209,13 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   /** What both generations answer. */
   const methods: Readonly<Record<string, (c: McpCall) => Promise<Result | Response>>> = {
     "tools/list": async (c) => {
-      const organizations = await myOrganizations(c.env.DB, c.principal.member);
+      const organizations = await organizationsOf(c);
       return { tools: [...served.values()].filter(({ op }) => offered(c.principal, organizations, op.scope)).map(({ tool }) => tool), ...FRESH.caller };
     },
     [MCP_METHODS.callTool]: callTool,
     "resources/list": async (c) => {
       const { title, description, name } = MCP_RESOURCES.summary;
-      const readable = holds(c.principal, "tasks:read") ? (await myOrganizations(c.env.DB, c.principal.member)).filter((o) => rolesGive(o.roles, "tasks:read")) : [];
+      const readable = holds(c.principal, "tasks:read") ? (await organizationsOf(c)).filter((o) => rolesGive(o.roles, "tasks:read")) : [];
       return { resources: readable.map((o) => ({ uri: summaryUri(o.id), name: `${name}: ${o.name}`, title: `${title}: ${o.name}`, description, mimeType: JSON_MEDIA_TYPE })), ...FRESH.caller };
     },
     "resources/templates/list": async () => ({

@@ -4,10 +4,10 @@
 import { INVITATION_LIMITS, rolesGive } from "@todospace/spec";
 import { accept, createOrganization, invite, members, myOrganizations, openInvitations, removeMember, revokeInvitation, setQueues, setRoles, type Joiner } from "../directory.ts";
 import type { Principal } from "../auth/principal.ts";
+import { HOUR_MS } from "../time.ts";
 import { revokeMember } from "./org.ts";
 import type { HandlerOf } from "./types.ts";
 
-const HOUR_MS = 3_600_000;
 const joiner = (p: Principal): Joiner => ({ id: p.member, kind: p.kind, displayName: p.displayName });
 
 export const create_organization: HandlerOf<"create_organization"> = async ({ env, write, principal, now }, { name }) => createOrganization(env.DB, write, joiner(principal), name.trim(), now);

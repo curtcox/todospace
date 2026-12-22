@@ -200,8 +200,9 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 - [x] `todospace work --dba <profile>` works, as its environment variable does ^work-dba who:claude needs:ts,tests after:dba,cli-strict-flags done:2026-12-22
   `todospace work` and `todospace mcp` each list the flags that say whom to call; work's list was not updated.
   Done: CONNECTION_FLAGS and CONNECTION_USAGE (cli/src/call.ts) say it once for both commands. Tested in cli/test/credentials.test.ts.
-- [/] One copy of what the MCP server looks up, and no source only tests use ^mcp-copies who:claude needs:ts,tests after:mcp
+- [x] One copy of what the MCP server looks up, and no source only tests use ^mcp-copies who:claude needs:ts,tests after:mcp done:2026-12-22
   server.ts asks for the caller's organizations in three places and finds a resource's operation in two; directory.ts keeps addMember for tests alone; dba-local.ts has accountOf beside accountFor; an hour is written five ways.
+  Done: organizationsOf and readerOf in worker/src/mcp/server.ts; HOUR_MS and DAY_MS in worker/src/time.ts; one account helper in the stand-in; addMember is gone, and tests join by invitation (worker/test/members.ts). Behaviour is unchanged. knip --production lists what only tests use: what it still names is exported so that a test can check it, not written for one.
 
 ## Phase 1. Core queue
 

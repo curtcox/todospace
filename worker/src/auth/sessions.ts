@@ -5,11 +5,12 @@ import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { randomDigits } from "../ids.ts";
+import { DAY_MS } from "../time.ts";
 import { clearCookie, readCookie, setCookie } from "./cookies.ts";
 import { dbaAccount, dbaMember, type Principal } from "./principal.ts";
 
 const COOKIE = "todospace_session";
-const LIFETIME_MS = 7 * 24 * 3_600_000;
+const LIFETIME_MS = 7 * DAY_MS;
 /** 32 base-32 digits: 160 random bits. */
 const TOKEN_LENGTH = 32;
 

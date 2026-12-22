@@ -9,10 +9,10 @@ import type { Env } from "../env.ts";
 import { ApiError, noRoute } from "../errors.ts";
 import { randomDigits } from "../ids.ts";
 import { apiJson } from "../respond.ts";
+import { HOUR_MS } from "../time.ts";
 
 const PREFIX = "/dev/dba";
 const CODE_TYP = "dev-code+jwt";
-const HOUR_S = 3600;
 
 /** The stand-in's address, as an issuer. */
 export const localIssuer = (env: Env): string => new URL(PREFIX, env.PUBLIC_URL).href;
@@ -34,11 +34,6 @@ async function signerOf(env: Env): Promise<{ signer: Signer; jwks: object }> {
   const key = { kid: kept.kid, jwk: kept.jwk };
   return { signer: await issuerSigner(key), jwks: jwksFor([key]) };
 }
-
-const accountOf = (v: unknown): string => {
-  if (typeof v !== "string" || v === "") throw new ApiError("validation_failed", "say which account, as text");
-  return accountFor(v);
-};
 
 /** An account's id, from any name: DBA's allow letters, digits, dash and underscore. */
 const accountFor = (name: string): string => `acct_${name.trim().replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 60)}`;
@@ -87,11 +82,12 @@ async function issue(env: Env, body: unknown): Promise<Response> {
   const type = body.type ?? "device";
   const typ = typeof type === "string" && Object.hasOwn(TYPES, type) ? TYPES[type] : undefined;
   if (typ === undefined) throw new ApiError("validation_failed", `type must be one of ${Object.keys(TYPES).join(", ")}`);
-  const account = accountOf(body.account);
+  if (typeof body.account !== "string" || body.account === "") throw new ApiError("validation_failed", "say which account, as text");
+  const account = accountFor(body.account);
   const jkt = isRecord(body.public_jwk) ? await jwkThumbprint(body.public_jwk) : null;
   if (type === "device" && jkt === null) throw new ApiError("validation_failed", "public_jwk must be the device's public key");
   const cid = `crd_${randomDigits(16)}`;
-  const exp = nowS() + (typeof body.expires_in_s === "number" ? body.expires_in_s : HOUR_S);
+  const exp = nowS() + (typeof body.expires_in_s === "number" ? body.expires_in_s : HOUR_MS / 1000);
   const row = await env.DB.prepare("INSERT INTO dev_credentials (cid, exp) VALUES (?, ?) RETURNING idx").bind(cid, exp).first<{ idx: number }>();
   const { signer } = await signerOf(env);
   const payload = {

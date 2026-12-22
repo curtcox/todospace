@@ -50,14 +50,6 @@ export async function requireMember(db: D1Database, organization: string, princi
   return queues;
 }
 
-/** Add a member, or give an existing one these roles, in every queue. */
-export async function addMember(db: D1Database, organization: string, who: Joiner, roles: readonly Role[], now: number): Promise<void> {
-  await db
-    .prepare("INSERT OR REPLACE INTO memberships (organization, principal, roles, display_name, kind, joined_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(organization, who.id, joinRoles(roles), who.displayName, who.kind, now)
-    .run();
-}
-
 /** Make an organization with its first owner, in one transaction. The id is new unless given (tests). */
 export async function createOrganization(db: D1Database, write: Write, owner: Joiner, name: string, now: number, id = newId("organization", now)): Promise<OrganizationView> {
   const view: OrganizationView = { id, name, roles: [OWNER], queues: null, created_at: iso(now) };

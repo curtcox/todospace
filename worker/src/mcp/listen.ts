@@ -3,11 +3,12 @@
 // caller, and announced if it differs. So a change is noticed whatever caused it, and someone
 // removed from the organization, or whose credential was revoked, hears nothing more.
 import { MCP_META, ORGANIZATION_FIELD, isRecord, resourceAt, type RpcId } from "@todospace/spec";
+import { HOUR_MS } from "../time.ts";
 import { RpcError, resultMessage, type Exchange } from "./protocol.ts";
 import { pause, type Stream } from "./stream.ts";
 
 /** How many resources one stream may watch, and how long it lasts before the client opens another. */
-const LISTEN_LIMITS = { resources: 50, max_ms: 3_600_000 } as const;
+const LISTEN_LIMITS = { resources: 50, max_ms: HOUR_MS } as const;
 /** How long the organization's object holds each call, and the least time between two looks at one. */
 const LOOK_MS = { held: 25_000, apart: 1000 } as const;
 

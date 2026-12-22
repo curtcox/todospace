@@ -3,9 +3,10 @@
 // serves (worker/src/org/replies.ts). The same key with the same request gets the first reply
 // again; with a different request it is refused, as tally does.
 import { ApiError } from "./errors.ts";
+import { DAY_MS } from "./time.ts";
 
 /** How long a reply is kept for replay. */
-export const REPLAY_TTL_MS = 24 * 60 * 60 * 1000;
+export const REPLAY_TTL_MS = DAY_MS;
 
 /** A write sent with a key: the key, and the hash of what it asked. */
 export interface KeyedRequest {

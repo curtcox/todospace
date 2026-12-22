@@ -17,7 +17,7 @@ const at = (publicUrl: string, path: string): string => new URL(path, publicUrl)
  * with DBA. DBA calls back only over HTTPS, so an instance on plain HTTP leaves those parts out.
  */
 export function audienceFile(publicUrl: string, accounts: readonly string[]): Record<string, unknown> {
-    return {
+  return {
     format: "dba-audience/1",
     hostname: audienceOf(publicUrl),
     accounts,
