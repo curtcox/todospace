@@ -1,7 +1,8 @@
 // The operation runner: the one path every call takes, whatever the surface (REST or MCP).
 // Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
 // check of its reply.
-import { ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
+import { LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
+import { withoutSecrets } from "./analysis/secrets.ts";
 import { holds, type Principal } from "./auth/principal.ts";
 import { requireMember } from "./directory.ts";
 import type { Env } from "./env.ts";
@@ -26,6 +27,20 @@ export interface RunOptions {
 
 function refuseProblems(problems: SchemaProblem[]): void {
   if (problems.length) throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { problems });
+}
+
+/**
+ * The input with no credentials in its text (PLAN §11), for operations that keep it. Reporting work
+ * is refused; a call on a lease goes on with them removed, since refusing it could lose finished work.
+ */
+function safeText(op: Operation, input: unknown): unknown {
+  if (op.runsIn !== "organization") return input;
+  const { value, found } = withoutSecrets(input);
+  if (found.length && op.input.properties?.[LEASE_FIELD] === undefined) {
+    const problems = found.map((f) => ({ path: f.path, message: `looks like it holds a secret (${f.kind}): everyone in the organization could read it` }));
+    throw new ApiError("validation_failed", problems.map((p) => `${p.path} ${p.message}`).join("; "), { reason: "contains_secret", problems });
+  }
+  return value;
 }
 
 /** The organization an operation's input names, if its schema has that field. */
@@ -63,7 +78,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   const v = validate(op.input, raw);
   refuseProblems(v.problems);
-  const value = v.value;
+  const value = safeText(op, v.value);
 
   // An operation naming an organization is open only to its members (PLAN §1, rule 4).
   const organization = organizationOf(op, value);

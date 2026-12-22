@@ -6,6 +6,7 @@ import type { Env } from "../src/env.ts";
 import { authenticate } from "../src/auth/index.ts";
 import { hasCredential, revoke } from "../src/auth/credentials.ts";
 import { startSession } from "../src/auth/sessions.ts";
+import { eventsOf } from "./org/harness.ts";
 import { BASE, bearer, device, revokeAtIssuer, sendEvent } from "./dba-device.ts";
 
 const testEnv = env as unknown as Env;
@@ -84,6 +85,17 @@ describe("a DBA credential", () => {
     expect(me.body.id).toMatch(/^dba:acct_ana\/dk_/);
     const refused = await agent.call("GET", "/v1/organizations/org_1/tasks");
     expect(refused).toMatchObject({ status: 403, body: { error: { code: "forbidden", reason: "missing_scope" } } });
+  });
+
+  it("is on the events its calls make, which its worker's id alone would not say of a person", async () => {
+    const [phone, laptop] = await Promise.all([device("ana", { kind: "phone" }), device("ana", { kind: "desktop" })]);
+    const { body: org } = await phone.call("POST", "/v1/organizations", { name: "Ops" });
+    await phone.call("POST", `/v1/organizations/${org.id}/tasks`, { tasks: [{ title: "T" }] });
+    await laptop.call("POST", `/v1/organizations/${org.id}/work/ask`, {});
+    expect(await eventsOf(org.id)).toEqual([
+      { type: "task.reported", actor: "dba:acct_ana", credential: phone.id },
+      { type: "lease.issued", actor: "dba:acct_ana", credential: laptop.id },
+    ]);
   });
 
   it("is the account itself on a person's own devices", async () => {
@@ -166,7 +178,7 @@ describe("revoking a credential", () => {
     expect((await inBrowser("POST", `/v1/organizations/${org}/work/ask`, {})).body.outcome).toBe("task");
     // Asked of the organization's object, since Ana may have no way left to ask.
     const held = async () => {
-      const reply = await testEnv.ORG.get(testEnv.ORG.idFromName(org)).run("get_outstanding", { org, actor: "dba:acct_ana", queues: null, now: Date.now() }, { organization: org }, false);
+      const reply = await testEnv.ORG.get(testEnv.ORG.idFromName(org)).run("get_outstanding", { org, actor: "dba:acct_ana", credential: null, queues: null, now: Date.now() }, { organization: org }, false);
       return reply.ok ? (JSON.parse(reply.json) as { leases: unknown[] }).leases.length : null;
     };
     expect(await held()).toBe(1);

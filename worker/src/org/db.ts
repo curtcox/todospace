@@ -8,6 +8,8 @@ export interface OrgCall {
   org: string;
   /** The principal id, for events and reported_by. */
   actor: string;
+  /** The id of the credential the call came with, for events; null for the system. */
+  credential: string | null;
   /** The queues the caller may work in: ask for, report on and report to. */
   queues: QueueLimit;
   now: number;
@@ -80,7 +82,7 @@ export class OrgDb {
 
   /** Append to the event log (PLAN §2.1). */
   event(call: OrgCall, type: EventType, subject: string | null, data: Record<string, unknown> = {}): void {
-    this.run("INSERT INTO events (at, actor, type, subject, data_json) VALUES (?, ?, ?, ?, ?)", call.now, call.actor, type, subject, JSON.stringify(data));
+    this.run("INSERT INTO events (at, actor, credential, type, subject, data_json) VALUES (?, ?, ?, ?, ?, ?)", call.now, call.actor, call.credential, type, subject, JSON.stringify(data));
     if (READIES[type]) this.readied = true;
   }
 

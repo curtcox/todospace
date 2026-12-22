@@ -54,7 +54,7 @@ async function applyRevocation(env: Env, revocation: Revocation, now: number): P
   for (const [principal, member] of workers) {
     if ((await hasCredential(env, principal, now)) || (principal === member && (await hasSession(env, member, now)))) continue;
     const organizations = await myOrganizations(env.DB, member);
-    await Promise.all(organizations.map((o) => revokeWorker(env, { org: o.id, actor: SYSTEM_ACTOR, queues: null, now }, { principal })));
+    await Promise.all(organizations.map((o) => revokeWorker(env, { org: o.id, actor: SYSTEM_ACTOR, credential: null, queues: null, now }, { principal })));
   }
 }
 

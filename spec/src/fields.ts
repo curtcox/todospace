@@ -29,6 +29,8 @@ export const INVITATION_ID = idOf("invitation", "An invitation");
 
 /** The input field naming the organization an operation acts in (the runner checks membership). */
 export const ORGANIZATION_FIELD = "organization" satisfies IdKind;
+/** The input field naming the lease a call is made on. */
+export const LEASE_FIELD = "lease" satisfies IdKind;
 
 /** The input field naming the queues to ask in, and the one holding a call until there is something to answer. */
 export const QUEUES_FIELD = "queues";

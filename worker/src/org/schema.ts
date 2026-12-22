@@ -141,6 +141,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX replies_created ON replies (created_at);
   `,
+  `
+  -- The credential each event's call was made with (PLAN §11); null for the system, and before this.
+  ALTER TABLE events ADD COLUMN credential TEXT;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

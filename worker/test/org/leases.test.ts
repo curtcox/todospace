@@ -77,7 +77,7 @@ describe("leases", () => {
     const org = newOrg();
     const g = await inOrg(org, (db, call) => issueLease(db, { ...call, now: Date.now() }, insertTasks(db, call, [{ title: "T" }])[0] ?? ""));
     // The object sets its alarm after each call: make one (a refused heartbeat changes nothing).
-    const reply = await stubOf(org).run("heartbeat", { org, actor: "bo", queues: null, now: Date.now() }, { organization: org, lease: g.id, fence: 1 }, false);
+    const reply = await stubOf(org).run("heartbeat", { org, actor: "bo", credential: null, queues: null, now: Date.now() }, { organization: org, lease: g.id, fence: 1 }, false);
     expect(reply).toMatchObject({ ok: false, error: { code: "forbidden" } });
     expect(await runInDurableObject(stubOf(org), (_o, state) => state.storage.getAlarm())).toBe(Date.parse(g.expires_at));
 
@@ -118,7 +118,7 @@ describe("leases", () => {
   it("rolls back a dry run but keeps its reply", async () => {
     const org = newOrg();
     const g = await inOrg(org, (db, call) => issueLease(db, { ...call, now: Date.now() }, insertTasks(db, call, [{ title: "T" }])[0] ?? ""));
-    const reply = await stubOf(org).run("release", { org, actor: "ana", queues: null, now: Date.now() }, { organization: org, lease: g.id, fence: 1 }, true);
+    const reply = await stubOf(org).run("release", { org, actor: "ana", credential: null, queues: null, now: Date.now() }, { organization: org, lease: g.id, fence: 1 }, true);
     expect(reply).toEqual({ ok: true, json: JSON.stringify({ released: true }) });
     await inOrg(org, (db) => expect(findLease(db, g.id)).not.toBeNull());
   });

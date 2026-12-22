@@ -9,6 +9,9 @@ import type { OrgCall } from "../org/db.ts";
 import type { Workers } from "../org/leases.ts";
 import type { Handler, OpCtx } from "./types.ts";
 
+/** Who is calling the organization, and when, as its object is told. */
+const callOf = ({ principal, queues, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, now });
+
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
 
@@ -31,13 +34,13 @@ export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allo
 
 /** The same for a member and all their agents, on behalf of the caller. */
 export const revokeMember = (ctx: OpCtx<Principal>, org: string, member: string, allowed: readonly string[] = []): Promise<void> =>
-  revokeWorker(ctx.env, { org, actor: ctx.principal.id, queues: ctx.queues, now: ctx.now }, { member }, allowed);
+  revokeWorker(ctx.env, callOf(ctx, org), { member }, allowed);
 
 /** Checked where it is used: each table entry must match its own operation's handler type. */
 export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf<N> & { organization: string }, OpCtx<Principal>, ReplyOf<N>> {
   return async (ctx, input) => {
     const org = input.organization;
-    const reply = await objectOf(ctx.env, org).run(name, { org, actor: ctx.principal.id, queues: ctx.queues, now: ctx.now }, input, ctx.dryRun, ctx.keyed);
+    const reply = await objectOf(ctx.env, org).run(name, callOf(ctx, org), input, ctx.dryRun, ctx.keyed);
     if (!reply.ok) {
       const detail: unknown = JSON.parse(reply.error.detail_json);
       throw new ApiError(reply.error.code, reply.error.message, isRecord(detail) ? detail : {});

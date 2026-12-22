@@ -18,6 +18,8 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 - Bodies are read up to a limit (`worker/src/body.ts`).
 - Calls a minute, new tasks, waiting calls, organizations and open invitations are limited (`worker/src/limits.ts`; the organization's object keeps its own).
 - SQL is bound, and each table's SQL is in one file (lint rules).
+- Text shaped like a credential is refused in reported work and removed from reports on a lease (`worker/src/analysis/secrets.ts`). It finds well-known formats, not passwords.
+- Each event in an organization names the caller and the credential used.
 - Task text is data. MCP instructions, prompts, `llms.txt` and WebMCP annotations say so.
 
 ## Browsers
@@ -33,8 +35,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 
 ## Not there yet
 
-- Refusing credential-shaped text in tasks (`^secret-text`).
-- Events that name the credential used, not only the caller (`^audit-credential`).
+- A record of changes to members, roles and invitations (`^audit-directory`): they are in D1, which keeps only the result.
 - Approval for owner-only changes (`^step-up`).
 - `create_organization` and `accept_invitation` need a credential but no scope, so a credential limited to little may still make or join an organization for its account. It gains nothing there beyond its own grants.
 - Calls without a valid credential are not counted. They cost a signature check at most, and are left to Cloudflare's own protection.

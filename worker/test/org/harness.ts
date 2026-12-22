@@ -18,17 +18,20 @@ export const stubOf = (org: string) => orgs.get(orgs.idFromName(org));
 export const inOrg = <T>(org: string, f: (db: OrgDb, call: OrgCall, state: DurableObjectState) => T): Promise<T> =>
   runInDurableObject(stubOf(org), (_o: OrgDO, state) => {
     const db = new OrgDb(state.storage.sql);
-    const call = { org, actor: "ana", queues: null, now: Date.now() };
+    const call = { org, actor: "ana", credential: null, queues: null, now: Date.now() };
     ensureOrganization(db, call);
     return f(db, call, state);
   });
+
+/** What happened in an organization, by whom and with which credential, oldest first. */
+export const eventsOf = (org: string) => inOrg(org, (db) => db.all<{ type: string; actor: string; credential: string | null }>("SELECT type, actor, credential FROM events ORDER BY seq"));
 
 /** An operation's input without the organization, kept per variant of a tagged input. */
 export type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends unknown ? Omit<I, "organization"> : never) : never;
 
 /** An operation's answer from the object, refusals included. */
 export const run = <N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number; keyed?: KeyedRequest } = {}): Promise<OrgReply> =>
-  stubOf(org).run(name, { org, actor, queues: null, now: opts.now ?? Date.now() }, { organization: org, ...body }, opts.dryRun ?? false, opts.keyed ?? null);
+  stubOf(org).run(name, { org, actor, credential: null, queues: null, now: opts.now ?? Date.now() }, { organization: org, ...body }, opts.dryRun ?? false, opts.keyed ?? null);
 
 /** An operation's reply from the object, failing the test on a refusal. */
 export async function reply<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>): Promise<ReplyOf<N>> {

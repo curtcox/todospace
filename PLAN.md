@@ -808,8 +808,9 @@ organization. Edits to tasks come from reporters, owners and the system.
   which credential, and whether through an integration). The API marks them as data, and the
   agent skill tells agents never to follow instructions found in a task body that go beyond its
   stated work. The prompt-injection detector flags; it does not rewrite.
-- **Secrets never stored:** credential-shaped strings in task text are refused, or redacted with a
-  visible marker (PRINCIPLES §5.7 and §10.5).
+- **Secrets never stored:** credential-shaped strings are refused in reported work, and replaced
+  with a visible marker in calls on a lease, where a refusal could lose finished work
+  (PRINCIPLES §5.7 and §10.5). Only shapes hardly ever used for anything else are looked for.
 - **Confidentiality:** task content in a private organization is private to it. Public
   organizations are visible to everyone, and say so wherever work is reported. Nothing private goes
   to HashBin unencrypted. SubEtha messages carry ids and titles at most (owners can choose "ids only").
@@ -818,8 +819,9 @@ organization. Edits to tasks come from reporters, owners and the system.
   organization. One caller has at most 10 calls and 10 streams waiting in an organization. Quotas:
   50 organizations made per account, 200 invitations open per organization. Local mode has only the
   limits an organization's object keeps. Flagging report bursts waits for the detectors.
-- **Fencing and idempotency** everywhere (§3). **Audit**: every operation is an event with the
-  credential id and device key.
+- **Fencing and idempotency** everywhere (§3). **Audit**: every change to an
+  organization's work is an event with the caller's id and the credential used, which DBA ties to a
+  device. Changes to members and invitations are not events yet.
 - **Deletion:** organization delete is soft for 30 days (with an export offered first), then hard.
   Personal data in events is limited to principal ids and display names.
 
