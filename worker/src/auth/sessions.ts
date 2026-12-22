@@ -6,7 +6,7 @@ import { ApiError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { randomDigits } from "../ids.ts";
 import { clearCookie, readCookie, setCookie } from "./cookies.ts";
-import { dbaMember, type Principal } from "./principal.ts";
+import { dbaAccount, dbaMember, type Principal } from "./principal.ts";
 
 const COOKIE = "todospace_session";
 const LIFETIME_MS = 7 * 24 * 3_600_000;
@@ -72,7 +72,17 @@ export async function endSession(env: Env, headers: Headers): Promise<string> {
   return clearCookie(env, COOKIE);
 }
 
-/** End the sessions signed in to with a credential. */
-export async function endSessionsOf(env: Env, credentialId: string): Promise<void> {
-  await env.DB.prepare("DELETE FROM sessions WHERE credential_id = ?").bind(credentialId).run();
+/**
+ * End the sessions signed in to with a credential. Answers whose they were, as organizations know
+ * them: again if asked again, since the rows stay, expired, until someone next signs in.
+ */
+export async function endSessionsOf(env: Env, credentialId: string, now: number): Promise<string[]> {
+  const { results } = await env.DB.prepare("UPDATE sessions SET expires_at = MIN(expires_at, ?) WHERE credential_id = ? RETURNING account").bind(now, credentialId).all<{ account: string }>();
+  return [...new Set(results.map((r) => dbaMember(r.account)))];
+}
+
+/** Whether a person is signed in, in any browser. */
+export async function hasSession(env: Env, member: string, now: number): Promise<boolean> {
+  const account = dbaAccount(member);
+  return account !== null && (await env.DB.prepare("SELECT 1 AS yes FROM sessions WHERE account = ? AND expires_at > ? LIMIT 1").bind(account, now).first()) !== null;
 }

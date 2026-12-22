@@ -1,10 +1,11 @@
 // Calling with devicebasedauth.org credentials (PLAN §7), against local mode's stand-in issuer.
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { GRANTABLE_SCOPES, SCOPE_DEFINITIONS, audienceFile } from "@todospace/spec";
+import { GRANTABLE_SCOPES, SCOPE_DEFINITIONS, SESSION_HEADER, audienceFile } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { authenticate } from "../src/auth/index.ts";
-import { revoke } from "../src/auth/credentials.ts";
+import { hasCredential, revoke } from "../src/auth/credentials.ts";
+import { startSession } from "../src/auth/sessions.ts";
 import { BASE, bearer, device, revokeAtIssuer, sendEvent } from "./dba-device.ts";
 
 const testEnv = env as unknown as Env;
@@ -78,15 +79,63 @@ async function twoAtWork() {
 describe("revoking a credential", () => {
   it("stops it at once when DBA's event comes, and gives its own work back", async () => {
     const { agents, leased } = await twoAtWork();
+    const worker = (await agents[0].call("GET", "/v1/me")).body.id as string;
     const event = await revokeAtIssuer(agents[0].id);
     expect(await (await sendEvent(event)).json()).toEqual({ received: 1 });
     expect(await leased()).toBe(1);
     expect((await agents[0].call("GET", "/v1/me")).body.error.code).toBe("credential_revoked");
     expect((await agents[1].call("GET", "/v1/me")).status).toBe(200);
-    // That refused call left nothing to find.
-    expect(await revoke(testEnv, { status: "again", credentialId: agents[0].id, expiresAt: Date.now() + 1000 }, Date.now())).toBeNull();
+    // That refused call did not count as a way in.
+    expect(await hasCredential(testEnv, worker, Date.now())).toBe(false);
     // Sent again, as DBA does until it is answered: nothing more happens.
     expect((await sendEvent(event)).status).toBe(200);
+    expect(await leased()).toBe(1);
+  });
+
+  /** Ana, signed in on a desktop and in a browser, holding a task. */
+  async function atWorkTwice(browserCredential: string | null) {
+    const ana = await device("ana", { kind: "desktop" });
+    const org = (await ana.call("POST", "/v1/organizations", { name: "Ops" })).body.id as string;
+    const cookie = (await startSession(testEnv, { account: "acct_ana", name: "", credentialId: browserCredential }, Date.now())).split(";")[0]!;
+    const inBrowser = async (method: string, path: string, body?: unknown) => {
+      const res = await SELF.fetch(BASE + path, { method, headers: { cookie, [SESSION_HEADER.name]: SESSION_HEADER.value }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return { status: res.status, body: (await res.json()) as any };
+    };
+    await ana.call("POST", `/v1/organizations/${org}/tasks`, { tasks: [{ title: "a" }] });
+    expect((await inBrowser("POST", `/v1/organizations/${org}/work/ask`, {})).body.outcome).toBe("task");
+    // Asked of the organization's object, since Ana may have no way left to ask.
+    const held = async () => {
+      const reply = await testEnv.ORG.get(testEnv.ORG.idFromName(org)).run("get_outstanding", { org, actor: "dba:acct_ana", queues: null, now: Date.now() }, { organization: org }, false);
+      return reply.ok ? (JSON.parse(reply.json) as { leases: unknown[] }).leases.length : null;
+    };
+    expect(await held()).toBe(1);
+    return { ana, inBrowser, held };
+  }
+
+  it("leaves a person's work alone while they are signed in another way", async () => {
+    const { ana, inBrowser, held } = await atWorkTwice("crd_browser");
+    await sendEvent(await revokeAtIssuer(ana.id));
+    expect((await ana.call("GET", "/v1/me")).body.error.code).toBe("credential_revoked");
+    expect((await inBrowser("GET", "/v1/me")).status).toBe(200);
+    expect(await held()).toBe(1);
+  });
+
+  it("gives a person's work back with their last way in, though only a browser used it", async () => {
+    const browser = await device("ana", { kind: "phone" });
+    const { ana, inBrowser, held } = await atWorkTwice(browser.id);
+    await sendEvent(await revokeAtIssuer(ana.id));
+    expect(await held()).toBe(1); // still in the browser
+    await sendEvent(await revokeAtIssuer(browser.id));
+    expect((await inBrowser("GET", "/v1/me")).status).toBe(401);
+    expect(await held()).toBe(0);
+  });
+
+  it("is finished by DBA's retry when the first attempt died before the leases", async () => {
+    const { agents, leased } = await twoAtWork();
+    const event = await revokeAtIssuer(agents[0].id);
+    await revoke(testEnv, { status: "first attempt", credentialId: agents[0].id, expiresAt: Date.now() + 60_000 }, Date.now());
+    expect(await leased()).toBe(2);
+    await sendEvent(event);
     expect(await leased()).toBe(1);
   });
 

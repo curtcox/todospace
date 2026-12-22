@@ -37,17 +37,22 @@ export async function admit(env: Env, c: Caller): Promise<void> {
   if (revoked && revoked.results.length > 0) throw credentialRevoked();
 }
 
-/** Keep a revocation. Answers the caller it leaves without a credential, if any. */
+/**
+ * Keep a revocation. Answers who the credential called as, if it ever called. Its row stays, expired,
+ * until a later revocation clears it: DBA sends an event again until it is answered, and the answer
+ * must be the same if the first attempt died before it was acted on.
+ */
 export async function revoke(env: Env, r: Revocation, now: number): Promise<{ principal: string; member: string } | null> {
-  const [, gone] = await env.DB.batch<{ principal: string; member: string }>([
+  const [, over] = await env.DB.batch<{ principal: string; member: string }>([
     env.DB.prepare("INSERT OR REPLACE INTO revocations (status, credential_id, expires_at) VALUES (?, ?, ?)").bind(r.status, r.credentialId, r.expiresAt),
-    env.DB.prepare("DELETE FROM credentials WHERE id = ? RETURNING principal, member").bind(r.credentialId),
+    env.DB.prepare("UPDATE credentials SET expires_at = MIN(expires_at, ?) WHERE id = ? RETURNING principal, member").bind(now, r.credentialId),
     // Past these times an expired credential is refused for that.
     env.DB.prepare("DELETE FROM revocations WHERE expires_at <= ?").bind(now),
-    env.DB.prepare("DELETE FROM credentials WHERE expires_at <= ?").bind(now),
+    env.DB.prepare("DELETE FROM credentials WHERE expires_at <= ? AND id <> ?").bind(now, r.credentialId),
   ]);
-  const caller = gone?.results[0];
-  if (!caller) return null;
-  const other = await env.DB.prepare("SELECT 1 AS yes FROM credentials WHERE principal = ? LIMIT 1").bind(caller.principal).first();
-  return other === null ? caller : null;
+  return over?.results[0] ?? null;
 }
+
+/** Whether a worker has a credential that has called and still works. */
+export const hasCredential = async (env: Env, principal: string, now: number): Promise<boolean> =>
+  (await env.DB.prepare("SELECT 1 AS yes FROM credentials WHERE principal = ? AND expires_at > ? LIMIT 1").bind(principal, now).first()) !== null;

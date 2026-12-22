@@ -22,7 +22,10 @@ export interface Principal {
   recheck: () => Promise<void>;
 }
 
+const DBA_PREFIX = "dba:";
 /** A DBA account, as organizations know it. */
-export const dbaMember = (account: string): string => `dba:${account}`;
+export const dbaMember = (account: string): string => DBA_PREFIX + account;
+/** The DBA account organizations know by this id; null for any other member. */
+export const dbaAccount = (member: string): string | null => (member.startsWith(DBA_PREFIX) ? member.slice(DBA_PREFIX.length) : null);
 
 export const holds = (p: Principal, scope: Scope): boolean => p.scopes.has(scope);

@@ -8,8 +8,8 @@ import { revokeWorker } from "../ops/org.ts";
 import { beginSignIn, finishSignIn, issuerOf, readEvent, type OidcState, type Revocation } from "../providers/dba.ts";
 import { NOT_CACHED, apiJson } from "../respond.ts";
 import { clearCookie, readCookie, setCookie } from "./cookies.ts";
-import { revoke } from "./credentials.ts";
-import { endSession, endSessionsOf, startSession } from "./sessions.ts";
+import { hasCredential, revoke } from "./credentials.ts";
+import { endSession, endSessionsOf, hasSession, startSession } from "./sessions.ts";
 
 /** What a sign-in needs again when the browser comes back, kept in that browser: so only the one that started it can finish it. */
 const PENDING_COOKIE = "todospace_signin";
@@ -40,13 +40,21 @@ function goTo(location: string, cookies: readonly string[]): Response {
   return new Response(null, { status: 303, headers });
 }
 
-/** End what a revoked credential was doing: its sessions, and its worker's leases unless the worker has another. */
+/**
+ * End what a revoked credential was doing: its sessions, and the leases of those it leaves with no
+ * way in. Its worker may have another credential, and a person another browser signed in. Doing it
+ * again does nothing more, and finishes what an attempt that died did not.
+ */
 async function applyRevocation(env: Env, revocation: Revocation, now: number): Promise<void> {
   const caller = await revoke(env, revocation, now);
-  await endSessionsOf(env, revocation.credentialId);
-  if (caller === null) return;
-  const organizations = await myOrganizations(env.DB, caller.member);
-  await Promise.all(organizations.map((o) => revokeWorker(env, { org: o.id, actor: SYSTEM_ACTOR, queues: null, now }, { principal: caller.principal })));
+  const signedOut = await endSessionsOf(env, revocation.credentialId, now);
+  const workers = new Map(signedOut.map((member) => [member, member]));
+  if (caller !== null) workers.set(caller.principal, caller.member);
+  for (const [principal, member] of workers) {
+    if ((await hasCredential(env, principal, now)) || (principal === member && (await hasSession(env, member, now)))) continue;
+    const organizations = await myOrganizations(env.DB, member);
+    await Promise.all(organizations.map((o) => revokeWorker(env, { org: o.id, actor: SYSTEM_ACTOR, queues: null, now }, { principal })));
+  }
 }
 
 export function registerAuthRoutes(app: Hono<AppEnv>): void {

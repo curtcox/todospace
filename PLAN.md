@@ -420,8 +420,9 @@ score = (cost_of_delay(now) × (1 + β · downstream_weight) + aging) / expected
 - On expiry (DO alarm), the task returns to `open`, the attempt is recorded as `expired`, and
   backoff and attempt counting apply. After N expiries a detector fires (§5.9) and a follow-up may
   be created (§5.8).
-- **Revocation:** DBA's `credentials.revoked` webhook releases all that credential's leases at
-  once.
+- **Revocation:** DBA's `credentials.revoked` webhook ends the credential's browser sessions, and
+  releases at once the leases of whoever it leaves with no way in: no other credential in use and,
+  for a person, no browser signed in.
 - **Reassignment:** a manager can't assign, but a policy can rebalance, for example taking back a
   lease from a worker that went `unavailable`. Workers are told at their next heartbeat.
 

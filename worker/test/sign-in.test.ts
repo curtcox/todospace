@@ -66,7 +66,7 @@ describe("signing in from a browser", () => {
   it("ends when the credential it was signed in with is revoked", async () => {
     const cookie = (await startSession(testEnv, { account: "acct_ana", name: "", credentialId: "crd_1" }, Date.now())).split(";")[0]!;
     expect(((await (await me(cookie)).json()) as { display_name: string }).display_name).toBe("acct_ana");
-    await endSessionsOf(testEnv, "crd_1");
+    for (const _again of [1, 2]) expect(await endSessionsOf(testEnv, "crd_1", Date.now())).toEqual(["dba:acct_ana"]);
     expect((await me(cookie)).status).toBe(401);
   });
 
