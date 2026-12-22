@@ -1,7 +1,7 @@
 // The work loop, against a stand-in client. cli/test/commands.test.ts drives the same loop through
 // `todospace work`: outages, stopping and commands that cannot start.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TodospaceError, type TodospaceClient } from "../src/client.ts";
+import { TodospaceError, type CallOptions, type TodospaceClient } from "../src/client.ts";
 import type { InputOf, OperationName } from "../src/operations.ts";
 import { ASK_LIMITS } from "../src/tasks.ts";
 import { worker, type Work } from "../src/worker.ts";
@@ -13,11 +13,11 @@ const refused = (status: number, code: string) => new TodospaceError(status, { e
 
 /** A client that answers each operation from its list, repeating the last answer; an Error is thrown. */
 function standIn(answers: Partial<Record<OperationName, unknown[]>>) {
-  const sent: { name: OperationName; input: unknown; at: number }[] = [];
+  const sent: { name: OperationName; input: unknown; at: number; idempotencyKey?: string }[] = [];
   const start = Date.now();
   const client = {
-    call: async (name: OperationName, input: unknown) => {
-      sent.push({ name, input, at: (Date.now() - start) / 1000 });
+    call: async (name: OperationName, input: unknown, extra: CallOptions = {}) => {
+      sent.push({ name, input, at: (Date.now() - start) / 1000, ...extra });
       const list = answers[name] ?? [{}];
       const answer = list.length > 1 ? list.shift() : list[0];
       if (answer instanceof Error) throw answer;
@@ -99,6 +99,43 @@ describe("a worker", () => {
     const broken = standIn({ ask_for_work: [gives("a")] });
     expect(await worker({ client: broken.client, organization }, async () => ({ give_back: "no compiler", stop: true }))).toBe(false);
     expect(broken.sent.map((s) => s.name)).toEqual(["ask_for_work", "release"]);
+  });
+
+  it("reports finished work once the instance is back, keeping its lease and one key until then", async () => {
+    const down = refused(503, "unavailable");
+    const { client, of } = standIn({ ask_for_work: [gives("a")], heartbeat: [LEASE], report_done: [down, new TypeError("no connection"), { outcome: "done", task: "tsk_1" }] });
+    const ended = worker({ client, organization, once: true }, done);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(await ended).toBe(true);
+    expect(of("report_done").map((s) => s.at)).toEqual([0, 30, 60]);
+    // One key: a report that was made though its answer was lost is not made again.
+    const keys = of("report_done").map((s) => s.idempotencyKey);
+    expect(keys[0]).toBeTypeOf("string");
+    expect(new Set(keys).size).toBe(1);
+    expect(of("heartbeat").length).toBeGreaterThanOrEqual(5);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops trying to report once its lease must have lapsed", async () => {
+    const down = refused(503, "unavailable");
+    const { client, of } = standIn({ ask_for_work: [gives("a")], heartbeat: [LEASE, down], report_done: [down] });
+    const ended = worker({ client, organization, once: true }, done);
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(await ended).toBe(false);
+    // Three beats of 10 s after the last one that was answered, at 10 s.
+    expect(of("report_done").map((s) => s.at)).toEqual([0, 30, 60]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reports a task failed when its report is refused, so the work is not done over and over", async () => {
+    const { client, of } = standIn({ ask_for_work: [gives("a")], report_done: [refused(422, "validation_failed"), { outcome: "failed", task: "tsk_1", not_before: null }] });
+    expect(await worker({ client, organization, once: true }, async () => ({ outcome: "done", effort_h: -1 }))).toBe(false);
+    expect(of("report_done").map((s) => s.input)).toEqual([
+      { organization, lease: "ls_1", fence: 3, outcome: "done", effort_h: -1 },
+      { organization, lease: "ls_1", fence: 3, outcome: "failed", effort_h: 0, failure: { class: "other", detail: "the report (done) was refused: validation_failed" } },
+    ]);
+    const [first, second] = of("report_done").map((s) => s.idempotencyKey);
+    expect(second).not.toBe(first);
   });
 
   it("throws what an ask is refused with", async () => {

@@ -1,9 +1,9 @@
 // The work loop (PLAN §8.5): ask for a task, do it while its lease is kept alive, report what
 // happened, and ask again. SDK users give worker() a function that does a task; `todospace work`
 // gives it one that runs a command (cli/src/work.ts).
-import { isLeaseLost, isPassing, type TodospaceClient } from "./client.ts";
+import { explain, isLeaseLost, isPassing, type TodospaceClient } from "./client.ts";
 import type { InputOf, OperationName, ReplyOf } from "./operations.ts";
-import { ASK_LIMITS, type FailureClass, type TryAgainReason } from "./tasks.ts";
+import { ASK_LIMITS, BEATS_PER_LEASE, type FailureClass, type TryAgainReason } from "./tasks.ts";
 import { HOUR_MS } from "./time.ts";
 
 type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
@@ -70,15 +70,32 @@ const sleep = (ms: number, stop?: AbortSignal) =>
     stop?.addEventListener("abort", done);
   });
 
-/** Heartbeat every heartbeat_every_s until stopped; aborts `lost` if the lease is gone. */
-function keepAlive({ client, organization, log }: WorkerOptions, { lease, task }: Given, lost: AbortController): () => void {
-  const timer = setInterval(() => {
-    client.call("heartbeat", { organization, lease: lease.id, fence: lease.fence }).catch((e: unknown) => {
+interface Keeping {
+  /** Aborted if the lease is gone. */
+  lost: AbortSignal;
+  /** Whether the lease must have lapsed: no heartbeat was answered for as long as it lasts, by this computer's clock. */
+  lapsed: () => boolean;
+  /** Send no more heartbeats. */
+  stop: () => void;
+}
+
+/** Heartbeat every heartbeat_every_s until stopped. */
+function keepAlive({ client, organization, log }: WorkerOptions, { lease, task }: Given): Keeping {
+  const lost = new AbortController();
+  const every_ms = lease.heartbeat_every_s * 1000;
+  let answered = Date.now();
+  const beat = async () => {
+    const sent = Date.now();
+    try {
+      await client.call("heartbeat", { organization, lease: lease.id, fence: lease.fence });
+      answered = sent;
+    } catch (e) {
       log?.callFailed?.("heartbeat", e, task);
       if (isLeaseLost(e)) lost.abort();
-    });
-  }, lease.heartbeat_every_s * 1000);
-  return () => clearInterval(timer);
+    }
+  };
+  const timer = setInterval(() => void beat(), every_ms);
+  return { lost: lost.signal, lapsed: () => Date.now() - answered >= every_ms * BEATS_PER_LEASE, stop: () => clearInterval(timer) };
 }
 
 async function giveBack({ client, organization, log }: WorkerOptions, { lease, task }: Given, reason: string): Promise<void> {
@@ -90,24 +107,49 @@ async function giveBack({ client, organization, log }: WorkerOptions, { lease, t
   }
 }
 
+/**
+ * Report what became of a task. While no answer comes, try again for as long as the lease may last:
+ * the work is finished, and dropping it would have it done again. The key is the same each time, so
+ * a report whose answer was lost is not made twice.
+ */
+async function deliver({ client, organization, log }: WorkerOptions, { lease, task }: Given, outcome: Outcome, keeping: Keeping): Promise<ReplyOf<"report_done">> {
+  const idempotencyKey = crypto.randomUUID();
+  for (;;) {
+    try {
+      return await client.call("report_done", { ...outcome, organization, lease: lease.id, fence: lease.fence }, { idempotencyKey });
+    } catch (e) {
+      if (!isPassing(e) || keeping.lapsed()) throw e;
+      log?.callFailed?.("report_done", e, task);
+      await sleep(ASK_LIMITS.retry_after_s * 1000);
+    }
+  }
+}
+
 /** Do one leased task, to its report or its return. */
 async function workOn(o: WorkerOptions, given: Given, work: Work): Promise<{ ok: boolean; then: "ask" | "wait" | "stop" }> {
-  const { client, organization, log, stop } = o;
-  const { lease, task } = given;
+  const keeping = keepAlive(o, given);
+  try {
+    return await workAndReport(o, given, work, keeping);
+  } finally {
+    keeping.stop();
+  }
+}
+
+const failedWith = (detail: string): Outcome => ({ outcome: "failed", failure: { class: "other" satisfies FailureClass, detail: cut(detail, LONGEST.detail) } });
+
+async function workAndReport(o: WorkerOptions, given: Given, work: Work, keeping: Keeping): Promise<{ ok: boolean; then: "ask" | "wait" | "stop" }> {
+  const { log, stop } = o;
+  const { task } = given;
   log?.started?.(task);
-  const lost = new AbortController();
-  const stopKeeping = keepAlive(o, given, lost);
   const started = Date.now();
   let result: Outcome | GiveBack;
   try {
-    result = await work(task, lost.signal);
+    result = await work(task, keeping.lost);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    result = stop?.aborted ? { give_back: why } : { outcome: "failed", failure: { class: "other" satisfies FailureClass, detail: cut(why, LONGEST.detail) } };
-  } finally {
-    stopKeeping();
+    result = stop?.aborted ? { give_back: why } : failedWith(why);
   }
-  if (lost.signal.aborted) {
+  if (keeping.lost.aborted) {
     log?.lostLease?.(task);
     return { ok: false, then: "ask" };
   }
@@ -117,10 +159,21 @@ async function workOn(o: WorkerOptions, given: Given, work: Work): Promise<{ ok:
     return { ok: false, then: result.stop ? "stop" : "wait" };
   }
   const effort_h = Math.round(((Date.now() - started) / HOUR_MS) * 1000) / 1000;
-  try {
-    const reply = await client.call("report_done", { effort_h, ...result, organization, lease: lease.id, fence: lease.fence });
+  const report = async (outcome: Outcome) => {
+    const reply = await deliver(o, given, { effort_h, ...outcome }, keeping);
     log?.reported?.(task, reply);
-    return { ok: reply.outcome !== "failed", then: "ask" };
+    return { ok: reply.outcome !== "failed", then: "ask" } as const;
+  };
+  try {
+    try {
+      return await report(result);
+    } catch (e) {
+      if (isPassing(e) || isLeaseLost(e)) throw e;
+      // Refused as it stands. The next ask would bring the task back, to be done again and refused
+      // again, so it has failed: that is kept, and the task waits before anyone tries it.
+      log?.callFailed?.("report_done", e, task);
+      return await report(failedWith(`the report (${result.outcome}) was refused: ${explain(e)}`));
+    }
   } catch (e) {
     log?.callFailed?.("report_done", e, task);
     // Still held, perhaps, and then the next ask brings it back: not at once.

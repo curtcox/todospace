@@ -44,8 +44,8 @@ export const DEFAULT_P90_RATIO = 2;
 
 /**
  * Lease terms an organization's lease policy can change (PLAN §5.6): the time-to-live is the
- * estimate's p90 × factor, clamped, or default_s with no estimate; a worker heartbeats three times
- * per time-to-live. After an expiry or a failure the task waits backoff_base_s, doubling with each
+ * estimate's p90 × factor, clamped, or default_s with no estimate; a worker heartbeats BEATS_PER_LEASE
+ * times per time-to-live. After an expiry or a failure the task waits backoff_base_s, doubling with each
  * one, up to backoff_max_s.
  */
 export const LEASE_POLICY_DEFAULTS = {
@@ -57,6 +57,9 @@ export const LEASE_POLICY_DEFAULTS = {
   backoff_max_s: 3600,
 } as const;
 export type LeasePolicy = { -readonly [K in keyof typeof LEASE_POLICY_DEFAULTS]: number };
+
+/** A lease lasts as long as this many heartbeats, so one that goes missing does not end it. */
+export const BEATS_PER_LEASE = 3;
 
 /** Why a lease call is refused (PLAN §3.3: a stale fence gets lease_lost). */
 export const LEASE_REFUSALS = ["no_lease", "stale_fence", "expired", "not_your_lease"] as const;

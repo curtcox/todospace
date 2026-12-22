@@ -1,7 +1,7 @@
 // Lease rules (PLAN §5.6), as pure functions checked against spec/vectors/leases.json: how long a
 // lease lasts, whether a call may act on it, which have expired, and how long a task waits to be
 // retried.
-import { DEFAULT_P90_RATIO, type LeasePolicy, type LeaseRefusal } from "@todospace/spec";
+import { BEATS_PER_LEASE, DEFAULT_P90_RATIO, type LeasePolicy, type LeaseRefusal } from "@todospace/spec";
 
 export interface Estimate {
   p50?: number | null;
@@ -18,7 +18,7 @@ export function leaseTerms(est: Estimate, policy: LeasePolicy): LeaseTerms {
   const p90_h = est.p90 ?? (est.p50 != null ? est.p50 * DEFAULT_P90_RATIO : null);
   const wanted = p90_h != null ? p90_h * 3600 * policy.factor : policy.default_s;
   const ttl_s = Math.round(Math.min(policy.max_s, Math.max(policy.min_s, wanted)));
-  return { ttl_s, heartbeat_every_s: Math.max(1, Math.floor(ttl_s / 3)) };
+  return { ttl_s, heartbeat_every_s: Math.max(1, Math.floor(ttl_s / BEATS_PER_LEASE)) };
 }
 
 export interface LiveLease {
