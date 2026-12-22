@@ -5,5 +5,5 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [preact()],
   build: { outDir: "../worker/public", emptyOutDir: true, sourcemap: true },
-  server: { proxy: { "/v1": "http://localhost:8787", "/mcp": "http://localhost:8787", "/dev": "http://localhost:8787" } },
+  server: { proxy: { "/v1": "http://localhost:8787", "/mcp": "http://localhost:8787", "/auth": "http://localhost:8787", "/dev": "http://localhost:8787" } },
 });

@@ -5,7 +5,7 @@ import { openTaskAnchors } from "../src/repo.ts";
 const repo = (over: Partial<Parameters<typeof findDeadRefs>[1]> = {}) => ({
   files: ["ui/src/app.tsx", "worker/src/http.ts", "tsconfig.base.json"],
   isIgnored: (p: string) => p === "build" || p.startsWith("node_modules") || p.startsWith("worker/public"),
-  exists: (p: string) => p === "node_modules" || p === "node_modules/pkg/schema.json",
+  exists: (p: string) => p === "node_modules" || ["node_modules/pkg/schema.json", "node_modules/.pnpm/node_modules/@vendor"].includes(p),
   openTasks: new Set(["later"]),
   ...over,
 });
@@ -37,8 +37,8 @@ describe("findDeadRefs", () => {
   });
 
   it("requires installed paths to exist", () => {
-    const refs = [pathRef("a", "node_modules/pkg/schema.json"), pathRef("b", "node_modules/pkg/gone.json")];
-    expect(findDeadRefs(refs, repo(), planned)).toEqual(["b: node_modules/pkg/gone.json is not installed"]);
+    const refs = [pathRef("a", "node_modules/pkg/schema.json"), pathRef("b", "node_modules/pkg/gone.json"), regexRef("c", "node_modules/@vendor/"), regexRef("d", "node_modules/@gone/")];
+    expect(findDeadRefs(refs, repo(), planned)).toEqual(["b: node_modules/pkg/gone.json is not installed", "d: /node_modules/@gone// is not installed"]);
   });
 
   it("passes a planned folder while its task is open, by glob or regex", () => {

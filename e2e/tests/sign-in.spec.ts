@@ -140,3 +140,29 @@ test("an owner changes a member's roles, revokes a code, and removes the member"
   await expect(panel(page, "Members").getByRole("row", { name: /local:dee/ })).toHaveCount(0);
   await expect(agent("dee").call("list_tasks", { organization: org.id })).rejects.toMatchObject({ code: "not_a_member" });
 });
+
+test("signs in with devicebasedauth.org, coming back to the page it left, and signs out", async ({ page }) => {
+  const name = uniqueName("Ops");
+  await page.goto("/manage");
+  await page.getByRole("link", { name: "Sign in with devicebasedauth.org" }).click();
+  await page.getByLabel("Account").fill("fay");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page).toHaveURL(/\/manage$/);
+  const make = panel(page, "New organization");
+  await make.getByLabel("Name").fill(name);
+  await make.getByRole("button", { name: "Make it" }).click();
+  await expect(page.getByText(`fay in ${name}`)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(`fay in ${name}`)).toBeVisible();
+  await page.getByRole("navigation").getByRole("link", { name: "Members" }).click();
+  await expect(panel(page, "Members").getByRole("row", { name: /dba:acct_fay.*\(you\)|\(you\).*dba:acct_fay/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Sign in with devicebasedauth.org" })).toBeVisible();
+  expect(await page.context().cookies()).toEqual([]);
+});
+
+test("says why a sign-in did not work", async ({ page }) => {
+  await page.goto("/auth/callback?code=x&state=y");
+  await expect(page.getByRole("alert")).toContainText("Try again");
+});

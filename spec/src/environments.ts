@@ -6,10 +6,13 @@
  * The Authorization scheme of local mode's credentials (PLAN §6.3): `LocalDev <name>`. Schemes
  * compare without case; this is the lowercase form, also the principal's credential id.
  */
-export const LOCALDEV_SCHEME = "localdev";
+export const LOCALDEV_SCHEME = "localdev" satisfies SignInMethod;
 
 /** The reason an unauthenticated error gives when LocalDev credentials reach a server not in local mode. */
 export const LOCALDEV_REFUSED = "localdev_refused";
+
+/** The reason an unauthenticated error gives when a call says nothing about who makes it. */
+export const NO_CREDENTIAL = "no_credential";
 
 export interface EnvironmentDefinition {
   name: string;
@@ -42,3 +45,17 @@ export function deployedEnvironment(production: boolean): Environment {
   if (!d) throw new Error(`no deployed environment has production: ${production}`);
   return d.name;
 }
+
+/** The ways to say who is calling: devicebasedauth.org anywhere, a LocalDev name in local mode. */
+export const SIGN_IN_METHODS = ["devicebasedauth", "localdev"] as const;
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+
+/** Why signing in with devicebasedauth.org did not work, as the website is told and tells. */
+export const SIGN_IN_PROBLEMS = {
+  stale: "That sign-in took too long, or was started in another browser. Try again.",
+  declined: "devicebasedauth.org did not confirm the sign-in.",
+  unreachable: "devicebasedauth.org cannot be reached now. Try again in a moment.",
+} as const;
+export type SignInProblem = keyof typeof SIGN_IN_PROBLEMS;
+/** The query parameter that carries the problem to the website. */
+export const SIGN_IN_PROBLEM_PARAM = "sign_in_problem";

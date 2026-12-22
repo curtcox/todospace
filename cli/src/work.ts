@@ -4,7 +4,7 @@
 // command printed, or failed. Stopped (Ctrl-C), it asks for no more, and gives back a task it
 // was stopped in the middle of rather than failing it. It asks again after an outage.
 import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORK_EXIT, isLeaseLost, isPassing, list, parts, validate, type FailureClass, type InputOf, type LeaseGrant, type OperationName, type ReplyOf, type TodospaceClient } from "@todospace/spec";
-import { ENV, commandOperation, connect, refusal, requireValid, type GlobalFlag } from "./call.ts";
+import { ENV, commandOperation, connect, definedIn, refusal, requireValid, type GlobalFlag } from "./call.ts";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io, Runner } from "./io.ts";
 
@@ -74,9 +74,7 @@ async function workOn(client: TodospaceClient, organization: string, given: Give
   const lost = new AbortController();
   const stopKeeping = keepAlive(client, organization, lease, lost, io);
   const started = Date.now();
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(io.env ?? {})) if (v !== undefined) env[k] = v;
-  Object.assign(env, { [TASK_ENV.task]: JSON.stringify(task), [TASK_ENV.id]: task.id, [TASK_ENV.title]: task.title });
+  const env = { ...definedIn(io.env ?? {}), [TASK_ENV.task]: JSON.stringify(task), [TASK_ENV.id]: task.id, [TASK_ENV.title]: task.title };
   const on = { organization, lease: lease.id, fence: lease.fence };
   const result = await run(command, env, JSON.stringify(task), lost.signal)
     .finally(stopKeeping)

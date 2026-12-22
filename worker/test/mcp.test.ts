@@ -2,7 +2,8 @@
 // what the caller may do, resources, prompts, and answers sent on a stream.
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { MCP_META, MCP_PROMPTS, MCP_VERSIONS, OPERATIONS, RPC_ERRORS, summaryUri, toMcpHeader, validate, type Role } from "@todospace/spec";
+import { MCP_META, MCP_PROMPTS, MCP_VERSIONS, OPERATIONS, RPC_ERRORS, summaryUri, toMcpHeader, validate, type Operation, type Role } from "@todospace/spec";
+import { bearer, revokeAtIssuer, sendEvent } from "./dba-device.ts";
 import { withMembers } from "./members.ts";
 
 const VERSION = MCP_VERSIONS.stateless[0];
@@ -145,7 +146,7 @@ describe("a client of the handshake protocol", () => {
 describe("tools", () => {
   it("are the operations a caller's credential and roles allow", async () => {
     // Someone in no organization yet sees what their credential allows: they may join or make one.
-    expect(await toolNames({ as: "newcomer" })).toEqual(OPERATIONS.map((o) => o.name));
+    expect(await toolNames({ as: "newcomer" })).toEqual(OPERATIONS.filter((o) => !(o as Operation).restOnly).map((o) => o.name));
     await orgWith(["mcp-worker"]);
     await orgWith(["mcp-manager"], ["manager"]);
     const worker = await toolNames({ as: "mcp-worker" });
@@ -268,6 +269,18 @@ describe("subscriptions/listen", () => {
     await report2(org);
     expect(await stream.next()).toMatchObject({ id: 7, result: { resultType: "complete", ...about } });
     expect(await stream.next()).toBeNull();
+  }, 15_000);
+
+  it("ends when the credential it was opened with is revoked", async () => {
+    const owner = await bearer("ana");
+    const org = (await owner.call("POST", "/v1/organizations", { name: "Ops" })).body.id as string;
+    const [watcher, reporter] = await Promise.all([bearer("ana"), bearer("ana")]);
+    const uri = summaryUri(org);
+    const stream = messages(await send("subscriptions/listen", { notifications: { resourceSubscriptions: [uri] } }, { headers: watcher.headers }));
+    expect((await stream.next())?.params.notifications).toEqual({ resourceSubscriptions: [uri] });
+    await sendEvent(await revokeAtIssuer(watcher.id));
+    expect((await reporter.call("POST", `/v1/organizations/${org}/tasks`, { tasks: [{ title: "Not for them" }] })).status).toBe(200);
+    expect(await stream.next()).toMatchObject({ id: 7, result: { resultType: "complete" } });
   }, 15_000);
   const report2 = (org: string) => ok("report_needed", { organization: org, tasks: [{ title: "Not for them" }] });
 

@@ -4,15 +4,15 @@
 import { INVITATION_LIMITS, rolesGive } from "@todospace/spec";
 import { accept, createOrganization, invite, members, myOrganizations, openInvitations, removeMember, revokeInvitation, setQueues, setRoles, type Joiner } from "../directory.ts";
 import type { Principal } from "../auth/principal.ts";
-import { revokeWorker } from "./org.ts";
+import { revokeMember } from "./org.ts";
 import type { HandlerOf } from "./types.ts";
 
 const HOUR_MS = 3_600_000;
-const joiner = (p: Principal): Joiner => ({ id: p.id, kind: p.kind, displayName: p.displayName });
+const joiner = (p: Principal): Joiner => ({ id: p.member, kind: p.kind, displayName: p.displayName });
 
 export const create_organization: HandlerOf<"create_organization"> = async ({ env, write, principal, now }, { name }) => createOrganization(env.DB, write, joiner(principal), name.trim(), now);
 
-export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await myOrganizations(env.DB, principal.id) });
+export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await myOrganizations(env.DB, principal.member) });
 
 export const invite_member: HandlerOf<"invite_member"> = async ({ env, write, principal, now }, i) =>
   invite(env.DB, write, i.organization, principal.id, i.roles, i.queues ?? null, now + (i.expires_in_h ?? INVITATION_LIMITS.default_h) * HOUR_MS, now);
@@ -27,18 +27,18 @@ export const revoke_invitation: HandlerOf<"revoke_invitation"> = async ({ env, w
 
 export const set_member_roles: HandlerOf<"set_member_roles"> = async (ctx, { organization, principal, roles }) => {
   const member = await setRoles(ctx.env.DB, ctx.write, organization, principal, roles);
-  if (!rolesGive(member.roles, "work:ask")) await revokeWorker(ctx, organization, principal);
+  if (!rolesGive(member.roles, "work:ask")) await revokeMember(ctx, organization, principal);
   return member;
 };
 
 export const set_member_queues: HandlerOf<"set_member_queues"> = async (ctx, { organization, principal, queues }) => {
   const member = await setQueues(ctx.env.DB, ctx.write, organization, principal, queues ?? null);
-  if (member.queues !== null) await revokeWorker(ctx, organization, principal, member.queues);
+  if (member.queues !== null) await revokeMember(ctx, organization, principal, member.queues);
   return member;
 };
 
 export const remove_member: HandlerOf<"remove_member"> = async (ctx, { organization, principal }) => {
   const removed = await removeMember(ctx.env.DB, ctx.write, organization, principal);
-  await revokeWorker(ctx, organization, principal);
+  await revokeMember(ctx, organization, principal);
   return removed;
 };

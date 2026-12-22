@@ -113,3 +113,11 @@ export const IDEMPOTENCY_HEADER = "Idempotency-Key";
 /** What stands for the header where there are no headers: an MCP tool's argument, the CLI's flag. */
 export const IDEMPOTENCY_ARGUMENT = "idempotency_key";
 export const IDEMPOTENCY_KEY_SCHEMA = s.str({ minLength: 1, maxLength: 200, pattern: "^[\\x21-\\x7e]+$", description: "Retry with the same key and the same request to get the first reply again" });
+
+/**
+ * The header a browser session's calls carry: another site's page can make a browser send our
+ * cookie, but not this header.
+ */
+export const SESSION_HEADER = { name: "x-todospace-session", value: "1" } as const;
+
+export const isHttps = (url: string): boolean => new URL(url).protocol === "https:";

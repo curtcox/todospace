@@ -1,5 +1,5 @@
-/** Runs a command for `todospace work`: the task's JSON on its stdin, its stdout kept (and shown). Aborting the signal stops it. */
-export type Runner = (command: readonly string[], env: Record<string, string>, stdin: string, signal: AbortSignal) => Promise<{ code: number | null; stdout: string }>;
+/** Runs a command: text on its stdin, its stdout kept, and shown too unless quiet. Aborting the signal stops it. */
+export type Runner = (command: readonly string[], env: Record<string, string>, stdin: string, signal: AbortSignal, opts?: { quiet?: boolean }) => Promise<{ code: number | null; stdout: string }>;
 
 /** What the CLI touches outside itself, so tests can stand in for each. */
 export interface Io {
@@ -8,7 +8,7 @@ export interface Io {
   /** The environment (TODOSPACE_URL and the like); none when left out. */
   env?: Readonly<Record<string, string | undefined>>;
   fetch?: typeof fetch;
-  /** Runs the command `todospace work` was given. */
+  /** Runs the command `todospace work` was given, and the dba CLI. */
   run?: Runner;
   /** Standard input, a line at a time, read only when asked for: `mcp` takes its messages from it. */
   lines?: () => AsyncIterable<string>;

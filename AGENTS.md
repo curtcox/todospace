@@ -17,8 +17,9 @@ spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, 
            instance file schema, typed client
            (it retries calls that get no answer, with one Idempotency-Key per write)
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
-           runner), src/mcp (the MCP server at /mcp), src/ops (handlers by area), src/auth (DBA, local mode), src/providers (every
-           vendor behind an adapter), src/durable (one Durable Object per organization),
+           runner), src/mcp (the MCP server at /mcp), src/ops (handlers by area), src/auth (DBA credentials,
+           browser sessions, sign-in's routes, local mode), src/providers (every vendor behind an
+           adapter), src/durable (one Durable Object per organization),
            src/org (the code it runs: the only SQL on an organization's tables),
            src/directory.ts (D1: organizations, memberships, invitations), src/analysis
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
@@ -50,7 +51,7 @@ pnpm install
 pnpm typecheck
 pnpm test             # spec, CLI, UI, scripts and worker tests (Miniflare: no Cloudflare account needed)
 pnpm dev              # build the UI, then wrangler dev on http://localhost:8787 (local mode;
-                      # sign in with any name). For UI work, also pnpm --filter @todospace/ui dev
+                      # sign in with any name, or through the pretend DBA at /dev/dba). For UI work, also pnpm --filter @todospace/ui dev
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
 pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
@@ -62,7 +63,8 @@ pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Py
                       # Schemathesis options after --)
 pnpm run conformance  # the MCP project's own suite against a fresh local-mode /mcp
 pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the operations, and
-                              # TODOSPACE_URL, TODOSPACE_AS and TODOSPACE_ORG save repeating flags
+                              # TODOSPACE_URL, TODOSPACE_ORG, and TODOSPACE_AS (local mode),
+                              # TODOSPACE_DBA or TODOSPACE_TOKEN save repeating flags
 pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 decomposed (parts on stdout)
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
@@ -88,7 +90,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   for something an agent could use. The UI calls operations through `@todospace/spec`'s client,
   like any agent. Handlers are typed from their operation's schema (`HandlerOf<"name">`): never
   cast their input, and don't re-check what the runner guarantees (a principal, unless public).
-  Routes are registered only in `worker/src/http.ts` and `worker/src/dev.ts`, and each D1 table's
+  Routes are registered only in `worker/src/http.ts`, `worker/src/auth/routes.ts` (what browsers and
+  DBA call to sign in) and `worker/src/dev.ts`, and each D1 table's
   SQL only in the module that owns it (`TABLE_OWNERS` in eslint.config.mjs).
 - **One source for closed sets.** Vocabularies (scopes, roles, task states, outcomes, error codes)
   live in `@todospace/spec`, as exported string-literal union types. Switches over them must be
@@ -104,6 +107,9 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.
+- **Two ids for a caller.** `principal.id` is the worker (leases, events, idempotency keys);
+  `principal.member` is who organizations know (memberships). They differ for an agent on a DBA
+  account. A call that outlasts its start asks `principal.recheck()` before it says more.
 - **Environment checks** use `allowsLocalDev` from `worker/src/env.ts`, which reads what each
   environment allows from `spec/src/environments.ts`. Local-mode credentials are
   refused outside local mode.

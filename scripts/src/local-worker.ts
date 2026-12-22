@@ -45,7 +45,7 @@ export async function startLocalWorker(opts: { port?: number } = {}): Promise<Lo
   const port = opts.port ?? (await freePort());
   const base = `http://127.0.0.1:${String(port)}`;
   run("pnpm", ["run", "migrate:local", "--persist-to", state], WORKER);
-  const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state], { cwd: WORKER, env: QUIET_ENV, stdio: ["ignore", "ignore", "inherit"], detached: true });
+  const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state, "--var", `PUBLIC_URL:${base}`], { cwd: WORKER, env: QUIET_ENV, stdio: ["ignore", "ignore", "inherit"], detached: true });
   const stop = () => {
     // wrangler dev starts workerd as a child: stop the whole group.
     if (dev.pid !== undefined && dev.exitCode === null) {

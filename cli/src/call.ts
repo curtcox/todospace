@@ -5,12 +5,13 @@ import { flagName, parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 /** Where the CLI finds its instance, who it calls as, and the organization it works in by default. */
-export const ENV = { url: "TODOSPACE_URL", as: "TODOSPACE_AS", organization: "TODOSPACE_ORG" } as const;
+export const ENV = { url: "TODOSPACE_URL", as: "TODOSPACE_AS", token: "TODOSPACE_TOKEN", dba: "TODOSPACE_DBA", organization: "TODOSPACE_ORG" } as const;
 
 /** Flags every operation takes, beside its own fields. */
 const GLOBAL_FLAGS = {
   url: `The instance's address (default $${ENV.url})`,
-  as: `Call as this name, in local mode (default $${ENV.as}); DBA sign-in comes with ^dba`,
+  dba: `Sign each call with this profile of the dba CLI, "default" being its own default (default $${ENV.dba}; without one, a bearer token in $${ENV.token} is sent)`,
+  as: `Call as this name, in local mode (default $${ENV.as})`,
   input: "The whole input as JSON; flags add to it",
   json: "Print the reply on one line",
   dry_run: "Say what it would do, and do nothing",
@@ -61,13 +62,47 @@ function readJson(what: string, text: string): unknown {
   }
 }
 
-/** The instance the flags or environment name, and the headers that say who is calling. */
-export function instanceFrom(flags: Map<string, string | true>, io: Io): { url: string; headers: Record<string, string> } {
+/** Who is calling, in headers made for each request: a device's signature is good for one. */
+type Signer = (method: string, url: string) => Promise<Record<string, string>>;
+
+/** Ask the dba CLI to sign a request: it holds the device's key, and renews its credential. */
+const signedBy = (profile: string, io: Io): Signer => async (method, url) => {
+  if (!io.run) throw new Error("cannot run the dba CLI here");
+  const { code, stdout } = await io.run(["dba", "--profile", profile, "headers", method, url], definedIn(io.env ?? {}), "", new AbortController().signal, { quiet: true }).catch((e: unknown) => {
+    throw new Error(`could not run the dba CLI (npm install -g @devicebasedauth/cli): ${e instanceof Error ? e.message : String(e)}`);
+  });
+  if (code !== 0) throw new Error(`the dba CLI did not sign the call (exit ${String(code)}): is the profile ${profile} enrolled for ${new URL(url).host}?`);
+  return Object.fromEntries(stdout.split("\n").flatMap((line) => {
+    const colon = line.indexOf(": ");
+    return colon > 0 ? [[line.slice(0, colon).toLowerCase(), line.slice(colon + 2).trim()]] : [];
+  }));
+};
+
+/** The environment's variables that are set. */
+export const definedIn = (env: Readonly<Record<string, string | undefined>>): Record<string, string> =>
+  Object.fromEntries(Object.entries(env).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])));
+
+/**
+ * The instance the flags or environment name, and who is calling: a flag before the environment,
+ * then a dba profile, a token, or local mode's name.
+ */
+export function instanceFrom(flags: Map<string, string | true>, io: Io): { url: string; headers: Signer } {
   const env = io.env ?? {};
   const url = flags.get("url" satisfies GlobalFlag) ?? env[ENV.url];
   if (typeof url !== "string" || url === "") throw new Error(`Set ${ENV.url}, or pass --url, to say which instance to call`);
-  const as = flags.get("as" satisfies GlobalFlag) ?? env[ENV.as];
-  return { url, headers: typeof as === "string" && as !== "" ? { authorization: `${LOCALDEV_SCHEME} ${as}` } : {} };
+  const flag = (name: GlobalFlag) => {
+    const v = flags.get(name);
+    if (v === true) throw new Error(`--${name} needs a value`);
+    return v;
+  };
+  const [dbaFlag, asFlag] = [flag("dba"), flag("as")];
+  const dba = dbaFlag ?? (asFlag === undefined ? env[ENV.dba] : undefined);
+  if (dba) return { url, headers: signedBy(dba, io) };
+  const token = asFlag === undefined ? env[ENV.token] : undefined;
+  const as = asFlag ?? env[ENV.as];
+  const authorization = token ? `Bearer ${token}` : as ? `${LOCALDEV_SCHEME} ${as}` : null;
+  const headers: Record<string, string> = authorization === null ? {} : { authorization };
+  return { url, headers: async () => headers };
 }
 
 /** A client for the instance the flags or environment name. */

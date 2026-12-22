@@ -166,6 +166,8 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
         const tool = at && served.get(at.resource.operation);
         if (!at || !tool) return null;
         try {
+          // The stream may outlast the credential it was opened with.
+          await c.principal.recheck();
           return JSON.stringify(await run(tool, c, at.input));
         } catch (e) {
           if (e instanceof ApiError && e.status < 500) return null;
@@ -178,7 +180,7 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   }
 
   const promptsFor = async (c: McpCall): Promise<readonly McpPrompt[]> => {
-    const organizations = await myOrganizations(c.env.DB, c.principal.id);
+    const organizations = await myOrganizations(c.env.DB, c.principal.member);
     return MCP_PROMPTS.filter((p) => p.scopes.every((scope) => offered(c.principal, organizations, scope)));
   };
 
@@ -198,13 +200,13 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   /** What both generations answer. */
   const methods: Readonly<Record<string, (c: McpCall) => Promise<Result | Response>>> = {
     "tools/list": async (c) => {
-      const organizations = await myOrganizations(c.env.DB, c.principal.id);
+      const organizations = await myOrganizations(c.env.DB, c.principal.member);
       return { tools: [...served.values()].filter(({ op }) => offered(c.principal, organizations, op.scope)).map(({ tool }) => tool), ...FRESH.caller };
     },
     [MCP_METHODS.callTool]: callTool,
     "resources/list": async (c) => {
       const { title, description, name } = MCP_RESOURCES.summary;
-      const readable = holds(c.principal, "tasks:read") ? (await myOrganizations(c.env.DB, c.principal.id)).filter((o) => rolesGive(o.roles, "tasks:read")) : [];
+      const readable = holds(c.principal, "tasks:read") ? (await myOrganizations(c.env.DB, c.principal.member)).filter((o) => rolesGive(o.roles, "tasks:read")) : [];
       return { resources: readable.map((o) => ({ uri: summaryUri(o.id), name: `${name}: ${o.name}`, title: `${title}: ${o.name}`, description, mimeType: JSON_MEDIA_TYPE })), ...FRESH.caller };
     },
     "resources/templates/list": async () => ({

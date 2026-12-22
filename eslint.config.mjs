@@ -13,13 +13,18 @@ const TABLE_OWNERS = {
   organizations: "worker/src/directory.ts",
   memberships: "worker/src/directory.ts",
   invitations: "worker/src/directory.ts",
+  sessions: "worker/src/auth/sessions.ts",
+  credentials: "worker/src/auth/credentials.ts",
+  revocations: "worker/src/auth/credentials.ts",
+  dev_issuer: "worker/src/providers/dba-local.ts",
+  dev_credentials: "worker/src/providers/dba-local.ts",
   dev_recordings: "worker/src/providers/recorder.ts",
   dev_ledger: "worker/src/providers/local.ts",
   dev_reservations: "worker/src/providers/local.ts",
   ...Object.fromEntries(["organization", "tasks", "edges", "leases", "attempts", "events", "alerts", "policies", "replies", "schema_migrations"].map((t) => [t, ORG_TABLE_OWNERS])),
 };
-/** Where the operation list becomes routes, and local mode's dev routes. */
-const ROUTE_FILES = ["worker/src/http.ts", "worker/src/dev.ts"];
+/** Where the operation list becomes routes, sign-in's routes, and local mode's dev routes. */
+const ROUTE_FILES = ["worker/src/http.ts", "worker/src/auth/routes.ts", "worker/src/dev.ts"];
 
 const bareFetch = [
   {
@@ -51,7 +56,7 @@ const uiBareFetch = [
 ];
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "worker/src/vendor/**", "build/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "build/**"] },
   // A disable comment must say why, and one that no longer suppresses anything fails.
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
   { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "e2e/**/*.ts"] },

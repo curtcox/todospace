@@ -96,7 +96,7 @@ export function Members() {
           </thead>
           <tbody>
             {members.value.map((m) => (
-              <MemberRow key={m.principal} member={m} you={m.principal === me.value?.id} now={now} change={change} />
+              <MemberRow key={m.principal} member={m} you={m.principal === me.value?.member} now={now} change={change} />
             ))}
           </tbody>
         </table>

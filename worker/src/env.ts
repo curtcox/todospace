@@ -15,6 +15,10 @@ export interface Env extends ProviderVars {
   ASSETS?: Fetcher;
   /** The DBA account that may claim a deployed instance (rendered from its instance file). */
   OWNER_DBA_ACCOUNT?: string;
+  /** Whose credentials to accept, instead of devicebasedauth.org (or, in local mode, its stand-in). */
+  DBA_ISSUER?: string;
+  /** Remembers the DPoP proofs DBA credentials came with, so none works twice (PLAN §6.1). */
+  DBA_REPLAY: DurableObjectNamespace;
 }
 
 // Every variable the instance renderer writes is one the Worker declares.

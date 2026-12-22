@@ -12,6 +12,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@devicebasedauth/verify": "0.3.0",
     "@todospace/spec": "workspace:*",
     "hono": "4.13.19"
   },

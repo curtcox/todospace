@@ -1,4 +1,4 @@
-import { ERRORS, type ErrorBody, type ErrorCode } from "@todospace/spec";
+import { ERRORS, NO_CREDENTIAL, type ErrorBody, type ErrorCode } from "@todospace/spec";
 import { apiJson } from "./respond.ts";
 
 /** A typed error (spec/errors.json): every surface reports it as { error: { code, message, ... } }. */
@@ -30,7 +30,7 @@ export function errorResponse(e: unknown): Response {
 }
 
 /** A call that needs to know who is calling, made without saying. */
-export const noCredential = (what: string): ApiError => new ApiError("unauthenticated", `${what} needs a credential`, { reason: "no_credential" });
+export const noCredential = (what: string): ApiError => new ApiError("unauthenticated", `${what} needs a credential`, { reason: NO_CREDENTIAL });
 
 /** A body that should have been JSON. */
 export const NOT_JSON = "the request body must be JSON";

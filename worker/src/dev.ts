@@ -6,6 +6,7 @@ import { PROVIDER_KINDS, isProviderKind, isRecord } from "@todospace/spec";
 import { allowsLocalDev } from "./env.ts";
 import { ApiError, errorResponse, noRoute } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
+import { answerLocally } from "./providers/dba-local.ts";
 import { localLedgerAdmin } from "./providers/local.ts";
 import { d1Recorder } from "./providers/recorder.ts";
 import { apiJson } from "./respond.ts";
@@ -30,6 +31,9 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
     await localLedgerAdmin(c.env.DB).reset();
     return apiJson({ cleared: true });
   });
+
+  // The stand-in for devicebasedauth.org, for browsers, devices and tests.
+  app.all("/dev/dba/*", (c) => answerLocally(c.env, c.req.raw));
 
   app.put("/dev/ledger/:payer", async (c) => {
     const body: unknown = await c.req.json().catch(() => null);

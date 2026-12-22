@@ -10,7 +10,7 @@ import type { Write } from "./idempotency.ts";
 import { newId, randomDigits } from "./ids.ts";
 import { iso } from "./time.ts";
 
-/** Who joins: the parts of a principal a membership keeps. */
+/** Who joins, as a membership keeps them: their member id, kind and name. */
 export type Joiner = Pick<Principal, "id" | "kind" | "displayName">;
 
 /** Roles as the tables keep them: sorted and comma-joined. */
@@ -41,8 +41,8 @@ async function membership(db: D1Database, organization: string, principal: strin
  * null for every queue, which the organization's object applies to what they ask for and report.
  */
 export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null): Promise<string[] | null> {
-  const member = await membership(db, organization, principal.id);
-  if (member === null) throw new ApiError("not_a_member", `${principal.id} is not a member of ${organization}`, { organization });
+  const member = await membership(db, organization, principal.member);
+  if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
   const { roles, queues } = member;
   if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });

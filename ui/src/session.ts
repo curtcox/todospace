@@ -1,13 +1,15 @@
-// Who is using the site, in which organization, and the one client every page calls through.
-// Until DBA sign-in (^dba), the only credential is local mode's: `Authorization: LocalDev <name>`,
-// which the server refuses outside local mode. The name and the chosen organization are kept in
-// the browser; the organizations themselves come from the directory (list_my_organizations).
+// Who is using the site, in which organization, and the one client every page calls through. People
+// sign in with devicebasedauth.org, which leaves a session cookie only the server reads; in local
+// mode a name will do too (`Authorization: LocalDev <name>`). That name and the chosen
+// organization are kept in the browser; the organizations themselves come from the directory
+// (list_my_organizations).
 import { computed, signal } from "@preact/signals";
-import { LOCALDEV_REFUSED, LOCALDEV_SCHEME, TodospaceError, createClient, isRecord, type Me, type OrganizationView } from "@todospace/spec";
+import { LOCALDEV_SCHEME, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
 import { errorText } from "./forms.ts";
 
 const STORE = "todospace.session";
 
+/** name: local mode's, or "" for a session cookie. */
 export type Session = { name: string; organization: string };
 
 function load(): Session {
@@ -21,7 +23,9 @@ function load(): Session {
 }
 
 export const session = signal<Session>(load());
-/** The caller, once whoami has answered for this session's name. */
+/** How this server lets people sign in, once it has said. */
+export const methods = signal<readonly SignInMethod[]>([]);
+/** The caller, once whoami has answered for this session. */
 export const me = signal<Me | null>(null);
 /** The organizations the caller belongs to. */
 export const organizations = signal<OrganizationView[]>([]);
@@ -29,7 +33,10 @@ export const organizations = signal<OrganizationView[]>([]);
 export const current = computed(() => organizations.value.find((o) => o.id === session.value.organization) ?? null);
 
 export const client = computed(() =>
-  createClient({ baseUrl: location.origin, headers: { authorization: `${LOCALDEV_SCHEME} ${session.value.name}` } }),
+  createClient({
+    baseUrl: location.origin,
+    headers: session.value.name === "" ? { [SESSION_HEADER.name]: SESSION_HEADER.value } : { authorization: `${LOCALDEV_SCHEME} ${session.value.name}` },
+  }),
 );
 
 /** The chosen organization's id, for calls. */
@@ -50,7 +57,10 @@ export async function loadOrganizations(): Promise<string | null> {
   }
 }
 
-/** Check the name with whoami, then keep it. Answers what went wrong, or null. */
+/** Where signing in with devicebasedauth.org starts, to come back to this page. */
+export const signInLink = (): string => `${SIGN_IN_PATHS.start}?${new URLSearchParams({ return: location.pathname }).toString()}`;
+
+/** Check local mode's name with whoami, then keep it. Answers what went wrong, or null. */
 export async function signIn(name: string): Promise<string | null> {
   const previous = session.value;
   session.value = { name, organization: previous.name === name ? previous.organization : "" };
@@ -60,9 +70,6 @@ export async function signIn(name: string): Promise<string | null> {
     return await loadOrganizations();
   } catch (e) {
     session.value = previous;
-    if (e instanceof TodospaceError && e.body.reason === LOCALDEV_REFUSED) {
-      return "This server is not in local mode, and sign-in with DBA credentials is not built yet: run it with pnpm dev.";
-    }
     return errorText(e);
   }
 }
@@ -78,6 +85,7 @@ export function leaveOrganization(): void {
   keep({ ...session.value, organization: "" });
 }
 
+/** Forget who was here. A session cookie is ended by the server, which the sign-out form asks (SIGN_IN_PATHS.end). */
 export function signOut(): void {
   localStorage.removeItem(STORE);
   session.value = { name: "", organization: "" };
@@ -85,14 +93,15 @@ export function signOut(): void {
   organizations.value = [];
 }
 
-/** On load: if a name was kept, check it is still good, and what it belongs to. Answers what went wrong, or null. */
+/** On load: how to sign in here and, if someone did, that it still holds and what they belong to. Answers what went wrong, or null. */
 export async function resume(): Promise<string | null> {
-  if (session.value.name === "") return null;
   try {
+    methods.value = (await client.value.call("get_sign_in", {})).methods;
     me.value = await client.value.call("whoami", {});
     return await loadOrganizations();
   } catch (e) {
     me.value = null;
-    return errorText(e);
+    const nobody = session.value.name === "" && e instanceof TodospaceError && e.code === ("unauthenticated" satisfies ErrorCode) && e.body.reason === NO_CREDENTIAL;
+    return nobody ? null : errorText(e);
   }
 }

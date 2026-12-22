@@ -5,6 +5,8 @@ import { isRecord, type InputOf, type OrgOperationName, type ReplyOf } from "@to
 import type { Principal } from "../auth/principal.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
+import type { OrgCall } from "../org/db.ts";
+import type { Workers } from "../org/leases.ts";
 import type { Handler, OpCtx } from "./types.ts";
 
 /** The Durable Object that is this organization. */
@@ -14,18 +16,22 @@ const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org))
 export const changesIn = (env: Env, org: string, since: number, wait_ms: number): Promise<number> => objectOf(env, org).changes(since, wait_ms);
 
 /**
- * Take back the leases of someone who may no longer work in the organization, or only in some
- * queues: every lease outside those (none, for someone who may not work at all). The directory has
- * already changed, so a failure here is logged rather than answered: every call they make is
- * refused, and the leases lapse when they expire.
+ * Take back the leases of those who may no longer work in the organization, or only in some
+ * queues: every lease outside those (none, for someone who may not work at all). They are refused
+ * from now on already, so a failure here is logged rather than answered: the leases lapse when
+ * they expire.
  */
-export async function revokeWorker(ctx: OpCtx<Principal>, org: string, worker: string, allowed: readonly string[] = []): Promise<void> {
+export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allowed: readonly string[] = []): Promise<void> {
   try {
-    await objectOf(ctx.env, org).revokeWorker({ org, actor: ctx.principal.id, queues: ctx.queues, now: ctx.now }, worker, allowed);
+    await objectOf(env, call.org).revokeWorker(call, whose, allowed);
   } catch (e) {
-    console.error(`could not revoke ${worker}'s leases in ${org}`, e);
+    console.error(`could not take back leases in ${call.org} from`, whose, e);
   }
 }
+
+/** The same for a member and all their agents, on behalf of the caller. */
+export const revokeMember = (ctx: OpCtx<Principal>, org: string, member: string, allowed: readonly string[] = []): Promise<void> =>
+  revokeWorker(ctx.env, { org, actor: ctx.principal.id, queues: ctx.queues, now: ctx.now }, { member }, allowed);
 
 /** Checked where it is used: each table entry must match its own operation's handler type. */
 export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf<N> & { organization: string }, OpCtx<Principal>, ReplyOf<N>> {

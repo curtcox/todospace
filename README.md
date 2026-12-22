@@ -10,6 +10,6 @@ orders, leases, tracks and monitors the work and alerts managers. Built on Cloud
 - [TASKS.md](TASKS.md): the work, in Tasklines.
 
 Hosted instance (planned): todospace.org. Status: not deployed yet. In local
-mode the core queue works: organizations and members, asking for and reporting work, the website,
+mode the core queue works: signing in with devicebasedauth.org (against a stand-in), organizations and members, asking for and reporting work, the website,
 the REST API, the MCP server and the CLI. [AGENTS.md](AGENTS.md) has the commands (`pnpm install`, then `pnpm dev`);
-sign-in, billing and the analysis are still to come.
+billing and the analysis are still to come.

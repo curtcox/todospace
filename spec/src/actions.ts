@@ -51,6 +51,9 @@ export const rolesGive = (roles: readonly Role[], scope: Scope): boolean => role
 export const PRINCIPAL_KINDS = ["human", "agent", "workload"] as const;
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
+/** Who events name for what no caller did: a lease expiring, a credential revoked. */
+export const SYSTEM_ACTOR = "system";
+
 export const isPrincipalKind = oneOf(PRINCIPAL_KINDS);
 export const isScope = oneOf(SCOPES);
 export const isSystemOnly = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.systemOnly === true;

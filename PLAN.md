@@ -511,7 +511,7 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
 | Side effects | Queues | Outgoing SubEtha publishes, webhooks, HashBin snapshots and cronly management calls, retried with idempotency keys. Never inside a DO transaction. |
 | Metrics | Workers Analytics Engine | Request and latency telemetry and cost reconciliation. Not the product's own analytics, which come from events. |
 | Website | Static assets (Vite-built Preact + signals, as in cloudmail) | §8.1. |
-| DBA replay cache | DO (vendored `@devicebasedauth/verify`) | DPoP replay protection. |
+| DBA replay cache | DO (`ReplayCacheDO` of `@devicebasedauth/verify`) | DPoP replay protection. |
 
 ### 6.2 Consistency and scale
 
@@ -533,8 +533,9 @@ As PRINCIPLES §3.3 requires, every provider sits behind an interface in `worker
 `identity` (DBA), `ledger` (tally), `scheduler` (cronly), `messaging` (SubEtha), `content`
 (HashBin and 256t), `ai` (DBA Claude broker). Local mode (`pnpm dev`) uses:
 
-- `Authorization: LocalDev <name>` plus `X-LocalDev-Role` (refused outside local mode);
-- a stub DBA issuer with a throwaway P-256 key (as in cloudmail's vitest config);
+- `Authorization: LocalDev <name>` plus `X-LocalDev-Scopes` (refused outside local mode);
+- a stand-in DBA issuer under `/dev/dba`, with a throwaway P-256 key: it signs anyone in, issues
+  credentials for any key and revokes them, so the real verifier and sign-in run locally too;
 - an in-memory or fake tally (copy `cronly/scripts/fake-tally-server.mjs`), or a real local tally
   on port 8790;
 - a recorder for SubEtha and cronly calls, shown in a `/dev` panel;
@@ -562,7 +563,14 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
 - todospace publishes `/.well-known/dba-audience.json` with its namespace `todospace`, an action
   catalog, a `revocation_webhook` and a `connector` block, and registers with
   `dba audiences setup`.
-- **Action catalog** (DBA grants name these; resources narrow them):
+- **Who a credential is.** A person is their account (`dba:<acct>`) on every device they hold. An
+  agent or workload is its own device (`dba:<acct>/<device key>`), so several on one account hold
+  separate leases; organizations know them all by the account. An MCP client's connection is a
+  device too, so its sessions share one worker.
+- **Browser sessions** last a week. The cookie is HttpOnly and counts only with a header that
+  another site's page cannot send. Revoking the device credential used to sign in ends the session.
+- **Action catalog** (DBA grants name these; resources narrow them, but until `^roles` a grant
+  limited to resources gives nothing):
 
   | Action | Who | Resource examples |
   |---|---|---|
@@ -659,10 +667,12 @@ for managers.
   what undoes it (`undo`), unless the call had an `idempotency_key`, whose retry gets the same lease.
 - `subscriptions/listen` (stateless only; it replaced the `GET` stream and `resources/subscribe`)
   sends `notifications/resources/updated` for the summaries and tasks watched. Each is read again as
-  the caller after a change, so someone removed hears nothing more. A stream lasts up to an hour.
+  the caller after a change, so someone removed, or whose
+  credential was revoked, hears nothing more. A stream lasts up to an hour.
 
 Waiting longer than one call goes through the protocol's tasks extension (`^mcp-tasks`) or a SubEtha
-wake topic (§8.6), and sign-in through DBA connector OAuth (`^dba`).
+wake topic (§8.6). A client without a credential gets a 401 naming the protected-resource metadata
+(RFC 9728), which sends it to DBA's connector OAuth.
 
 The protocol's own conformance suite runs against it before each release (`pnpm run conformance`),
 and it is checked with real clients (docs/release.md).
@@ -671,7 +681,8 @@ and it is checked with real clients (docs/release.md).
 
 - Every operation becomes a subcommand (`todospace ask`, `todospace done`, `todospace report`,
   `todospace forecast …`), with `--json`, `--dry-run` and `--idempotency-key`.
-- Auth: `dba` (DPoP) by default, a `TODOSPACE_TOKEN` bearer, or `LocalDev` in local mode.
+- Auth: each call signed by the `dba` CLI (`--dba <profile>` or `TODOSPACE_DBA`), a
+  `TODOSPACE_TOKEN` bearer, or `LocalDev` in local mode (`--as`).
 - **`todospace work -- <command>`**: a worker loop for scripts and agents. It asks, runs the
   command with the task in the environment and on stdin, heartbeats while it runs, and reports
   the outcome from the exit code (0 = done, a special code = decomposed with parts on stdout as
@@ -855,8 +866,9 @@ fix belongs upstream, **todospace files an issue and does not make the change** 
   use their DBA agent key with todospace without a DBA change.
 - **Site events have a fixed type enum**, with no `task.*` types for cross-site events.
 - **No WebMCP support** in DBA's SDK or frame.
-- **npm packages lag the source** (`@devicebasedauth/verify` 0.2.0 on npm vs 0.3.0, CLI 0.1.0). So
-  the verifier is vendored by commit, like cloudmail does.
+- **npm packages lagged the source** when this was planned. By 2026-12-22 `@devicebasedauth/verify`
+  0.3.0 on npm matched it, so todospace pins that version instead of vendoring. It ships no types;
+  ours are in `worker/src/providers/devicebasedauth-verify.d.ts`.
 - MCP OAuth consent, revocation and step-up with a real client are not live-checked yet (DBA `S5`).
 
 ### tally
@@ -939,7 +951,8 @@ Conventions, from cloudmail and cronly:
 - pnpm, TypeScript, Vitest with `@cloudflare/vitest-plugin`, Playwright.
 - dependency-cruiser boundaries.
 - One source per closed set, guarded by a test against SQL `CHECK` constraints.
-- Vendored code (DBA verifier, tally client) pinned with SHA-256 sums.
+- Provider packages (DBA's verifier) pinned to an exact version, with the lockfile's integrity hash;
+  vendored code (tally client) pinned with SHA-256 sums.
 - Migrations only add columns and tables.
 - Errors typed in `spec/errors.json`.
 - `AGENTS.md` links PRINCIPLES and keeps a dated **Deviations** list.

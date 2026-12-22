@@ -4,6 +4,7 @@
 // the client's call() returns them, so none of these can drift apart.
 import { s, type Infer, type Schema } from "./schema.ts";
 import { PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
+import { SIGN_IN_METHODS } from "./environments.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
 import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
@@ -14,12 +15,20 @@ const count = s.int({ minimum: 0 });
 /** whoami: the caller. */
 export const ME = s.obj({
   id: principalId,
+  member: s.str({ minLength: 1, description: "Who organizations know the caller as: their account, which an agent's own id begins with" }),
   kind: s.enum(PRINCIPAL_KINDS),
   display_name: s.str(),
   scopes: s.arr(s.enum(SCOPES)),
   credential_id: s.str(),
 });
 export type Me = Infer<typeof ME>;
+
+/** How to say who is calling this instance. */
+export const SIGN_IN = s.obj({
+  methods: s.arr(s.enum(SIGN_IN_METHODS)),
+  issuer: s.str({ description: "Whose credentials are accepted" }),
+  audience: s.str({ description: "The site name a credential must be issued for" }),
+});
 
 /** What a worker is told about a lease it holds (PLAN §3.1). */
 export const LEASE_GRANT = s.obj({

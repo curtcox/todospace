@@ -5,7 +5,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../org/db.ts";
-import { nextExpiry, revokeLeases } from "../org/leases.ts";
+import { isAmong, nextExpiry, revokeLeases, type Workers } from "../org/leases.ts";
 import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
 import { lastChange } from "../org/views.ts";
@@ -111,11 +111,11 @@ export class OrgDO extends DurableObject {
    * back its other leases, and end the long polls it has open, which were let in before and would
    * otherwise be given a task they no longer may have.
    */
-  async revokeWorker(call: OrgCall, worker: string, allowed: readonly string[]): Promise<void> {
-    for (const p of this.polls) if (p.actor === worker) p.over = true;
+  async revokeWorker(call: OrgCall, whose: Workers, allowed: readonly string[]): Promise<void> {
+    for (const p of this.polls) if (isAmong(whose, p.actor)) p.over = true;
     this.ctx.storage.transactionSync(() => {
       ensureOrganization(this.db, call);
-      revokeLeases(this.db, call, worker, allowed);
+      revokeLeases(this.db, call, whose, allowed);
     });
     this.db.takeReadied();
     // Every poll, since the worker's own must end though nothing became ready.

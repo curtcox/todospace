@@ -7,14 +7,15 @@ import { parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 export const MCP_USAGE = [
-  "todospace mcp [--url <address>] [--as <name>]",
+  "todospace mcp [--url <address>] [--dba <profile>] [--as <name>]",
   "  An MCP server on standard input and output, for clients that can't call a remote server.",
   `  Clients that can should use the instance's ${DISCOVERY_PATHS.mcp} directly.`,
   `  --url  The instance's address (default $${ENV.url})`,
+  `  --dba  Sign each call with this profile of the dba CLI (default $${ENV.dba}, then the token in $${ENV.token})`,
   `  --as   Call as this name, in local mode (default $${ENV.as})`,
 ];
 
-const TAKES: readonly string[] = ["url", "as"] satisfies GlobalFlag[];
+const TAKES: readonly string[] = ["url", "dba", "as"] satisfies GlobalFlag[];
 
 /** The messages in a Server-Sent Events stream, as they arrive. */
 async function* eventsIn(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
@@ -36,7 +37,7 @@ async function* eventsIn(body: ReadableStream<Uint8Array>): AsyncGenerator<strin
 class Bridge {
   private readonly io: Io;
   private readonly endpoint: URL;
-  private readonly auth: Record<string, string>;
+  private readonly auth: ReturnType<typeof instanceFrom>["headers"];
   /** The version an initialize handshake settled on, which later messages repeat in a header. */
   private settled: string | null = null;
   /** Requests not yet answered. */
@@ -52,12 +53,12 @@ class Bridge {
     if (id !== null) this.io.out(JSON.stringify({ jsonrpc: "2.0", id, error: { code: RPC_ERRORS.internal_error, message } }));
   }
 
-  private headersFor(message: RpcMessage): Record<string, string> {
+  private async headersFor(message: RpcMessage): Promise<Record<string, string>> {
     const stated = metaOf(message.params)[MCP_META.protocolVersion];
     const version = typeof stated === "string" ? stated : this.settled;
     const name = mcpNameOf(message);
     return {
-      ...this.auth,
+      ...(await this.auth(MCP_HTTP_METHOD, this.endpoint.href)),
       [CONTENT_TYPE_HEADER]: JSON_MEDIA_TYPE,
       accept: `${JSON_MEDIA_TYPE}, ${EVENT_STREAM_MEDIA_TYPE}`,
       ...(version !== null ? { [MCP_HEADERS.version]: version } : {}),
@@ -69,7 +70,7 @@ class Bridge {
   private async forward(message: RpcMessage, line: string, signal: AbortSignal): Promise<void> {
     const { id, method } = message;
     const call = this.io.fetch ?? fetch;
-    const res = await call(this.endpoint, { method: MCP_HTTP_METHOD, headers: this.headersFor(message), body: line, signal });
+    const res = await call(this.endpoint, { method: MCP_HTTP_METHOD, headers: await this.headersFor(message), body: line, signal });
     if (res.body && (res.headers.get(CONTENT_TYPE_HEADER) ?? "").includes(EVENT_STREAM_MEDIA_TYPE)) {
       for await (const data of eventsIn(res.body)) this.io.out(data);
       return;

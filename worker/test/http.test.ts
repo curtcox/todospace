@@ -102,10 +102,10 @@ describe("authentication and scopes", () => {
     expect(r.body.error).toMatchObject({ code: "forbidden", reason: "missing_scope", scope: "todospace:tasks:read" });
   });
 
-  it("refuses unknown schemes, DBA until it is configured, and LocalDev outside local mode", async () => {
+  it("refuses unknown schemes, DBA credentials that are none, and LocalDev outside local mode", async () => {
     const { call } = setup();
     expect((await call("/v1/things/1", { headers: { authorization: "Basic abc" } })).body.error.reason).toBe("unknown_scheme");
-    expect((await call("/v1/things/1", { headers: { authorization: "DBA x" } })).body.error.reason).toBe("dba_not_configured");
+    expect((await call("/v1/things/1", { headers: { authorization: "DBA x" } })).body.error.reason).toBe("invalid_format");
     const prod = await call("/v1/things/1", { as: "ana", envOverride: { ENVIRONMENT: "production" } });
     expect(prod.status).toBe(401);
     expect(prod.body.error.reason).toBe("localdev_refused");

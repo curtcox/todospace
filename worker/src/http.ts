@@ -2,8 +2,9 @@
 // plus the OpenAPI document, llms.txt and health (generated in @todospace/spec). The app is a function of its
 // operations and handlers, so tests can drive it with their own.
 import { Hono } from "hono";
-import { DISCOVERY_PATHS, IDEMPOTENCY_HEADER, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
+import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, authChallenge, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
+import { registerAuthRoutes } from "./auth/routes.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv } from "./env.ts";
 import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
@@ -58,7 +59,11 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
   const app = new Hono<AppEnv>();
 
   // Every refusal below is thrown, and answered here.
-  app.onError((e) => errorResponse(e));
+  app.onError((e, c) => {
+    const res = errorResponse(e);
+    if (res.status === ERRORS.unauthenticated.status) res.headers.set("www-authenticate", authChallenge(c.env.PUBLIC_URL));
+    return res;
+  });
   app.use("*", async (c, next) => {
     await next();
     c.res.headers.set("x-content-type-options", "nosniff");
@@ -68,6 +73,7 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
   app.get(DISCOVERY_PATHS.health, (c) => c.json({ ok: true, spec: SPEC_VERSION, environment: c.env.ENVIRONMENT }));
   app.get(DISCOVERY_PATHS.openapi, (c) => c.json(openApi(opts.operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
   app.get(DISCOVERY_PATHS.llms, (c) => c.text(llmsTxt(opts.operations, c.env.PUBLIC_URL)));
+  registerAuthRoutes(app);
   registerDevRoutes(app);
 
   const handlers = eraseHandlers(opts.handlers);

@@ -3,8 +3,8 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { main, type Runner } from "./cli.ts";
 
-/** Run a command for `todospace work`: stdin is the task, stdout is shown and kept, stderr is shown. */
-const run: Runner = (command, env, stdin, signal) =>
+/** Run a command: its stdout is kept, and shown unless quiet; its stderr is shown. */
+const run: Runner = (command, env, stdin, signal, opts = {}) =>
   new Promise((resolve, reject) => {
     const [file, ...args] = command;
     if (file === undefined) return reject(new Error("no command to run"));
@@ -14,7 +14,7 @@ const run: Runner = (command, env, stdin, signal) =>
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
-      process.stdout.write(chunk);
+      if (!opts.quiet) process.stdout.write(chunk);
     });
     child.stdin.on("error", () => {
       // A command that does not read its stdin closes it early: that is fine.

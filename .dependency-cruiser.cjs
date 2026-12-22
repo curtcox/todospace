@@ -31,10 +31,10 @@ module.exports = {
     },
     {
       name: "providers-only-from-adapters",
-      comment: "AGENTS.md (Providers behind adapters): vendored provider code is reached only through worker/src/providers.",
+      comment: "AGENTS.md (Providers behind adapters): providers' own packages are used only in worker/src/providers.",
       severity: "error",
-      from: { path: "^worker/src", pathNot: "^worker/src/(providers|vendor)/" },
-      to: { path: "^worker/src/vendor/" },
+      from: { path: "^worker/src", pathNot: "^worker/src/providers/" },
+      to: { path: "node_modules/@devicebasedauth/" },
     },
     {
       name: "org-only-through-its-object",

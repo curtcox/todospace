@@ -133,6 +133,9 @@ importers:
 
   worker:
     dependencies:
+      '@devicebasedauth/verify':
+        specifier: 0.3.0
+        version: 0.3.0
       '@todospace/spec':
         specifier: workspace:*
         version: link:../spec
@@ -323,6 +326,9 @@ packages:
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
+
+  '@devicebasedauth/verify@0.3.0':
+    resolution: {integrity: sha512-Objgmf5LkBEJUsiAlCcrPei7BgTCsYH7WpJOGfRvub9/8NppU1I2nHbiqajwYidVGD18HgZHYmQmInstgF5u/A==}
 
   '@emnapi/core@2.0.0-beta.3':
     resolution: {integrity: sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg==}
@@ -2563,6 +2569,8 @@ snapshots:
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
+
+  '@devicebasedauth/verify@0.3.0': {}
 
   '@emnapi/core@2.0.0-beta.3':
     dependencies:

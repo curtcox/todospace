@@ -11,7 +11,7 @@ import { REPO_ROOT } from "../src/instance.ts";
 const ALLOWED_HOST = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost|todospace\.org|256t\.org|devicebasedauth\.org|subetha\.us|cronly\.org|hashbin\.org|cloudflare\.com|github\.com|github\.io|githubusercontent\.com|json-schema\.org|w3\.org)$/;
 /** Where other hosts and ids may appear: examples, tests and conformance vectors. */
 const EXEMPT = /^(examples\/|spec\/vectors\/|[^/]+\/test\/|e2e\/)|(\.test\.ts$)/;
-const SKIP = /^(worker\/src\/vendor\/|pnpm-lock\.yaml$)|\.(png|ico|svg|woff2?)$/;
+const SKIP = /^pnpm-lock\.yaml$|\.(png|ico|svg|woff2?)$/;
 
 function trackedFiles(): string[] {
   const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: REPO_ROOT, encoding: "utf8" });

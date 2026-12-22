@@ -1,6 +1,7 @@
 // The only place the Worker makes outbound HTTP requests (AGENTS.md; checked by eslint). Real
 // providers use it; it refuses private hosts and plain HTTP outside local mode, and never follows
 // redirects unchecked.
+import { isHttps } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 
@@ -21,7 +22,7 @@ export function isPrivateHost(host: string): boolean {
 export async function providerFetch(env: Env, url: string, init: RequestInit = {}): Promise<Response> {
   const u = new URL(url);
   const local = allowsLocalDev(env);
-  if (!local && u.protocol !== "https:") throw new ApiError("unavailable", "providers are reached over HTTPS only", { reason: "insecure_provider_url" });
+  if (!local && !isHttps(url)) throw new ApiError("unavailable", "providers are reached over HTTPS only", { reason: "insecure_provider_url" });
   if (!local && isPrivateHost(u.hostname)) throw new ApiError("unavailable", "providers on private hosts are refused", { reason: "private_provider_host" });
   return fetch(u, { ...init, redirect: "manual" });
 }

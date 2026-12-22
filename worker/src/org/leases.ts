@@ -150,14 +150,26 @@ export function releaseLease(db: OrgDb, call: OrgCall, id: string, fence: number
   return { released: true };
 }
 
-/** Take back the leases a worker holds outside the queues it may still work in: their tasks are open again at once. */
-export function revokeLeases(db: OrgDb, call: OrgCall, worker: string, allowed: readonly string[]): void {
-  for (const lease of heldBy(db, worker, call.now)) {
+/** One worker, by its principal's id; or a member with every agent on its account, whose ids are the member's, a slash and their own. */
+export type Workers = { principal: string } | { member: string };
+
+const isUnder = (member: string, worker: string): boolean => worker === member || worker.startsWith(`${member}/`);
+export const isAmong = (whose: Workers, worker: string): boolean => ("member" in whose ? isUnder(whose.member, worker) : worker === whose.principal);
+
+/** The leases those workers hold. "0" is the character after "/", so the range is every id under the member. */
+const heldAmong = (db: OrgDb, whose: Workers, now: number): Lease[] =>
+  "member" in whose
+    ? [...heldBy(db, whose.member, now), ...db.all<Lease>(`SELECT ${LEASE_COLUMNS} FROM leases WHERE worker > ? AND worker < ? AND expires_at > ?`, `${whose.member}/`, `${whose.member}0`, now)]
+    : heldBy(db, whose.principal, now);
+
+/** Take back the leases workers hold outside the queues they may still work in: their tasks are open again at once. */
+export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: readonly string[]): void {
+  for (const lease of heldAmong(db, whose, call.now)) {
     const queue = db.one<{ queue: string }>("SELECT queue FROM tasks WHERE id = ?", lease.task_id)?.queue;
     if (queue !== undefined && allowed.includes(queue)) continue;
     endLease(db, call, lease, "revoked");
     reopen(db, call, lease.task_id, { backoff: false });
-    db.event(call, "lease.revoked", lease.task_id, { lease: lease.id, worker });
+    db.event(call, "lease.revoked", lease.task_id, { lease: lease.id, worker: lease.worker });
   }
 }
 

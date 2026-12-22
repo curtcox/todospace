@@ -244,9 +244,11 @@ From a second review on 2026-12-21, after the first was done:
 
 ## Phase 3. Identity, money and first deployment
 
-- [ ] DBA audience file, action catalog, vendored verifier, revocation webhook, a stub DBA issuer for local mode ^dba who:claude needs:ts after:report
+- [/] DBA audience file, action catalog, vendored verifier, revocation webhook, a stub DBA issuer for local mode ^dba who:claude needs:ts after:report
   PLAN §7. For MCP clients too: a 401 from /mcp names the protected-resource metadata in WWW-Authenticate, and subscriptions/listen, which can last an hour, must notice a revoked credential (it now rechecks membership only).
 - [ ] Register the todospace audience with DBA ^dba-register who:curt needs:ops after:dba,q-domain
+- [ ] Step-up for owner-only changes and for queues that need a human: pass DBA's challenge on, and check one-time and online grants ^step-up who:claude needs:ts after:dba,roles
+  PLAN §7. Until then a grant with a gate the request does not satisfy, or with limits.uses, gives nothing.
 - [ ] Roles kept by todospace, intersected with the DBA grant ^roles who:claude needs:ts after:dba,q-ecosystem
   And a member's queues with the grant's queue:<org>/<name> resources (PLAN §7).
 - [ ] PayerDO per paying account with the tally meter; reserve from the OrgDO; budgets and per-member caps ^tally who:claude needs:ts after:report,q-payer,provider-registry

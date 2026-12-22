@@ -1,7 +1,7 @@
 // subscriptions/listen (PLAN §8.3): a stream that says when resources change. Each organization's
 // object holds a call until something happens there; then each resource is read again, as the
 // caller, and announced if it differs. So a change is noticed whatever caused it, and someone
-// removed from the organization hears nothing more.
+// removed from the organization, or whose credential was revoked, hears nothing more.
 import { MCP_META, ORGANIZATION_FIELD, isRecord, resourceAt, type RpcId } from "@todospace/spec";
 import { RpcError, resultMessage, type Exchange } from "./protocol.ts";
 import { pause, type Stream } from "./stream.ts";

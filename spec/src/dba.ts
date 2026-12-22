@@ -1,0 +1,50 @@
+// What an instance publishes about signing in with devicebasedauth.org (PLAN §7): the setup file
+// its owner registers the site with, and the metadata an MCP client finds the authorization server by.
+import { SERVICE_NAME, SERVICE_SUMMARY, DISCOVERY_PATHS, SIGN_IN_PATHS } from "./about.ts";
+import { isHttps } from "./wire.ts";
+import { GRANTABLE_SCOPES, NAMESPACE, ROLE_SCOPES, SCOPE_DEFINITIONS, qualify } from "./actions.ts";
+
+/** The issuer of the credentials an instance accepts, unless its DBA_ISSUER says otherwise. */
+export const DBA_ISSUER = "https://devicebasedauth.org";
+
+/** The name credentials are issued for: the instance's host, as DBA knows the site. */
+export const audienceOf = (publicUrl: string): string => new URL(publicUrl).host;
+
+const at = (publicUrl: string, path: string): string => new URL(path, publicUrl).href;
+
+/**
+ * The setup file (`dba-audience/1` in DBA's specification). `accounts` may register the site
+ * with DBA. DBA calls back only over HTTPS, so an instance on plain HTTP leaves those parts out.
+ */
+export function audienceFile(publicUrl: string, accounts: readonly string[]): Record<string, unknown> {
+    return {
+    format: "dba-audience/1",
+    hostname: audienceOf(publicUrl),
+    accounts,
+    link_url: at(publicUrl, "/"),
+    audience: {
+      namespace: NAMESPACE,
+      description: `${SERVICE_NAME}: ${SERVICE_SUMMARY}`,
+      catalog: SCOPE_DEFINITIONS.map((d) => ({ action: qualify(d.name), description: `${d.summary}.` })),
+      redirect_uris: [at(publicUrl, SIGN_IN_PATHS.callback)],
+      ...(isHttps(publicUrl)
+        ? {
+            revocation_webhook: at(publicUrl, SIGN_IN_PATHS.events),
+            // A client that asks for nothing in particular may do what a worker does.
+            connector: { mcp_url: at(publicUrl, DISCOVERY_PATHS.mcp), default_actions: ROLE_SCOPES.worker.map(qualify) },
+          }
+        : {}),
+    },
+  };
+}
+
+/** OAuth protected resource metadata (RFC 9728) for the MCP server. */
+export const mcpResource = (publicUrl: string, issuer: string): Record<string, unknown> => ({
+  resource: at(publicUrl, DISCOVERY_PATHS.mcp),
+  resource_name: SERVICE_NAME,
+  authorization_servers: [issuer],
+  scopes_supported: GRANTABLE_SCOPES.map(qualify),
+});
+
+/** What a 401 says about signing in: a bearer token from the server the metadata names (first, where MCP clients look), or a DBA credential. */
+export const authChallenge = (publicUrl: string): string => `Bearer resource_metadata="${at(publicUrl, DISCOVERY_PATHS.mcpResource)}", DBA`;

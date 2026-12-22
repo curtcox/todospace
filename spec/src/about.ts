@@ -19,4 +19,16 @@ export const DISCOVERY_PATHS = {
   llms: "/llms.txt",
   mcp: "/mcp",
   health: "/health",
+  /** Where devicebasedauth.org reads how to register the site (dba.ts). */
+  audience: "/.well-known/dba-audience.json",
+  /** Where an MCP client reads how to sign in: named after the server's path (RFC 9728). */
+  mcpResource: "/.well-known/oauth-protected-resource/mcp",
+} as const;
+
+/** Signing in from a browser, and the events devicebasedauth.org sends (PLAN §7). Not operations: only a browser or DBA uses them. */
+export const SIGN_IN_PATHS = {
+  start: "/auth/signin",
+  callback: "/auth/callback",
+  end: "/auth/signout",
+  events: "/hooks/dba",
 } as const;

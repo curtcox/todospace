@@ -28,11 +28,14 @@ export function parseLocalDev(header: string, headers: Headers): Principal {
     if (unknown.length) throw new ApiError("unauthenticated", `unknown scopes: ${unknown.join(", ")}`, { reason: "bad_localdev_scopes" });
     scopes = asked.filter(isScope);
   }
+  const id = `local:${name}`;
   return {
-    id: `local:${name}`,
+    id,
+    member: id,
     kind,
     displayName: name,
     scopes: new Set(scopes),
     credentialId: LOCALDEV_SCHEME,
+    recheck: async () => undefined,
   };
 }

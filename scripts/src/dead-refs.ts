@@ -15,9 +15,7 @@ import type { Repo } from "./repo.ts";
  * Folders a config names before they exist, each with the task that creates it. The exemption
  * lasts while that task is open, and the check fails once the folder appears, so it can't go stale.
  */
-const PLANNED: Record<string, string> = {
-  "worker/src/vendor": "dba",
-};
+const PLANNED: Record<string, string> = {};
 
 /** Keys in worker/wrangler.jsonc whose values are paths, relative to worker/. */
 const WRANGLER_PATH_KEYS = new Set(["$schema", "main", "directory", "migrations_dir"]);
@@ -47,7 +45,9 @@ export function globRef(where: string, pattern: string): Ref {
 
 export function regexRef(where: string, source: string): Ref {
   const re = new RegExp(source);
-  return { where, text: `/${source}/`, test: (path) => re.test(path) };
+  // An installed package, wherever pnpm puts it: it links every one here.
+  const installed = /^node_modules\/([\w@/-]+?)\/?$/.exec(source)?.[1];
+  return { where, text: `/${source}/`, test: (path) => re.test(path), ...(installed === undefined ? {} : { base: `node_modules/.pnpm/node_modules/${installed}` }) };
 }
 
 export function pathRef(where: string, path: string): Ref {

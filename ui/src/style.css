@@ -29,6 +29,8 @@ input[type="number"] { width: 6rem; min-width: 0; }
 input[type="checkbox"] { min-width: 0; }
 textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 button { padding: 0.4rem 0.9rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: white; cursor: pointer; }
+a.button { display: inline-block; padding: 0.4rem 0.9rem; border-radius: 6px; background: var(--accent); color: white; text-decoration: none; }
+form.bare { display: inline; }
 button.quiet { background: transparent; color: inherit; border-color: var(--line); }
 button:disabled { opacity: 0.6; cursor: wait; }
 .lease .meta { color: var(--soft); margin: 0.2rem 0 0.5rem; font-size: 0.9rem; }

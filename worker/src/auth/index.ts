@@ -1,15 +1,18 @@
-// Authentication for every surface. DBA credentials arrive in phase 3 (TASKS.md ^dba); until then
-// only local mode's LocalDev credentials are accepted, and only in local and test environments.
-import { LOCALDEV_REFUSED, LOCALDEV_SCHEME } from "@todospace/spec";
+// Authentication for every surface (PLAN §7): devicebasedauth.org credentials, a browser's session,
+// and local mode's LocalDev names, in local and test environments only.
+import { LOCALDEV_REFUSED, LOCALDEV_SCHEME, SCOPES, qualify } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
+import { identify } from "../providers/dba.ts";
+import { admit, refuseRevoked } from "./credentials.ts";
 import { parseLocalDev } from "./local.ts";
-import type { Principal } from "./principal.ts";
+import { dbaMember, type Principal } from "./principal.ts";
+import { fromSession } from "./sessions.ts";
 
 /** The principal for a request, or null when it presents no credential at all. */
 export async function authenticate(env: Env, req: Request): Promise<Principal | null> {
   const header = req.headers.get("authorization");
-  if (!header) return null;
+  if (!header) return fromSession(env, req.headers);
   const scheme = header.split(" ", 1)[0] ?? "";
   switch (scheme.toLowerCase()) {
     case LOCALDEV_SCHEME:
@@ -17,8 +20,28 @@ export async function authenticate(env: Env, req: Request): Promise<Principal | 
       return parseLocalDev(header, req.headers);
     case "dba":
     case "bearer":
-      throw new ApiError("unauthenticated", "devicebasedauth.org credentials are not accepted yet on this instance", { reason: "dba_not_configured" });
+      return fromDba(env, req);
     default:
       throw new ApiError("unauthenticated", `unknown authorization scheme ${JSON.stringify(scheme)}`, { reason: "unknown_scheme" });
   }
+}
+
+/** A scope counts only when the grant gives it on every resource: narrower grants give nothing until ^roles applies them. */
+async function fromDba(env: Env, req: Request): Promise<Principal> {
+  const who = await identify(env, req, SCOPES.map(qualify));
+  const member = dbaMember(who.account);
+  const id = who.kind === "human" ? member : `${member}/${who.device}`;
+  await admit(env, { credentialId: who.credentialId, status: who.status, principal: id, member, expiresAt: who.expiresAt });
+  return {
+    id,
+    member,
+    kind: who.kind,
+    displayName: who.deviceName || who.account,
+    scopes: new Set(SCOPES.filter((scope) => who.actions.includes(qualify(scope)))),
+    credentialId: who.credentialId,
+    recheck: async () => {
+      await refuseRevoked(env, who.status);
+      await who.recheck();
+    },
+  };
 }

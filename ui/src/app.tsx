@@ -1,12 +1,12 @@
 // The site's shell: sign-in, choosing an organization, the page links, and the page.
 import { useSignal } from "@preact/signals";
-import { SPEC_VERSION, keysOf } from "@todospace/spec";
+import { LOCALDEV_SCHEME, SIGN_IN_PATHS, SIGN_IN_PROBLEMS, SIGN_IN_PROBLEM_PARAM, SPEC_VERSION, keysOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
 import { PAGES, go, mayUse, page, type Page } from "./route.ts";
-import { current, leaveOrganization, me, resume, session, signIn, signOut } from "./session.ts";
+import { current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
 import { Work } from "./work.tsx";
 
 export function App() {
@@ -37,9 +37,7 @@ export function App() {
                 Switch
               </button>
             )}{" "}
-            <button class="quiet" type="button" onClick={signOut}>
-              Sign out
-            </button>
+            <SignOut />
           </span>
         )}
       </header>
@@ -48,6 +46,21 @@ export function App() {
         <small>Contract {SPEC_VERSION}</small>
       </footer>
     </>
+  );
+}
+
+/** A session cookie is ended by the server, which this form asks; local mode's name is only forgotten. */
+function SignOut() {
+  const local = session.value.name !== "";
+  const submit = (e: Event) => {
+    if (!local) return;
+    e.preventDefault();
+    signOut();
+  };
+  return (
+    <form class="bare" method="post" action={SIGN_IN_PATHS.end} onSubmit={submit}>
+      <button class="quiet">Sign out</button>
+    </form>
   );
 }
 
@@ -96,25 +109,48 @@ function Signed({ show, pages }: { show: Page; pages: readonly Exclude<Page, "/"
   }
 }
 
+/** Why a sign-in just sent back here did not work, if it did not. */
+function sentBack(): string {
+  const problem = new URLSearchParams(location.search).get(SIGN_IN_PROBLEM_PARAM);
+  return keysOf(SIGN_IN_PROBLEMS).flatMap((p) => (p === problem ? [SIGN_IN_PROBLEMS[p]] : [])).join("");
+}
+
 /** problem: why a session kept from before did not resume, if it did not. */
 function SignIn({ problem }: { problem: string }) {
+  return (
+    <section class="panel">
+      <h1>This needs done and what can I do?</h1>
+      <p>Sign in, then choose an organization, make one, or join one.</p>
+      {(problem || sentBack()) && <p class="said" role="alert">{problem || sentBack()}</p>}
+      {methods.value.includes("devicebasedauth") && (
+        <p>
+          <a class="button" href={signInLink()}>
+            Sign in with devicebasedauth.org
+          </a>
+        </p>
+      )}
+      {methods.value.includes(LOCALDEV_SCHEME) && <LocalSignIn />}
+    </section>
+  );
+}
+
+function LocalSignIn() {
   const name = useSignal(session.value.name);
-  const said = useSignal(problem);
+  const said = useSignal("");
   const submit = async (e: Event) => {
     e.preventDefault();
     said.value = (await signIn(name.value.trim())) ?? "";
   };
   return (
-    <form class="panel" onSubmit={submit}>
-      <h1>This needs done and what can I do?</h1>
-      <p>In local mode, sign in with any name. Then choose an organization, make one, or join one.</p>
+    <form onSubmit={submit}>
+      <p>This server is in local mode, so any name will do too.</p>
       <div class="fields">
         <label>
           Name <input required autoComplete="username" value={name.value} onInput={(e) => (name.value = e.currentTarget.value)} />
         </label>
+        <button>Sign in</button>
       </div>
       {said.value && <p class="said" role="alert">{said.value}</p>}
-      <button>Sign in</button>
     </form>
   );
 }
