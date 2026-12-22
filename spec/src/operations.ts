@@ -313,6 +313,7 @@ export const OPERATIONS = [
     runsIn: "organization",
     tags: ["work"],
     dryRun: true,
+    webmcp: true,
   }),
   op({
     name: "list_my_leases",
@@ -369,6 +370,7 @@ export const OPERATIONS = [
     runsIn: "organization",
     tags: ["manage"],
     readOnly: true,
+    webmcp: true,
   }),
   op({
     name: "get_task",
@@ -381,6 +383,7 @@ export const OPERATIONS = [
     runsIn: "organization",
     tags: ["manage"],
     readOnly: true,
+    webmcp: true,
   }),
   op({
     name: "get_outstanding",
@@ -393,6 +396,7 @@ export const OPERATIONS = [
     runsIn: "organization",
     tags: ["manage"],
     readOnly: true,
+    webmcp: true,
   }),
 ] as const;
 

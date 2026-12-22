@@ -27,6 +27,8 @@ export const session = signal<Session>(load());
 export const methods = signal<readonly SignInMethod[]>([]);
 /** The caller, once whoami has answered for this session. */
 export const me = signal<Me | null>(null);
+/** Whether anyone is signed in. */
+export const signedIn = computed(() => me.value !== null);
 /** The organizations the caller belongs to. */
 export const organizations = signal<OrganizationView[]>([]);
 /** The organization every page works in, once one is chosen and the caller still belongs to it. */

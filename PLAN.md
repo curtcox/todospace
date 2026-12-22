@@ -631,8 +631,11 @@ A Preact SPA, with the same operations as everyone else:
 - **Owner settings:** members and invitations, queues, capability vocabulary, policies with
   dry-run previews (scoring, rules, detectors, WIP, leases), alert topic setup (opens SubEtha),
   cronly jobs, budget and usage (from tally), and export.
-- **WebMCP:** operations flagged `webmcp: true` registered through `navigator.modelContext` when
-  available (progressive enhancement, since it is still a Chrome origin trial).
+- **WebMCP:** operations flagged `webmcp: true` registered as tools for the browser's agent while
+  someone is signed in, where the browser has WebMCP (progressive enhancement: it is a draft, in
+  origin trials in Chrome and Edge). The draft registers tools with `window.toolManager`, browsers
+  so far with `document.modelContext`; the website uses whichever there is. Flagged so far: who
+  you are, your organizations, reading tasks and outstanding work, and reporting work.
 
 ### 8.2 REST
 
