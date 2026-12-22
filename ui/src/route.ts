@@ -8,6 +8,7 @@ export const PAGES = {
   "/work": { title: "Work", scope: "work:ask" },
   "/manage": { title: "Manage", scope: "tasks:read" },
   "/members": { title: "Members", scope: "admin:members" },
+  "/settings": { title: "Settings", scope: "admin:policies" },
 } as const satisfies Record<string, { title: string; /** What the page's calls need; null for none. */ scope: Scope | null }>;
 export type Page = keyof typeof PAGES;
 

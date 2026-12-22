@@ -3,20 +3,16 @@
 import { useSignal } from "@preact/signals";
 import { IMPORTANCE, isSatisfied, list, rolesGive, type InputOf, type ReplyOf } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
-import { useEffect } from "preact/hooks";
-import { attempt, num, relative } from "./forms.ts";
-import { useMessage } from "./parts.tsx";
+import { num, relative } from "./forms.ts";
+import { SAVED, useChanges, type Change } from "./parts.tsx";
 import { go, linkTo } from "./route.ts";
 import { client, current, org } from "./session.ts";
 
 type Task = ReplyOf<"get_task">;
 type Shown = { task: Task; why: ReplyOf<"explain_task">; notes: ReplyOf<"list_notes">; attempts: ReplyOf<"list_attempts"> };
-/** Make a change, say what it did or why it did not, and show the task as it now is. */
-type Change = (what: () => Promise<string>) => Promise<void>;
 
 export function TaskPage({ id }: { id: string }) {
   const shown = useSignal<Shown | null>(null);
-  const { say, message } = useMessage();
   const call = { organization: org.value, task: id };
 
   const load = async () => {
@@ -28,15 +24,7 @@ export function TaskPage({ id }: { id: string }) {
     ]);
     shown.value = { task, why, notes, attempts };
   };
-  const change: Change = (what) =>
-    attempt(say, async () => {
-      const done = await what();
-      await load();
-      say(done);
-    });
-  useEffect(() => {
-    void attempt(say, load);
-  }, []);
+  const { change, message } = useChanges(load);
 
   const may = rolesGive(current.value?.roles ?? [], "tasks:report");
   const s = shown.value;
@@ -332,7 +320,7 @@ function Edit({ task, change }: { task: Task; change: Change }) {
     };
     await change(async () => {
       await client.value.call("edit_task", { organization: org.value, task: task.id, ...as });
-      return "Saved.";
+      return SAVED;
     });
   };
   return (

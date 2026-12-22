@@ -28,7 +28,7 @@ worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts 
            organization's tables)
 ui/        Preact website with signals, built by Vite into worker/public: the worker console
            (src/work.tsx), manager view (src/manage.tsx, src/task.tsx), choosing or making an organization
-           (src/organizations.tsx) and members (src/members.tsx), every call through spec's client;
+           (src/organizations.tsx) members (src/members.tsx) and settings (src/settings.tsx), every call through spec's client;
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
            `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on

@@ -7,6 +7,7 @@ import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
 import { PAGES, go, mayUse, page, type Page } from "./route.ts";
 import { current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
+import { Settings } from "./settings.tsx";
 import { Work } from "./work.tsx";
 
 export function App() {
@@ -85,6 +86,7 @@ const ABOUT: Record<Exclude<Page, "/">, string> = {
   "/work": "ask for a task, report what happened, and report new work.",
   "/manage": "what is outstanding, who holds what, and every task.",
   "/members": "who belongs here, what they may do, and invitations.",
+  "/settings": "its name, its queues, pausing it, and the policies that order the work.",
 };
 
 function Signed({ show, pages }: { show: Page; pages: readonly Exclude<Page, "/">[] }) {
@@ -95,6 +97,8 @@ function Signed({ show, pages }: { show: Page; pages: readonly Exclude<Page, "/"
       return <Manage />;
     case "/members":
       return <Members />;
+    case "/settings":
+      return <Settings />;
     case "/":
       return (
         <section class="panel">

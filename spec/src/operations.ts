@@ -35,7 +35,7 @@ const listLimit = s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At
 /** A policy's settings, with the values they may have. One left out is its default. */
 const DAYS_S = 86_400;
 const seconds = (minimum: number, maximum: number, description: string) => s.int({ minimum, maximum, description });
-const SETTINGS = {
+export const POLICY_SETTINGS = {
   scoring: {
     "aging_days?": s.num({ minimum: 1, maximum: 3650, description: "scoring: a score doubles each time a task has waited this many days more" }),
     "per_waiting?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for each task waiting for it" }),
@@ -54,6 +54,9 @@ const SETTINGS = {
     "backoff_max_s?": seconds(0, 7 * DAYS_S, "lease: the longest it waits"),
   },
 } satisfies { [K in SettingsKind]: { [F in `${keyof (typeof POLICY_DEFAULTS)[K] & string}?`]: Schema<number> } };
+
+/** What set_policy takes: a kind, and its settings. */
+export const SET_POLICY_INPUT = s.tagged("kind", { organization }, POLICY_SETTINGS);
 
 const tag = s.str({ minLength: 1, maxLength: 64 });
 
@@ -625,7 +628,7 @@ export const OPERATIONS = [
     path: "/v1/organizations/{organization}/policies",
     summary: "Replace the settings of one kind; those left out are their defaults. For scoring it answers which ready tasks now come first, so a dry run shows what a change would do",
     scope: "admin:policies",
-    input: s.tagged("kind", { organization }, SETTINGS),
+    input: SET_POLICY_INPUT,
     reply: SET_POLICY_REPLY,
     runsIn: "organization",
     tags: ["admin"],

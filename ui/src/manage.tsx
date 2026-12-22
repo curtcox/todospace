@@ -1,12 +1,12 @@
 // A basic manager view (PLAN §8.1): what is outstanding, who holds what, and the tasks, filtered.
 // The full dashboard (flow, forecasts, alerts) waits for ^outstanding and the forecast tasks.
 import { useSignal } from "@preact/signals";
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { attempt, present, relative } from "./forms.ts";
 import { useMessage } from "./parts.tsx";
 import { opened } from "./route.ts";
-import { client, org } from "./session.ts";
+import { client, current, org } from "./session.ts";
 import { TaskLink, TaskPage } from "./task.tsx";
 
 const REFRESH_MS = 15_000;
@@ -126,8 +126,67 @@ function Overview() {
           </section>
         </>
       )}
+      {rolesGive(current.value?.roles ?? [], "events:read") && <Workers />}
       <Tasks />
     </>
+  );
+}
+
+/** Everyone who has asked for work, for those who may see the record. */
+function Workers() {
+  const workers = useSignal<ReplyOf<"list_workers">["workers"]>([]);
+  const next = useSignal<string | null>(null);
+  const { say, message } = useMessage();
+  const load = (after?: string) =>
+    attempt(say, async () => {
+      const reply = await client.value.call("list_workers", { organization: org.value, ...present({ after }) });
+      workers.value = after === undefined ? reply.workers : [...workers.value, ...reply.workers];
+      next.value = reply.next;
+    });
+  useEffect(() => {
+    void load();
+  }, []);
+  const now = Date.now();
+  return (
+    <section class="panel">
+      <h2>Workers</h2>
+      {message}
+      {workers.value.length === 0 ? (
+        <p class="quiet">Nobody has asked for work yet.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Worker</th>
+              <th>Last asked</th>
+              <th>Offers</th>
+              <th>Holds</th>
+              <th>Done</th>
+              <th>Failed</th>
+              <th>Expired</th>
+            </tr>
+          </thead>
+          <tbody>
+            {workers.value.map((w) => (
+              <tr key={w.worker}>
+                <td>{w.worker}</td>
+                <td>{relative(w.asked_at, now)}</td>
+                <td>{w.said.capabilities?.join(", ")}</td>
+                <td>{w.holding}</td>
+                <td>{w.attempts.done + w.attempts.decomposed}</td>
+                <td>{w.attempts.failed}</td>
+                <td>{w.attempts.expired}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {next.value !== null && (
+        <button type="button" class="quiet" onClick={() => void load(next.value ?? undefined)}>
+          More
+        </button>
+      )}
+    </section>
   );
 }
 

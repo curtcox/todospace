@@ -61,3 +61,4 @@ code { font-size: 0.85em; }
 .note p { margin: 0; }
 .panel > form { margin-top: 0.75rem; }
 pre { overflow-x: auto; margin: 0.25rem 0; }
+.setting { flex-direction: row; align-items: center; gap: 0.75rem; margin-bottom: 0.4rem; }

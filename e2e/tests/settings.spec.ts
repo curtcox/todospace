@@ -1,0 +1,53 @@
+// An owner's settings (ui/src/settings.tsx), and what they change for everyone else.
+import { expect, test } from "@playwright/test";
+import { agent, newOrg, panel, said, signIn, uniqueName } from "./helpers.ts";
+
+test("renames, pauses, declares queues and changes a policy", async ({ page }) => {
+  const org = await newOrg(["bot"]);
+  const ana = agent("ana");
+  await ana.call("report_needed", { organization: org.id, tasks: [{ title: "Waiting" }] });
+  await signIn(page, "ana", org, "/settings");
+
+  const name = uniqueName("Garden");
+  await panel(page, "Name").getByLabel("What members see it called").fill(name);
+  await panel(page, "Name").getByRole("button", { name: "Rename" }).click();
+  await expect(page.getByText(`ana in ${name}`)).toBeVisible();
+
+  const giving = panel(page, "Giving out work");
+  await giving.getByLabel("Why").fill("Holiday");
+  await giving.getByRole("button", { name: "Pause" }).click();
+  await expect(giving).toContainText("Holiday");
+  expect(await agent("bot").call("ask_for_work", { organization: org.id })).toMatchObject({ reason: "organization_paused" });
+  await giving.getByRole("button", { name: "Resume" }).click();
+  await expect(said(page)).toHaveText("Work is given out again.");
+
+  const queues = panel(page, "Declared queues");
+  await queues.getByLabel("Queue").fill("docs");
+  await queues.getByLabel("What goes in it").fill("Words");
+  await queues.getByRole("button", { name: "Declare" }).click();
+  await expect(queues.getByRole("row", { name: "docs Words" })).toBeVisible();
+  await queues.getByRole("button", { name: "Remove" }).click();
+  await expect(queues).toContainText("None, so a task may name any queue.");
+
+  const order = panel(page, "The order of work");
+  await order.getByLabel("aging_days").fill("0");
+  await order.getByRole("button", { name: "Save" }).click();
+  await expect(said(page)).toContainText("aging_days");
+  await order.getByLabel("aging_days").fill("7");
+  await order.getByRole("button", { name: "Save" }).click();
+  await expect(said(page)).toHaveText("Saved. First now: Waiting.");
+  await expect(order).toContainText("Set by local:ana");
+  expect((await ana.call("list_policies", { organization: org.id })).policies.find((p) => p.kind === "scoring")?.settings.aging_days).toBe(7);
+});
+
+test("shows managers who has asked for work, and workers no such list or settings", async ({ page }) => {
+  const org = await newOrg(["bot"]);
+  await agent("bot").call("ask_for_work", { organization: org.id, status: { capabilities: ["ts"] } });
+  await signIn(page, "ana", org, "/manage");
+  await expect(panel(page, "Workers").getByRole("row", { name: /local:bot just now ts 0/ })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "bot", org, "/manage");
+  await expect(panel(page, "Tasks")).toBeVisible();
+  await expect(panel(page, "Workers")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+});
