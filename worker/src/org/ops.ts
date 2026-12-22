@@ -13,6 +13,7 @@ import { listEvents } from "./events.ts";
 import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
 import { searchTasks } from "./search.ts";
 import { askForWork } from "./work.ts";
+import { listWorkers } from "./workers.ts";
 import { explainTask, setPolicy } from "./explain.ts";
 import { policies } from "./policies.ts";
 
@@ -34,6 +35,7 @@ const ORG_HANDLERS: OrgHandlers = {
   get_task: (db, call, i) => taskDetail(db, i.task, call.now),
   get_outstanding: (db, call) => outstanding(db, call),
   explain_task: (db, call, i) => explainTask(db, i.task, call.now),
+  list_workers: listWorkers,
   list_events: listEvents,
   list_policies: (db) => ({ policies: policies(db) }),
   set_policy: setPolicy,

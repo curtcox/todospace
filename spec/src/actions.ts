@@ -21,7 +21,7 @@ export const SCOPE_DEFINITIONS = [
   { name: "work:report", summary: "Report leased work done, decomposed or failed", perQueue: true },
   { name: "tasks:report", summary: "Report work that needs doing", perQueue: true },
   { name: "tasks:read", summary: "Read tasks, queues, views and forecasts" },
-  { name: "events:read", summary: "Read an organization's events: who did what, with which credential" },
+  { name: "events:read", summary: "Read an organization's events, who did what with which credential, and its workers' records" },
   { name: "alerts:ack", summary: "Acknowledge alerts" },
   { name: "admin:members", summary: "Manage members, roles and invitations" },
   { name: "admin:policies", summary: "Change an organization's policies" },

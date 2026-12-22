@@ -5,8 +5,8 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
-import { EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
+import { ASK_STATUS, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
+import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -135,6 +135,19 @@ export const SET_POLICY_REPLY = s.obj({
 });
 
 export const SEARCH_REPLY = s.obj({ tasks: s.arr(TASK_DETAIL, { description: "The best matches first" }) });
+
+/** A worker, as managers see it. */
+export const WORKER_VIEW = s.obj({
+  worker: principalId,
+  asked_at: s.time({ description: "When it last asked for work, to the minute" }),
+  said: { ...ASK_STATUS, description: "What it said of itself then" },
+  holding: count,
+  attempts: s.keyed(ATTEMPT_OUTCOMES, count, { description: "How its attempts ended" }),
+  demonstrated: s.arr(s.obj({ capability: s.str({ minLength: 1 }), done: count, failed: count }), { description: "Attempts at tasks that needed each capability: finished, and failed or left to expire" }),
+});
+export type WorkerView = Infer<typeof WORKER_VIEW>;
+
+export const WORKERS_REPLY = s.obj({ workers: s.arr(WORKER_VIEW), next: s.nullable(principalId, { description: "Pass as after for the next page; null on the last" }) });
 
 /** One thing that happened in an organization (PLAN §2.1). */
 export const ORGANIZATION_EVENT = s.obj({

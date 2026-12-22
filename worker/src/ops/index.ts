@@ -22,6 +22,7 @@ export const HANDLERS: HandlersFor<KnownOperation> = {
   get_task: orgHandler("get_task"),
   get_outstanding: orgHandler("get_outstanding"),
   explain_task: orgHandler("explain_task"),
+  list_workers: orgHandler("list_workers"),
   list_events: orgHandler("list_events"),
   list_policies: orgHandler("list_policies"),
   set_policy: orgHandler("set_policy"),

@@ -1,0 +1,54 @@
+// What is known of each worker: what it said when it last asked for work, and how its attempts
+// have ended, by what the tasks needed (PLAN §5.5, demonstrated capabilities).
+import { ASK_STATUS, LIST_LIMITS, MINUTE_MS, capabilitiesOf, parseJson, validate, type AttemptOutcome, type InputOf, type ReplyOf, type WorkerView } from "@todospace/spec";
+import { iso } from "../time.ts";
+import type { OrgCall, OrgDb } from "./db.ts";
+
+/** Keep what an ask says. A write is billed, so one that says nothing new is kept once a minute at most. */
+export function noteAsk(db: OrgDb, call: OrgCall, status: InputOf<"ask_for_work">["status"] = {}): void {
+  db.run(
+    `INSERT INTO workers (worker, asked_at, status_json) VALUES (?, ?, ?)
+     ON CONFLICT (worker) DO UPDATE SET asked_at = excluded.asked_at, status_json = excluded.status_json
+     WHERE status_json <> excluded.status_json OR asked_at <= excluded.asked_at - ?`,
+    call.actor,
+    call.now,
+    JSON.stringify(status),
+    MINUTE_MS,
+  );
+}
+
+/** Count how a worker's attempt at a task ended. */
+export function countAttempt(db: OrgDb, worker: string, task: string, outcome: AttemptOutcome): void {
+  db.run("INSERT INTO worker_attempts (worker, needs, outcome, n) SELECT ?, needs, ?, 1 FROM tasks WHERE id = ? ON CONFLICT (worker, needs, outcome) DO UPDATE SET n = n + 1", worker, outcome, task);
+}
+
+/** Outcomes that count for a capability, and against it. The others say nothing of what a worker can do. */
+const SHOWS: Partial<Record<AttemptOutcome, "done" | "failed">> = { done: "done", failed: "failed", expired: "failed" };
+
+function historyOf(db: OrgDb, worker: string): Pick<WorkerView, "attempts" | "demonstrated"> {
+  const attempts = { done: 0, decomposed: 0, failed: 0, released: 0, expired: 0, revoked: 0 } satisfies Record<AttemptOutcome, number>;
+  const skills = new Map<string, { done: number; failed: number }>();
+  for (const { needs, outcome, n } of db.all<{ needs: string; outcome: AttemptOutcome; n: number }>("SELECT needs, outcome, n FROM worker_attempts WHERE worker = ?", worker)) {
+    attempts[outcome] += n;
+    const shows = SHOWS[outcome];
+    if (shows === undefined) continue;
+    for (const name of capabilitiesOf(needs)) {
+      const skill = skills.get(name) ?? { done: 0, failed: 0 };
+      skill[shows] += n;
+      skills.set(name, skill);
+    }
+  }
+  return { attempts, demonstrated: [...skills].sort(([a], [b]) => (a < b ? -1 : 1)).map(([capability, counts]) => ({ capability, ...counts })) };
+}
+
+/** list_workers: everyone who has asked for work, by id, a page at a time. */
+export function listWorkers(db: OrgDb, call: OrgCall, { limit = LIST_LIMITS.default, after = "" }: InputOf<"list_workers">): ReplyOf<"list_workers"> {
+  const rows = db.all<{ worker: string; asked_at: number; status_json: string }>("SELECT worker, asked_at, status_json FROM workers WHERE worker > ? ORDER BY worker LIMIT ?", after, limit + 1);
+  const workers = rows.slice(0, limit).map((r) => {
+    // One kept before the fields of an ask changed may no longer be one: the next ask replaces it.
+    const { value: said, problems } = validate(ASK_STATUS, parseJson(r.status_json));
+    const holding = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM leases WHERE worker = ? AND expires_at > ?", r.worker, call.now)?.n ?? 0;
+    return { worker: r.worker, asked_at: iso(r.asked_at), said: problems.length ? {} : said, holding, ...historyOf(db, r.worker) };
+  });
+  return { workers, next: rows.length > limit ? (workers.at(-1)?.worker ?? null) : null };
+}

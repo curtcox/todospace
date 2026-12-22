@@ -178,6 +178,15 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX tasks_reporter ON tasks (reported_by, id);
   CREATE INDEX tasks_title ON tasks (title_key, id) WHERE state IN ('reported', 'open', 'leased', 'decomposed');
   `,
+  `
+  -- Each worker (worker/src/org/workers.ts): what it said when it last asked for work, and how
+  -- many of its attempts at tasks with each capability signature ended how.
+  CREATE TABLE workers (worker TEXT PRIMARY KEY, asked_at INTEGER NOT NULL, status_json TEXT NOT NULL) WITHOUT ROWID;
+  CREATE TABLE worker_attempts (worker TEXT NOT NULL, needs TEXT NOT NULL, outcome TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (worker, needs, outcome)) WITHOUT ROWID;
+  INSERT INTO workers (worker, asked_at, status_json) SELECT worker, MAX(started_at), '{}' FROM attempts GROUP BY worker;
+  INSERT INTO worker_attempts (worker, needs, outcome, n)
+    SELECT a.worker, t.needs, a.outcome, COUNT(*) FROM attempts a JOIN tasks t ON t.id = a.task_id WHERE a.outcome IS NOT NULL GROUP BY 1, 2, 3;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

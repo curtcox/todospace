@@ -15,6 +15,16 @@ export const memberQueues = (description: string): Schema<string[]> => s.arr(que
 /** A capability's name: no comma, which separates names in a signature and in lists typed as text, and no space around it. */
 export const CAPABILITY_NAME = s.str({ maxLength: 64, pattern: "^[^\\s,]([^,]*[^\\s,])?$", description: "A capability" });
 
+/** What a worker says of itself when it asks for work. */
+export const ASK_STATUS = s.obj({
+  "capabilities?": s.arr(CAPABILITY_NAME, { maxItems: 100, description: "What you can do now; a task is yours only if you offer everything it needs" }),
+  "available_until?": s.time({ description: "When you stop taking work" }),
+  "max_tasks?": s.int({ minimum: 1, description: "Your own WIP limit; the organization's wip policy caps it" }),
+  "load?": s.num({ minimum: 0, maximum: 1, description: "A hint: how busy you are, 0 to 1" }),
+  "max_effort_h?": s.num({ minimum: 0, description: "Only tasks estimated to take at most this many hours" }),
+  "note?": s.str({ maxLength: 2000 }),
+});
+
 /** A name or title for people to read: some text, not only spaces. */
 export const shownText = (maxLength: number, description?: string): Schema<string> => s.str({ minLength: 1, maxLength, pattern: "\\S", ...(description !== undefined ? { description } : {}) });
 

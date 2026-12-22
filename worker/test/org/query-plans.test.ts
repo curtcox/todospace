@@ -95,6 +95,7 @@ describe("query plans", () => {
       op("search_tasks", "mia", { text: "p1" });
       for (const task of [first, second, third, fourth]) op("explain_task", "mia", { task: task.task.id });
       op("list_policies", "mia", {});
+      op("list_workers", "mia", { after: op("list_workers", "mia", { limit: 1 }).next });
       const events = op("list_events", "mia", { limit: 1 });
       op("list_events", "mia", { task: first.task.id, before: events.next });
       op("set_policy", "ana", { kind: "wip", per_worker: 2 });

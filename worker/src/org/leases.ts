@@ -11,6 +11,7 @@ import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
 import { indexNotes } from "./texts.ts";
+import { countAttempt } from "./workers.ts";
 
 /** A row of leases, with its task's queue. A type, not an interface, so OrgDb reads it as a row. */
 export type Lease = {
@@ -132,6 +133,7 @@ export function endLease(db: OrgDb, call: OrgCall, lease: Lease, outcome: Attemp
     report.failure === undefined ? null : JSON.stringify(report.failure),
     lease.id,
   );
+  countAttempt(db, lease.worker, lease.task_id, outcome);
   if (report.notes !== undefined) indexNotes(db, lease.task_id, report.notes);
 }
 

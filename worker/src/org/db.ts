@@ -1,5 +1,5 @@
 // The organization's SQLite, as the code in this folder uses it, and what every call carries.
-import type { EventType } from "@todospace/spec";
+import { MINUTE_MS, type EventType } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { allowsQueue, type QueueLimit } from "../analysis/queues.ts";
 
@@ -45,7 +45,6 @@ const READIES: Record<EventType, boolean> = {
   "policy.set": true,
 };
 
-const MINUTE_MS = 60_000;
 /** New tasks an organization takes in a minute. */
 export const TASKS_A_MINUTE = 2000;
 

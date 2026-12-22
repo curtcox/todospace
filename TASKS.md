@@ -311,8 +311,11 @@ From a fourth review on 2026-12-22, after ^order:
 - [x] search_tasks over title, body and notes with FTS5, and list filters by due, tag and reporter, each with its index ^search who:claude needs:ts after:indexes done:2026-12-22
   PLAN §5.1 and §9. Also first-pass duplicate detection (PLAN §5.9). worker/test/org/query-plans.test.ts checks the new queries.
   Done: search_tasks finds tasks with all the given words (or words that start with them) in the title and body, or in one attempt's notes, best first, from an FTS5 index that keeps no copy of the text (worker/src/org/search.ts, texts.ts). What is typed is never read as FTS5 syntax. list_tasks filters by tag and reporter, and with due_before lists what is due, soonest first; tasks show their due time. report_needed names an unfinished task whose title has the same words (possible_duplicate_of). A migration indexes the tasks there were. Tested in worker/test/org/search.test.ts and worker/test/words.test.ts, with the queries in query-plans.test.ts. Not yet: a search box on the website; duplicates that say it in other words.
-- [ ] Capabilities: granted, declared and demonstrated, with a vocabulary and aliases ^capabilities who:claude needs:ts after:ask
-  PLAN §5.5. Also keep what an ask says in status.load and status.note, which are accepted and dropped today.
+- [x] Keep what each worker says when it asks, and its record by capability ^workers who:claude needs:ts after:ask done:2026-12-22
+  PLAN §5.5. Split from ^capabilities: an ask's load and note were accepted and dropped.
+  Done: the new operation list_workers shows managers everyone who has asked for work: what they said when they last asked (kept when it changes, and once a minute otherwise), how many tasks they hold, and how their attempts ended, in all and by the capabilities the tasks needed (worker/src/org/workers.ts). The counts are kept as attempts end, so no history is read to show them; a migration counts those there were. Tested in worker/test/org/workers.test.ts. Not yet: a page for it on the website, and its use in choosing work (^assignment).
+- [ ] Capabilities an owner grants a member, and a vocabulary with aliases and implications ^capabilities who:claude needs:ts after:workers
+  PLAN §5.5. A grant limits what asks may offer, as set_member_queues limits queues. What is declared and demonstrated is in list_workers (^workers).
 - [ ] Rules for system-created tasks: decompose, review, investigate, root cause, repeat ^rules who:claude needs:ts,tests after:report,q-system-tasks
   PLAN §5.8. With runaway guards and dry-run reports.
 - [ ] Detectors and alerts with dedup, ack and auto-resolve ^detectors who:claude needs:ts,tests after:scoring

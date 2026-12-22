@@ -8,11 +8,13 @@ import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { readyTasks, scoreNow } from "./order.ts";
 import { wipPolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
+import { noteAsk } from "./workers.ts";
 
 export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_work">): AskReply {
   const status = input.status ?? {};
   for (const queue of input.queues ?? []) requireQueue(call, queue);
   const queues = input.queues ?? call.queues;
+  noteAsk(db, call, input.status);
   const policy = wipPolicy(db);
   const held = heldBy(db, call.actor, call.now);
   const choice = chooseWork(
