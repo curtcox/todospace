@@ -1,28 +1,40 @@
 // One task (PLAN §8.1): what it says, why it is or is not ready, what was noted and tried, and what
 // may be done to it. The server decides who may: the page offers changes to those whose role can report.
 import { useSignal } from "@preact/signals";
-import { IMPORTANCE, isSatisfied, list, rolesGive, type InputOf, type ReplyOf } from "@todospace/spec";
+import { IMPORTANCE, isSatisfied, list, rolesGive, type ReplyOf } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
-import { num, relative } from "./forms.ts";
-import { SAVED, useChanges, type Change } from "./parts.tsx";
+import { num, pagesOf, present, relative, typedOver } from "./forms.ts";
+import { SAVED, typed, useChanges, useList, type Change, type List } from "./parts.tsx";
 import { go, linkTo } from "./route.ts";
 import { client, current, org } from "./session.ts";
 
 type Task = ReplyOf<"get_task">;
-type Shown = { task: Task; why: ReplyOf<"explain_task">; notes: ReplyOf<"list_notes">; attempts: ReplyOf<"list_attempts"> };
+type Shown = { task: Task; why: ReplyOf<"explain_task"> };
+type Note = ReplyOf<"list_notes">["notes"][number];
+type Attempt = ReplyOf<"list_attempts">["attempts"][number];
 
 export function TaskPage({ id }: { id: string }) {
   const shown = useSignal<Shown | null>(null);
+  const notes = useList<Note>();
+  const attempts = useList<Attempt>();
   const call = { organization: org.value, task: id };
+  const notesFrom = async (before?: number) => {
+    const reply = await client.value.call("list_notes", { ...call, ...present({ before }) });
+    return { items: reply.notes, next: reply.next };
+  };
+  const attemptsFrom = async (before?: number) => {
+    const reply = await client.value.call("list_attempts", { ...call, ...present({ before }) });
+    return { items: reply.attempts, next: reply.next };
+  };
 
   const load = async () => {
-    const [task, why, notes, attempts] = await Promise.all([
+    const [task, why] = await Promise.all([
       client.value.call("get_task", call),
       client.value.call("explain_task", call),
-      client.value.call("list_notes", call),
-      client.value.call("list_attempts", call),
+      notes.show(pagesOf(notesFrom)),
+      attempts.show(pagesOf(attemptsFrom)),
     ]);
-    shown.value = { task, why, notes, attempts };
+    shown.value = { task, why };
   };
   const { change, message } = useChanges(load);
 
@@ -40,8 +52,8 @@ export function TaskPage({ id }: { id: string }) {
         <>
           <About {...s} />
           <WaitsFor task={s.task} why={s.why} may={may} change={change} />
-          <Notes shown={s.notes} task={id} may={may} change={change} />
-          <Attempts {...s.attempts} />
+          <Notes notes={notes} task={id} may={may} change={change} />
+          <Attempts attempts={attempts} />
           {may && (isSatisfied(s.task.state) ? <End key="reopen" task={s.task} change={change} /> : <Edit key="edit" task={s.task} change={change} />)}
           {may && !isSatisfied(s.task.state) && <End key="cancel" task={s.task} change={change} />}
         </>
@@ -167,7 +179,7 @@ function WaitsFor({ task, why, may, change }: { task: Task; why: Shown["why"]; m
       {canChange && (
         <form class="fields" onSubmit={add}>
           <label>
-            Another task <input required value={after.value} onInput={(e) => (after.value = e.currentTarget.value)} placeholder="task id" />
+            Another task <input required {...typed(after)} placeholder="task id" />
           </label>
           <button>Wait for it</button>
         </form>
@@ -177,7 +189,7 @@ function WaitsFor({ task, why, may, change }: { task: Task; why: Shown["why"]; m
 }
 
 /** Links given as evidence. Only a web address is made a link to follow. */
-const Evidence = ({ items }: { items: ReplyOf<"list_notes">["notes"][number]["evidence"] }) => (
+const Evidence = ({ items }: { items: Note["evidence"] }) => (
   <>
     {items.map(({ kind, ref }) => (
       <div key={`${kind} ${ref}`}>
@@ -187,7 +199,7 @@ const Evidence = ({ items }: { items: ReplyOf<"list_notes">["notes"][number]["ev
   </>
 );
 
-function Notes({ shown, task, may, change }: { shown: Shown["notes"]; task: string; may: boolean; change: Change }) {
+function Notes({ notes, task, may, change }: { notes: List<Note>; task: string; may: boolean; change: Change }) {
   const text = useSignal("");
   const now = Date.now();
   const add = async (e: Event) => {
@@ -201,8 +213,8 @@ function Notes({ shown, task, may, change }: { shown: Shown["notes"]; task: stri
   return (
     <section class="panel">
       <h2>Notes</h2>
-      {shown.notes.length === 0 && <p class="quiet">None yet.</p>}
-      {shown.notes.map((n) => (
+      {notes.items.value.length === 0 && <p class="quiet">None yet.</p>}
+      {notes.items.value.map((n) => (
         <article key={n.id} class="note">
           <p class="quiet">
             {n.by}, {relative(n.at, now)}
@@ -211,11 +223,11 @@ function Notes({ shown, task, may, change }: { shown: Shown["notes"]; task: stri
           <Evidence items={n.evidence} />
         </article>
       ))}
-      {shown.next !== null && <p class="quiet">Older notes are not shown.</p>}
+      {notes.more}
       {may && (
         <form onSubmit={add}>
           <label class="wide">
-            Add a note <textarea required rows={2} value={text.value} onInput={(e) => (text.value = e.currentTarget.value)} />
+            Add a note <textarea required rows={2} {...typed(text)} />
           </label>
           <button>Add</button>
         </form>
@@ -224,9 +236,9 @@ function Notes({ shown, task, may, change }: { shown: Shown["notes"]; task: stri
   );
 }
 
-function Attempts({ attempts, next }: Shown["attempts"]) {
+function Attempts({ attempts }: { attempts: List<Attempt> }) {
   const now = Date.now();
-  if (attempts.length === 0) return null;
+  if (attempts.items.value.length === 0) return null;
   return (
     <section class="panel">
       <h2>Attempts</h2>
@@ -240,7 +252,7 @@ function Attempts({ attempts, next }: Shown["attempts"]) {
           </tr>
         </thead>
         <tbody>
-          {attempts.map((a) => (
+          {attempts.items.value.map((a) => (
             <tr key={a.number}>
               <td>{a.worker}</td>
               <td>{relative(a.started_at, now)}</td>
@@ -265,7 +277,7 @@ function Attempts({ attempts, next }: Shown["attempts"]) {
           ))}
         </tbody>
       </table>
-      {next !== null && <p class="quiet">Older attempts are not shown.</p>}
+      {attempts.more}
     </section>
   );
 }
@@ -276,7 +288,7 @@ function End({ task, change }: { task: Task; change: Change }) {
   const finished = isSatisfied(task.state);
   const submit = async (e: Event) => {
     e.preventDefault();
-    const input = { organization: org.value, task: task.id, ...(reason.value.trim() === "" ? {} : { reason: reason.value.trim() }) };
+    const input = { organization: org.value, task: task.id, ...present({ reason: reason.value.trim() }) };
     await change(async () => {
       if (finished) {
         const { reopened } = await client.value.call("reopen_task", input);
@@ -293,7 +305,7 @@ function End({ task, change }: { task: Task; change: Change }) {
       <p class="quiet">{finished ? "What waited for it waits again." : "Its unfinished parts are cancelled too, whoever holds it loses it, and what waits for it goes on."}</p>
       <div class="fields">
         <label>
-          Why <input value={reason.value} onInput={(e) => (reason.value = e.currentTarget.value)} />
+          Why <input {...typed(reason)} />
         </label>
         <button>{verb} it</button>
       </div>
@@ -301,25 +313,38 @@ function End({ task, change }: { task: Task; change: Change }) {
   );
 }
 
+/** What the form shows of a task: each field as it is typed. */
+const asTyped = (t: Task) => ({ title: t.title, body: t.body, queue: t.queue, needs: t.needs.join(", "), importance: String(t.importance), tags: t.tags.join(", ") });
+type Typed = ReturnType<typeof asTyped>;
+
+/** A task's fields. Only those typed in are sent, so that what others change meanwhile stays, and shows here. */
 function Edit({ task, change }: { task: Task; change: Change }) {
-  const title = useSignal(task.title);
-  const body = useSignal(task.body);
-  const queue = useSignal(task.queue);
-  const needs = useSignal(task.needs.join(", "));
-  const importance = useSignal(String(task.importance));
-  const tags = useSignal(task.tags.join(", "));
+  const over = useSignal<Partial<Typed>>({});
+  const there = asTyped(task);
+  const field = (k: keyof Typed) =>
+    typed({
+      get value() {
+        return over.value[k] ?? there[k];
+      },
+      set value(text) {
+        over.value = typedOver(there, { ...over.value, [k]: text });
+      },
+    });
   const save = async (e: Event) => {
     e.preventDefault();
-    const as: Omit<InputOf<"edit_task">, "organization" | "task"> = {
-      title: title.value.trim(),
-      body: body.value,
-      queue: queue.value.trim(),
-      needs: list(needs.value),
-      importance: num(importance.value) ?? task.importance,
-      tags: list(tags.value),
-    };
+    const { title, body, queue, needs, importance, tags } = over.value;
     await change(async () => {
-      await client.value.call("edit_task", { organization: org.value, task: task.id, ...as });
+      await client.value.call("edit_task", {
+        organization: org.value,
+        task: task.id,
+        ...(title === undefined ? {} : { title: title.trim() }),
+        ...(body === undefined ? {} : { body }),
+        ...(queue === undefined ? {} : { queue: queue.trim() }),
+        ...(needs === undefined ? {} : { needs: list(needs) }),
+        ...(importance === undefined ? {} : { importance: num(importance) ?? task.importance }),
+        ...(tags === undefined ? {} : { tags: list(tags) }),
+      });
+      over.value = {};
       return SAVED;
     });
   };
@@ -327,23 +352,23 @@ function Edit({ task, change }: { task: Task; change: Change }) {
     <form class="panel" onSubmit={save}>
       <h2>Edit</h2>
       <label class="wide">
-        Title <input required maxLength={200} value={title.value} onInput={(e) => (title.value = e.currentTarget.value)} />
+        Title <input required maxLength={200} {...field("title")} />
       </label>
       <label class="wide">
-        Details <textarea rows={4} value={body.value} onInput={(e) => (body.value = e.currentTarget.value)} />
+        Details <textarea rows={4} {...field("body")} />
       </label>
       <div class="fields">
         <label>
-          Queue <input required value={queue.value} onInput={(e) => (queue.value = e.currentTarget.value)} />
+          Queue <input required {...field("queue")} />
         </label>
         <label>
-          Needs <input value={needs.value} onInput={(e) => (needs.value = e.currentTarget.value)} />
+          Needs <input {...field("needs")} />
         </label>
         <label>
-          Importance <input type="number" min={IMPORTANCE.min} max={IMPORTANCE.max} value={importance.value} onInput={(e) => (importance.value = e.currentTarget.value)} />
+          Importance <input type="number" required min={IMPORTANCE.min} max={IMPORTANCE.max} {...field("importance")} />
         </label>
         <label>
-          Tags <input value={tags.value} onInput={(e) => (tags.value = e.currentTarget.value)} />
+          Tags <input {...field("tags")} />
         </label>
       </div>
       <button>Save</button>

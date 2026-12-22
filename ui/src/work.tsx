@@ -4,39 +4,33 @@ import { useSignal } from "@preact/signals";
 import { ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, keepAlive, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
-import { attempt, errorText, num, present, queuesText, reasonText, relative, type Say } from "./forms.ts";
-import { useMessage } from "./parts.tsx";
+import { errorText, num, present, queuesText, reasonText, relative, type Say } from "./forms.ts";
+import { typed, useChanges, type Change } from "./parts.tsx";
 import { client, current, org } from "./session.ts";
 
 type Held = { lease: LeaseGrant; task: TaskView };
 
 export function Work() {
   const held = useSignal<Held[]>([]);
-  const { say, message } = useMessage();
-  const reload = async () => {
-    await attempt(say, async () => {
-      held.value = (await client.value.call("list_my_leases", { organization: org.value })).leases;
-    });
-  };
-  useEffect(() => {
-    void reload();
-  }, []);
+  const { change, say, message } = useChanges(async () => {
+    held.value = (await client.value.call("list_my_leases", { organization: org.value })).leases;
+  });
 
   return (
     <>
-      <Ask onLease={reload} say={say} />
+      <Ask change={change} say={say} />
       {message}
       <h2>Your work</h2>
       {held.value.length === 0 && <p class="quiet">You hold no leases.</p>}
       {held.value.map((h) => (
-        <Lease key={h.lease.id} held={h} onEnd={reload} say={say} />
+        <Lease key={h.lease.id} held={h} change={change} say={say} />
       ))}
-      <ReportNew say={say} />
+      <ReportNew change={change} />
     </>
   );
 }
 
-function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
+function Ask({ change, say }: { change: Change; say: Say }) {
   const queues = useSignal("");
   const capabilities = useSignal("");
   const maxTasks = useSignal("");
@@ -48,19 +42,15 @@ function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
     asking.value = true;
     say(wait.value ? `Waiting up to ${String(ASK_LIMITS.max_wait_s)} s for work…` : "Asking…");
     const status = present({ capabilities: list(capabilities.value), max_tasks: num(maxTasks.value) });
-    await attempt(say, async () => {
+    await change(async () => {
       const reply = await client.value.call("ask_for_work", {
         organization: org.value,
         ...present({ queues: list(queues.value) }),
         ...(Object.keys(status).length > 0 ? { status } : {}),
         ...(wait.value ? { wait_s: ASK_LIMITS.max_wait_s } : {}),
       });
-      if (reply.outcome === "task") {
-        say(`${reply.resumed ? "You already hold" : "You have"} “${reply.task.title}”: ${reply.task.why}`);
-        await onLease();
-      } else {
-        say(`${reasonText(reply.reason)} Try again in ${String(reply.retry_after_s)} s.`);
-      }
+      if (reply.outcome === "task") return `${reply.resumed ? "You already hold" : "You have"} “${reply.task.title}”: ${reply.task.why}`;
+      return `${reasonText(reply.reason)} Try again in ${String(reply.retry_after_s)} s.`;
     });
     asking.value = false;
   };
@@ -71,13 +61,13 @@ function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
       {current.value?.queues && <p class="quiet">You work in {queuesText(current.value.queues)}: ask for work there, and name one of them in what you report.</p>}
       <div class="fields">
         <label>
-          Queues <input value={queues.value} onInput={(e) => (queues.value = e.currentTarget.value)} placeholder="any" />
+          Queues <input {...typed(queues)} placeholder="any" />
         </label>
         <label>
-          I can do <input value={capabilities.value} onInput={(e) => (capabilities.value = e.currentTarget.value)} placeholder="ts, docs" />
+          I can do <input {...typed(capabilities)} placeholder="ts, docs" />
         </label>
         <label>
-          At most <input type="number" min={1} value={maxTasks.value} onInput={(e) => (maxTasks.value = e.currentTarget.value)} placeholder="tasks" />
+          At most <input type="number" min={1} {...typed(maxTasks)} placeholder="tasks" />
         </label>
         <label class="check">
           <input type="checkbox" checked={wait.value} onChange={(e) => (wait.value = e.currentTarget.checked)} /> Wait for work
@@ -88,7 +78,7 @@ function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
   );
 }
 
-function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; say: Say }) {
+function Lease({ held, change, say }: { held: Held; change: Change; say: Say }) {
   const { task } = held;
   const grant = useSignal(held.lease);
   const now = useSignal(Date.now());
@@ -99,8 +89,9 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
     const keeping = keepAlive(client.value, org.value, held.lease, {
       extended: (lease) => (grant.value = lease),
       failed: (e) => {
-        say(`“${task.title}”: ${errorText(e)}`);
-        if (isLeaseLost(e)) void onEnd();
+        const failed = `“${task.title}”: ${errorText(e)}`;
+        if (isLeaseLost(e)) void change(() => Promise.resolve(failed));
+        else say(failed);
       },
     });
     const tick = setInterval(() => (now.value = Date.now()), 15_000);
@@ -111,10 +102,9 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
   }, [held.lease.id]);
 
   const release = () =>
-    attempt(say, async () => {
+    change(async () => {
       await client.value.call("release", call);
-      say(`Gave back “${task.title}”.`);
-      await onEnd();
+      return `Gave back “${task.title}”.`;
     });
 
   return (
@@ -128,7 +118,7 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
         {task.attempts > 1 && ` · attempt ${String(task.attempts)}`}
       </p>
       {task.body && <p class="body">{task.body}</p>}
-      <Report call={call} title={task.title} urgent={task.value_curve.kind !== DEFAULT_VALUE_CURVE.kind} onEnd={onEnd} say={say}>
+      <Report call={call} title={task.title} urgent={task.value_curve.kind !== DEFAULT_VALUE_CURVE.kind} change={change}>
         <button class="quiet" type="button" onClick={() => void release()}>
           Give it back
         </button>
@@ -139,7 +129,7 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
 
 type LeaseCall = { organization: string; lease: string; fence: number };
 
-function Report({ call, title, urgent, onEnd, say, children }: { call: LeaseCall; title: string; urgent: boolean; onEnd: () => Promise<void>; say: Say; children: ComponentChildren }) {
+function Report({ call, title, urgent, change, children }: { call: LeaseCall; title: string; urgent: boolean; change: Change; children: ComponentChildren }) {
   const outcome = useSignal<ReportOutcome>("done");
   const notes = useSignal("");
   const effort = useSignal("");
@@ -162,12 +152,14 @@ function Report({ call, title, urgent, onEnd, say, children }: { call: LeaseCall
 
   const report = async (e: Event) => {
     e.preventDefault();
-    try {
-      say(reportText(await client.value.call("report_done", input()), title));
-    } catch (err) {
-      say(isLeaseLost(err) ? `${errorText(err)} Your report is kept for review.` : errorText(err));
-    }
-    await onEnd();
+    await change(async () => {
+      try {
+        return reportText(await client.value.call("report_done", input()), title);
+      } catch (err) {
+        if (isLeaseLost(err)) return `${errorText(err)} Your report is kept for review.`;
+        throw err;
+      }
+    });
   };
 
   return (
@@ -184,7 +176,7 @@ function Report({ call, title, urgent, onEnd, say, children }: { call: LeaseCall
           </select>
         </label>
         <label>
-          Hours spent <input type="number" min={0} step="any" value={effort.value} onInput={(e) => (effort.value = e.currentTarget.value)} />
+          Hours spent <input type="number" min={0} step="any" {...typed(effort)} />
         </label>
         {outcome.value === "failed" && (
           <label>
@@ -212,16 +204,16 @@ function Report({ call, title, urgent, onEnd, say, children }: { call: LeaseCall
               . This task has a deadline or is urgent: put <code>!urgent</code> after the title of each part that is too. The others can wait.
             </>
           )}
-          <textarea rows={4} value={pieces.value} onInput={(e) => (pieces.value = e.currentTarget.value)} />
+          <textarea rows={4} {...typed(pieces)} />
         </label>
       )}
       {outcome.value === "failed" && (
         <label class="wide">
-          What went wrong <textarea rows={2} value={detail.value} onInput={(e) => (detail.value = e.currentTarget.value)} />
+          What went wrong <textarea rows={2} {...typed(detail)} />
         </label>
       )}
       <label class="wide">
-        Notes <textarea rows={2} value={notes.value} onInput={(e) => (notes.value = e.currentTarget.value)} />
+        Notes <textarea rows={2} {...typed(notes)} />
       </label>
       <div class="actions">
         <button>Report</button>
@@ -242,7 +234,7 @@ function reportText(reply: ReplyOf<"report_done">, title: string): string {
   }
 }
 
-function ReportNew({ say }: { say: Say }) {
+function ReportNew({ change }: { change: Change }) {
   const title = useSignal("");
   const body = useSignal("");
   const queue = useSignal("");
@@ -256,12 +248,12 @@ function ReportNew({ say }: { say: Say }) {
       title: title.value.trim(),
       ...present({ body: body.value, queue: queue.value.trim(), needs: list(needs.value), importance: num(importance.value), after: list(after.value) }),
     };
-    await attempt(say, async () => {
+    await change(async () => {
       const reply = await client.value.call("report_needed", { organization: org.value, tasks: [task] });
-      say(`Reported “${task.title}” (${reply.created.map((c) => (c.possible_duplicate_of === null ? c.id : `${c.id}, which may repeat ${c.possible_duplicate_of}`)).join(", ")}).`);
       // Every field starts over, so the next task does not quietly inherit this one's queue or needs.
       title.value = body.value = queue.value = needs.value = after.value = "";
       importance.value = String(IMPORTANCE.default);
+      return `Reported “${task.title}” (${reply.created.map((c) => (c.possible_duplicate_of === null ? c.id : `${c.id}, which may repeat ${c.possible_duplicate_of}`)).join(", ")}).`;
     });
   };
 
@@ -269,23 +261,23 @@ function ReportNew({ say }: { say: Say }) {
     <form class="panel" onSubmit={report}>
       <h2>Report work that needs doing</h2>
       <label class="wide">
-        Title <input required maxLength={200} value={title.value} onInput={(e) => (title.value = e.currentTarget.value)} />
+        Title <input required maxLength={200} {...typed(title)} />
       </label>
       <label class="wide">
-        Details <textarea rows={3} value={body.value} onInput={(e) => (body.value = e.currentTarget.value)} />
+        Details <textarea rows={3} {...typed(body)} />
       </label>
       <div class="fields">
         <label>
-          Queue <input value={queue.value} onInput={(e) => (queue.value = e.currentTarget.value)} placeholder={DEFAULT_QUEUE} />
+          Queue <input {...typed(queue)} placeholder={DEFAULT_QUEUE} />
         </label>
         <label>
-          Needs <input value={needs.value} onInput={(e) => (needs.value = e.currentTarget.value)} placeholder="ts, docs" />
+          Needs <input {...typed(needs)} placeholder="ts, docs" />
         </label>
         <label>
-          Importance <input type="number" min={IMPORTANCE.min} max={IMPORTANCE.max} value={importance.value} onInput={(e) => (importance.value = e.currentTarget.value)} />
+          Importance <input type="number" min={IMPORTANCE.min} max={IMPORTANCE.max} {...typed(importance)} />
         </label>
         <label>
-          After <input value={after.value} onInput={(e) => (after.value = e.currentTarget.value)} placeholder="task ids" />
+          After <input {...typed(after)} placeholder="task ids" />
         </label>
       </div>
       <button>Report</button>

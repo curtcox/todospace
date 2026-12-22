@@ -2,9 +2,8 @@
 // only: the server refuses everyone else (admin:members), and keeps every organization an owner.
 import { useSignal } from "@preact/signals";
 import { INVITATION_LIMITS, ROLES, list, type Member, type ReplyOf, type Role } from "@todospace/spec";
-import { useEffect } from "preact/hooks";
-import { EVERY_QUEUE, attempt, present, queuesText, relative, type Say } from "./forms.ts";
-import { useMessage } from "./parts.tsx";
+import { EVERY_QUEUE, present, queuesText, relative } from "./forms.ts";
+import { typed, useChanges, type Change } from "./parts.tsx";
 import { client, me, org } from "./session.ts";
 
 type Invitation = ReplyOf<"invite_member">;
@@ -16,26 +15,15 @@ const toggled = (roles: readonly Role[], r: Role, on: boolean): Role[] => ROLES.
 export function Members() {
   const members = useSignal<Member[]>([]);
   const invitations = useSignal<OpenInvitation[]>([]);
-  const { say, message } = useMessage();
-  const load = async () => {
-    await attempt(say, async () => {
-      const [m, i] = await Promise.all([client.value.call("list_members", { organization: org.value }), client.value.call("list_invitations", { organization: org.value })]);
-      members.value = m.members;
-      invitations.value = i.invitations;
-    });
-  };
-  /** Run a change, say what went wrong if it did, and show the list as it now is. */
-  const change = async (what: () => Promise<string>) => {
-    await attempt(say, async () => say(await what()));
-    await load();
-  };
-  useEffect(() => {
-    void load();
-  }, []);
+  const { change, message } = useChanges(async () => {
+    const [m, i] = await Promise.all([client.value.call("list_members", { organization: org.value }), client.value.call("list_invitations", { organization: org.value })]);
+    members.value = m.members;
+    invitations.value = i.invitations;
+  });
   const now = Date.now();
   return (
     <>
-      <Invite onInvite={load} say={say} />
+      <Invite change={change} />
       {message}
       <section class="panel">
         <h2>Open invitations</h2>
@@ -105,7 +93,7 @@ export function Members() {
   );
 }
 
-function MemberRow({ member: m, you, now, change }: { member: Member; you: boolean; now: number; change: (what: () => Promise<string>) => Promise<void> }) {
+function MemberRow({ member: m, you, now, change }: { member: Member; you: boolean; now: number; change: Change }) {
   const confirming = useSignal(false);
   const setRoles = (roles: Role[]) =>
     change(async () => {
@@ -149,7 +137,7 @@ function MemberRow({ member: m, you, now, change }: { member: Member; you: boole
       </td>
       <td>
         <form class="inline" onSubmit={setQueues}>
-          <input aria-label={`Queues for ${m.display_name}`} value={queues.value} onInput={(e) => (queues.value = e.currentTarget.value)} placeholder={EVERY_QUEUE} /> <button class="quiet">Set</button>
+          <input aria-label={`Queues for ${m.display_name}`} {...typed(queues)} placeholder={EVERY_QUEUE} /> <button class="quiet">Set</button>
         </form>
       </td>
       <td>{relative(m.joined_at, now)}</td>
@@ -173,17 +161,16 @@ function MemberRow({ member: m, you, now, change }: { member: Member; you: boole
   );
 }
 
-function Invite({ onInvite, say }: { onInvite: () => Promise<void>; say: Say }) {
+function Invite({ change }: { change: Change }) {
   const roles = useSignal<Role[]>(["worker"]);
   const queues = useSignal("");
   const hours = useSignal(String(INVITATION_LIMITS.default_h));
   const made = useSignal<Invitation | null>(null);
   const invite = async (e: Event) => {
     e.preventDefault();
-    await attempt(say, async () => {
+    await change(async () => {
       made.value = await client.value.call("invite_member", { organization: org.value, roles: roles.value, expires_in_h: Number(hours.value), ...present({ queues: list(queues.value) }) });
-      say("");
-      await onInvite();
+      return "";
     });
   };
   return (
@@ -196,10 +183,10 @@ function Invite({ onInvite, say }: { onInvite: () => Promise<void>; say: Say }) 
           </label>
         ))}
         <label>
-          Only in queues <input value={queues.value} onInput={(e) => (queues.value = e.currentTarget.value)} placeholder={EVERY_QUEUE} />
+          Only in queues <input {...typed(queues)} placeholder={EVERY_QUEUE} />
         </label>
         <label>
-          Hours it works <input type="number" min={1} max={INVITATION_LIMITS.max_h} value={hours.value} onInput={(e) => (hours.value = e.currentTarget.value)} />
+          Hours it works <input type="number" min={1} max={INVITATION_LIMITS.max_h} {...typed(hours)} />
         </label>
         <button disabled={roles.value.length === 0}>Make a code</button>
       </div>

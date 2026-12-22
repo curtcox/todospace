@@ -46,3 +46,25 @@ test("shows more of the tasks it listed, whatever the filter says since", async 
   await expect(tasks.getByRole("row")).toHaveCount(1 + many);
   await expect(tasks.getByRole("row").last()).toContainText("Task 0");
 });
+
+test("shows what was asked for last, though an earlier list comes after it", async ({ page }) => {
+  const org = await newOrg();
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Dig" }, { title: "Paint" }] });
+  // The first list is held until the search has been shown.
+  let release = (): void => undefined;
+  const searched = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/tasks\?/, async (route) => {
+    await searched;
+    await route.continue();
+  });
+  await signIn(page, "ana", org, "/manage");
+  const tasks = panel(page, "Tasks");
+  await tasks.getByLabel("Words").fill("paint");
+  await tasks.getByRole("button", { name: "Show" }).click();
+  await expect(tasks.getByRole("link")).toHaveText(["Paint"]);
+  const late = page.waitForResponse(/\/tasks\?/);
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(tasks.getByRole("link")).toHaveText(["Paint"]);
+});

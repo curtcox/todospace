@@ -1,10 +1,10 @@
 // A basic manager view (PLAN §8.1): what is outstanding, who holds what, and the tasks, filtered.
 // The full dashboard (flow, forecasts, alerts) waits for ^outstanding and the forecast tasks.
 import { useSignal } from "@preact/signals";
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
-import { attempt, present, relative } from "./forms.ts";
-import { useMessage } from "./parts.tsx";
+import { attempt, pagesOf, present, relative } from "./forms.ts";
+import { typed, useList, useMessage } from "./parts.tsx";
 import { opened } from "./route.ts";
 import { client, current, org } from "./session.ts";
 import { TaskLink, TaskPage } from "./task.tsx";
@@ -134,24 +134,21 @@ function Overview() {
 
 /** Everyone who has asked for work, for those who may see the record. */
 function Workers() {
-  const workers = useSignal<ReplyOf<"list_workers">["workers"]>([]);
-  const next = useSignal<string | null>(null);
+  const workers = useList<ReplyOf<"list_workers">["workers"][number]>();
   const { say, message } = useMessage();
-  const load = (after?: string) =>
-    attempt(say, async () => {
-      const reply = await client.value.call("list_workers", { organization: org.value, ...present({ after }) });
-      workers.value = after === undefined ? reply.workers : [...workers.value, ...reply.workers];
-      next.value = reply.next;
-    });
+  const from = async (after?: string) => {
+    const reply = await client.value.call("list_workers", { organization: org.value, ...present({ after }) });
+    return { items: reply.workers, next: reply.next };
+  };
   useEffect(() => {
-    void load();
+    void attempt(say, () => workers.show(pagesOf(from)));
   }, []);
   const now = Date.now();
   return (
     <section class="panel">
       <h2>Workers</h2>
       {message}
-      {workers.value.length === 0 ? (
+      {workers.items.value.length === 0 ? (
         <p class="quiet">Nobody has asked for work yet.</p>
       ) : (
         <table>
@@ -167,7 +164,7 @@ function Workers() {
             </tr>
           </thead>
           <tbody>
-            {workers.value.map((w) => (
+            {workers.items.value.map((w) => (
               <tr key={w.worker}>
                 <td>{w.worker}</td>
                 <td>{relative(w.asked_at, now)}</td>
@@ -181,11 +178,7 @@ function Workers() {
           </tbody>
         </table>
       )}
-      {next.value !== null && (
-        <button type="button" class="quiet" onClick={() => void load(next.value ?? undefined)}>
-          More
-        </button>
-      )}
+      {workers.more}
     </section>
   );
 }
@@ -194,36 +187,25 @@ function Tasks() {
   const state = useSignal("");
   const view = useSignal("");
   const queue = useSignal("");
-  const tasks = useSignal<Listed[]>([]);
-  /** What asks for the page after those listed: the filter they were listed by, whatever the form says since. */
-  const next = useSignal<InputOf<"list_tasks"> | null>(null);
+  const tasks = useList<Listed>();
   const words = useSignal("");
   const { say, message } = useMessage();
 
-  const list = async (asked: InputOf<"list_tasks">) => {
-    await attempt(say, async () => {
-      const reply = await client.value.call("list_tasks", asked);
-      tasks.value = asked.after === undefined ? reply.tasks : [...tasks.value, ...reply.tasks];
-      next.value = reply.next === null ? null : { ...asked, after: reply.next };
-      say("");
+  /** Pages of what the form asks for now: More goes on with that, whatever the form says since. */
+  const asked = () => {
+    const text = words.value.trim();
+    const filter = { organization: org.value, limit: LIST_LIMITS.default, ...present({ state: TASK_STATES.find((s) => s === state.value), queue: queue.value.trim() }) };
+    const open = present({ view: OPEN_VIEWS.find((v) => v === view.value) });
+    return pagesOf(async (after?: string) => {
+      if (text !== "") return { items: (await client.value.call("search_tasks", { ...filter, text })).tasks, next: null };
+      const reply = await client.value.call("list_tasks", { ...filter, ...open, ...present({ after }) });
+      return { items: reply.tasks, next: reply.next };
     });
   };
-  const search = () =>
-    attempt(say, async () => {
-      const found = present({ state: TASK_STATES.find((s) => s === state.value), queue: queue.value.trim() });
-      tasks.value = (await client.value.call("search_tasks", { organization: org.value, text: words.value.trim(), ...found })).tasks;
-      next.value = null;
-      say("");
-    });
   const load = () =>
-    list({
-      organization: org.value,
-      limit: LIST_LIMITS.default,
-      ...present({
-        state: TASK_STATES.find((s) => s === state.value),
-        view: OPEN_VIEWS.find((v) => v === view.value),
-        queue: queue.value.trim(),
-      }),
+    attempt(say, async () => {
+      await tasks.show(asked());
+      say("");
     });
   useEffect(() => {
     void load();
@@ -231,7 +213,7 @@ function Tasks() {
 
   const filter = (e: Event) => {
     e.preventDefault();
-    void (words.value.trim() === "" ? load() : search());
+    void load();
   };
   const now = Date.now();
 
@@ -240,11 +222,11 @@ function Tasks() {
       <h2>Tasks</h2>
       <form class="fields" onSubmit={filter}>
         <label>
-          Words <input type="search" maxLength={200} value={words.value} onInput={(e) => (words.value = e.currentTarget.value)} placeholder="any" />
+          Words <input type="search" maxLength={200} {...typed(words)} placeholder="any" />
         </label>
         <label>
           State
-          <select value={state.value} onChange={(e) => (state.value = e.currentTarget.value)}>
+          <select {...typed(state)}>
             <option value="">any</option>
             {TASK_STATES.map((s) => (
               <option key={s}>{s}</option>
@@ -261,12 +243,12 @@ function Tasks() {
           </select>
         </label>
         <label>
-          Queue <input value={queue.value} onInput={(e) => (queue.value = e.currentTarget.value)} placeholder="any" />
+          Queue <input {...typed(queue)} placeholder="any" />
         </label>
         <button>Show</button>
       </form>
       {message}
-      {tasks.value.length === 0 ? (
+      {tasks.items.value.length === 0 ? (
         <p class="quiet">No tasks match.</p>
       ) : (
         <table>
@@ -282,7 +264,7 @@ function Tasks() {
             </tr>
           </thead>
           <tbody>
-            {tasks.value.map((t) => (
+            {tasks.items.value.map((t) => (
               <tr key={t.id}>
                 <td>
                   <TaskLink {...t} />
@@ -300,11 +282,7 @@ function Tasks() {
           </tbody>
         </table>
       )}
-      {next.value && (
-        <button type="button" class="quiet" onClick={() => next.value && void list(next.value)}>
-          More
-        </button>
-      )}
+      {tasks.more}
     </section>
   );
 }

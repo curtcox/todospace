@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { attempt, type Say } from "./forms.ts";
-import { useMessage } from "./parts.tsx";
+import { typed, useMessage } from "./parts.tsx";
 import { choose, client, loadOrganizations, organizations } from "./session.ts";
 
 export function Organizations() {
@@ -50,7 +50,7 @@ function Create({ say }: { say: Say }) {
       <h2>New organization</h2>
       <div class="fields">
         <label>
-          Name <input required maxLength={100} value={name.value} onInput={(e) => (name.value = e.currentTarget.value)} />
+          Name <input required maxLength={100} {...typed(name)} />
         </label>
         <button>Make it</button>
       </div>
@@ -69,7 +69,7 @@ function Join({ say }: { say: Say }) {
       <h2>Join with an invitation</h2>
       <div class="fields">
         <label>
-          Code <input required value={code.value} onInput={(e) => (code.value = e.currentTarget.value)} placeholder="inv_…" />
+          Code <input required {...typed(code)} placeholder="inv_…" />
         </label>
         <button>Join</button>
       </div>

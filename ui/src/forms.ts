@@ -49,6 +49,43 @@ export async function attempt(say: Say, what: () => Promise<void>): Promise<void
   }
 }
 
+/**
+ * Do something that answers what it did, then load the page again, whether or not it was done: a
+ * change is often refused because the page is out of date. Answers what to say of it.
+ */
+export async function doneThenLoaded(what: () => Promise<string>, load: () => Promise<void>): Promise<string> {
+  const says: string[] = [];
+  const say = (text: string) => {
+    if (text !== "" && !says.includes(text)) says.push(text);
+  };
+  await attempt(say, async () => {
+    say(await what());
+  });
+  await attempt(say, load);
+  return says.join(" ");
+}
+
+/** One page of a list, and what asks for the page after it; null on the last. */
+export interface Page<T> {
+  items: readonly T[];
+  more: (() => Promise<Page<T>>) | null;
+}
+
+/** What asks for a list's page from a place on: read answers one, and where the next begins. */
+export const pagesOf =
+  <T, P>(read: (from?: P) => Promise<{ items: readonly T[]; next: P | null }>, from?: P): (() => Promise<Page<T>>) =>
+  async () => {
+    const { items, next } = await read(from);
+    return { items, more: next === null ? null : pagesOf(read, next) };
+  };
+
+/** What was typed in a form, by field: only where it differs from what is there. */
+export const typedOver = <T extends object>(there: T, typed: Partial<T>): Partial<T> => {
+  const out: Partial<T> = {};
+  for (const k of keysOf(typed)) if (typed[k] !== there[k]) out[k] = typed[k];
+  return out;
+};
+
 /** "in 4 min", "2 h ago", "just now". */
 export function relative(iso: string, now: number): string {
   const s = Math.round((Date.parse(iso) - now) / 1000);

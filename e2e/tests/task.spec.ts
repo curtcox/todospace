@@ -1,5 +1,6 @@
 // A task's own page (ui/src/task.tsx): finding it, what it says, and what can be done to it.
 import { expect, test } from "@playwright/test";
+import { LIST_LIMITS } from "@todospace/spec";
 import { agent, newOrg, panel, said, signIn } from "./helpers.ts";
 
 test("finds a task by its words, and shows what was tried, noted and waited for", async ({ page }) => {
@@ -55,4 +56,47 @@ test("notes, edits, cancels and reopens a task, and says why not", async ({ page
   await page.goto(`/manage?task=${created[1]?.id ?? ""}`);
   await panel(page, "Cancel this task").getByRole("button", { name: "Cancel it" }).click();
   await expect(said(page)).toContainText("[forbidden]");
+});
+
+test("saving a task changes only what was typed", async ({ page }) => {
+  const org = await newOrg();
+  const ana = agent("ana");
+  const { created } = await ana.call("report_needed", { organization: org.id, tasks: [{ title: "Old name", body: "Old details" }] });
+  const call = { organization: org.id, task: created[0]?.id ?? "" };
+  await signIn(page, "ana", org, `/manage?task=${call.task}`);
+  const edit = panel(page, "Edit");
+  await edit.getByLabel("Title").fill("New name");
+  await ana.call("edit_task", { ...call, body: "New details", queue: "docs" });
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(said(page)).toHaveText("Saved.");
+  expect(await ana.call("get_task", call)).toMatchObject({ title: "New name", body: "New details", queue: "docs" });
+  await expect(edit.getByLabel("Queue")).toHaveValue("docs");
+});
+
+test("a refused change shows the task as it now is", async ({ page }) => {
+  const org = await newOrg();
+  const ana = agent("ana");
+  const { created } = await ana.call("report_needed", { organization: org.id, tasks: [{ title: "Short-lived" }] });
+  const call = { organization: org.id, task: created[0]?.id ?? "" };
+  await signIn(page, "ana", org, `/manage?task=${call.task}`);
+  await expect(panel(page, "Cancel this task")).toBeVisible();
+  await ana.call("cancel_task", call);
+  await panel(page, "Cancel this task").getByRole("button", { name: "Cancel it" }).click();
+  await expect(said(page)).toContainText("cancelled already");
+  await expect(panel(page, "Reopen this task")).toBeVisible();
+});
+
+test("shows a task's older notes when asked, each once", async ({ page }) => {
+  const org = await newOrg();
+  const ana = agent("ana");
+  const { created } = await ana.call("report_needed", { organization: org.id, tasks: [{ title: "Much discussed" }] });
+  const call = { organization: org.id, task: created[0]?.id ?? "" };
+  for (let i = 0; i < LIST_LIMITS.default + 2; i++) await ana.call("add_note", { ...call, text: `Note ${String(i)}.` });
+  await signIn(page, "ana", org, `/manage?task=${call.task}`);
+  const notes = panel(page, "Notes");
+  await expect(notes.getByRole("article")).toHaveCount(LIST_LIMITS.default);
+  await notes.getByRole("button", { name: "More" }).dblclick();
+  await expect(notes.getByText("Note 0.", { exact: true })).toBeVisible();
+  await expect(notes.getByRole("article")).toHaveCount(LIST_LIMITS.default + 2);
+  await expect(notes.getByRole("button", { name: "More" })).toHaveCount(0);
 });

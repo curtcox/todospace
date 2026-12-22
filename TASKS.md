@@ -290,6 +290,20 @@ From an eighth review on 2026-12-22, after ^edit-task:
   spec/src/operations.ts held the list, what an operation is, the checks on it and the following of links; worker/src/org/graph.ts held adding tasks as well as the graph. ^rules, ^external-edges and every new operation add to them.
   Done: spec/src/operation.ts and worker/src/org/adding.ts. Nothing but where code is changed.
 
+From a ninth review on 2026-12-22, after ^ui-settings:
+
+- [x] Saving a task's form changes only what was typed ^edit-only-typed who:claude needs:ts,tests after:ui-tasks done:2026-12-22
+  The form sent every field as it was when the page opened, so saving a new title quietly put back the queue, needs or details that someone else had changed since.
+  Done: only the fields typed in are sent, and the others show what they now are. Tested in e2e/tests/task.spec.ts, which failed before.
+- [x] After a refused change, a page shows how things now are ^refused-reload who:claude needs:ts,tests after:ui-settings done:2026-12-22
+  Pages that share useChanges load again only after a change is made. One refused is often refused because the page is out of date (a task finished meanwhile still offered Cancel). The members page and the worker console each had a way of their own.
+  Done: useChanges (ui/src/parts.tsx) loads again either way, and says so if that fails too; the members page and the worker console use it. Tested in ui/test/forms.test.ts and e2e/tests/task.spec.ts, which failed before.
+- [x] One way for the website to show a list a page at a time ^one-paging who:claude needs:ts,tests after:ui-tasks done:2026-12-22
+  The tasks and the workers each keep their own: pressing More twice adds the same page twice, and a slow first list replaces the search asked for after it. A task's older notes and attempts can't be seen at all.
+  Done: useList (ui/src/parts.tsx) shows only the page asked for last, and serves the tasks, the workers, and a task's notes and attempts, whose older ones can now be asked for. Tested in e2e/tests/task.spec.ts and manage.spec.ts, which failed before. Found with it: some thirty text fields each spelled out how they keep what is typed, which is now typed().
+- [ ] One way to read back what was stored, and to say what is wrong with a value ^stored-values who:claude needs:ts after:add-note
+  Five places check a stored value against its schema and throw, and a dozen turn problems into a sentence, each with its own copy.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21

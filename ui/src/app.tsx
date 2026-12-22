@@ -5,6 +5,7 @@ import { useEffect } from "preact/hooks";
 import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
+import { typed } from "./parts.tsx";
 import { PAGES, go, mayUse, page, type Page } from "./route.ts";
 import { current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
 import { Settings } from "./settings.tsx";
@@ -150,7 +151,7 @@ function LocalSignIn() {
       <p>This server is in local mode, so any name will do too.</p>
       <div class="fields">
         <label>
-          Name <input required autoComplete="username" value={name.value} onInput={(e) => (name.value = e.currentTarget.value)} />
+          Name <input required autoComplete="username" {...typed(name)} />
         </label>
         <button>Sign in</button>
       </div>

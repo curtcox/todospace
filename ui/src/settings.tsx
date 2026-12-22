@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import { POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, validate, type PauseReply, type PolicyView, type QueueView } from "@todospace/spec";
 import { num, present, relative } from "./forms.ts";
-import { SAVED, useChanges, type Change } from "./parts.tsx";
+import { SAVED, typed, useChanges, type Change } from "./parts.tsx";
 import { client, current, loadOrganizations, org } from "./session.ts";
 
 type Shown = { queues: QueueView[]; policies: PolicyView[]; paused: PauseReply["paused"] };
@@ -49,7 +49,7 @@ function Name({ change }: { change: Change }) {
       <h2>Name</h2>
       <div class="fields">
         <label>
-          What members see it called <input required maxLength={100} value={name.value} onInput={(e) => (name.value = e.currentTarget.value)} />
+          What members see it called <input required maxLength={100} {...typed(name)} />
         </label>
         <button>Rename</button>
       </div>
@@ -82,7 +82,7 @@ function Pause({ paused, change }: { paused: Shown["paused"]; change: Change }) 
       <div class="fields">
         {!paused && (
           <label>
-            Why <input maxLength={500} value={reason.value} onInput={(e) => (reason.value = e.currentTarget.value)} />
+            Why <input maxLength={500} {...typed(reason)} />
           </label>
         )}
         <button>{paused ? "Resume" : "Pause"}</button>
@@ -131,10 +131,10 @@ function Queues({ queues, change }: { queues: readonly QueueView[]; change: Chan
       )}
       <form class="fields" onSubmit={declare}>
         <label>
-          Queue <input required value={queue.value} onInput={(e) => (queue.value = e.currentTarget.value)} placeholder="docs" />
+          Queue <input required {...typed(queue)} placeholder="docs" />
         </label>
         <label>
-          What goes in it <input maxLength={500} value={description.value} onInput={(e) => (description.value = e.currentTarget.value)} />
+          What goes in it <input maxLength={500} {...typed(description)} />
         </label>
         <button>Declare</button>
       </form>
@@ -146,12 +146,12 @@ const POLICY_TITLES: Record<PolicyView["kind"], string> = { scoring: "The order 
 
 /** One policy's settings, each described as its operation describes it. */
 function Policy({ policy, change }: { policy: PolicyView; change: Change }) {
-  const typed = useSignal<Record<string, string>>(Object.fromEntries(Object.entries(policy.settings).map(([k, v]) => [k, String(v)])));
+  const texts = useSignal<Record<string, string>>(Object.fromEntries(Object.entries(policy.settings).map(([k, v]) => [k, String(v)])));
   const about = new Map<string, string>(Object.entries(POLICY_SETTINGS[policy.kind]).map(([field, { description = "" }]) => [field.replace(/\?$/, ""), description.replace(/^\w+: /, "")]));
   const save = async (e: Event) => {
     e.preventDefault();
     await change(async () => {
-      const settings = Object.fromEntries(keysOf(typed.value).map((k) => [k, num(typed.value[k] ?? "")]));
+      const settings = Object.fromEntries(keysOf(texts.value).map((k) => [k, num(texts.value[k] ?? "")]));
       const { value, problems } = validate(SET_POLICY_INPUT, { organization: org.value, kind: policy.kind, ...present(settings) });
       if (problems.length > 0) throw new Error(problems.map((p) => `${p.path} ${p.message}`).join("; "));
       const { first } = await client.value.call("set_policy", value);
@@ -163,7 +163,7 @@ function Policy({ policy, change }: { policy: PolicyView; change: Change }) {
       <h2>{POLICY_TITLES[policy.kind]}</h2>
       {keysOf(policy.settings).map((k) => (
         <label key={k} class="setting">
-          <input type="number" step="any" min={0} value={typed.value[k]} onInput={(e) => (typed.value = { ...typed.value, [k]: e.currentTarget.value })} />
+          <input type="number" step="any" min={0} value={texts.value[k]} onInput={(e) => (texts.value = { ...texts.value, [k]: e.currentTarget.value })} />
           <span>
             <code>{k}</code>: {about.get(k)}
           </span>
