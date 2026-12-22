@@ -19,6 +19,9 @@ export interface Env extends ProviderVars {
   DBA_ISSUER?: string;
   /** Remembers the DPoP proofs DBA credentials came with, so none works twice (PLAN §6.1). */
   DBA_REPLAY: DurableObjectNamespace;
+  /** Calls in a minute, by one caller and in one organization (worker/src/limits.ts). */
+  CALLER_RATE: RateLimit;
+  ORGANIZATION_RATE: RateLimit;
 }
 
 // Every variable the instance renderer writes is one the Worker declares.

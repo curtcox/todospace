@@ -15,8 +15,8 @@ const LOOK_MS = { held: 25_000, apart: 1000 } as const;
 export interface Watching {
   /** Read a resource as the caller; null when they may not, or it is not there. */
   read: (uri: string) => Promise<string | null>;
-  /** The organization's latest change, waiting up to wait_ms for one after `since`. */
-  changes: (organization: string, since: number, wait_ms: number) => Promise<number>;
+  /** The organization's latest change, waiting up to wait_ms for one after `since`; null when the caller has too many calls waiting there. */
+  changes: (organization: string, since: number, wait_ms: number) => Promise<number | null>;
 }
 
 const notification = (id: RpcId, method: string, params: Record<string, unknown>) => ({ jsonrpc: "2.0", method, params: { ...params, _meta: { [MCP_META.subscriptionId]: id } } });
@@ -53,6 +53,7 @@ export function listen(x: Exchange, params: Record<string, unknown>, w: Watching
         }
         if (seen.size === 0) return { organization, seen, at: 0 };
         const at = await w.changes(organization, 0, 0);
+        if (at === null) return { organization, seen: new Map<string, string>(), at: 0 };
         for (const uri of seen.keys()) {
           const text = await w.read(uri);
           if (text === null) seen.delete(uri);
@@ -65,7 +66,9 @@ export function listen(x: Exchange, params: Record<string, unknown>, w: Watching
     await Promise.all(
       watched.map(async (o) => {
         while (o.seen.size > 0 && !gone.aborted && Date.now() < until) {
-          o.at = await w.changes(o.organization, o.at, Math.min(LOOK_MS.held, until - Date.now()));
+          const at = await w.changes(o.organization, o.at, Math.min(LOOK_MS.held, until - Date.now()));
+          if (at === null) return;
+          o.at = at;
           for (const [uri, before] of o.seen) {
             const text = await w.read(uri);
             if (text === null) o.seen.delete(uri);

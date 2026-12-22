@@ -12,8 +12,8 @@ import type { Handler, OpCtx } from "./types.ts";
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
 
-/** An organization's latest change, waiting up to wait_ms for one after `since`. For callers whose membership has been checked. */
-export const changesIn = (env: Env, org: string, since: number, wait_ms: number): Promise<number> => objectOf(env, org).changes(since, wait_ms);
+/** An organization's latest change, waiting up to wait_ms for one after `since`; null when the caller has too many calls waiting. For callers whose membership has been checked. */
+export const changesIn = (env: Env, org: string, caller: string, since: number, wait_ms: number): Promise<number | null> => objectOf(env, org).changes(caller, since, wait_ms);
 
 /**
  * Take back the leases of those who may no longer work in the organization, or only in some

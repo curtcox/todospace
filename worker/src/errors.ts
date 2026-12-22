@@ -26,7 +26,9 @@ export function toApiError(e: unknown): ApiError {
 
 export function errorResponse(e: unknown): Response {
   const err = toApiError(e);
-  return apiJson(err.toJSON(), err.status);
+  const res = apiJson(err.toJSON(), err.status);
+  if (typeof err.detail.retry_after_s === "number") res.headers.set("retry-after", String(err.detail.retry_after_s));
+  return res;
 }
 
 /** A call that needs to know who is calling, made without saying. */

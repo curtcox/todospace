@@ -92,8 +92,8 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
     if (handler && op.restOnly !== true) served.set(op.name, { op, handler, tool: toolOf(op) });
   }
 
-  const run = ({ op, handler }: Served, c: McpCall, raw: Record<string, unknown>, reserved: Record<string, unknown> = {}, idempotencyKey: string | null = null) =>
-    runOperation(op, handler, raw, { env: c.env, principal: c.principal, via: "mcp", req: c.req, reserved, idempotencyKey });
+  const run = ({ op, handler }: Served, c: McpCall, raw: Record<string, unknown>, reserved: Record<string, unknown> = {}, idempotencyKey: string | null = null, uncounted = false) =>
+    runOperation(op, handler, raw, { env: c.env, principal: c.principal, via: "mcp", req: c.req, reserved, idempotencyKey, uncounted });
 
   /** The tool a call names, and its arguments with the reserved ones apart. */
   function readCall(c: McpCall) {
@@ -138,7 +138,7 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
     if (key !== null) return;
     for (const { operation, input } of undoOf(tool.op, raw, result.structuredContent)) {
       const by = served.get(operation);
-      if (by) await run(by, c, input);
+      if (by) await run(by, c, input, {}, null, true);
     }
   }
 
@@ -186,7 +186,7 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
           throw e;
         }
       },
-      changes: (organization, since, wait_ms) => changesIn(c.env, organization, since, wait_ms),
+      changes: (organization, since, wait_ms) => changesIn(c.env, organization, c.principal.id, since, wait_ms),
     });
     return streamed(c.waitUntil, work);
   }

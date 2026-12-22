@@ -41,13 +41,29 @@ const READIES: Record<EventType, boolean> = {
   "report.late": false,
 };
 
+const MINUTE_MS = 60_000;
+/** New tasks an organization takes in a minute. */
+export const TASKS_A_MINUTE = 2000;
+
 type Row = Record<string, SqlStorageValue>;
 
 export class OrgDb {
   private readonly sql: SqlStorage;
   private readied = false;
+  private burst = { minute: 0, tasks: 0 };
   constructor(sql: SqlStorage) {
     this.sql = sql;
+  }
+
+  /** Count new tasks. Refused past so many in a minute; counted in memory, which lasts while the object is busy. */
+  countNewTasks(n: number, now: number): void {
+    const minute = Math.floor(now / MINUTE_MS);
+    if (this.burst.minute !== minute) this.burst = { minute, tasks: 0 };
+    if (this.burst.tasks + n > TASKS_A_MINUTE) {
+      const retry_after_s = Math.ceil(((minute + 1) * MINUTE_MS - now) / 1000);
+      throw new ApiError("rate_limited", `an organization takes at most ${String(TASKS_A_MINUTE)} new tasks a minute`, { retry_after_s, limit: TASKS_A_MINUTE });
+    }
+    this.burst.tasks += n;
   }
 
   all<T extends Row>(query: string, ...args: SqlStorageValue[]): T[] {

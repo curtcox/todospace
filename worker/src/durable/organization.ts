@@ -3,13 +3,16 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import type { OrgOperationName } from "@todospace/spec";
+import { isRecord, parseJson, type OrgOperationName, type TryAgainReason } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../org/db.ts";
 import { isAmong, nextExpiry, revokeLeases, type Workers } from "../org/leases.ts";
 import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
 import { lastChange } from "../org/views.ts";
 import type { KeyedRequest } from "../replay.ts";
+
+/** Calls and streams one caller may have waiting here at once. */
+export const HELD_PER_CALLER = 10;
 
 /** A call held until something changes (see Waiting in worker/src/org/ops.ts). */
 interface LongPoll {
@@ -39,7 +42,7 @@ export class OrgDO extends DurableObject {
 
   private readonly polls = new Set<LongPoll>();
   /** Calls to changes() waiting for one. */
-  private readonly watchers = new Set<() => void>();
+  private readonly watchers = new Map<() => void, string>();
 
   /**
    * Run one operation. An answer that may wait is held until a change, its recheck time or its
@@ -48,6 +51,8 @@ export class OrgDO extends DurableObject {
   async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null = null): Promise<OrgReply> {
     let reply = this.runOnce(name, call, input, dryRun, keyed);
     const until = Date.now() + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
+    // One more than a caller may have waiting is answered now, and told to slow down.
+    if (reply.ok && Date.now() < until && [...this.polls].filter((p) => p.actor === call.actor).length >= HELD_PER_CALLER) return { ...reply, json: tooMany(reply.json) };
     const poll: LongPoll = { actor: call.actor, over: false, wake: () => undefined };
     this.polls.add(poll);
     try {
@@ -86,9 +91,10 @@ export class OrgDO extends DurableObject {
 
   /**
    * The organization's latest change (its last event but for heartbeats, which come and go all
-   * day), once it is after `since` or wait_ms has passed.
+   * day), once it is after `since` or wait_ms has passed. Null for a caller with too many waiting.
    */
-  async changes(since: number, wait_ms: number): Promise<number> {
+  async changes(caller: string, since: number, wait_ms: number): Promise<number | null> {
+    if ([...this.watchers.values()].filter((w) => w === caller).length >= HELD_PER_CALLER) return null;
     const until = Date.now() + wait_ms;
     for (;;) {
       const at = lastChange(this.db);
@@ -101,7 +107,7 @@ export class OrgDO extends DurableObject {
           resolve();
         };
         const timer = setTimeout(done, left);
-        this.watchers.add(done);
+        this.watchers.set(done, caller);
       });
     }
   }
@@ -126,7 +132,7 @@ export class OrgDO extends DurableObject {
 
   /** Watchers look for a change. One costs them a single read, so a call that made none may wake them. */
   private wakeWatchers(): void {
-    for (const wake of this.watchers) wake();
+    for (const wake of this.watchers.keys()) wake();
   }
 
   /** Waiting asks look again. */
@@ -153,6 +159,12 @@ export class OrgDO extends DurableObject {
     if (set === null || set > at) await this.ctx.storage.setAlarm(at);
   }
 }
+
+/** An answer that would have waited, saying why it did not. */
+const tooMany = (json: string): string => {
+  const reply = parseJson(json);
+  return JSON.stringify(isRecord(reply) ? { ...reply, reason: "rate_limited" satisfies TryAgainReason } : reply);
+};
 
 /** Hold a poll until it is woken or the time passes. */
 function changeOrTimeout(poll: LongPoll, ms: number): Promise<void> {

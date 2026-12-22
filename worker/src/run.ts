@@ -7,6 +7,7 @@ import { requireMember } from "./directory.ts";
 import type { Env } from "./env.ts";
 import { ApiError, noCredential } from "./errors.ts";
 import { checkKey, keyedWrite, plainWrite, replay, requestHash, type Write } from "./idempotency.ts";
+import { countOrganization } from "./limits.ts";
 import type { ErasedHandler, Via } from "./ops/types.ts";
 import type { KeyedRequest } from "./replay.ts";
 
@@ -18,6 +19,8 @@ export interface RunOptions {
   /** The reserved parameters (spec/src/wire.ts) as the surface received them, apart from the input. */
   reserved: Record<string, unknown>;
   idempotencyKey: string | null;
+  /** Made by the server itself, to put right an earlier call: not counted against the organization's rate. */
+  uncounted?: boolean;
   now?: number;
 }
 
@@ -65,6 +68,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   // An operation naming an organization is open only to its members (PLAN §1, rule 4).
   const organization = organizationOf(op, value);
   const queues = organization !== null && principal ? await requireMember(o.env.DB, organization, principal, op.scope) : null;
+  if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization);
 
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.

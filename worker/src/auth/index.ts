@@ -3,14 +3,21 @@
 import { LOCALDEV_REFUSED, LOCALDEV_SCHEME, SCOPES, qualify } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
+import { countCaller } from "../limits.ts";
 import { identify } from "../providers/dba.ts";
 import { admit, refuseRevoked } from "./credentials.ts";
 import { parseLocalDev } from "./local.ts";
 import { dbaMember, type Principal } from "./principal.ts";
 import { fromSession } from "./sessions.ts";
 
-/** The principal for a request, or null when it presents no credential at all. */
+/** The principal for a request, or null when it presents no credential at all. Counts the request against their rate. */
 export async function authenticate(env: Env, req: Request): Promise<Principal | null> {
+  const principal = await identifyCaller(env, req);
+  if (principal !== null) await countCaller(env, principal);
+  return principal;
+}
+
+async function identifyCaller(env: Env, req: Request): Promise<Principal | null> {
   const header = req.headers.get("authorization");
   if (!header) return fromSession(env, req.headers);
   const scheme = header.split(" ", 1)[0] ?? "";

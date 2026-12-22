@@ -16,6 +16,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 
 - Every input is checked against its operation's schema, which refuses unknown fields. Fields are looked up as own properties only.
 - Bodies are read up to a limit (`worker/src/body.ts`).
+- Calls a minute, new tasks, waiting calls, organizations and open invitations are limited (`worker/src/limits.ts`; the organization's object keeps its own).
 - SQL is bound, and each table's SQL is in one file (lint rules).
 - Task text is data. MCP instructions, prompts, `llms.txt` and WebMCP annotations say so.
 
@@ -32,9 +33,9 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 
 ## Not there yet
 
-- Rate limits (`^rate-limits`): until then a signed-in caller can make any number of organizations, tasks and streams.
 - Refusing credential-shaped text in tasks (`^secret-text`).
 - Events that name the credential used, not only the caller (`^audit-credential`).
 - Approval for owner-only changes (`^step-up`).
 - `create_organization` and `accept_invitation` need a credential but no scope, so a credential limited to little may still make or join an organization for its account. It gains nothing there beyond its own grants.
+- Calls without a valid credential are not counted. They cost a signature check at most, and are left to Cloudflare's own protection.
 - `Strict-Transport-Security` is left to the owner of the domain.

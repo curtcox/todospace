@@ -33,13 +33,14 @@ describe("instance files", () => {
 
   it("render a Wrangler config with the providers, URL and resources", () => {
     const instance: Instance = { environments: { staging: env({ production: false, owner: "acct_1", vars: { DBA_ISSUER: "https://auth.example.com" } }) } };
-    const base = { compatibility_date: "2025-11-01", vars: { ENVIRONMENT: "local", PUBLIC_URL: "http://localhost:8787", KEEP: "1" }, assets: { directory: "./public", binding: "ASSETS" } };
+    const base = { compatibility_date: "2025-11-01", vars: { ENVIRONMENT: "local", PUBLIC_URL: "http://localhost:8787", KEEP: "1" }, assets: { directory: "./public", binding: "ASSETS" }, ratelimits: [{ name: "RATE" }] };
     const config = renderWrangler(instance, "staging", base, { main: "../src/index.ts", migrations: "../migrations", assets: "../public" });
     expect(config).toMatchObject({
       name: "todospace",
       workers_dev: false,
       routes: [{ pattern: "tasks.example.com", custom_domain: true }],
       assets: { directory: "../public", binding: "ASSETS" },
+      ratelimits: [{ name: "RATE" }],
       d1_databases: [{ binding: "DB", database_name: "todospace", database_id: "00000000-0000-0000-0000-000000000000", migrations_dir: "../migrations" }],
       vars: {
         KEEP: "1",

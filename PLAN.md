@@ -813,7 +813,11 @@ organization. Edits to tasks come from reporters, owners and the system.
 - **Confidentiality:** task content in a private organization is private to it. Public
   organizations are visible to everyone, and say so wherever work is reported. Nothing private goes
   to HashBin unencrypted. SubEtha messages carry ids and titles at most (owners can choose "ids only").
-- **Rate limits** per principal and per organization. Report bursts are limited and flagged.
+- **Rate limits** per principal and per organization: 600 and 6,000 calls a minute, counted by
+  Cloudflare's rate limiter (each location counts for itself), and 2,000 new tasks a minute in an
+  organization. One caller has at most 10 calls and 10 streams waiting in an organization. Quotas:
+  50 organizations made per account, 200 invitations open per organization. Local mode has only the
+  limits an organization's object keeps. Flagging report bursts waits for the detectors.
 - **Fencing and idempotency** everywhere (§3). **Audit**: every operation is an event with the
   credential id and device key.
 - **Deletion:** organization delete is soft for 30 days (with an export offered first), then hard.

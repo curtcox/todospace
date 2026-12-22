@@ -106,6 +106,7 @@ function joinParent(db: OrgDb, id: string, parent: string): void {
 /** Insert tasks, all open, in queues the caller may report to, with their edges. Returns each new task's id, in order. */
 export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): string[] {
   for (const t of tasks) requireQueue(call, t.queue ?? DEFAULT_QUEUE);
+  db.countNewTasks(tasks.length, call.now);
   const { rows, byKey } = identify(call, tasks);
   const resolve = (ref: string, field: string): string => {
     const id = byKey.get(ref) ?? db.one<{ id: string }>("SELECT id FROM tasks WHERE id = ?", ref)?.id;

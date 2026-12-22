@@ -61,6 +61,10 @@ export async function requireMember(db: D1Database, organization: string, princi
   return both;
 }
 
+/** How many organizations a member has made. */
+export const countMadeBy = async (db: D1Database, member: string): Promise<number> =>
+  (await db.prepare("SELECT COUNT(*) AS n FROM organizations WHERE created_by = ?").bind(member).first<{ n: number }>())?.n ?? 0;
+
 /** Make an organization with its first owner, in one transaction. The id is new unless given (tests). */
 export async function createOrganization(db: D1Database, write: Write, owner: Joiner, name: string, now: number, id = newId("organization", now)): Promise<OrganizationView> {
   const view: OrganizationView = { id, name, roles: [OWNER], queues: null, created_at: iso(now) };

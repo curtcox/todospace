@@ -90,6 +90,7 @@ export interface WranglerBase {
   assets?: { directory: string; binding: string; not_found_handling?: string; run_worker_first?: string[] };
   triggers?: { crons: string[] };
   observability?: unknown;
+  ratelimits?: unknown[];
   vars?: Record<string, string>;
 }
 
@@ -150,6 +151,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     ...(base.migrations ? { migrations: base.migrations } : {}),
     d1_databases: [{ binding: "DB", database_name: r.d1, database_id: e.d1_id, migrations_dir: paths.migrations }],
     ...(base.triggers ? { triggers: base.triggers } : {}),
+    ...(base.ratelimits ? { ratelimits: base.ratelimits } : {}),
     ...(base.observability ? { observability: base.observability } : {}),
   };
 }

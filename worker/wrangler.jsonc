@@ -22,5 +22,10 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "todospace-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
+  // Calls a minute, by one caller and in one organization (src/limits.ts; not applied in local mode).
+  "ratelimits": [
+    { "name": "CALLER_RATE", "namespace_id": "1", "simple": { "limit": 600, "period": 60 } },
+    { "name": "ORGANIZATION_RATE", "namespace_id": "2", "simple": { "limit": 6000, "period": 60 } }
+  ],
   "observability": { "enabled": true }
 }
