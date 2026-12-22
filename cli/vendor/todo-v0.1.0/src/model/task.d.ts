@@ -3,7 +3,7 @@ export type TaskStatus = "open" | "active" | "done" | "cancelled";
 
 /** Raw parser output, which only finishModel reads. */
 export interface RawModel {
-  tasks: readonly unknown[];
+  tasks: readonly { after: readonly { key: string; lag: number }[] }[];
 }
 
 export interface ModelTask {
@@ -14,6 +14,8 @@ export interface ModelTask {
   /** The id of the task it is part of. */
   parent: string | null;
   title: string;
+  /** Its heading's place in the model's sections. */
+  section: number | null;
   /** The text under it, a line each. */
   notes: string;
   status: TaskStatus;
@@ -32,6 +34,7 @@ export interface ModelTask {
   gives: string[];
   assignees: string[];
   tags: string[];
+  images: { url: string; alt: string }[];
   source: { /** From 1. */ line: number; endLine: number };
 }
 
@@ -51,6 +54,7 @@ export interface Diagnostic {
 
 export interface Model<T extends ModelTask = ModelTask> {
   title: string | null;
+  sections: { title: string }[];
   tasks: T[];
   people: ModelPerson[];
   diagnostics: Diagnostic[];

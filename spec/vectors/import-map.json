@@ -1,0 +1,177 @@
+{
+  "about": "What the first pass of importing a Tasklines file (PLAN §8.9) makes of it: each unfinished task that is not part of a cancelled one, in the file's order, as one to report. ref is what it is known by: ^its-id, or > and its title after its section's title or the ref of what it is part of, numbered from (2) if that is taken. Notes are the body, est: is p50, !high and !low are importance 4 and 2, start: is not_before, and due: is a deadline at the end of that day; days are UTC's. after names the unfinished tasks it waits for, by ref: its after:, those that give what it needs (unless a person can do it, or a finished task gave it), its open parts, and all that what it is part of waits for that way. Its needs are the rest, worked out with its assignees, or its parent's, by import-needs.json. A lag after a finished task moves not_before; what has no field (every:, other lags, images) is kept, and ends the body. A task with no questions is settled. Questions: in_progress; needs, as import-needs.json gives them; state, when it has a done: date, a note that says it is done, only finished parts, or a finished parent; prerequisite, for an after: no task is called; cycle, when it would wait for itself; unfit, with the paths NEW_TASK refuses.",
+  "cases": [
+    {
+      "name": "each field",
+      "file": [
+        "- @ana can:ts,docs",
+        "- @ops can:ops",
+        "",
+        "- [ ] Lay the foundation ^base needs:ops est:3h due:2027-03-14 start:2027-03-10 !high #ground #garden",
+        "  Dig first.",
+        "  - By hand",
+        "- [ ] Tidy up ^tidy !low"
+      ],
+      "want": [
+        {"ref":"^base","task":{"title":"Lay the foundation","body":"Dig first.\n• By hand","needs":["ops"],"importance":4,"value_curve":{"kind":"deadline","due":"2027-03-15T00:00:00.000Z"},"not_before":"2027-03-10T00:00:00.000Z","est":{"p50":3},"tags":["ground","garden"]},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^tidy","task":{"title":"Tidy up","importance":2},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[]}
+      ]
+    },
+    {
+      "name": "finished tasks are left out, and hold nothing up",
+      "file": [
+        "- [x] A ^a done:2027-01-01",
+        "- [-] B ^b",
+        "- [ ] C ^c after:a,b",
+        "- [-] D",
+        "  - [ ] Part of what is cancelled"
+      ],
+      "want": [
+        {"ref":"^c","task":{"title":"C"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[]}
+      ]
+    },
+    {
+      "name": "a parent waits for its open parts, which take its after: and dates",
+      "file": [
+        "- [ ] First ^first",
+        "- [ ] Whole ^whole after:first due:2027-03-14 start:2027-03-10",
+        "  - [x] P1",
+        "  - [ ] P2 ^p2 due:2027-03-12",
+        "  - [ ] P3 ^p3 after:p2 start:2027-03-11",
+        "- [ ] Last ^last after:whole"
+      ],
+      "want": [
+        {"ref":"^first","task":{"title":"First"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^whole","task":{"title":"Whole","value_curve":{"kind":"deadline","due":"2027-03-15T00:00:00.000Z"},"not_before":"2027-03-10T00:00:00.000Z"},"after":["^first","^p2","^p3"],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^p2","task":{"title":"P2","value_curve":{"kind":"deadline","due":"2027-03-13T00:00:00.000Z"},"not_before":"2027-03-10T00:00:00.000Z"},"after":["^first"],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^p3","task":{"title":"P3","value_curve":{"kind":"deadline","due":"2027-03-15T00:00:00.000Z"},"not_before":"2027-03-11T00:00:00.000Z"},"after":["^p2","^first"],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^last","task":{"title":"Last"},"after":["^whole"],"added":[],"kept":[],"unnamed":false,"questions":[]}
+      ]
+    },
+    {
+      "name": "needs: that a task gives is waited for; one a person has, or a finished task gave, is not",
+      "file": [
+        "- @ana can:ts,docs",
+        "- @ops can:ops",
+        "",
+        "- [ ] Lay the cable ^cable gives:power",
+        "- [x] Buy a saw gives:saw",
+        "- [ ] Teach ts gives:ts",
+        "- [ ] Cut ^cut needs:power,saw,ts"
+      ],
+      "want": [
+        {"ref":"^cable","task":{"title":"Lay the cable"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"> Teach ts","task":{"title":"Teach ts"},"after":[],"added":[],"kept":[],"unnamed":true,"questions":[]},
+        {"ref":"^cut","task":{"title":"Cut","needs":["ts"]},"after":["^cable"],"added":[],"kept":[],"unnamed":false,"questions":[]}
+      ]
+    },
+    {
+      "name": "assignees become needs, never people, and parts take their parent's",
+      "file": [
+        "- @ana can:ts,docs",
+        "- @ops can:ops",
+        "",
+        "- [ ] Deploy ^deploy who:ops",
+        "  - [ ] Check it ^check",
+        "- [ ] Write ^write who:ana",
+        "- [ ] Both ^both needs:ts who:ana"
+      ],
+      "want": [
+        {"ref":"^deploy","task":{"title":"Deploy","needs":["ops"]},"after":["^check"],"added":["ops"],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^check","task":{"title":"Check it","needs":["ops"]},"after":[],"added":["ops"],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^write","task":{"title":"Write"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"needs","doubt":"no_needs","candidates":["ts","docs"]}]},
+        {"ref":"^both","task":{"title":"Both","needs":["ts"]},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[]}
+      ]
+    },
+    {
+      "name": "in progress",
+      "file": [
+        "- [/] Half done ^half",
+        "- [ ] Next ^next after:half"
+      ],
+      "want": [
+        {"ref":"^half","task":{"title":"Half done"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"in_progress"}]},
+        {"ref":"^next","task":{"title":"Next"},"after":["^half"],"added":[],"kept":[],"unnamed":false,"questions":[]}
+      ]
+    },
+    {
+      "name": "states that look wrong",
+      "file": [
+        "- [ ] Dated ^dated done:2027-01-01",
+        "- [ ] Noted ^noted",
+        "  Done: it works.",
+        "- [ ] Parts ^parts",
+        "  - [x] Only part",
+        "- [x] Ticked ^ticked",
+        "  - [ ] Left over ^left"
+      ],
+      "want": [
+        {"ref":"^dated","task":{"title":"Dated"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"state","because":"done_date"}]},
+        {"ref":"^noted","task":{"title":"Noted","body":"Done: it works."},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"state","because":"done_note"}]},
+        {"ref":"^parts","task":{"title":"Parts"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"state","because":"parts_finished"}]},
+        {"ref":"^left","task":{"title":"Left over"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"state","because":"parent_done"}]}
+      ]
+    },
+    {
+      "name": "a prerequisite no task is called, and tasks that give what each other need",
+      "file": [
+        "- [ ] A ^a after:nowhere",
+        "- [ ] B ^b needs:x gives:y",
+        "- [ ] C ^c needs:y gives:x"
+      ],
+      "want": [
+        {"ref":"^a","task":{"title":"A"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"prerequisite","missing":"nowhere"}]},
+        {"ref":"^b","task":{"title":"B"},"after":["^c"],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"cycle","through":["^b","^c"]}]},
+        {"ref":"^c","task":{"title":"C"},"after":["^b"],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"cycle","through":["^b","^c"]}]}
+      ]
+    },
+    {
+      "name": "what has no field is kept in the body",
+      "file": [
+        "- [x] Paint ^paint done:2027-03-01",
+        "- [ ] Order ^order",
+        "- [ ] Second coat ^second after:paint+2d,order+1w every:2w ![Plan](https://example.org/plan.png)",
+        "  Thin it."
+      ],
+      "want": [
+        {"ref":"^order","task":{"title":"Order"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^second","task":{"title":"Second coat","body":"Thin it.\n\nIn the file, but with no field here: every:2w after:order+7d ![Plan](https://example.org/plan.png)","not_before":"2027-03-03T00:00:00.000Z"},"after":["^order"],"added":[],"kept":["every:2w","after:order+7d","![Plan](https://example.org/plan.png)"],"unnamed":false,"questions":[]}
+      ]
+    },
+    {
+      "name": "tasks without ^id are known by section and title, or by what they are part of",
+      "file": [
+        "# List",
+        "",
+        "- [ ] Test",
+        "",
+        "## Build",
+        "",
+        "- [ ] Test",
+        "- [ ] Test",
+        "- [ ] Whole ^whole",
+        "  - [ ] Test"
+      ],
+      "want": [
+        {"ref":"> Test","task":{"title":"Test"},"after":[],"added":[],"kept":[],"unnamed":true,"questions":[]},
+        {"ref":"Build > Test","task":{"title":"Test"},"after":[],"added":[],"kept":[],"unnamed":true,"questions":[]},
+        {"ref":"Build > Test (2)","task":{"title":"Test"},"after":[],"added":[],"kept":[],"unnamed":true,"questions":[]},
+        {"ref":"^whole","task":{"title":"Whole"},"after":["^whole > Test"],"added":[],"kept":[],"unnamed":false,"questions":[]},
+        {"ref":"^whole > Test","task":{"title":"Test"},"after":[],"added":[],"kept":[],"unnamed":true,"questions":[]}
+      ]
+    },
+    {
+      "name": "what todospace would refuse",
+      "file": [
+        "- [ ] ^untitled",
+        "- [ ] Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long ^long",
+        "- [ ] Comma ^comma needs:\"a,b\""
+      ],
+      "want": [
+        {"ref":"^untitled","task":{"title":""},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"unfit","problems":["title","title"]}]},
+        {"ref":"^long","task":{"title":"Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long Long"},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"unfit","problems":["title"]}]},
+        {"ref":"^comma","task":{"title":"Comma","needs":["a,b"]},"after":[],"added":[],"kept":[],"unnamed":false,"questions":[{"kind":"unfit","problems":["needs[0]"]}]}
+      ]
+    }
+  ]
+}

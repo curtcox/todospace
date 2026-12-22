@@ -1,0 +1,109 @@
+{
+  "about": "The capabilities a Tasklines task is imported with (PLAN §8.9). An assignee stands for what the task takes, never for a person. Unassigned, a task needs what it says. An assignee with no @ line, or with no can:, leaves doubt (unknown_assignee), as does a task that needs what no assignee can do (assignee_lacks). A task that says its needs is sure if no one but its assignees offers them all, or if everyone else who does offers all the assignees do too; otherwise what sets the assignees apart from them may be meant (others_offer). A task that says none needs the one thing its assignee can do, or, with one assignee, whatever all their other tasks that say their needs have in common, when those are three or more; otherwise there is doubt (no_needs). Candidates come in the order of how many of the assignees' other tasks need them, then by name. tasks holds every other task, finished ones too.",
+  "cases": [
+    {
+      "name": "no assignee: what it says",
+      "people": [{ "key": "ana", "can": ["ops"] }],
+      "tasks": [],
+      "task": { "needs": ["ts"], "assignees": [] },
+      "want": { "sure": true, "needs": ["ts"], "added": [] }
+    },
+    {
+      "name": "only the assignee offers what it needs",
+      "people": [{ "key": "ana", "can": ["ts", "docs"] }, { "key": "ben", "can": ["docs"] }],
+      "tasks": [],
+      "task": { "needs": ["ts"], "assignees": ["ana"] },
+      "want": { "sure": true, "needs": ["ts"], "added": [] }
+    },
+    {
+      "name": "another offers it too, so the assignee may mean what sets them apart",
+      "people": [{ "key": "ana", "can": ["ops", "ts", "docs", "review"] }, { "key": "ben", "can": ["ts", "docs"] }],
+      "tasks": [{ "needs": ["review"], "assignees": ["ana"] }],
+      "task": { "needs": ["ts"], "assignees": ["ana"] },
+      "want": { "sure": false, "needs": ["ts"], "doubt": "others_offer", "candidates": ["review", "ops"] }
+    },
+    {
+      "name": "others offer everything the assignee does: a choice among equals",
+      "people": [{ "key": "ana", "can": ["ts"] }, { "key": "ben", "can": ["ts", "docs"] }],
+      "tasks": [],
+      "task": { "needs": ["ts"], "assignees": ["ana"] },
+      "want": { "sure": true, "needs": ["ts"], "added": [] }
+    },
+    {
+      "name": "it needs what the assignee can't do",
+      "people": [{ "key": "ana", "can": ["ts"] }, { "key": "ben", "can": ["ops"] }],
+      "tasks": [],
+      "task": { "needs": ["ops"], "assignees": ["ana"] },
+      "want": { "sure": false, "needs": ["ops"], "doubt": "assignee_lacks", "candidates": ["ts"] }
+    },
+    {
+      "name": "no needs, and the assignee can do one thing",
+      "people": [{ "key": "ana", "can": ["ops"] }, { "key": "ben", "can": ["ts"] }],
+      "tasks": [],
+      "task": { "needs": [], "assignees": ["ana"] },
+      "want": { "sure": true, "needs": ["ops"], "added": ["ops"] }
+    },
+    {
+      "name": "no needs, and the assignee's other tasks differ",
+      "people": [{ "key": "ana", "can": ["ci", "docs", "tests", "ts"] }],
+      "tasks": [
+        { "needs": ["ts", "tests"], "assignees": ["ana"] },
+        { "needs": ["ts"], "assignees": ["ana"] },
+        { "needs": ["docs"], "assignees": ["ana"] },
+        { "needs": ["ci"], "assignees": ["ben"] },
+        { "needs": [], "assignees": ["ana"] }
+      ],
+      "task": { "needs": [], "assignees": ["ana"] },
+      "want": { "sure": false, "needs": [], "doubt": "no_needs", "candidates": ["ts", "docs", "tests", "ci"] }
+    },
+    {
+      "name": "no needs, and all three of the assignee's other tasks need the same thing",
+      "people": [{ "key": "ana", "can": ["docs", "ts"] }],
+      "tasks": [{ "needs": ["ts", "docs"], "assignees": ["ana"] }, { "needs": ["ts"], "assignees": ["ana"] }, { "needs": ["ts"], "assignees": ["ana", "ben"] }],
+      "task": { "needs": [], "assignees": ["ana"] },
+      "want": { "sure": true, "needs": ["ts"], "added": ["ts"] }
+    },
+    {
+      "name": "two other tasks are too few to go by",
+      "people": [{ "key": "ana", "can": ["docs", "ts"] }],
+      "tasks": [{ "needs": ["ts"], "assignees": ["ana"] }, { "needs": ["ts"], "assignees": ["ana"] }],
+      "task": { "needs": [], "assignees": ["ana"] },
+      "want": { "sure": false, "needs": [], "doubt": "no_needs", "candidates": ["ts", "docs"] }
+    },
+    {
+      "name": "what they always need, but can't do, is not taken",
+      "people": [{ "key": "ana", "can": ["docs", "ts"] }],
+      "tasks": [{ "needs": ["ops"], "assignees": ["ana"] }, { "needs": ["ops"], "assignees": ["ana"] }, { "needs": ["ops"], "assignees": ["ana"] }],
+      "task": { "needs": [], "assignees": ["ana"] },
+      "want": { "sure": false, "needs": [], "doubt": "no_needs", "candidates": ["docs", "ts"] }
+    },
+    {
+      "name": "several assignees between them offer it, and no one else does",
+      "people": [{ "key": "ana", "can": ["ts"] }, { "key": "ben", "can": ["ops"] }, { "key": "cal", "can": ["ts"] }],
+      "tasks": [],
+      "task": { "needs": ["ops", "ts"], "assignees": ["ana", "ben"] },
+      "want": { "sure": true, "needs": ["ops", "ts"], "added": [] }
+    },
+    {
+      "name": "several assignees and no needs: never a guess from their other tasks",
+      "people": [{ "key": "ana", "can": ["ts"] }, { "key": "ben", "can": ["ops", "ts"] }],
+      "tasks": [{ "needs": ["ts"], "assignees": ["ana"] }, { "needs": ["ts"], "assignees": ["ana"] }, { "needs": ["ts"], "assignees": ["ben"] }],
+      "task": { "needs": [], "assignees": ["ana", "ben"] },
+      "want": { "sure": false, "needs": [], "doubt": "no_needs", "candidates": ["ts", "ops"] }
+    },
+    {
+      "name": "an assignee with no @ line: only their other tasks say anything",
+      "people": [{ "key": "ana", "can": ["ts"] }],
+      "tasks": [{ "needs": ["ops"], "assignees": ["zed"] }],
+      "task": { "needs": ["ts"], "assignees": ["zed"] },
+      "want": { "sure": false, "needs": ["ts"], "doubt": "unknown_assignee", "candidates": ["ops"] }
+    },
+    {
+      "name": "an assignee whose @ line says nothing they can do",
+      "people": [{ "key": "ana", "can": [] }],
+      "tasks": [],
+      "task": { "needs": [], "assignees": ["ana"] },
+      "want": { "sure": false, "needs": [], "doubt": "unknown_assignee", "candidates": [] }
+    }
+  ]
+}
