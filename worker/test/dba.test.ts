@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { GRANTABLE_SCOPES, SCOPE_DEFINITIONS, audienceFile } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { authenticate } from "../src/auth/index.ts";
+import { revoke } from "../src/auth/credentials.ts";
 import { BASE, bearer, device, revokeAtIssuer, sendEvent } from "./dba-device.ts";
 
 const testEnv = env as unknown as Env;
@@ -82,8 +83,8 @@ describe("revoking a credential", () => {
     expect(await leased()).toBe(1);
     expect((await agents[0].call("GET", "/v1/me")).body.error.code).toBe("credential_revoked");
     expect((await agents[1].call("GET", "/v1/me")).status).toBe(200);
-    const kept = await testEnv.DB.prepare("SELECT 1 FROM credentials WHERE id = ?").bind(agents[0].id).first();
-    expect(kept).toBeNull();
+    // That refused call left nothing to find.
+    expect(await revoke(testEnv, { status: "again", credentialId: agents[0].id, expiresAt: Date.now() + 1000 }, Date.now())).toBeNull();
     // Sent again, as DBA does until it is answered: nothing more happens.
     expect((await sendEvent(event)).status).toBe(200);
     expect(await leased()).toBe(1);
