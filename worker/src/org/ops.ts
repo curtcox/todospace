@@ -17,6 +17,7 @@ import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
 import { searchTasks } from "./search.ts";
 import { askForWork } from "./work.ts";
 import { listWorkers } from "./workers.ts";
+import { getGraph, getWorker } from "./managers.ts";
 import { explainTask, setPolicy } from "./explain.ts";
 import { pauseOrganization, resumeOrganization } from "./pause.ts";
 import { createQueue, listQueues, removeQueue } from "./queues.ts";
@@ -50,7 +51,9 @@ const ORG_HANDLERS: OrgHandlers = {
   get_task: (db, call, i) => taskDetail(db, i.task, call.now),
   get_outstanding: (db, call) => outstanding(db, call),
   explain_task: (db, call, i) => explainTask(db, i.task, call.now),
+  get_graph: getGraph,
   list_workers: listWorkers,
+  get_worker: getWorker,
   list_events: listEvents,
   list_policies: (db) => ({ policies: policies(db) }),
   set_policy: setPolicy,

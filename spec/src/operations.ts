@@ -5,7 +5,7 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
+import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
@@ -327,7 +327,7 @@ export const OPERATIONS = [
     scope: "tasks:report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
-    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" } },
+    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" }, get_graph: { task: "/created/0/id" } },
     runsIn: "organization",
     tags: ["work"],
     dryRun: true,
@@ -580,6 +580,19 @@ export const OPERATIONS = [
     webmcp: true,
   }),
   op({
+    name: "get_graph",
+    method: "GET",
+    path: "/v1/organizations/{organization}/tasks/{task}/graph",
+    summary: "The tasks around one: what it waits for, what waits for it, its parts and the task it is a part of, and the same of each of those, finished or not",
+    scope: "tasks:read",
+    input: s.obj({ organization, task, "steps?": s.int({ minimum: 1, maximum: 10, description: "How far to go from the task; default 2" }) }),
+    reply: GRAPH_REPLY,
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
     name: "list_workers",
     method: "GET",
     path: "/v1/organizations/{organization}/workers",
@@ -587,6 +600,19 @@ export const OPERATIONS = [
     scope: "events:read",
     input: s.obj({ organization, "limit?": listLimit, "after?": { ...PRINCIPAL_ID, description: "The last page's next: only workers after this one" } }),
     reply: WORKERS_REPLY,
+    links: { get_worker: { worker: "/workers/0/worker" } },
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "get_worker",
+    method: "GET",
+    path: "/v1/organizations/{organization}/workers/{worker}",
+    summary: "One worker, as list_workers shows it, with the tasks it holds and its latest attempts",
+    scope: "events:read",
+    input: s.obj({ organization, worker: { ...PRINCIPAL_ID, description: "The worker, from list_workers" } }),
+    reply: WORKER_REPLY,
     runsIn: "organization",
     tags: ["manage"],
     readOnly: true,

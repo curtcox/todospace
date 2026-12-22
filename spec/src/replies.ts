@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -194,14 +194,15 @@ export const SET_POLICY_REPLY = s.obj({
 export const SEARCH_REPLY = s.obj({ tasks: s.arr(TASK_DETAIL, { description: "The best matches first" }) });
 
 /** A worker, as managers see it. */
-export const WORKER_VIEW = s.obj({
+const WORKER_FIELDS = {
   worker: principalId,
   asked_at: s.time({ description: "When it last asked for work, to the minute" }),
   said: { ...ASK_STATUS, description: "What it said of itself then" },
   holding: count,
   attempts: s.keyed(ATTEMPT_OUTCOMES, count, { description: "How its attempts ended" }),
   demonstrated: s.arr(s.obj({ capability: s.str({ minLength: 1 }), done: count, failed: count }), { description: "Attempts at tasks that needed each capability: finished, and failed or left to expire" }),
-});
+};
+export const WORKER_VIEW = s.obj(WORKER_FIELDS);
 export type WorkerView = Infer<typeof WORKER_VIEW>;
 
 export const WORKERS_REPLY = s.obj({ workers: s.arr(WORKER_VIEW), next: s.nullable(principalId, { description: "Pass as after for the next page; null on the last" }) });
@@ -225,6 +226,23 @@ export const EVENTS_REPLY = s.obj({
 /** A live lease, as a manager sees it. */
 export const LEASE_VIEW = s.obj({ id: idOf("lease", "The lease"), task: taskId, title: s.str(), worker: principalId, issued_at: s.time(), heartbeat_at: s.time(), expires_at: s.time() });
 export type LeaseView = Infer<typeof LEASE_VIEW>;
+
+/** get_worker: a worker, with what it has and had. */
+export const WORKER_REPLY = s.obj({
+  ...WORKER_FIELDS,
+  leases: s.arr(LEASE_VIEW, { description: "What it holds, longest held first" }),
+  recent: s.arr(s.obj({ task: taskId, title: s.str(), number: s.int({ minimum: 1, description: "Which attempt at the task it was" }), started_at: s.time(), ended_at: s.nullable(s.time()), outcome: s.nullable(s.enum(ATTEMPT_OUTCOMES)) }), {
+    description: "Its latest attempts, newest first, the first 20",
+  }),
+});
+
+/** get_graph: the tasks around one, and what each waits for. */
+export const GRAPH_REPLY = s.obj({
+  tasks: s.arr(s.obj({ ...TASK_NAME, state: s.enum(TASK_STATES), view: s.nullable(s.enum(OPEN_VIEWS)), queue: queueName(), parent: s.nullable(taskId, { description: "The task it is a part of" }), unmet: count }), { description: "The task asked about, then those nearest it" }),
+  externals: s.arr(s.obj({ id: EXTERNAL_ID, external: AWAITED, happened_at: s.nullable(s.time()) }), { description: "Things outside the organization that they wait for" }),
+  edges: s.arr(s.obj({ task: taskId, after: PREREQUISITE_ID }), { description: "Each task shown and what it was said to wait for. A part also waits for all that the task it is a part of does, and that one for its parts" }),
+  more: s.bool({ description: "There were more than 200 within these steps, and the nearest 200 are shown" }),
+});
 
 /** A queue the organization has declared. */
 export const QUEUE_VIEW = s.obj({ queue: queueName(), description: s.nullable(s.str()), declared_by: principalId, declared_at: s.time() });

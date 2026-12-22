@@ -1,6 +1,6 @@
 // How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
 // operation that returns one, and the reads behind the worker console and the manager view.
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type LeaseView, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { allowsQueue } from "../analysis/queues.ts";
@@ -140,6 +140,15 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   return { tasks: page.map((r) => toDetail(r, call.now)), next };
 }
 
+/** Leases as managers see them, longest held first. */
+export function leaseViews(db: OrgDb, where = "", ...args: (string | number)[]): LeaseView[] {
+  const rows = db.all<{ id: string; task: string; title: string; worker: string; issued_at: number; heartbeat_at: number; expires_at: number }>(
+    `SELECT l.id, l.task_id AS task, t.title, l.worker, l.issued_at, l.heartbeat_at, l.expires_at FROM leases l JOIN tasks t ON t.id = l.task_id ${where} ORDER BY l.issued_at`,
+    ...args,
+  );
+  return rows.map((l) => ({ ...l, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) }));
+}
+
 /** get_outstanding, first cut: counts, and who holds what. */
 export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
   const byState = new Map(db.all<{ state: TaskState; n: number }>("SELECT state, COUNT(*) AS n FROM tasks GROUP BY state").map((r) => [r.state, r.n]));
@@ -148,14 +157,11 @@ export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
   const by_queue = db.all<{ queue: string; open: number; ready: number }>(
     `SELECT queue, COUNT(*) AS open, SUM(CASE WHEN ${viewSql("ready", call.now)} THEN 1 ELSE 0 END) AS ready FROM tasks WHERE state = 'open' GROUP BY queue ORDER BY queue`,
   );
-  const leases = db.all<{ id: string; task: string; title: string; worker: string; issued_at: number; heartbeat_at: number; expires_at: number }>(
-    "SELECT l.id, l.task_id AS task, t.title, l.worker, l.issued_at, l.heartbeat_at, l.expires_at FROM leases l JOIN tasks t ON t.id = l.task_id ORDER BY l.issued_at",
-  );
   return {
     by_state: TASK_STATES.map((state) => ({ state, count: byState.get(state) ?? 0 })),
     open: { ready: open?.ready ?? 0, blocked: open?.blocked ?? 0, later: open?.later ?? 0 },
     by_queue,
-    leases: leases.map((l) => ({ id: l.id, task: l.task, title: l.title, worker: l.worker, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) })),
+    leases: leaseViews(db),
     paused: pausedNow(db),
   };
 }

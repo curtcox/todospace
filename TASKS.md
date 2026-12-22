@@ -463,8 +463,9 @@ From a ninth review on 2026-12-22, after ^ui-settings:
   Done: create_queue, remove_queue and list_queues (worker/src/org/queues.ts). While any queue is declared, a new or moved task in another is refused (undeclared_queue, with those there are). The default queue always counts, tasks already in an undeclared queue stay there and are given out, and parts may stay in their task's queue. Tested in worker/test/org/queues.test.ts and query-plans.test.ts. Not yet: on the website (^ui-settings).
 - [x] Reporting to a queue nobody declared is refused once any is declared ^q-queues who:curt needs:decide done:2026-12-22
   Today a queue exists once a task names it, so a mistyped name makes one that no worker may ever ask for. Decided: declaring is optional, and once an organization declares any queue, only those declared are taken.
-- [/] Managers read the graph around a task, one worker, and history ^manager-reads who:claude needs:ts after:workers,audit-read
+- [x] Managers read the graph around a task, one worker, and history ^manager-reads who:claude needs:ts after:workers,audit-read done:2026-12-22
   PLAN §4.3 and §9: get_graph, get_worker and history.
+  Done: get_graph shows the tasks up to some steps from one (what it waits for, what waits for it, its parts and its whole), finished or not, with things outside and the edges declared, the nearest 200; get_worker shows a worker as list_workers does, with what it holds and its latest 20 attempts (worker/src/org/managers.ts). History is list_events, since ^audit-read. Tested in worker/test/org/managers.test.ts and workers.test.ts, with their queries in query-plans.test.ts. Not yet: on the website.
 
 ## Phase 6. Ecosystem and automation
 

@@ -328,7 +328,7 @@ For a task, a subtree, a tag or a whole queue:
 ### 4.3 Other manager operations
 
 `list_alerts` / `ack_alert` / `mute_alert`, `list_workers` (load, WIP, last seen, reliability),
-`get_task` / `explain_task`, `history` (event log), `subscribe_alerts` (sets up the manager's
+`get_task` / `explain_task`, `get_graph` (the tasks around one), `get_worker` (one worker, what it holds and its latest attempts), `list_events` (event log), `subscribe_alerts` (sets up the manager's
 SubEtha subscription, §5.10), and `export` (§8.9).
 
 ---
@@ -804,7 +804,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 | Group | Operations |
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
-| Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `history`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
+| Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
 | Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `remove_member`, `set_capabilities`, `create_queue`, `remove_queue`, `list_queues`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |

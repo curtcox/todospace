@@ -47,6 +47,12 @@ describe("list_workers", () => {
     const want = { holding: 1, attempts: { ...none, done: 1, failed: 1, released: 1 }, demonstrated: [{ capability: "gpu", done: 1, failed: 0 }, { capability: "ts", done: 1, failed: 1 }] };
     const [bot] = (await reply(org, "mia", "list_workers", {})).workers;
     expect(bot).toMatchObject({ worker: "bot", ...want });
+    // One worker is shown the same, with what it holds and its attempts, the newest first.
+    const { leases, recent, ...one } = await reply(org, "mia", "get_worker", { worker: "bot" });
+    expect(one).toEqual(bot);
+    expect(leases).toMatchObject([{ worker: "bot", title: "C" }]);
+    expect(recent.map((a) => [a.title, a.number, a.outcome])).toEqual([["C", 2, null], ["C", 1, "released"], ["B", 1, "failed"], ["A", 1, "done"]]);
+    expect(await run(org, "mia", "get_worker", { worker: "ana" })).toMatchObject({ ok: false, error: { code: "not_found" } });
 
     // The migration counts the attempts there were in the same way. Emptied rather than dropped: an
     // ask reads no further than it must, and SQLite drops nothing while a read is open.
