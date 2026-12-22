@@ -135,6 +135,7 @@ export const EVENT_TYPES = [
   "task.reopened",
   "task.cancelled",
   "task.edited",
+  "task.noted",
   "edge.added",
   "edge.removed",
   "lease.issued",

@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ASK_STATUS, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -59,7 +59,8 @@ const TASK_FIELDS = {
   parent: s.nullable(taskId),
   related_to: s.nullable(taskId),
   external: s.nullable(EXTERNAL_REF, { description: "Its reference outside todospace, as its reporter gave it" }),
-  attempts: count,
+  attempts: { ...count, description: "How many times a worker has been given it; list_attempts says how each ended" },
+  notes: { ...count, description: "How many notes there are on it, in list_notes" },
   reported_by: principalId,
   created_at: s.time(),
 } satisfies Record<string, Schema>;
@@ -112,6 +113,35 @@ export const TASK_LIST_REPLY = s.obj({
   tasks: s.arr(TASK_DETAIL),
   next: s.nullable(TASK_PLACE, { description: "Pass as after for the next page; null on the last" }),
 });
+
+/** A note on a task. */
+export const NOTE = s.obj({
+  id: s.int({ minimum: 1 }),
+  at: s.time(),
+  by: principalId,
+  text: s.str(),
+  evidence: EVIDENCE,
+});
+export type NoteView = Infer<typeof NOTE>;
+
+export const NOTES_REPLY = s.obj({ notes: s.arr(NOTE), next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }) });
+
+/** One attempt at a task: a lease, and what its worker reported. */
+export const ATTEMPT = s.obj({
+  number: s.int({ minimum: 1, description: "1 for the first attempt at the task" }),
+  worker: principalId,
+  started_at: s.time(),
+  ended_at: s.nullable(s.time(), { description: "Null while its lease lasts" }),
+  outcome: s.nullable(s.enum(ATTEMPT_OUTCOMES)),
+  effort_h: s.nullable(s.num({ minimum: 0 })),
+  notes: s.nullable(s.str(), { description: "What its worker said of it, or why they gave it back" }),
+  evidence: EVIDENCE,
+  failure: s.nullable(FAILURE),
+  late_report: s.nullable(s.obj({ at: s.time(), report: s.record(s.json()) }), { description: "What its worker reported after the lease had ended, which changed nothing" }),
+});
+export type AttemptView = Infer<typeof ATTEMPT>;
+
+export const ATTEMPTS_REPLY = s.obj({ attempts: s.arr(ATTEMPT), next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }) });
 
 const TASK_NAME = { id: taskId, title: s.str() };
 

@@ -4,7 +4,7 @@ import { VALUE_CURVE, parseJson, validate, type NewTaskInput, type ValueCurve } 
 import { oneForm } from "../analysis/words.ts";
 import type { OrgDb } from "./db.ts";
 
-/** One text of a task: its title and body, or the notes one attempt ended with. Indexed in the form queries are put in. */
+/** One text of a task: its title and body, a note on it, or the notes one attempt ended with. Indexed in the form queries are put in. */
 function addText(db: OrgDb, task: string, text: { title?: string; body?: string; notes?: string }): void {
   db.run("INSERT INTO task_texts (task_id) VALUES (?)", task);
   db.run("INSERT INTO task_search (rowid, title, body, notes) VALUES (last_insert_rowid(), ?, ?, ?)", ...[text.title, text.body, text.notes].map((t = "") => oneForm(t)));

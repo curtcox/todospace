@@ -4,6 +4,7 @@ import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, typ
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { allowsQueue } from "../analysis/queues.ts";
+import { pageOf } from "../page.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
 import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
@@ -30,11 +31,12 @@ export type TaskRow = {
   external_source: string | null;
   external_id: string | null;
   attempts: number;
+  notes: number;
   reported_by: string;
   created_at: number;
 };
 
-export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, parent, related_to, external_source, external_id, attempts, reported_by, created_at";
+export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, parent, related_to, external_source, external_id, attempts, notes, reported_by, created_at";
 
 /**
  * Each open view as SQL over the tasks table: the rule openView (worker/src/analysis/readiness.ts)
@@ -72,6 +74,7 @@ function toView(r: TaskRow, now: number): TaskView {
     related_to: r.related_to,
     external: r.external_source === null || r.external_id === null ? null : { source: r.external_source, id: r.external_id },
     attempts: r.attempts,
+    notes: r.notes,
     reported_by: r.reported_by,
     created_at: iso(r.created_at),
   };
@@ -132,9 +135,8 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   } else if (place !== null) filter("id < ?", place.id);
   const limit = i.limit ?? LIST_LIMITS.default;
   const rows = db.all<TaskRow>(`SELECT ${TASK_COLUMNS} FROM ${from} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`, ...args, limit + 1);
-  const page = rows.slice(0, limit);
-  const last = rows.length > limit ? page.at(-1) : undefined;
-  return { tasks: page.map((r) => toDetail(r, call.now)), next: last === undefined ? null : `${i.due_before === undefined ? "" : `${String(last.due)}.`}${last.id}` };
+  const { page, next } = pageOf(rows, limit, (last) => `${i.due_before === undefined ? "" : `${String(last.due)}.`}${last.id}`);
+  return { tasks: page.map((r) => toDetail(r, call.now)), next };
 }
 
 /** get_outstanding, first cut: counts, and who holds what. */

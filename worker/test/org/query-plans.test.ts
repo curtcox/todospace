@@ -87,6 +87,9 @@ describe("query plans", () => {
       expect(op("edit_task", "ana", { task: split, title: "Split", tags: ["x"], needs: ["go"] })).toMatchObject({ title: "Split", needs: ["go"] });
       expect(op("add_edge", "ana", { task: split, after: first.task.id }).id).toBe(split);
       expect(op("remove_edge", "ana", { task: split, after: first.task.id }).id).toBe(split);
+      const note = op("add_note", "sam", { task: split, text: "Harder than it looks" });
+      op("list_notes", "mia", { task: split, before: note.id + 1 });
+      expect(op("list_attempts", "mia", { task: split, before: 9 }).attempts.length).toBeGreaterThan(0);
       // Every read, with every filter.
       op("get_outstanding", "mia", {});
       op("list_tasks", "mia", {});

@@ -1,6 +1,7 @@
 // What is known of each worker: what it said when it last asked for work, and how its attempts
 // have ended, by what the tasks needed (PLAN §5.5, demonstrated capabilities).
 import { ASK_STATUS, LIST_LIMITS, MINUTE_MS, capabilitiesOf, parseJson, validate, type AttemptOutcome, type InputOf, type ReplyOf, type WorkerView } from "@todospace/spec";
+import { pageOf } from "../page.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 
@@ -44,11 +45,12 @@ function historyOf(db: OrgDb, worker: string): Pick<WorkerView, "attempts" | "de
 /** list_workers: everyone who has asked for work, by id, a page at a time. */
 export function listWorkers(db: OrgDb, call: OrgCall, { limit = LIST_LIMITS.default, after = "" }: InputOf<"list_workers">): ReplyOf<"list_workers"> {
   const rows = db.all<{ worker: string; asked_at: number; status_json: string }>("SELECT worker, asked_at, status_json FROM workers WHERE worker > ? ORDER BY worker LIMIT ?", after, limit + 1);
-  const workers = rows.slice(0, limit).map((r) => {
+  const { page, next } = pageOf(rows, limit, (r) => r.worker);
+  const workers = page.map((r) => {
     // One kept before the fields of an ask changed may no longer be one: the next ask replaces it.
     const { value: said, problems } = validate(ASK_STATUS, parseJson(r.status_json));
     const holding = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM leases WHERE worker = ? AND expires_at > ?", r.worker, call.now)?.n ?? 0;
     return { worker: r.worker, asked_at: iso(r.asked_at), said: problems.length ? {} : said, holding, ...historyOf(db, r.worker) };
   });
-  return { workers, next: rows.length > limit ? (workers.at(-1)?.worker ?? null) : null };
+  return { workers, next };
 }

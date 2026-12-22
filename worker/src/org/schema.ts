@@ -203,6 +203,15 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX task_texts_task ON task_texts (task_id, id);
   CREATE INDEX task_tags_task ON task_tags (task_id);
   `,
+  `
+  -- Notes on tasks (worker/src/org/notes.ts), and how many each has. An attempt's own notes stay with it.
+  CREATE TABLE notes (id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, at INTEGER NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, evidence_json TEXT);
+  CREATE INDEX notes_task ON notes (task_id, id);
+  ALTER TABLE tasks ADD COLUMN notes INTEGER NOT NULL DEFAULT 0;
+  -- list_attempts pages through a task's by number. The index it replaces had the same rows, in no useful order.
+  CREATE INDEX attempts_task_number ON attempts (task_id, number);
+  DROP INDEX attempts_task;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

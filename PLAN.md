@@ -290,7 +290,9 @@ failure.
 ### 3.5 Helpers for workers
 
 `get_task`, `list_my_leases`, `explain_task` (why it is or isn't ready, and its score), and
-`add_note` (progress notes and links without changing state).
+`add_note` (progress notes and links without changing state). `list_notes` reads the notes, and
+`list_attempts` what each worker given the task reported, so that whoever tries it again knows why it
+came back.
 
 ---
 
@@ -799,7 +801,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 
 | Group | Operations |
 |---|---|
-| Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_my_leases`, `get_task`, `explain_task` |
+| Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `history`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
 | Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `remove_member`, `set_capabilities`, `create_queue`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `remove_edge`, `satisfy_external` |

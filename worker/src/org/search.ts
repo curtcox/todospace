@@ -4,7 +4,7 @@ import { searchQuery } from "../analysis/words.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { TASK_COLUMNS, toDetail, type TaskRow } from "./views.ts";
 
-/** The best matches first. A task matches when one of its texts has every word: its title and body, or an attempt's notes. */
+/** The best matches first. A task matches when one of its texts has every word: its title and body, a note, or an attempt's notes. */
 export function searchTasks(db: OrgDb, call: OrgCall, { text, state, queue, limit = LIST_LIMITS.default }: InputOf<"search_tasks">): ReplyOf<"search_tasks"> {
   const query = searchQuery(text);
   if (query === null) return { tasks: [] };

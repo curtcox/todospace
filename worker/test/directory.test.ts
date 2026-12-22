@@ -174,6 +174,12 @@ describe("owners", () => {
     await call("ana", "POST", `${base}/tasks`, { tasks: [{ title: "Ops", queue: "ops", importance: 5 }, { title: "Docs", queue: "docs" }] });
     expect((await call("bo", "GET", `${base}/tasks`)).body.tasks.map((t: { title: string }) => t.title)).toEqual(["Docs", "Ops"]);
 
+    // Notes: on a task they may work on, though they see the notes on every task.
+    const [docs, ops] = (await call("bo", "GET", `${base}/tasks`)).body.tasks.map((t: { id: string }) => t.id);
+    expect((await call("bo", "POST", `${base}/tasks/${docs}/notes`, { text: "Mine to do" })).status).toBe(200);
+    expect((await call("bo", "POST", `${base}/tasks/${ops}/notes`, { text: "Not mine" })).body.error).toMatchObject({ code: "forbidden_queue", queue: "ops" });
+    expect((await call("bo", "GET", `${base}/tasks/${ops}/notes`)).body.notes).toEqual([]);
+
     // Asks: another queue is refused by name, and never given when none is named.
     expect((await call("bo", "POST", `${base}/work/ask`, { queues: ["docs", "ops"] })).body.error).toMatchObject({ code: "forbidden_queue", queue: "ops" });
     const held = await call("bo", "POST", `${base}/work/ask`, {});

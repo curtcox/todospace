@@ -48,7 +48,7 @@ module.exports = {
       comment: "PLAN §6.1: organization code runs inside its Durable Object, so it uses neither the HTTP app, the runner, auth nor providers.",
       severity: "error",
       from: { path: "^worker/src/org/" },
-      to: { path: "^worker/src/", pathNot: "^worker/src/(org|analysis)/|^worker/src/(errors|respond|ids|replay|time)\\.ts$" },
+      to: { path: "^worker/src/", pathNot: "^worker/src/(org|analysis)/|^worker/src/(errors|respond|ids|page|replay|time)\\.ts$" },
     },
     {
       name: "analysis-is-pure",

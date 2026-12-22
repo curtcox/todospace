@@ -1,7 +1,7 @@
 // Field schemas that operations' inputs and replies share, so an id or a queue name is described
 // the same way wherever it appears.
 import { s, type Infer, type Schema } from "./schema.ts";
-import { ID_PREFIXES, type IdKind, type ValueCurveKind } from "./tasks.ts";
+import { EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, type IdKind, type ValueCurveKind } from "./tasks.ts";
 
 /** An id of the given kind: its prefix and a ULID. */
 export const idOf = (kind: IdKind, description: string): Schema<string> => s.str({ pattern: `^${ID_PREFIXES[kind]}[0-9A-Za-z_-]{1,64}$`, description });
@@ -40,6 +40,12 @@ export const VALUE_CURVE = s.tagged("kind", {}, {
   window: { from: s.time({ description: "window: valuable from then" }), until: s.time({ description: "window: valuable until then, which is not before from" }) },
 } satisfies Record<ValueCurveKind, unknown>, { description: "How the task's value changes with time (PLAN §2.3)" });
 export type ValueCurve = Infer<typeof VALUE_CURVE>;
+
+/** What shows that something was done, by reference (PLAN §3.3). */
+export const EVIDENCE = s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 });
+
+/** Why an attempt at a task failed. */
+export const FAILURE = s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "Why" });
 
 /** Where a task comes from outside todospace: a source, and its id there. An organization holds one task for each. */
 export const EXTERNAL_REF = s.obj({

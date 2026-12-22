@@ -4,9 +4,9 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
-import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
+import { ASK_STATUS, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
+import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
 const op = defineOperation;
@@ -277,14 +277,14 @@ export const OPERATIONS = [
     name: "report_done",
     method: "POST",
     path: "/v1/organizations/{organization}/leases/{lease}/report",
-    summary: "Report a leased task done, decomposed into parts, or failed. A late report (stale fence, ended lease) gets lease_lost and is kept for review",
+    summary: "Report a leased task done, decomposed into parts, or failed. A late report (stale fence, ended lease) gets lease_lost and is kept with its attempt",
     scope: "work:report",
     input: s.tagged(
       "outcome",
       {
         ...lease,
         "effort_h?": s.num({ minimum: 0, description: "Hours spent" }),
-        "evidence?": s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 }),
+        "evidence?": EVIDENCE,
         "notes?": s.str({ maxLength: 20000 }),
       },
       {
@@ -293,7 +293,7 @@ export const OPERATIONS = [
           parts: s.arr(PART, { minItems: 1, maxItems: 100, description: "The parts; each inherits the task's queue, needs and importance unless it gives its own, but its value_curve only with keeps_urgency" }),
           "keep_first?": s.bool({ description: "Lease the first part to you, if it is ready" }),
         },
-        failed: { failure: s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "Why" }) },
+        failed: { failure: FAILURE },
       } satisfies Record<ReportOutcome, unknown>,
     ),
     reply: REPORT_DONE_REPLY,
@@ -309,7 +309,7 @@ export const OPERATIONS = [
     scope: "tasks:report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
-    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" } },
+    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" } },
     runsIn: "organization",
     tags: ["work"],
     dryRun: true,
@@ -385,6 +385,45 @@ export const OPERATIONS = [
     dryRun: true,
   }),
   op({
+    name: "add_note",
+    method: "POST",
+    path: "/v1/organizations/{organization}/tasks/{task}/notes",
+    summary: "Add a note to a task, finished or not: something learned, progress, or a link. It changes nothing else, and stays",
+    scope: "tasks:report",
+    input: s.obj({ organization, task, text: s.str({ minLength: 1, maxLength: 20000, pattern: "\\S" }), "evidence?": { ...EVIDENCE, description: "Links to go with it" } }),
+    reply: NOTE,
+    links: { list_notes: {} },
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "list_notes",
+    method: "GET",
+    path: "/v1/organizations/{organization}/tasks/{task}/notes",
+    summary: "The notes on a task, newest first. What its workers reported is in list_attempts",
+    scope: "tasks:read",
+    input: s.obj({ organization, task, "limit?": listLimit, "before?": s.int({ minimum: 1, description: "The last page's next: only notes before this one" }) }),
+    reply: NOTES_REPLY,
+    runsIn: "organization",
+    tags: ["work"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
+    name: "list_attempts",
+    method: "GET",
+    path: "/v1/organizations/{organization}/tasks/{task}/attempts",
+    summary: "The attempts at a task, newest first: who made each, how it ended, and what they reported. Read it before trying a task again",
+    scope: "tasks:read",
+    input: s.obj({ organization, task, "limit?": listLimit, "before?": s.int({ minimum: 1, description: "The last page's next: only attempts before this one" }) }),
+    reply: ATTEMPTS_REPLY,
+    runsIn: "organization",
+    tags: ["work"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
     name: "list_my_leases",
     method: "GET",
     path: "/v1/organizations/{organization}/leases",
@@ -448,7 +487,7 @@ export const OPERATIONS = [
     name: "search_tasks",
     method: "GET",
     path: "/v1/organizations/{organization}/search",
-    summary: "Tasks with all of these words, or words that start with them, in the title and body or in the notes of one attempt; the best matches first",
+    summary: "Tasks with all of these words, or words that start with them, in the title and body, in one note or in the notes of one attempt; the best matches first",
     scope: "tasks:read",
     input: s.obj({ organization, text: s.str({ minLength: 1, maxLength: 200, pattern: "\\S", description: "The words to find, in any order" }), "state?": s.enum(TASK_STATES), "queue?": queue, "limit?": listLimit }),
     reply: SEARCH_REPLY,

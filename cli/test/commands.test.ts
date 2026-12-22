@@ -11,7 +11,7 @@ type Route = (sent: Sent) => { status?: number; body: unknown } | undefined;
 
 const ORG = "org_test";
 const GRANT = { id: "ls_1", fence: 1, expires_at: "2026-12-21T00:10:00Z", heartbeat_every_s: 1 };
-const TASK = { id: "tsk_1", queue: "default", title: "Write it", body: "", state: "leased", view: null, needs: [], importance: 3, tags: [], est: null, value_curve: { kind: "standard" }, not_before: null, due: null, parent: null, related_to: null, external: null, attempts: 1, reported_by: "local:ana", created_at: "2026-12-21T00:00:00Z", why: "first" };
+const TASK = { id: "tsk_1", queue: "default", title: "Write it", body: "", state: "leased", view: null, needs: [], importance: 3, tags: [], est: null, value_curve: { kind: "standard" }, not_before: null, due: null, parent: null, related_to: null, external: null, attempts: 1, notes: 0, reported_by: "local:ana", created_at: "2026-12-21T00:00:00Z", why: "first" };
 
 function server(route: Route) {
   const sent: Sent[] = [];

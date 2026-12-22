@@ -9,6 +9,7 @@ import { sha256Hex } from "./hash.ts";
 import type { Write } from "./idempotency.ts";
 import { newId, randomDigits } from "./ids.ts";
 import { bothAllow, type QueueLimit } from "./analysis/queues.ts";
+import { pageOf } from "./page.ts";
 import { iso } from "./time.ts";
 
 /** Who joins, as a membership keeps them: their member id, kind and name. */
@@ -247,13 +248,14 @@ export async function memberChanges(db: D1Database, organization: string, limit:
     .prepare("SELECT seq, at, actor, credential, type, subject, data_json FROM directory_events WHERE organization = ? AND seq < ? ORDER BY seq DESC LIMIT ?")
     .bind(organization, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
     .all<EventRow>();
-  const changes = results.slice(0, limit).map(({ data_json, at, ...row }) => {
+  const { page, next } = pageOf(results, limit, (e) => e.seq);
+  const changes = page.map(({ data_json, at, ...row }) => {
     const data = parseJson(data_json);
     const { value, problems } = validate(MEMBER_CHANGE, { ...(isRecord(data) ? data : {}), ...row, at: iso(at) });
     if (problems.length) throw new Error(`directory_events ${String(row.seq)} is not a change: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
     return value;
   });
-  return { changes, next: results.length > limit ? (changes.at(-1)?.seq ?? null) : null };
+  return { changes, next };
 }
 
 /** A kind read back from the table, which its CHECK keeps to the closed set. */

@@ -38,6 +38,7 @@ const READIES: Record<EventType, boolean> = {
   "task.cancelled": true,
   // It may be in another queue, need less or start sooner.
   "task.edited": true,
+  "task.noted": false,
   "edge.added": false,
   "edge.removed": true,
   "lease.issued": false,
