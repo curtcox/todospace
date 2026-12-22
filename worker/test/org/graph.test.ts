@@ -2,7 +2,8 @@
 // (worker/src/analysis/readiness.ts), through the full graph check.
 import { describe, expect, it } from "vitest";
 import { readiness } from "../../src/analysis/readiness.ts";
-import { checkGraph, decompose, finishTask, insertTasks, snapshot, unfinishTask } from "../../src/org/graph.ts";
+import { ApiError } from "../../src/errors.ts";
+import { addEdge, checkGraph, decompose, finishTask, insertTasks, removeEdge, snapshot, unfinishTask } from "../../src/org/graph.ts";
 import { inOrg, newOrg } from "./harness.ts";
 
 describe("inserting tasks", () => {
@@ -71,14 +72,29 @@ describe("the full graph check", () => {
       let seed = 7;
       const random = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
       const pick = <T>(xs: readonly T[]): T | undefined => xs[Math.floor(random() * xs.length)];
-      for (let step = 0; step < 120; step++) {
+      const counts = { added: 0, removed: 0, cycles: 0 };
+      for (let step = 0; step < 240; step++) {
         const open = snapshot(db).tasks.filter((t) => t.state === "open").map((t) => t.id);
         const all = snapshot(db).tasks.map((t) => t.id);
         const roll = random();
         const whole = new Set(snapshot(db).tasks.map((t) => t.parent));
         const finished = snapshot(db).tasks.filter((t) => (t.state === "done" || t.state === "cancelled") && !whole.has(t.id)).map((t) => t.id);
         const again = random() < 0.15 ? pick(finished) : undefined;
+        const change = random();
+        const declared = pick(snapshot(db).edges);
         if (again !== undefined) unfinishTask(db, call, again, "open");
+        else if (change < 0.2 && all.length > 1) {
+          try {
+            addEdge(db, call, pick(all) ?? "", pick(all) ?? "");
+            counts.added++;
+          } catch (e) {
+            if (!(e instanceof ApiError && e.detail.reason === "cycle")) throw e;
+            counts.cycles++;
+          }
+        } else if (change < 0.35 && declared !== undefined) {
+          removeEdge(db, call, ...declared);
+          counts.removed++;
+        }
         else if (roll < 0.4 || open.length === 0) {
           const after = all.length ? [...new Set([pick(all), pick(all)].filter((x): x is string => x !== undefined))] : [];
           insertTasks(db, call, [{ title: `t${step}`, after }]);
@@ -90,6 +106,7 @@ describe("the full graph check", () => {
         }
         expect(checkGraph(db, call.now), `after step ${step}`).toEqual([]);
       }
+      expect(Math.min(...Object.values(counts)), JSON.stringify(counts)).toBeGreaterThan(5);
     });
   });
 });

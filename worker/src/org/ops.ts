@@ -8,7 +8,7 @@ import type { OrgCall, OrgDb } from "./db.ts";
 import { expireLeases, heartbeat, releaseLease } from "./leases.ts";
 import { Kept, Waiting, type Answer } from "./answers.ts";
 import { firstReply, keepReply } from "./replies.ts";
-import { cancelTask, reopenTask } from "./upkeep.ts";
+import { cancelTask, dependOn, editTask, reopenTask, stopDepending } from "./upkeep.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listEvents } from "./events.ts";
 import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
@@ -32,6 +32,9 @@ const ORG_HANDLERS: OrgHandlers = {
   report_needed: reportNeeded,
   cancel_task: cancelTask,
   reopen_task: reopenTask,
+  edit_task: editTask,
+  add_edge: dependOn,
+  remove_edge: stopDepending,
   list_my_leases: (db, call) => myLeases(db, call),
   list_tasks: listTasks,
   search_tasks: searchTasks,

@@ -50,6 +50,16 @@ describe("operation commands", () => {
     expect(sent[0]).toMatchObject({ method: "GET", path: `/v1/organizations/${ORG}/tasks?state=open&limit=5`, auth: `${LOCALDEV_SCHEME} ana` });
   });
 
+  it("take null for a field that may be taken away, and its own kind of value otherwise", async () => {
+    const { why: _why, ...task } = TASK;
+    const { sent, fetch } = server((s) => (s.method === "PATCH" ? { body: { ...task, unmet: 0 } } : undefined));
+    const id = "tsk_01JFM3Z8Q4T5V6W7X8Y9ZABCDE";
+    expect(await cli(["edit-task", "--task", id, "--est", "null", "--not-before", "null", "--title", "null"], fetch)).toMatchObject({ code: 0, err: "" });
+    expect((await cli(["edit-task", "--task", id, "--est", '{"p50":2}', "--not-before", "2030-01-01T00:00:00Z"], fetch)).code).toBe(0);
+    expect(sent.map((s) => s.body)).toEqual([{ est: null, not_before: null, title: "null" }, { est: { p50: 2 }, not_before: "2030-01-01T00:00:00Z" }]);
+    expect((await cli(["help", "edit-task"], fetch)).out).toMatch(/--est <json>  Null for no estimate/);
+  });
+
   it("take JSON for fields that hold objects, and defaults from an alias", async () => {
     const { sent, fetch } = server((s) => (s.method === "POST" ? { body: s.path.endsWith("/report") ? { outcome: "done", task: "tsk_1" } : { created: [{ id: "tsk_1", key: null }] } } : undefined));
     expect((await cli(["report", "--tasks", '[{"title":"Write it"}]'], fetch)).code).toBe(0);

@@ -2,15 +2,16 @@
 // edges, refusing cycles, and finishing a task, which updates every task waiting for it and rolls
 // up its parent. Each task's unmet count is kept here; worker/src/analysis/readiness.ts defines
 // what it must equal, and a test compares the two.
-import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, isSatisfied, type ExternalRef, type NewTaskInput, type PartInput, type TaskState } from "@todospace/spec";
+import { DEFAULT_QUEUE, SATISFIED_STATES, capabilitiesOf, isSatisfied, type ExternalRef, type NewTaskInput, type PartInput, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { iso } from "../time.ts";
 import { titleKey } from "../analysis/words.ts";
-import { ApiError, requireInOrder } from "../errors.ts";
+import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { newId } from "../ids.ts";
 import { markPrerequisites } from "./order.ts";
-import { curveFrom, dueOf, indexTask } from "./texts.ts";
+import { columnsOf, requireSound, withDefaults } from "./fields.ts";
+import { curveFrom, indexTask } from "./texts.ts";
 
 /** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
 export interface NewTask {
@@ -54,6 +55,12 @@ function storedWalk(db: OrgDb): GraphWalk {
   };
 }
 
+/** Refuse dependencies that would make a task wait for itself. */
+function requireNoCycle(db: OrgDb, declared: readonly (readonly [string, string])[]): void {
+  const cycle = findCycle(declared, storedWalk(db));
+  if (cycle) throw new ApiError("conflict", `these dependencies would make a task wait for itself: ${cycle.join(" → ")}`, { reason: "cycle", cycle });
+}
+
 /** A reported task with its id: the one it will have, or the one of the task that already has its external reference. */
 export interface Reported {
   id: string;
@@ -88,12 +95,6 @@ function identify(db: OrgDb, call: OrgCall, tasks: readonly NewTask[], field: st
   return { rows, byKey };
 }
 
-/** Refuse a task whose estimate or window is the wrong way round, which its schema can't say. */
-function requireSound({ est, value_curve: curve }: NewTask, at: string): void {
-  if (est?.p90 !== undefined) requireInOrder([`${at}.est.p50`, est.p50], [`${at}.est.p90`, est.p90]);
-  if (curve?.kind === "window") requireInOrder([`${at}.value_curve.from`, Date.parse(curve.from)], [`${at}.value_curve.until`, Date.parse(curve.until)]);
-}
-
 /** A call names a task there is not: the message says where. */
 export const unknownTask = (message: string, ref: string): ApiError => new ApiError("not_found", message, { reason: "unknown_task", ref });
 
@@ -106,31 +107,19 @@ function requireDecomposed(db: OrgDb, parent: string): void {
 
 /** One task's row, open, its unmet count still to be worked out. */
 function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
-  db.run(
-    `INSERT INTO tasks (id, queue, title, body, state, needs, importance, value_curve_json, not_before, est_p50_h, est_p90_h,
-                        parent, related_to, tags_json, reported_by, created_at, updated_at, due, title_key, external_source, external_id)
-     VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  const row = {
     id,
-    t.queue ?? DEFAULT_QUEUE,
-    t.title,
-    t.body ?? "",
-    capabilitySignature(t.needs ?? []),
-    t.importance ?? IMPORTANCE.default,
-    JSON.stringify(t.value_curve ?? DEFAULT_VALUE_CURVE),
-    t.not_before ?? null,
-    t.est?.p50 ?? null,
-    t.est?.p90 ?? null,
-    t.parent ?? null,
-    t.related_to ?? null,
-    JSON.stringify(t.tags ?? []),
-    call.actor,
-    call.now,
-    call.now,
-    dueOf(t.value_curve),
-    titleKey(t.title),
-    t.external?.source ?? null,
-    t.external?.id ?? null,
-  );
+    state: "open" satisfies TaskState,
+    ...columnsOf(withDefaults(t)),
+    parent: t.parent ?? null,
+    related_to: t.related_to ?? null,
+    reported_by: call.actor,
+    created_at: call.now,
+    updated_at: call.now,
+    external_source: t.external?.source ?? null,
+    external_id: t.external?.id ?? null,
+  };
+  db.run(`INSERT INTO tasks (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`, ...Object.values(row));
   indexTask(db, id, t);
 }
 
@@ -164,7 +153,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   const declared: (readonly [string, string])[] = [];
   reported.forEach((row, i) => {
     if (row.existing) return;
-    requireSound(row.task, `${field}[${i}]`);
+    requireSound(row.task, `${field}[${i}].`);
     if (row.task.parent !== undefined) requireDecomposed(db, row.task.parent);
     if (row.task.related_to !== undefined) resolve(row.task.related_to, `${field}[${i}].related_to`);
     insertRow(db, call, row);
@@ -174,8 +163,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   for (const [task, after] of declared) db.run("INSERT OR IGNORE INTO edges (task_id, after_id) VALUES (?, ?)", task, after);
   for (const { id, task } of rows) if (task.parent !== undefined) joinParent(db, id, task.parent);
 
-  const cycle = findCycle(declared, storedWalk(db));
-  if (cycle) throw new ApiError("conflict", `these dependencies would make a task wait for itself: ${cycle.join(" → ")}`, { reason: "cycle", cycle });
+  requireNoCycle(db, declared);
 
   for (const { id, task } of rows) {
     db.run(
@@ -229,6 +217,44 @@ export function unfinishTask(db: OrgDb, call: OrgCall, id: string, state: "open"
   if (parent === undefined) return [id];
   db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", parent.id);
   return [id, ...(isSatisfied(parent.state) ? unfinishTask(db, call, parent.id, "decomposed", { part: id }) : [])];
+}
+
+type Edge = { via: string | null };
+const edgeOf = (db: OrgDb, id: string, after: string): Edge | undefined => db.one<Edge>("SELECT via FROM edges WHERE task_id = ? AND after_id = ?", id, after);
+/** What a part of the task inherits of its edge. */
+const inherited = (id: string, edge: Edge | undefined): Edge | undefined => edge && { via: edge.via ?? id };
+
+/** Give a task this edge, or none, with its count of what it waits for; and so its parts, but for those that declare it themselves. */
+function setEdge(db: OrgDb, call: OrgCall, id: string, after: string, edge: Edge | undefined): void {
+  const had = edgeOf(db, id, after) !== undefined;
+  if (edge === undefined) db.run("DELETE FROM edges WHERE task_id = ? AND after_id = ?", id, after);
+  else db.run("INSERT INTO edges (task_id, after_id, via) VALUES (?, ?, ?) ON CONFLICT (task_id, after_id) DO UPDATE SET via = excluded.via", id, after, edge.via);
+  if (had !== (edge !== undefined)) {
+    db.run(`UPDATE tasks SET unmet = unmet + (SELECT COUNT(*) FROM tasks p WHERE p.id = ? AND p.state NOT IN (${satisfiedList})) * ?, updated_at = ?, version = version + 1 WHERE id = ?`, after, ...SATISFIED_STATES, had ? -1 : 1, call.now, id);
+  }
+  for (const part of db.all<{ id: string }>("SELECT id FROM tasks WHERE parent = ?", id)) {
+    if (edgeOf(db, part.id, after)?.via !== null) setEdge(db, call, part.id, after, inherited(id, edge));
+  }
+}
+
+/** Make a task wait for another, its parts too (PLAN §5.2). Nothing changes if it was declared to already. */
+export function addEdge(db: OrgDb, call: OrgCall, id: string, after: string): void {
+  if (edgeOf(db, id, after)?.via === null) return;
+  requireNoCycle(db, [[id, after]]);
+  setEdge(db, call, id, after, { via: null });
+  db.event(call, "edge.added", id, { after });
+  markPrerequisites(db, [after]);
+}
+
+/** A task no longer waits for another, unless a task it is a part of does. */
+export function removeEdge(db: OrgDb, call: OrgCall, id: string, after: string): void {
+  const edge = edgeOf(db, id, after);
+  if (edge === undefined) throw new ApiError("not_found", `${id} does not wait for ${after}`, { reason: "no_edge" });
+  if (edge.via !== null) throw new ApiError("conflict", `${id} waits for ${after} as a part of ${edge.via}: remove it there`, { reason: "inherited", via: edge.via });
+  const parent = db.one<{ parent: string | null }>("SELECT parent FROM tasks WHERE id = ?", id)?.parent ?? null;
+  setEdge(db, call, id, after, parent === null ? undefined : inherited(parent, edgeOf(db, parent, after)));
+  db.event(call, "edge.removed", id, { after });
+  markPrerequisites(db, [after]);
 }
 
 /** The graph as the analysis functions take it: declared edges only (they work out inheritance). */

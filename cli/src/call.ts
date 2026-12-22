@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, validate, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, unlessNull, validate, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -52,12 +52,14 @@ export function commandOperation(command: string): { op: Operation; defaults: Re
   return op ? { op, defaults: alias?.defaults ?? {} } : null;
 }
 
-/** JSON for fields holding objects or lists of them; text for the rest, which validation reads as the schema says. */
+/** JSON for fields holding objects or lists of them, and null where that is a value; text for the rest, which validation reads as the schema says. */
 function flagValue(schema: JsonSchema, field: string, text: string | true): unknown {
   if (text === true) {
     if (schema.type === "boolean") return true;
     throw new Error(`--${flagName(field)} needs a value`);
   }
+  const given = unlessNull(schema);
+  if (given !== null) return text === "null" ? null : flagValue(given, field, text);
   if (schema.type === "object" || (schema.type === "array" && schema.items?.type === "object")) return readJson(`--${flagName(field)}`, text);
   return text;
 }
@@ -180,7 +182,9 @@ export const refusal = (e: unknown): string => (e instanceof TodospaceError ? `$
 export function operationHelp(op: Operation): string[] {
   const alias = keysOf(ALIASES).find((a) => ALIASES[a]?.op === op.name);
   const required = new Set(op.input.required ?? []);
-  const fields = Object.entries(op.input.properties ?? {}).map(([field, schema]) => {
+  const fields = Object.entries(op.input.properties ?? {}).map(([field, declared]) => {
+    const given = unlessNull(declared);
+    const schema = given === null ? declared : { ...given, description: declared.description };
     const kind = schema.enum ? schema.enum.join("|") : schema.type === "array" && schema.items?.type !== "object" ? "a,b" : schema.type === "object" || schema.type === "array" ? "json" : (schema.type ?? "value");
     const notes = [required.has(field) ? "required" : "", schema.description ?? "", field === ORGANIZATION_FIELD ? `default $${ENV.organization}` : ""].filter(Boolean).join(". ");
     return `  --${flagName(field)} <${kind}>${notes ? `  ${notes}` : ""}`;

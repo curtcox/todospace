@@ -37,7 +37,7 @@ export const capabilitiesOf = (signature: string): string[] => (signature === ""
 export const VALUE_CURVE_KINDS = ["standard", "deadline", "decay", "expedite", "window"] as const;
 export type ValueCurveKind = (typeof VALUE_CURVE_KINDS)[number];
 /** A task's value curve unless its reporter gives one: constant value, gently aging. */
-export const DEFAULT_VALUE_CURVE: { kind: ValueCurveKind } = { kind: "standard" };
+export const DEFAULT_VALUE_CURVE = { kind: "standard" } as const satisfies { kind: ValueCurveKind };
 
 /** A single-point estimate gets this spread: p90 = p50 × ratio (PLAN §2.4). */
 export const DEFAULT_P90_RATIO = 2;
@@ -134,7 +134,9 @@ export const EVENT_TYPES = [
   "task.failed",
   "task.reopened",
   "task.cancelled",
+  "task.edited",
   "edge.added",
+  "edge.removed",
   "lease.issued",
   "lease.extended",
   "lease.released",

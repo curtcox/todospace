@@ -27,7 +27,7 @@ export function requireQueue(call: OrgCall, queue: string): void {
 
 /**
  * Whether an event of each type can make a task ready for someone who is waiting: a task is new, is
- * open again, or has one fewer to wait for. A new event type must say.
+ * open again, has changed, or has one fewer to wait for. A new event type must say.
  */
 const READIES: Record<EventType, boolean> = {
   "task.reported": true,
@@ -36,7 +36,10 @@ const READIES: Record<EventType, boolean> = {
   "task.failed": true,
   "task.reopened": true,
   "task.cancelled": true,
+  // It may be in another queue, need less or start sooner.
+  "task.edited": true,
   "edge.added": false,
+  "edge.removed": true,
   "lease.issued": false,
   "lease.extended": false,
   "lease.released": true,

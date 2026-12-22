@@ -54,7 +54,7 @@ export function scoreNow(db: OrgDb, id: string, now: number): Score {
   return scoreOf(scored(db, row), scoringPolicy(db), now);
 }
 
-/** Mark tasks that are new, cancelled or open again, and what they wait for: more or less is waiting for it now. */
+/** Mark tasks that are new, changed, cancelled or open again, and what they wait for: more or less is waiting for it now. */
 export function markPrerequisites(db: OrgDb, changed: readonly string[]): void {
   db.run(
     `WITH RECURSIVE up (id) AS (

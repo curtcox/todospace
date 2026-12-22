@@ -198,6 +198,11 @@ export const ORG_MIGRATIONS: readonly string[] = [
   DROP INDEX tasks_order;
   CREATE INDEX tasks_order ON tasks (queue, needs, score_key DESC, created_at, id) WHERE state = 'open' AND unmet = 0;
   `,
+  `
+  -- A task's texts and tags, to replace them when it is edited.
+  CREATE INDEX task_texts_task ON task_texts (task_id, id);
+  CREATE INDEX task_tags_task ON task_tags (task_id);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

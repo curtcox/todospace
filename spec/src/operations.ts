@@ -72,6 +72,9 @@ const organization = ORGANIZATION_ID;
 const lease = { organization, lease: idOf("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
 const task = TASK_ID;
 const queue = queueName();
+/** One dependency: a task, and the one it waits for. */
+const EDGE = s.obj({ organization, task, after: { ...TASK_ID, description: "The task it waits for" } });
+const EDGE_PATH = "/v1/organizations/{organization}/tasks/{task}/after/{after}";
 /** ask_for_work's lease, for the calls made on it. */
 const ON_LEASE = { lease: "/lease/id", fence: "/lease/fence" };
 
@@ -123,6 +126,19 @@ const NEW_TASK_FIELDS = {
   "external?": { ...EXTERNAL_REF, description: "The task's reference outside todospace. report_needed answers one it already has a task for with that task, unchanged, so reporting it again adds nothing" },
   "tags?": s.arr(tag, { maxItems: 20 }),
 };
+/** What edit_task may change: a field left out stays as it is, and null takes away one a task need not have. */
+const EDIT_FIELDS = {
+  "title?": NEW_TASK_FIELDS.title,
+  "body?": NEW_TASK_FIELDS["body?"],
+  "queue?": queue,
+  "needs?": NEW_TASK_FIELDS["needs?"],
+  "importance?": NEW_TASK_FIELDS["importance?"],
+  "value_curve?": VALUE_CURVE,
+  "not_before?": s.nullable(NEW_TASK_FIELDS["not_before?"], { description: "Not ready before then; null for no such time" }),
+  "est?": s.nullable(NEW_TASK_FIELDS["est?"], { description: "Null for no estimate" }),
+  "tags?": { ...NEW_TASK_FIELDS["tags?"], description: "All its tags, in place of those it has" },
+};
+
 /** A task to create (PLAN §3.4), as report_needed takes it. */
 export const NEW_TASK = s.obj(NEW_TASK_FIELDS);
 export type NewTaskInput = Infer<typeof NEW_TASK>;
@@ -380,6 +396,47 @@ export const OPERATIONS = [
     input: s.obj({ organization, task, "reason?": s.str({ maxLength: 2000, description: "Why, for the task's events" }) }),
     reply: REOPEN_REPLY,
     links: { cancel_task: { task: "/reopened/0" } },
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "edit_task",
+    method: "PATCH",
+    path: "/v1/organizations/{organization}/tasks/{task}",
+    summary: "Change what an unfinished task says: only the fields given. While a worker holds it, its queue, needs and not_before stay. For its reporter, or an owner",
+    scope: "tasks:report",
+    forOthers: "admin:tasks",
+    input: s.obj({ organization, task, ...EDIT_FIELDS }),
+    reply: TASK_DETAIL,
+    repeatable: true,
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "add_edge",
+    method: "PUT",
+    path: EDGE_PATH,
+    summary: "Make an unfinished task wait for another, and its parts with it. For its reporter, or an owner",
+    scope: "tasks:report",
+    forOthers: "admin:tasks",
+    input: EDGE,
+    reply: TASK_DETAIL,
+    repeatable: true,
+    runsIn: "organization",
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
+    name: "remove_edge",
+    method: "DELETE",
+    path: EDGE_PATH,
+    summary: "Stop a task waiting for another. What a part waits for because the task it is a part of does is removed there. For its reporter, or an owner",
+    scope: "tasks:report",
+    forOthers: "admin:tasks",
+    input: EDGE,
+    reply: TASK_DETAIL,
     runsIn: "organization",
     tags: ["work"],
     dryRun: true,

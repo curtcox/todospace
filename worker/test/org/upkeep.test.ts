@@ -1,5 +1,5 @@
-// cancel_task and reopen_task (worker/src/org/upkeep.ts): what becomes of the task, its parts, its
-// holder and what waits for it, and who may.
+// What a reporter or an owner may put right (worker/src/org/upkeep.ts): what becomes of the task, its
+// parts, its holder and what waits for it, and who may.
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { OrgOperationName } from "@todospace/spec";
@@ -93,6 +93,109 @@ describe("reopen_task", () => {
     expect([await look(org, a), await look(org, b)]).toEqual(["done", "ready"]);
     await reply(org, "bot", "reopen_task", { task: q });
     expect([await look(org, a), await look(org, b)]).toEqual(["decomposed", "blocked"]);
+    await sound(org);
+  });
+});
+
+describe("edit_task", () => {
+  const events = async (org: string) => (await reply(org, "mia", "list_events", {})).events;
+  const found = async (org: string, text: string) => (await reply(org, "mia", "search_tasks", { text })).tasks.map((t) => t.id);
+
+  it("changes only the fields given, and what the task is found by", async () => {
+    const org = newOrg();
+    const [a = ""] = await report(org, "ana", [{ title: "Paint the shed", body: "Green, twice", tags: ["garden"], est: { p50: 2, p90: 3 }, needs: ["paint"] }]);
+    const before = await reply(org, "mia", "get_task", { task: a });
+    const due = "2030-01-02T00:00:00.000Z";
+    const now = await reply(org, "ana", "edit_task", { task: a, title: "Paint the fence", tags: ["wood"], value_curve: { kind: "deadline", due } });
+    expect(now).toEqual({ ...before, title: "Paint the fence", tags: ["wood"], value_curve: { kind: "deadline", due }, due });
+    expect(await Promise.all(["shed", "fence", "green"].map((w) => found(org, w)))).toEqual([[], [a], [a]]);
+    const tagged = async (tag: string) => (await reply(org, "mia", "list_tasks", { tag })).tasks.length;
+    expect([await tagged("garden"), await tagged("wood")]).toEqual([0, 1]);
+    expect((await reply(org, "ana", "report_needed", { tasks: [{ title: "The fence: paint" }] })).created[0]?.possible_duplicate_of).toBe(a);
+    expect((await events(org)).find((e) => e.type === "task.edited")?.data).toEqual({ changed: ["title", "value_curve", "tags"], was: { title: "Paint the shed", value_curve: { kind: "standard" }, tags: ["garden"] } });
+  });
+
+  it("takes away an estimate or a start with null, and says nothing when nothing changed", async () => {
+    const org = newOrg();
+    const [a = ""] = await report(org, "ana", [{ title: "A", body: "long", est: { p50: 2 }, needs: ["Go", "ts"], not_before: "2099-01-01T00:00:00Z" }]);
+    expect(await reply(org, "ana", "edit_task", { task: a, est: null, not_before: null, body: "short" })).toMatchObject({ est: null, not_before: null, view: "ready", body: "short" });
+    const [last] = await events(org);
+    expect(last?.data).toEqual({ changed: ["body", "not_before", "est"], was: { not_before: "2099-01-01T00:00:00.000Z", est: { p50_h: 2, p90_h: null } } });
+    await reply(org, "ana", "edit_task", { task: a, title: "A", needs: ["ts", "go"] });
+    await reply(org, "ana", "edit_task", { task: a });
+    expect((await events(org))[0]?.seq).toBe(last?.seq);
+  });
+
+  it("gives the task to whoever waits for one like it is now, in its new place", async () => {
+    const org = newOrg();
+    const [a = "", b = ""] = await report(org, "ana", [{ title: "A", importance: 1 }, { title: "B" }]);
+    await reply(org, "ana", "edit_task", { task: b, needs: ["ops"] });
+    await reply(org, "ana", "cancel_task", { task: a });
+    const waiting = reply(org, "bot", "ask_for_work", { wait_s: 20 });
+    await reply(org, "ana", "edit_task", { task: b, needs: [] });
+    expect(await waiting).toMatchObject({ outcome: "task", task: { id: b } });
+    const [c = "", d = ""] = await report(org, "ana", [{ title: "C" }, { title: "D", importance: 5 }]);
+    // An ask works out every score, whatever it is for.
+    expect((await reply(org, "eve", "ask_for_work", { queues: ["none"] })).outcome).toBe("try_again_later");
+    await reply(org, "ana", "edit_task", { task: c, importance: 5, value_curve: { kind: "expedite" } });
+    expect(await reply(org, "eve", "ask_for_work", {})).toMatchObject({ task: { id: c } });
+    expect(await look(org, d)).toBe("ready");
+  });
+
+  it("leaves alone what a holder was chosen by, a finished task, and an estimate the wrong way round", async () => {
+    const org = newOrg();
+    const [a = ""] = await report(org, "ana", [{ title: "A" }]);
+    expect(await refused(org, "ana", "edit_task", { task: a, est: { p50: 3, p90: 1 } })).toMatchObject({ code: "validation_failed" });
+    await reply(org, "bot", "ask_for_work", {});
+    expect(await refused(org, "ana", "edit_task", { task: a, queue: "docs", title: "B" })).toEqual({ code: "conflict", reason: "task_held" });
+    expect(await reply(org, "ana", "edit_task", { task: a, queue: "default", title: "B" })).toMatchObject({ title: "B", state: "leased" });
+    expect(await refused(org, "bot", "edit_task", { task: a, title: "C" })).toEqual({ code: "forbidden", reason: "not_your_task" });
+    await reply(org, "ana", "cancel_task", { task: a });
+    expect(await refused(org, "ana", "edit_task", { task: a, title: "C" })).toEqual({ code: "conflict", reason: "finished" });
+  });
+
+  it("moves a task only to a queue the caller may work in", async () => {
+    const org = newOrg();
+    const [task = ""] = await report(org, "ana", [{ title: "A", queue: "docs" }]);
+    const r = await stubOf(org).run("edit_task", { org, actor: "ana", credential: null, queues: ["docs"], now: Date.now() }, { organization: org, task, queue: "build" }, false);
+    expect(r).toMatchObject({ ok: false, error: { code: "forbidden_queue" } });
+  });
+});
+
+describe("add_edge and remove_edge", () => {
+  it("block a task and free it, waking who waits, and refuse a cycle", async () => {
+    const org = newOrg();
+    const [a = "", b = ""] = await report(org, "ana", [{ title: "A", needs: ["ops"] }, { title: "B" }]);
+    expect(await reply(org, "ana", "add_edge", { task: b, after: a })).toMatchObject({ view: "blocked", unmet: 1 });
+    expect(await reply(org, "ana", "add_edge", { task: b, after: a })).toMatchObject({ unmet: 1 });
+    expect(await refused(org, "ana", "add_edge", { task: a, after: b })).toEqual({ code: "conflict", reason: "cycle" });
+    expect(await refused(org, "ana", "add_edge", { task: a, after: a })).toEqual({ code: "conflict", reason: "cycle" });
+    expect(await refused(org, "ana", "add_edge", { task: a, after: "tsk_01JFM3Z8Q4T5V6W7X8Y9ZABCDE" })).toEqual({ code: "not_found", reason: "unknown_task" });
+    const waiting = reply(org, "bot", "ask_for_work", { wait_s: 20 });
+    expect(await reply(org, "ana", "remove_edge", { task: b, after: a })).toMatchObject({ view: "ready", unmet: 0 });
+    expect(await waiting).toMatchObject({ outcome: "task", task: { id: b } });
+    expect(await refused(org, "ana", "remove_edge", { task: b, after: a })).toEqual({ code: "not_found", reason: "no_edge" });
+    expect((await eventsOf(org)).map((e) => e.type).filter((t) => t.startsWith("edge."))).toEqual(["edge.added", "edge.removed"]);
+    await sound(org);
+  });
+
+  it("reach the parts of a split task, but for what a part waits for itself", async () => {
+    const org = newOrg();
+    const [a = "", b = ""] = await report(org, "ana", [{ title: "A", importance: 5 }, { title: "B", importance: 1 }]);
+    const { parts } = await split(org, "bot");
+    const [p = "", q = ""] = parts;
+    const unmet = async () => (await Promise.all([a, p, q].map((task) => reply(org, "mia", "get_task", { task })))).map((t) => t.unmet);
+    await reply(org, "bot", "add_edge", { task: q, after: b });
+    await reply(org, "ana", "add_edge", { task: a, after: b });
+    expect(await unmet()).toEqual([1, 1, 1]);
+    expect(await refused(org, "bot", "remove_edge", { task: p, after: b })).toEqual({ code: "conflict", reason: "inherited" });
+    // The part's own goes, and what it waits for through the whole stays; then the whole's goes.
+    await reply(org, "bot", "remove_edge", { task: q, after: b });
+    expect(await unmet()).toEqual([1, 1, 1]);
+    await reply(org, "bot", "add_edge", { task: q, after: b });
+    await reply(org, "ana", "remove_edge", { task: a, after: b });
+    expect(await unmet()).toEqual([0, 0, 1]);
+    expect(await refused(org, "ana", "add_edge", { task: a, after: p })).toEqual({ code: "conflict", reason: "cycle" });
     await sound(org);
   });
 });

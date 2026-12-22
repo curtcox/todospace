@@ -143,6 +143,8 @@ scoping (`queue:<org>/<queue>`).
 - A task is cancelled or reopened by whoever reported it, or an owner (owner decision 2026-12-22).
   Cancelling one cancels its unfinished parts and takes back their leases, and frees what waited for
   it. Reopening one blocks what waits for it again; a task that was split is reopened by its parts.
+- They may also change an unfinished task: what it says (`edit_task`), and what it waits for
+  (`add_edge`, `remove_edge`). While a worker holds it, its queue, needs and start stay as they are.
 
 ### 2.3 Importance and the value of time
 

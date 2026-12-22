@@ -137,6 +137,10 @@ export type JsonValue = string | number | boolean | null | readonly JsonValue[] 
 /** A JSON object: not null, not a list. */
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** The schema of a nullable's value when it is not null, or null for any other schema. */
+export const unlessNull = ({ oneOf: either }: JsonSchema): JsonSchema | null =>
+  either?.some((v) => v.type === "null") ? (either.find((v) => v.type !== "null") ?? null) : null;
+
 /**
  * An object schema's field by name, which may be a caller's: only the schema's own, since every
  * object also answers to names like "constructor".
