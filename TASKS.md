@@ -285,7 +285,7 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 - [ ] Keep the todospace.org instance file outside the repository; set up the zone and a staging subdomain ^instance-org who:curt needs:ops after:instances
   PLAN §6.4.
 - [ ] First staging deployment on todospace.org ^staging who:curt needs:ops after:dba-register,tally-register,instance-org
-- [ ] Dogfood: import this TASKS.md into a staging organization and work it with Claude Code sessions ^dogfood who:curt needs:ops after:staging,mcp
+- [ ] Dogfood: import this TASKS.md into a staging organization and work it with Claude Code sessions ^dogfood who:curt needs:ops after:staging,mcp,tasklines-import
   PLAN §12.
 
 ## Phase 4. Analysis
@@ -316,8 +316,18 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 
 ## Phase 6. Ecosystem and automation
 
-- [ ] Tasklines import, export and two-way sync with TASKS.md files ^tasklines-bridge who:claude needs:ts after:report
-  PLAN §8.9.
+- [ ] Give a task an external reference, unique in its organization, so reporting it twice creates it once ^external-refs who:claude needs:ts,tests after:report,indexes
+  PLAN §8.9 and §5.1 (by_external_ref). An optional field on NEW_TASK naming the source and the id there, in a new column with a unique index. report_needed answers a reference it knows with the task there already is, marked as existing, and changes nothing on it; a key in the same call that names it still works in after:. Replies show the reference. Idempotency-Key does not cover this: it lasts a day and needs the same input.
+- [ ] Read a Tasklines file in the CLI with Todo's own parser ^tasklines-read who:claude needs:ts,tests after:cli
+  PLAN §8.9 and §12: vendored from curtcox/todo at a pinned version, with its licence, not rewritten. Gives typed tasks (status, notes, parts, fields) and people with their can:. Errors `tasklines check` would report stop the import; warnings are shown.
+- [ ] Work out the capabilities an assignee stands for ^import-needs who:claude needs:ts,tests after:tasklines-read
+  PLAN §8.9. who: usually says what a task takes, so it becomes needs and is never imported as a person. A pure function with vectors in spec/vectors: from the task's needs:, the people's can:, and the needs: of the assignee's other tasks (finished ones too), it gives the needs, the reason for each one added, and whether it is sure. Requiring everything in the assignee's can: is wrong: it would leave tasks few workers can take. Cases: needs: already explains the assignee; needs: that others also offer, so the assignee may mean more; no needs: at all (^sdk-py here); several assignees; an assignee with no @ line. When unsure it says so, with candidates, and the importer decides.
+- [ ] Turn open Tasklines tasks into new tasks ^import-map who:claude needs:ts,tests after:import-needs,external-refs
+  PLAN §8.9. Pure, with vectors: ^id, title, notes as body, after:, est: as p50, due: as a deadline curve, start: as not_before, !high and !low, #tags. Prerequisites that are done or cancelled are dropped. needs: that another task gives: becomes a dependency on it, not a capability. A parent waits for its open parts, which take its after:, because report_needed adds parts only under a decomposed task. Tasks in progress are left out, and so is what waits for them, or it would look ready too soon. What has no equivalent (every:, lags, images) is kept in the body and reported. A task without ^id is known by its section and title, with a warning that renaming it makes it new.
+- [ ] todospace import: add a repository's open tasks from a checkout ^tasklines-import who:claude needs:ts,tests,docs after:import-map
+  PLAN §8.4 and §8.9. `todospace import [TASKS.md]`, with --queue, --tag, --in-progress to include tasks in progress, --needs to settle capabilities for an assignee or a task, --dry-run and --json. The source is the git remote, without any credentials in its URL, and the file's path; --source overrides it. Lists what is created, already there, or left out, each with why, and every capability it worked out with its reason; a task whose capabilities are unsure is left out, with what waits for it, until --needs settles it. Sends at most 100 tasks a call, prerequisites first, so a stopped import can be run again. Running it again adds only new tasks: changes in the file are not copied, and tasks since closed there are listed, not closed. Check: a dry run of this repository's TASKS.md; then two imports into local mode, the second creating nothing, and a worker offering only ts never given an ops task.
+- [ ] Tasklines export, and two-way sync with TASKS.md files ^tasklines-bridge who:claude needs:ts after:tasklines-import
+  PLAN §8.9. Import is ^tasklines-import, which only adds; sync also copies later changes, both ways.
 - [ ] GitHub Actions todospace-report and todospace-done using setup-dba ^gh-actions who:claude needs:ci after:dba
 - [ ] AI-client plugin and worker skill ^plugin who:claude needs:ts,docs after:mcp
 - [ ] Python SDK with the work loop ^sdk-py who:claude after:report

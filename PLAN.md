@@ -755,6 +755,12 @@ and it is checked with real clients (docs/release.md).
   history, evidence) is exported as a structured note block. Unknown fields would become title
   text in older parsers, so they go in notes rather than new inline fields until the format
   grows them (§13).
+- **Importing a repository's open tasks** (owner decisions 2026-12-22): `todospace import` reads a
+  Tasklines file in a checkout, so the server needs no access to the repository. Each task keeps an
+  external reference (repository, file and `^id`), so importing again adds only new tasks; copying
+  later changes is sync's job. Assignees are not imported: `who:` usually stands for the
+  capabilities a task takes, so the import works those out and adds them to `needs`, shows why, and
+  asks when it can't tell. In export, `who:` is the lease holder, as above.
 
 ---
 
