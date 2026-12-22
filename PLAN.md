@@ -760,7 +760,15 @@ and it is checked with real clients (docs/release.md).
   external reference (repository, file and `^id`), so importing again adds only new tasks; copying
   later changes is sync's job. Assignees are not imported: `who:` usually stands for the
   capabilities a task takes, so the import works those out and adds them to `needs`, shows why, and
-  asks when it can't tell. In export, `who:` is the lease holder, as above.
+  asks when it can't tell. In export, `who:` is the lease holder, as above. It works in passes:
+  1. **By rule:** the clear cases are settled, always the same way, and the rest become questions.
+  2. **By AI:** the best model the importer has, run as a command in the checkout, answers only
+     those. A task in progress is checked against the code and history and decomposed: what is
+     done is recorded with evidence, and only what remains becomes tasks.
+  3. **By rule again:** answers are checked before use. What is still unsettled is left out and
+     listed, with whatever waits for it. The importer can review the plan before it is sent.
+
+  The server calls no model, so this is not §5.11's assistance, and it costs the payer nothing extra.
 
 ---
 
