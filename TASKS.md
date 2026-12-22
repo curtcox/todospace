@@ -292,6 +292,7 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 
 - [ ] Scoring policy with stored explanations and dry run ^scoring who:claude needs:ts,tests after:indexes
   PLAN §5.3. With the stored score, ask_for_work's probe of ready tasks by capability signature (PLAN §5.1), in place of reading every ready task.
+  Measured by `pnpm run load` before this: an ask takes 74 to 111 ms (p50, 16 workers at once) with 100 ready tasks and 273 to 284 ms with 10,000. It should stop growing.
 - [ ] search_tasks over title, body and notes with FTS5, and list filters by due, tag and reporter, each with its index ^search who:claude needs:ts after:indexes
   PLAN §5.1 and §9. Also first-pass duplicate detection (PLAN §5.9). worker/test/org/query-plans.test.ts checks the new queries.
 - [ ] Capabilities: granted, declared and demonstrated, with a vocabulary and aliases ^capabilities who:claude needs:ts after:ask

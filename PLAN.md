@@ -818,7 +818,7 @@ organization. Edits to tasks come from reporters, owners and the system.
   Cloudflare's rate limiter (each location counts for itself), and 2,000 new tasks a minute in an
   organization. One caller has at most 10 calls and 10 streams waiting in an organization. Quotas:
   50 organizations made per account, 200 invitations open per organization. Local mode has only the
-  limits an organization's object keeps. Flagging report bursts waits for the detectors.
+  limit on waiting calls. Flagging report bursts waits for the detectors.
 - **Fencing and idempotency** everywhere (§3). **Audit**: every change to an
   organization's work is an event with the caller's id and the credential used, which DBA ties to a
   device. Changes to members and invitations are not events yet.
