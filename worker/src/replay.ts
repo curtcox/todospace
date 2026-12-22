@@ -2,8 +2,8 @@
 // Worker's own operations (worker/src/idempotency.ts), the organization's object for the ones it
 // serves (worker/src/org/replies.ts). The same key with the same request gets the first reply
 // again; with a different request it is refused, as tally does.
+import { DAY_MS } from "@todospace/spec";
 import { ApiError } from "./errors.ts";
-import { DAY_MS } from "./time.ts";
 
 /** How long a reply is kept for replay. */
 export const REPLAY_TTL_MS = DAY_MS;

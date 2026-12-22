@@ -1,6 +1,6 @@
 // An organization's policies (PLAN §2.1): versioned JSON, the highest version in force, every
 // numeric field falling back to the default spec declares.
-import { LEASE_POLICY_DEFAULTS, WIP_POLICY_DEFAULTS, isRecord, keysOf, type LeasePolicy, type PolicyKind, type WipPolicy } from "@todospace/spec";
+import { LEASE_POLICY_DEFAULTS, SCORING_POLICY_DEFAULTS, WIP_POLICY_DEFAULTS, isRecord, keysOf, type LeasePolicy, type PolicyKind, type ScoringPolicy, type WipPolicy } from "@todospace/spec";
 import type { OrgDb } from "./db.ts";
 
 function numericPolicy<D extends Record<string, number>>(db: OrgDb, kind: PolicyKind, defaults: D): { -readonly [K in keyof D]: number } {
@@ -13,3 +13,4 @@ function numericPolicy<D extends Record<string, number>>(db: OrgDb, kind: Policy
 
 export const leasePolicy = (db: OrgDb): LeasePolicy => numericPolicy(db, "lease", LEASE_POLICY_DEFAULTS);
 export const wipPolicy = (db: OrgDb): WipPolicy => numericPolicy(db, "wip", WIP_POLICY_DEFAULTS);
+export const scoringPolicy = (db: OrgDb): ScoringPolicy => numericPolicy(db, "scoring", SCORING_POLICY_DEFAULTS);

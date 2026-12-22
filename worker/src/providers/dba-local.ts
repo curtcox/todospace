@@ -3,13 +3,12 @@
 // made on first use. So the real verifier and sign-in run in local mode and tests without an
 // account. It answers only in local and test environments (worker/src/dev.ts). This file owns the
 // dev_issuer and dev_credentials tables.
-import { CONTENT_TYPE_HEADER, NAMESPACE, audienceOf, isRecord, parseJson, type PrincipalKind } from "@todospace/spec";
+import { HOUR_MS, CONTENT_TYPE_HEADER, NAMESPACE, audienceOf, isRecord, parseJson, type PrincipalKind } from "@todospace/spec";
 import { ACCESS_TYP, CONNECTOR_TYP, CREDENTIAL_TYP, EVENT_TYP, deviceKeyId, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, sha256b64u, signCredential, signJws, signStatusList, verifyJws, type Signer } from "@devicebasedauth/verify";
 import type { Env } from "../env.ts";
 import { ApiError, noRoute } from "../errors.ts";
 import { randomDigits } from "../ids.ts";
 import { apiJson } from "../respond.ts";
-import { HOUR_MS } from "../time.ts";
 
 const PREFIX = "/dev/dba";
 const CODE_TYP = "dev-code+jwt";

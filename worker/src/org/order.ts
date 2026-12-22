@@ -1,0 +1,105 @@
+// The stored order of ready tasks (PLAN §5.1, §5.3): each one's key from worker/src/analysis/score.ts,
+// and when it must be worked out again (rescore_at: 0 for now, null for never). Whatever changes a
+// key marks its task; an ask first works out those that are marked or due, then reads in order.
+import { DEFAULT_VALUE_CURVE, VALUE_CURVE_KINDS, isRecord, parseJson, type TaskState } from "@todospace/spec";
+import type { Candidate, ReadyTasks } from "../analysis/assign.ts";
+import { scoreOf, type Score, type Scored } from "../analysis/score.ts";
+import type { OrgDb } from "./db.ts";
+import { scoringPolicy } from "./policies.ts";
+
+/** Tasks counted as waiting for one, and tasks marked at once: past this the order is near enough. */
+const REACH = 1000;
+const READY = "state = 'open' AND unmet = 0";
+
+type Row = { id: string; importance: number; value_curve_json: string; est_p50_h: number | null; created_at: number };
+const COLUMNS = "id, importance, value_curve_json, est_p50_h, created_at";
+
+/**
+ * Walks of the graph join with CROSS JOIN, which SQLite takes as the order to read in: from the few
+ * tasks found so far, never from every open task.
+ *
+ * Open tasks that wait for one, directly, through others, or for the decomposed task it is a part of.
+ */
+const waitingFor = (db: OrgDb, id: string): number =>
+  db.one<{ n: number }>(
+    `WITH RECURSIVE down (id) AS (
+       SELECT ?
+       UNION SELECT e.task_id FROM down CROSS JOIN edges e ON e.after_id = down.id
+       UNION SELECT t.parent FROM down CROSS JOIN tasks t ON t.id = down.id WHERE t.parent IS NOT NULL
+       LIMIT ${String(REACH)}
+     )
+     SELECT COUNT(*) AS n FROM down CROSS JOIN tasks t ON t.id = down.id WHERE t.id <> ? AND t.state = ?`,
+    id,
+    id,
+    "open" satisfies TaskState,
+  )?.n ?? 0;
+
+const time = (v: unknown): number | undefined => (typeof v === "string" ? Date.parse(v) : undefined);
+
+function scored(db: OrgDb, r: Row): Scored {
+  const given = parseJson(r.value_curve_json);
+  const times = isRecord(given) ? given : {};
+  const curve: Scored["curve"] = { kind: VALUE_CURVE_KINDS.find((k) => k === times.kind) ?? DEFAULT_VALUE_CURVE.kind };
+  for (const name of ["due", "start_by", "from", "until"] as const) {
+    const at = time(times[name]);
+    if (at !== undefined) curve[name] = at;
+  }
+  return { importance: r.importance, curve, est_p50_h: r.est_p50_h, created_at: r.created_at, waiting: waitingFor(db, r.id) };
+}
+
+/** A task's score now. */
+export function scoreNow(db: OrgDb, id: string, now: number): Score {
+  const row = db.one<Row>(`SELECT ${COLUMNS} FROM tasks WHERE id = ?`, id);
+  if (row === undefined) throw new Error(`no task ${id} to score`);
+  return scoreOf(scored(db, row), scoringPolicy(db), now);
+}
+
+/** Mark what new tasks wait for: more is waiting for it now. */
+export function markPrerequisites(db: OrgDb, added: readonly string[]): void {
+  db.run(
+    `WITH RECURSIVE up (id) AS (
+       SELECT value FROM json_each(?)
+       UNION SELECT e.after_id FROM up CROSS JOIN edges e ON e.task_id = up.id
+       UNION SELECT t.id FROM up CROSS JOIN tasks t ON t.parent = up.id
+       LIMIT ${String(REACH + added.length)}
+     )
+     UPDATE tasks SET rescore_at = 0 WHERE id IN (SELECT id FROM up)`,
+    JSON.stringify(added),
+  );
+}
+
+/** Work out the keys that are marked or due. */
+function rescore(db: OrgDb, now: number): void {
+  const due = db.all<Row>(`SELECT ${COLUMNS} FROM tasks INDEXED BY tasks_rescore WHERE ${READY} AND rescore_at <= ?`, now);
+  if (!due.length) return;
+  const policy = scoringPolicy(db);
+  for (const r of due) {
+    const { key, until } = scoreOf(scored(db, r), policy, now);
+    db.run("UPDATE tasks SET score_key = ?, rescore_at = ? WHERE id = ?", key, until, r.id);
+  }
+}
+
+/** The ready tasks, in order, as the choice of work reads them: only as far as it needs. */
+export function readyTasks(db: OrgDb, now: number): ReadyTasks {
+  rescore(db, now);
+  return {
+    // One probe for each signature, however many tasks have it.
+    signatures: () =>
+      db
+        .all<{ needs: string }>(
+          `WITH RECURSIVE s (needs) AS (
+             SELECT (SELECT needs FROM tasks INDEXED BY tasks_order WHERE ${READY} AND needs >= '' ORDER BY needs LIMIT 1)
+             UNION ALL
+             SELECT (SELECT needs FROM tasks INDEXED BY tasks_order WHERE ${READY} AND needs > s.needs ORDER BY needs LIMIT 1) FROM s WHERE s.needs IS NOT NULL
+           )
+           SELECT needs FROM s WHERE needs IS NOT NULL`,
+        )
+        .map((r) => r.needs),
+    bestFirst: (needs) =>
+      db.each<Candidate>(
+        `SELECT id, queue, score_key, created_at, est_p50_h, not_before FROM tasks INDEXED BY tasks_order
+         WHERE ${READY} AND needs = ? ORDER BY score_key DESC, created_at, id`,
+        needs,
+      ),
+  };
+}

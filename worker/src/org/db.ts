@@ -70,6 +70,11 @@ export class OrgDb {
     this.burst.tasks += n;
   }
 
+  /** Rows one at a time, for a reader that may stop early. Write nothing until it has. */
+  each<T extends Row>(query: string, ...args: SqlStorageValue[]): Iterable<T> {
+    return this.sql.exec<T>(query, ...args);
+  }
+
   all<T extends Row>(query: string, ...args: SqlStorageValue[]): T[] {
     return this.sql.exec<T>(query, ...args).toArray();
   }

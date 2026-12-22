@@ -1,6 +1,6 @@
 // What ask_for_work gives a worker (PLAN §3.1, §5.5, §5.7), as a pure function checked against
-// spec/vectors/assign.json. Until the scoring policy (PLAN §5.3) exists, the best task is the most
-// important, then the one waiting longest.
+// spec/vectors/assign.json. The tasks come in the order of their
+// scores (worker/src/analysis/score.ts), and only as many are read as it takes to choose.
 import { ASK_LIMITS, capabilitiesOf, type TryAgainReason } from "@todospace/spec";
 import { allowsQueue } from "./queues.ts";
 
@@ -8,13 +8,20 @@ import { allowsQueue } from "./queues.ts";
 export type Candidate = {
   id: string;
   queue: string;
-  /** Its capability signature. */
-  needs: string;
-  importance: number;
+  /** Its place in the order: higher goes first. */
+  score_key: number;
   created_at: number;
   est_p50_h: number | null;
   not_before: number | null;
 };
+
+/** The open tasks with every prerequisite met. */
+export interface ReadyTasks {
+  /** Each capability signature some of them have, once. */
+  signatures: () => readonly string[];
+  /** Those with one signature, the best first. */
+  bestFirst: (needs: string) => Iterable<Candidate>;
+}
 
 /** A lease the worker already holds. */
 export interface Held {
@@ -38,12 +45,12 @@ export interface Ask {
 
 export type Choice =
   | { kind: "resume"; lease: string }
-  | { kind: "lease"; task: string; why: string }
+  | { kind: "lease"; task: string }
   | { kind: "wait"; reason: TryAgainReason; retry_after_s: number };
 
-const byBest = (a: Candidate, b: Candidate) => b.importance - a.importance || a.created_at - b.created_at || (a.id < b.id ? -1 : 1);
+const byBest = (a: Candidate, b: Candidate) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1);
 
-export function chooseWork(ask: Ask, held: readonly Held[], candidates: readonly Candidate[]): Choice {
+export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks): Choice {
   if (ask.available_until !== undefined && ask.available_until <= ask.now) return { kind: "wait", reason: "outside_availability", retry_after_s: ASK_LIMITS.retry_after_s };
   // At the limit, the worker gets back what it holds, longest held first, instead of anything new.
   if (held.length > 0 && held.length >= ask.limit) {
@@ -52,18 +59,26 @@ export function chooseWork(ask: Ask, held: readonly Held[], candidates: readonly
   }
 
   const offered = new Set(ask.offered.map((n) => n.trim().toLowerCase()));
-  const inQueues = candidates.filter((c) => allowsQueue(ask.queues ?? null, c.queue));
-  const fits = inQueues.filter((c) => ask.max_effort_h === undefined || c.est_p50_h === null || c.est_p50_h <= ask.max_effort_h);
-  const able = fits.filter((c) => capabilitiesOf(c.needs).every((n) => offered.has(n)));
-  const isReady = (c: Candidate) => c.not_before === null || c.not_before <= ask.now;
+  const able = (needs: string) => capabilitiesOf(needs).every((n) => offered.has(n));
+  const fits = (c: Candidate) => allowsQueue(ask.queues ?? null, c.queue) && (ask.max_effort_h === undefined || c.est_p50_h === null || c.est_p50_h <= ask.max_effort_h);
+  /** The best with a signature that is ready, and when the first of the others read on the way will be. */
+  const look = (needs: string) => {
+    let soonest = Infinity;
+    for (const c of tasks.bestFirst(needs)) {
+      if (!fits(c)) continue;
+      if (c.not_before === null || c.not_before <= ask.now) return { ready: [c], soonest };
+      soonest = Math.min(soonest, c.not_before);
+    }
+    return { ready: [], soonest };
+  };
 
-  const best = able.filter(isReady).sort(byBest)[0];
-  if (best !== undefined) {
-    return { kind: "lease", task: best.id, why: `the most important ready task you can do (importance ${String(best.importance)}), waiting longest among equals` };
-  }
+  const signatures = tasks.signatures();
+  const looks = signatures.filter(able).map(look);
+  const best = looks.flatMap((l) => l.ready).sort(byBest)[0];
+  if (best !== undefined) return { kind: "lease", task: best.id };
   // Ask again when the next task this worker could do becomes ready, if that is sooner than the default.
-  const soonest = Math.min(...able.map((c) => c.not_before ?? Infinity));
+  const soonest = Math.min(...looks.map((l) => l.soonest));
   const retry_after_s = Math.max(1, Math.min(ASK_LIMITS.retry_after_s, Math.ceil((soonest - ask.now) / 1000)));
-  const reason: TryAgainReason = fits.some(isReady) ? "no_matching_capability" : "no_ready_work";
+  const reason: TryAgainReason = signatures.some((s) => !able(s) && look(s).ready.length > 0) ? "no_matching_capability" : "no_ready_work";
   return { kind: "wait", reason, retry_after_s };
 }

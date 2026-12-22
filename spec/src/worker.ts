@@ -4,6 +4,7 @@
 import { isLeaseLost, isPassing, type TodospaceClient } from "./client.ts";
 import type { InputOf, OperationName, ReplyOf } from "./operations.ts";
 import { ASK_LIMITS, type FailureClass, type TryAgainReason } from "./tasks.ts";
+import { HOUR_MS } from "./time.ts";
 
 type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
 /** A task as ask_for_work gives it. */
@@ -52,7 +53,6 @@ export interface WorkerOptions {
 /** Why a task comes back from a worker told to stop. */
 export const WORKER_STOPPED = "the worker was stopped";
 
-const HOUR_MS = 3_600_000;
 /** The longest texts report_done and release take; their schemas count characters. */
 const LONGEST = { detail: 20_000, reason: 2000 } as const;
 const cut = (text: string, max: number): string => [...text].slice(0, max).join("");

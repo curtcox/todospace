@@ -290,9 +290,11 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 
 ## Phase 4. Analysis
 
-- [ ] Scoring policy with stored explanations and dry run ^scoring who:claude needs:ts,tests after:indexes
-  PLAN §5.3. With the stored score, ask_for_work's probe of ready tasks by capability signature (PLAN §5.1), in place of reading every ready task.
-  Measured by `pnpm run load` before this: an ask takes 74 to 111 ms (p50, 16 workers at once) with 100 ready tasks and 273 to 284 ms with 10,000. It should stop growing.
+- [x] Order ready tasks by a stored score that uses value curves, estimates and what waits for them ^order who:claude needs:ts,tests after:indexes,load-tests done:2026-12-22
+  PLAN §5.1 and §5.3. Split from ^scoring, because an ask read every ready task.
+  Done: worker/src/analysis/score.ts gives a key and when it must be worked out again (vectors in spec/vectors/score.json); worker/src/org/order.ts stores it, marks tasks when more work comes to wait for them, and works out those marked or due at the next ask. ask_for_work then reads the best of each capability signature from an index. Until now value curves and estimates were accepted and changed nothing, and importance always beat age; now 14 days of waiting are worth a step of importance, and half the work is worth one too. Aging multiplies where PLAN §5.3 added, so that time alone never changes the order. `pnpm run load` with 10,000 ready tasks: 73 claims a second, as with 100, up from 35. Its first run fell to 2: SQLite counted what waits for a task by reading every open one. query-plans.test.ts now refuses the automatic index that shows this, and a test counts the rows an ask reads. The first ask after many tasks are reported scores them all, once.
+- [ ] Set the scoring policy, with a dry run, and explain any task's score ^scoring who:claude needs:ts,tests after:order
+  PLAN §5.3. The policies table is read already (scoringPolicy), but no operation writes one or shows it: set_policy with a dry run of the top 20 (a change must mark every ready task to be scored again), and explain_task. Also affinity, exclusions, and the capability scarcity adjustment.
 - [ ] search_tasks over title, body and notes with FTS5, and list filters by due, tag and reporter, each with its index ^search who:claude needs:ts after:indexes
   PLAN §5.1 and §9. Also first-pass duplicate detection (PLAN §5.9). worker/test/org/query-plans.test.ts checks the new queries.
 - [ ] Capabilities: granted, declared and demonstrated, with a vocabulary and aliases ^capabilities who:claude needs:ts after:ask

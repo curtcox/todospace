@@ -1,11 +1,10 @@
 // Browser sessions (PLAN §7): a random token in a cookie, which only the browser holds; D1 keeps
 // its hash. The only SQL on the sessions table (eslint: todospace/table-owner).
-import { GRANTABLE_SCOPES, SESSION_HEADER } from "@todospace/spec";
+import { DAY_MS, GRANTABLE_SCOPES, SESSION_HEADER } from "@todospace/spec";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
 import { randomDigits } from "../ids.ts";
-import { DAY_MS } from "../time.ts";
 import { clearCookie, readCookie, setCookie } from "./cookies.ts";
 import { dbaAccount, dbaMember, everywhere, type Principal } from "./principal.ts";
 

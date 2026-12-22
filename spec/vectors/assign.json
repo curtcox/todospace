@@ -1,5 +1,5 @@
 {
-  "about": "What ask_for_work gives a worker (PLAN §3.1, §5.5, §5.7). A candidate is an open task with every prerequisite met; it is ready once not_before (ms) has passed. A worker past its available_until is told outside_availability. A worker holding as many leases as its limit gets back the one held longest that is reachable (in a queue its credential allows), and is told wip_limit_reached when none is. Otherwise it gets the best ready task in its queues whose needs it offers (case-insensitively) and whose p50 estimate, if any, fits max_effort_h: the most important, then the oldest, then the lowest id. With none, it is told no_matching_capability if a ready task it could fit is held back only by capabilities, else no_ready_work, and to retry when the next task it could do becomes ready, at least 1 s and at most retry_after_s (30) away.",
+  "about": "What ask_for_work gives a worker (PLAN §3.1, §5.5, §5.7). A candidate is an open task with every prerequisite met; it is ready once not_before (ms) has passed. A worker past its available_until is told outside_availability. A worker holding as many leases as its limit gets back the one held longest that is reachable (in a queue its credential allows), and is told wip_limit_reached when none is. Otherwise it gets the best ready task in its queues whose needs it offers (case-insensitively) and whose p50 estimate, if any, fits max_effort_h: the highest score_key (score.json), then the oldest, then the lowest id. With none, it is told no_matching_capability if a ready task it could fit is held back only by capabilities, else no_ready_work, and to retry when the next task it could do becomes ready, at least 1 s and at most retry_after_s (30) away.",
   "cases": [
     {
       "name": "nothing at all",
@@ -9,13 +9,13 @@
       "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
     },
     {
-      "name": "the most important, then the oldest",
+      "name": "the highest score, then the oldest",
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [],
       "candidates": [
-        { "id": "tsk_a", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": null },
-        { "id": "tsk_b", "queue": "default", "needs": "", "importance": 4, "created_at": 30, "est_p50_h": null, "not_before": null },
-        { "id": "tsk_c", "queue": "default", "needs": "", "importance": 4, "created_at": 20, "est_p50_h": null, "not_before": null }
+        { "id": "tsk_a", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_b", "queue": "default", "needs": "", "score_key": 4, "created_at": 30, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_c", "queue": "default", "needs": "", "score_key": 4, "created_at": 20, "est_p50_h": null, "not_before": null }
       ],
       "choice": { "kind": "lease", "task": "tsk_c" }
     },
@@ -24,8 +24,8 @@
       "ask": { "now": 1000000, "offered": ["TS"], "limit": 1 },
       "held": [],
       "candidates": [
-        { "id": "tsk_a", "queue": "default", "needs": "gpu,ts", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
-        { "id": "tsk_b", "queue": "default", "needs": "ts", "importance": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
+        { "id": "tsk_a", "queue": "default", "needs": "gpu,ts", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_b", "queue": "default", "needs": "ts", "score_key": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
       ],
       "choice": { "kind": "lease", "task": "tsk_b" }
     },
@@ -33,7 +33,7 @@
       "name": "ready work held back only by capabilities",
       "ask": { "now": 1000000, "offered": ["ts"], "limit": 1 },
       "held": [],
-      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": null }],
       "choice": { "kind": "wait", "reason": "no_matching_capability", "retry_after_s": 30 }
     },
     {
@@ -41,8 +41,8 @@
       "ask": { "now": 1000000, "offered": [], "queues": ["docs"], "limit": 1 },
       "held": [],
       "candidates": [
-        { "id": "tsk_a", "queue": "build", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
-        { "id": "tsk_b", "queue": "docs", "needs": "", "importance": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
+        { "id": "tsk_a", "queue": "build", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_b", "queue": "docs", "needs": "", "score_key": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
       ],
       "choice": { "kind": "lease", "task": "tsk_b" }
     },
@@ -51,8 +51,8 @@
       "ask": { "now": 1000000, "offered": [], "max_effort_h": 2, "limit": 1 },
       "held": [],
       "candidates": [
-        { "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": 3, "not_before": null },
-        { "id": "tsk_b", "queue": "default", "needs": "", "importance": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
+        { "id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": 3, "not_before": null },
+        { "id": "tsk_b", "queue": "default", "needs": "", "score_key": 1, "created_at": 20, "est_p50_h": null, "not_before": null }
       ],
       "choice": { "kind": "lease", "task": "tsk_b" }
     },
@@ -60,7 +60,7 @@
       "name": "nothing that fits is no ready work",
       "ask": { "now": 1000000, "offered": [], "max_effort_h": 2, "limit": 1 },
       "held": [],
-      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": 3, "not_before": null }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": 3, "not_before": null }],
       "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
     },
     {
@@ -68,8 +68,8 @@
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [],
       "candidates": [
-        { "id": "tsk_a", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1012500 },
-        { "id": "tsk_b", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1020000 }
+        { "id": "tsk_a", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": 1012500 },
+        { "id": "tsk_b", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": 1020000 }
       ],
       "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 13 }
     },
@@ -77,14 +77,14 @@
       "name": "a later task this worker can't do sets no retry time",
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [],
-      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1005000 }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": 1005000 }],
       "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
     },
     {
       "name": "a task ready at now itself is ready",
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [],
-      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 3, "created_at": 10, "est_p50_h": null, "not_before": 1000000 }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": 1000000 }],
       "choice": { "kind": "lease", "task": "tsk_a" }
     },
     {
@@ -94,7 +94,7 @@
         { "lease": "ls_b", "issued_at": 50, "reachable": true },
         { "lease": "ls_a", "issued_at": 40, "reachable": true }
       ],
-      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
       "choice": { "kind": "resume", "lease": "ls_a" }
     },
     {
@@ -111,7 +111,7 @@
       "name": "at the limit, with none it can reach",
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [{ "lease": "ls_a", "issued_at": 40, "reachable": false }],
-      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
       "choice": { "kind": "wait", "reason": "wip_limit_reached", "retry_after_s": 30 }
     },
     {
@@ -119,8 +119,8 @@
       "ask": { "now": 1000000, "offered": [], "queues": ["docs-*"], "limit": 1 },
       "held": [],
       "candidates": [
-        { "id": "tsk_a", "queue": "docs", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
-        { "id": "tsk_b", "queue": "docs-api", "needs": "", "importance": 3, "created_at": 20, "est_p50_h": null, "not_before": null }
+        { "id": "tsk_a", "queue": "docs", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null },
+        { "id": "tsk_b", "queue": "docs-api", "needs": "", "score_key": 3, "created_at": 20, "est_p50_h": null, "not_before": null }
       ],
       "choice": { "kind": "lease", "task": "tsk_b" }
     },
@@ -128,7 +128,7 @@
       "name": "under the limit, something new",
       "ask": { "now": 1000000, "offered": [], "limit": 2 },
       "held": [{ "lease": "ls_a", "issued_at": 40, "reachable": true }],
-      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "importance": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
       "choice": { "kind": "lease", "task": "tsk_a" }
     },
     {

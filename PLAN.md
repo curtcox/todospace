@@ -344,9 +344,8 @@ cronly is used where its visibility is the point.
 
 All indexes are in the organization DO's SQLite, maintained in the same transaction as the write:
 
-- `ready_by_capability`: ready tasks keyed by **capability signature** (sorted `needs`) and
-  score, so `ask_for_work` is a few index probes over the signatures the worker covers, not a
-  scan.
+- `tasks_order`: ready tasks keyed by **capability signature** (sorted `needs`) and score, so
+  `ask_for_work` is a few index probes over the signatures the worker covers, not a scan.
 - `by_state`, `by_queue`, `by_parent`, `by_worker` (leases), `by_due`, `by_tag`,
   `by_reporter`, `by_external_ref`.
 - **FTS5** over title, body and notes, for search and first-pass duplicate detection.
@@ -369,19 +368,23 @@ All indexes are in the organization DO's SQLite, maintained in the same transact
 
 ### 5.3 Ordering
 
-The score of a ready task is a WSJF-style ratio with explicit terms, stored with its breakdown so
-that `why` and `explain_task` can show it:
+The score of a ready task is a WSJF-style ratio with explicit terms, which `why` and `explain_task`
+show:
 
 ```
-score = (cost_of_delay(now) × (1 + β · downstream_weight) + aging) / expected_duration
-        × capability_scarcity_adjustment
+score = cost_of_delay(now) × (1 + per_waiting · waiting) / expected_duration × 2^(days waited / aging_days)
 ```
 
-- `cost_of_delay` comes from importance and the value curve (§2.3).
-- `downstream_weight` favours tasks that unblock others.
-- `aging` keeps low-priority work from starving.
-- The scarcity adjustment gives a worker with rare capabilities the tasks only they can do,
-  before common ones.
+- `cost_of_delay` comes from importance (each step doubles it) and the value curve (§2.3). It
+  changes in steps, at known times: a deadline counts for more 7, 3 and 1 days before the last
+  moment to start.
+- `waiting` is how many open tasks wait for this one, directly or not.
+- Aging keeps low-priority work from starving. It multiplies, so passing time never swaps two
+  tasks: the logarithm of the score, less the creation time, is a key that is stored, indexed, and
+  worked out again only at those times or when more work comes to wait. The rules are
+  `worker/src/analysis/score.ts`, checked against `spec/vectors/score.json`.
+- Later: an adjustment that gives a worker with rare capabilities the tasks only they can do
+  before common ones, and the effort that waits instead of the count.
 - The weights are an organization **scoring policy** (data, versioned, with dry-run: "what would the
   top 20 be under this policy?").
 - Assignment picks, among tasks the worker can do, the best score, subject to WIP (§5.7),

@@ -1,7 +1,7 @@
 // The MCP server (PLAN §8.3), generated from the operation list: each operation is a tool, a few
 // reads are resources too, and every call goes through the operation runner like REST's. It keeps
 // nothing between requests, for either generation of the protocol.
-import {
+import { HOUR_MS,
   DISCOVERY_PATHS, MCP_HTTP_METHOD, MCP_INSTRUCTIONS, MCP_METHODS, IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, MCP_VERSIONS, JSON_MEDIA_TYPE,
   acceptsIdempotencyKey, isHandshakeVersion, isRecord, isReservedParam, metaOf, resourceAt, rolesGive, rpcMessage, summaryUri, toolOf, undoOf, waitAsked,
   type McpPrompt, type McpTool, type Operation, type OrganizationView, type RpcMessage, type Scope,
@@ -16,7 +16,6 @@ import { changesIn } from "../ops/org.ts";
 import type { ErasedHandler } from "../ops/types.ts";
 import { apiJson } from "../respond.ts";
 import { runOperation } from "../run.ts";
-import { HOUR_MS } from "../time.ts";
 import { listen } from "./listen.ts";
 import { RpcError, SERVER_INFO, allowsOrigin, generationOf, refuse, resultMessage, type Exchange } from "./protocol.ts";
 import { pause, streamed, takesStream, type Stream } from "./stream.ts";

@@ -69,6 +69,14 @@ export type LeaseRefusal = (typeof LEASE_REFUSALS)[number];
 export const WIP_POLICY_DEFAULTS = { per_worker: 1, per_worker_max: 4 } as const;
 export type WipPolicy = { -readonly [K in keyof typeof WIP_POLICY_DEFAULTS]: number };
 
+/**
+ * How an organization's scoring policy orders ready tasks (PLAN §5.3): a score doubles for every
+ * aging_days waited, grows by per_waiting for each task waiting for it, and is over the estimate,
+ * or default_p50_h without one.
+ */
+export const SCORING_POLICY_DEFAULTS = { aging_days: 14, per_waiting: 0.25, default_p50_h: 2 } as const;
+export type ScoringPolicy = { -readonly [K in keyof typeof SCORING_POLICY_DEFAULTS]: number };
+
 /** What ask_for_work answers (PLAN §3.1): a closed set, so "nothing to do" is an answer, not an error. */
 export const ASK_OUTCOMES = ["task", "try_again_later"] as const;
 export type AskOutcome = (typeof ASK_OUTCOMES)[number];

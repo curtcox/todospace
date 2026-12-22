@@ -145,6 +145,16 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- The credential each event's call was made with (PLAN §11); null for the system, and before this.
   ALTER TABLE events ADD COLUMN credential TEXT;
   `,
+  `
+  -- The order of ready tasks (worker/src/org/order.ts). rescore_at says when score_key must be
+  -- worked out: at once for a new task, and for every task there was. The index it replaces had
+  -- the same rows, in no useful order.
+  ALTER TABLE tasks ADD COLUMN score_key REAL NOT NULL DEFAULT 0;
+  ALTER TABLE tasks ADD COLUMN rescore_at INTEGER DEFAULT 0;
+  CREATE INDEX tasks_order ON tasks (needs, score_key DESC, created_at, id) WHERE state = 'open' AND unmet = 0;
+  CREATE INDEX tasks_rescore ON tasks (rescore_at) WHERE state = 'open' AND unmet = 0;
+  DROP INDEX tasks_ready;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

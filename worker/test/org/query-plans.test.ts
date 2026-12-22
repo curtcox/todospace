@@ -1,6 +1,6 @@
 // Every query the organization's operations run, checked with EXPLAIN QUERY PLAN (PLAN §5.1): none
 // may scan a whole table, unless it is listed below with why it must read every row, nor sort all
-// its matches to return a page. Scanning tasks_ready is allowed: it holds only the ready tasks. A workload
+// its matches to return a page. A workload
 // that calls each operation, with each filter, records the queries; a new query that scans fails
 // here, so an index is added with the query that needs it.
 import { runInDurableObject } from "cloudflare:test";
@@ -25,6 +25,10 @@ class RecordingDb extends OrgDb {
   override all<T extends Record<string, SqlStorageValue>>(query: string, ...args: SqlStorageValue[]): T[] {
     this.seen.set(query, args);
     return super.all<T>(query, ...args);
+  }
+  override each<T extends Record<string, SqlStorageValue>>(query: string, ...args: SqlStorageValue[]): Iterable<T> {
+    this.seen.set(query, args);
+    return super.each<T>(query, ...args);
   }
   override run(query: string, ...args: SqlStorageValue[]): void {
     this.seen.set(query, args);
@@ -89,8 +93,10 @@ describe("query plans", () => {
         if (Object.keys(WHOLE_TABLE).some((q) => flat(query).includes(q))) continue;
         const plan = state.storage.sql.exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`, ...args).toArray();
         for (const { detail } of plan) {
-          // SCAN reads a whole table or index; SEARCH uses one. A partial index holds only its own rows.
-          if (/^SCAN /.test(detail) && !/USING (COVERING )?INDEX tasks_ready\b/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
+          // SCAN reads a whole table or index; SEARCH uses one. A recursive query scans what it has found so far.
+          if (/^SCAN /.test(detail) && !/^SCAN (s|up|down|json_each|CONSTANT ROW)\b/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
+          // An index made for one query: it reads all of something to find a few.
+          if (/AUTOMATIC/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
           // Sorting every match to return one page: the order should come from an index.
           if (/TEMP B-TREE FOR ORDER BY/.test(detail) && /\bLIMIT\b/i.test(query)) scans.push(`${detail}\n    in ${flat(query)}`);
         }

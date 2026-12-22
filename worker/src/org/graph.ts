@@ -7,6 +7,7 @@ import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/re
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { newId } from "../ids.ts";
+import { markPrerequisites } from "./order.ts";
 
 /** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
 export interface NewTask {
@@ -137,7 +138,9 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[])
     );
     db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}) });
   }
-  return rows.map((r) => r.id);
+  const ids = rows.map((r) => r.id);
+  if (rows.some((r) => r.task.parent !== undefined) || declared.length) markPrerequisites(db, ids);
+  return ids;
 }
 
 /**

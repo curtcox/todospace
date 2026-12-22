@@ -2,8 +2,7 @@
 // object holds a call until something happens there; then each resource is read again, as the
 // caller, and announced if it differs. So a change is noticed whatever caused it, and someone
 // removed from the organization, or whose credential was revoked, hears nothing more.
-import { MCP_META, ORGANIZATION_FIELD, isRecord, resourceAt, type RpcId } from "@todospace/spec";
-import { HOUR_MS } from "../time.ts";
+import { HOUR_MS, MCP_META, ORGANIZATION_FIELD, isRecord, resourceAt, type RpcId } from "@todospace/spec";
 import { RpcError, resultMessage, type Exchange } from "./protocol.ts";
 import { pause, type Stream } from "./stream.ts";
 

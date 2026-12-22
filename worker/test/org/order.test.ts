@@ -1,0 +1,96 @@
+// The stored order of ready tasks: what an ask reads is what working out every score afresh gives.
+import { describe, expect, it } from "vitest";
+import type { NewTaskInput } from "@todospace/spec";
+import { OrgDb } from "../../src/org/db.ts";
+import { readyTasks, scoreNow } from "../../src/org/order.ts";
+import { askForWork } from "../../src/org/work.ts";
+import { inOrg, newOrg, reply, run } from "./harness.ts";
+
+const DAY_MS = 24 * 3_600_000;
+const iso = (at: number) => new Date(at).toISOString();
+const report = async (org: string, tasks: NewTaskInput[]) => (await reply(org, "ana", "report_needed", { tasks })).created.map((c) => c.id);
+
+/** Each signature's tasks as an ask would read them, and by their scores worked out now. */
+const orders = (db: OrgDb, now: number) => {
+  const ready = readyTasks(db, now);
+  return ready.signatures().map((needs) => {
+    const stored = [...ready.bestFirst(needs)];
+    const fresh = stored.map((c) => ({ ...c, score_key: scoreNow(db, c.id, now).key })).sort((a, b) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1));
+    return { needs, stored, fresh };
+  });
+};
+
+describe("the stored order", () => {
+  it("is that of the scores, as deadlines near, work comes to wait, and time passes", async () => {
+    const org = newOrg();
+    const now = Date.now();
+    const ids = await report(
+      org,
+      Array.from({ length: 40 }, (_, i): NewTaskInput => ({
+        title: `T${String(i)}`,
+        importance: 1 + (i % 5),
+        needs: i % 3 === 0 ? ["ts"] : i % 7 === 0 ? ["gpu", "ts"] : [],
+        ...(i % 4 === 0 ? { est: { p50: 1 + (i % 9) } } : {}),
+        ...(i % 5 === 1 ? { value_curve: { kind: "deadline" as const, due: iso(now + i * DAY_MS) } } : {}),
+        ...(i % 11 === 2 ? { value_curve: { kind: "window" as const, from: iso(now + i * DAY_MS), until: iso(now + 2 * i * DAY_MS) } } : {}),
+      })),
+    );
+    const check = (at: number) =>
+      inOrg(org, (db) => {
+        const all = orders(db, at);
+        expect(all.map((o) => o.needs)).toEqual(["", "gpu,ts", "ts"]);
+        for (const { stored, fresh } of all) expect(stored, iso(at)).toEqual(fresh);
+      });
+    await check(now);
+    await report(org, [{ key: "x", title: "X", after: [ids[1]!, ids[3]!] }, { key: "y", title: "Y", after: ["x"] }, { title: "Z", after: ["y", ids[7]!] }]);
+    for (let day = 0; day <= 80; day += 4) await check(now + day * DAY_MS);
+  });
+
+  it("counts what waits through others, and for the whole a part belongs to", async () => {
+    const org = newOrg();
+    const [whole = ""] = await report(org, [{ title: "Whole" }]);
+    const asked = await reply(org, "bot", "ask_for_work", {});
+    if (asked.outcome !== "task") throw new Error("no task");
+    await report(org, [{ key: "b", title: "B", after: [whole] }, { title: "C", after: ["b"] }]);
+    await reply(org, "bot", "report_done", { lease: asked.lease.id, fence: asked.lease.fence, outcome: "decomposed", parts: [{ title: "First" }, { title: "Second" }] });
+    const next = await reply(org, "bot", "ask_for_work", {});
+    expect(next).toMatchObject({ task: { title: "First", why: "first of the ready tasks you can do: importance 3, 2 waiting for it, no estimate" } });
+  });
+
+  it("costs an ask no more rows however many tasks are ready", async () => {
+    const read = async (ready: number) => {
+      const org = newOrg();
+      const work = Array.from({ length: ready }, (_, i): NewTaskInput => ({ title: "T", needs: i % 2 ? ["ts"] : [] }));
+      for (let i = 0; i < ready; i += 100) await report(org, work.slice(i, i + 100));
+      return inOrg(org, (_db, call, state) => {
+        const cursors: { rowsRead: number }[] = [];
+        const counting = new OrgDb({
+          exec: (query: string, ...args: SqlStorageValue[]) => {
+            const cursor = state.storage.sql.exec(query, ...args);
+            cursors.push(cursor);
+            return cursor;
+          },
+        } as unknown as SqlStorage);
+        const ask = (actor: string) => {
+          cursors.length = 0;
+          expect(askForWork(counting, { ...call, actor }, { organization: org, status: { capabilities: ["ts"] } }).outcome).toBe("task");
+          return cursors.reduce((n, c) => n + c.rowsRead, 0);
+        };
+        return { first: ask("a"), next: ask("b") };
+      });
+    };
+    const [few, many] = [await read(100), await read(1000)];
+    expect(many.next).toBeLessThanOrEqual(few.next + 5);
+    expect(many.next).toBeLessThan(60);
+    // The first ask scores each new task, once.
+    expect(many.first).toBeLessThan(1000 * 10);
+  });
+
+  it("is what ask_for_work follows", async () => {
+    const org = newOrg();
+    await report(org, [{ title: "Big", est: { p50: 8 } }, { title: "Small", est: { p50: 1 } }, { title: "Due", est: { p50: 8 }, value_curve: { kind: "deadline", due: iso(Date.now() + DAY_MS) } }, { title: "Now", est: { p50: 8 }, value_curve: { kind: "expedite" } }]);
+    const got = [];
+    for (let i = 0; i < 4; i++) got.push(await run(org, `bot${String(i)}`, "ask_for_work", {}));
+    expect(got.map((r) => (r.ok ? (JSON.parse(r.json) as { task: { title: string } }).task.title : r.error.code))).toEqual(["Now", "Small", "Due", "Big"]);
+  });
+});

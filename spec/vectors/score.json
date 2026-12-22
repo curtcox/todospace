@@ -1,0 +1,126 @@
+{
+  "about": "How ready tasks are ordered (PLAN §5.3). A task costs 2^(importance-1) x its urgency x (1 + per_waiting x the open tasks waiting for it), over the hours it takes (est_p50_h, or default_p50_h; at least 0.25), and that doubles for every aging_days waited. Urgency is 1, but: expedite 16; decay 4 from start_by (or creation); deadline 2, 4 and 8 from 7, 3 and 1 days before the last moment to start (due less the hours it takes) until due; window 1/16 before from and after until, and like a deadline between them. order is the ids, first to last; until is when a task's place must be worked out again, or null for never. Times are ms.",
+  "defaults": { "aging_days": 14, "per_waiting": 0.25, "default_p50_h": 2 },
+  "now": 8640000000,
+  "cases": [
+    {
+      "name": "more important first",
+      "tasks": [
+        {"id": "a", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 4, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0}
+      ],
+      "order": ["b", "a"],
+      "until": {}
+    },
+    {
+      "name": "the oldest among equals",
+      "tasks": [
+        {"id": "a", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8639999999, "waiting": 0}
+      ],
+      "order": ["b", "a"],
+      "until": {}
+    },
+    {
+      "name": "less work first",
+      "tasks": [
+        {"id": "a", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": 8, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": 1, "created_at": 8640000000, "waiting": 0},
+        {"id": "c", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0}
+      ],
+      "order": ["b", "c", "a"],
+      "until": {}
+    },
+    {
+      "name": "one more step of importance is worth twice the work",
+      "tasks": [
+        {"id": "a", "importance": 4, "curve": {"kind": "standard"}, "est_p50_h": 3, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": 2, "created_at": 8640000000, "waiting": 0},
+        {"id": "c", "importance": 4, "curve": {"kind": "standard"}, "est_p50_h": 5, "created_at": 8640000000, "waiting": 0}
+      ],
+      "order": ["a", "b", "c"],
+      "until": {}
+    },
+    {
+      "name": "waiting 14 days is worth a step of importance",
+      "tasks": [
+        {"id": "a", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 7344000000, "waiting": 0},
+        {"id": "b", "importance": 4, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "c", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 7516800000, "waiting": 0}
+      ],
+      "order": ["a", "b", "c"],
+      "until": {}
+    },
+    {
+      "name": "work that others wait for",
+      "tasks": [
+        {"id": "a", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 5},
+        {"id": "b", "importance": 4, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "c", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8639999999, "waiting": 4}
+      ],
+      "order": ["a", "c", "b"],
+      "until": {}
+    },
+    {
+      "name": "a deadline counts for more as the last moment to start nears",
+      "tasks": [
+        {"id": "far", "importance": 3, "curve": {"kind": "deadline", "due": 10368000000}, "est_p50_h": 2, "created_at": 8640000000, "waiting": 0},
+        {"id": "week", "importance": 3, "curve": {"kind": "deadline", "due": 9158400000}, "est_p50_h": 2, "created_at": 8640000000, "waiting": 0},
+        {"id": "days", "importance": 3, "curve": {"kind": "deadline", "due": 8812800000}, "est_p50_h": 2, "created_at": 8640000000, "waiting": 0},
+        {"id": "today", "importance": 3, "curve": {"kind": "deadline", "due": 8726400000}, "est_p50_h": 2, "created_at": 8640000000, "waiting": 0}
+      ],
+      "order": ["today", "days", "week", "far"],
+      "until": {"far": 9756000000, "week": 8892000000, "days": 8719200000, "today": 8726400000}
+    },
+    {
+      "name": "a deadline that has passed is not one",
+      "tasks": [
+        {"id": "a", "importance": 3, "curve": {"kind": "deadline", "due": 8640000000}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8639999999, "waiting": 0}
+      ],
+      "order": ["b", "a"],
+      "until": {"a": null}
+    },
+    {
+      "name": "a deadline without a time is not one",
+      "tasks": [
+        {"id": "a", "importance": 3, "curve": {"kind": "deadline"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 3, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8639999999, "waiting": 0}
+      ],
+      "order": ["b", "a"],
+      "until": {"a": null}
+    },
+    {
+      "name": "expedite is worth four steps",
+      "tasks": [
+        {"id": "a", "importance": 1, "curve": {"kind": "expedite"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 4, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "c", "importance": 5, "curve": {"kind": "standard"}, "est_p50_h": 1, "created_at": 8640000000, "waiting": 0}
+      ],
+      "order": ["c", "a", "b"],
+      "until": {"a": null}
+    },
+    {
+      "name": "losing value from start_by",
+      "tasks": [
+        {"id": "before", "importance": 3, "curve": {"kind": "decay", "start_by": 8640000001}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "after", "importance": 3, "curve": {"kind": "decay", "start_by": 8640000000}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "always", "importance": 3, "curve": {"kind": "decay"}, "est_p50_h": null, "created_at": 8639999999, "waiting": 0},
+        {"id": "b", "importance": 4, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0}
+      ],
+      "order": ["always", "after", "b", "before"],
+      "until": {"before": 8640000001, "after": null}
+    },
+    {
+      "name": "a window that is not open, or is over, comes last",
+      "tasks": [
+        {"id": "early", "importance": 5, "curve": {"kind": "window", "from": 8640000005, "until": 9417600000}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "over", "importance": 5, "curve": {"kind": "window", "until": 8640000000}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0},
+        {"id": "open", "importance": 1, "curve": {"kind": "window", "from": 8640000000, "until": 8726400000}, "est_p50_h": 2, "created_at": 8640000000, "waiting": 0},
+        {"id": "b", "importance": 2, "curve": {"kind": "standard"}, "est_p50_h": null, "created_at": 8640000000, "waiting": 0}
+      ],
+      "order": ["open", "b", "early", "over"],
+      "until": {"early": 8640000005, "over": null, "open": 8726400000}
+    }
+  ]
+}
