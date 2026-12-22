@@ -204,6 +204,15 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
   server.ts asks for the caller's organizations in three places and finds a resource's operation in two; directory.ts keeps addMember for tests alone; dba-local.ts has accountOf beside accountFor; an hour is written five ways.
   Done: organizationsOf and readerOf in worker/src/mcp/server.ts; HOUR_MS and DAY_MS in worker/src/time.ts; one account helper in the stand-in; addMember is gone, and tests join by invitation (worker/test/members.ts). Behaviour is unchanged. knip --production lists what only tests use: what it still names is exported so that a test can check it, not written for one.
 
+From a fourth review on 2026-12-22, after ^order:
+
+- [/] Finished work is not lost, nor done again, when its report cannot be delivered ^report-delivery who:claude needs:ts,tests after:sdk-ts,client-retry
+  worker() tries report_done for a second or so and then drops it: after a longer outage (a deployment), the next ask resumes the lease and the work is all done again. A report that is refused (a part's title too long) does the same, over and over until the lease lapses.
+- [ ] A value curve says what its kind needs, and nothing its kind ignores ^curve-values who:claude needs:ts,tests after:order,real-values
+  A deadline without due, or with until, is accepted and then ordered as if it had no deadline.
+- [ ] Leftovers: comments that say what is not so, and a page that mixes two filters ^leftovers who:claude needs:ts,docs after:mcp
+  checkGraph says it runs nightly, and only tests run it; worker/src/mcp/server.ts has a comment on nothing and declarations out of order; More on the Manage page adds tasks by the filter as it is now to those listed by the filter as it was.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
@@ -298,7 +307,7 @@ From a third review on 2026-12-22, after ^mcp and ^dba:
 - [ ] search_tasks over title, body and notes with FTS5, and list filters by due, tag and reporter, each with its index ^search who:claude needs:ts after:indexes
   PLAN §5.1 and §9. Also first-pass duplicate detection (PLAN §5.9). worker/test/org/query-plans.test.ts checks the new queries.
 - [ ] Capabilities: granted, declared and demonstrated, with a vocabulary and aliases ^capabilities who:claude needs:ts after:ask
-  PLAN §5.5.
+  PLAN §5.5. Also keep what an ask says in status.load and status.note, which are accepted and dropped today.
 - [ ] Rules for system-created tasks: decompose, review, investigate, root cause, repeat ^rules who:claude needs:ts,tests after:report,q-system-tasks
   PLAN §5.8. With runaway guards and dry-run reports.
 - [ ] Detectors and alerts with dedup, ack and auto-resolve ^detectors who:claude needs:ts,tests after:scoring
