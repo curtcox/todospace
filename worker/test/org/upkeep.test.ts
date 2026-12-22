@@ -97,6 +97,23 @@ describe("reopen_task", () => {
   });
 });
 
+describe("reopening a part of a cancelled task", () => {
+  it("is for whoever reported the whole, not only the part", async () => {
+    const org = newOrg();
+    const [a = ""] = await report(org, "ana", [{ title: "A" }]);
+    const { parts } = await split(org, "bot");
+    const [p = ""] = parts;
+    await reply(org, "bot", "cancel_task", { task: p });
+    // The whole still stands, so the part's own reporter may bring it back.
+    expect(await reply(org, "bot", "reopen_task", { task: p })).toEqual({ reopened: [p] });
+    await reply(org, "ana", "cancel_task", { task: a });
+    expect(await refused(org, "bot", "reopen_task", { task: p })).toEqual({ code: "forbidden", reason: "not_your_task" });
+    expect(await look(org, a)).toBe("cancelled");
+    expect(await reply(org, "ana", "reopen_task", { task: p })).toEqual({ reopened: [p, a] });
+    await sound(org);
+  });
+});
+
 describe("edit_task", () => {
   const events = async (org: string) => (await reply(org, "mia", "list_events", {})).events;
   const found = async (org: string, text: string) => (await reply(org, "mia", "search_tasks", { text })).tasks.map((t) => t.id);

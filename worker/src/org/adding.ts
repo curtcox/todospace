@@ -8,6 +8,7 @@ import { iso } from "../time.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, withDefaults } from "./fields.ts";
 import { connect, unknownTask } from "./graph.ts";
+import { requireDeclared } from "./queues.ts";
 import { markPrerequisites } from "./order.ts";
 import { externalId } from "./outside.ts";
 import { curveFrom, indexTask } from "./texts.ts";
@@ -79,11 +80,12 @@ function identify(db: OrgDb, call: OrgCall, tasks: readonly NewTask[], field: st
   return { rows, byKey };
 }
 
-/** Parts go only under a decomposed task. */
-function requireDecomposed(db: OrgDb, parent: string): void {
-  const row = db.one<{ state: TaskState }>("SELECT state FROM tasks WHERE id = ?", parent);
+/** Parts go only under a decomposed task. Answers its queue. */
+function requireDecomposed(db: OrgDb, parent: string): string {
+  const row = db.one<{ state: TaskState; queue: string }>("SELECT state, queue FROM tasks WHERE id = ?", parent);
   if (row === undefined) throw unknownTask(`parent: no task ${parent}`, parent);
   if (row.state !== "decomposed") throw new ApiError("conflict", `parts go under a decomposed task; ${parent} is ${row.state}`, { reason: "parent_not_decomposed" });
+  return row.queue;
 }
 
 /** One task's row, open, its unmet count still to be worked out. */
@@ -129,7 +131,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   reported.forEach((row, i) => {
     if (row.existing) return;
     requireSound(row.task, `${field}[${i}].`);
-    if (row.task.parent !== undefined) requireDecomposed(db, row.task.parent);
+    requireDeclared(db, row.task.queue ?? DEFAULT_QUEUE, row.task.parent === undefined ? undefined : requireDecomposed(db, row.task.parent));
     if (row.task.related_to !== undefined) resolve(row.task.related_to, `${field}[${i}].related_to`);
     insertRow(db, call, row);
     for (const ref of row.task.after ?? []) declared.push([row.id, resolve(ref, `${field}[${i}].after`)]);

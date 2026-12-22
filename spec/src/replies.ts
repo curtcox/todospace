@@ -213,7 +213,7 @@ export const ORGANIZATION_EVENT = s.obj({
   actor: s.str({ description: `Who did it; ${SYSTEM_ACTOR} for what no caller did` }),
   credential: s.nullable(s.str(), { description: "The id of the credential it was done with; null for the system" }),
   type: s.enum(EVENT_TYPES),
-  subject: s.nullable(s.str(), { description: "The task it happened to, the thing outside that did, or the kind of policy set; null for the organization itself" }),
+  subject: s.nullable(s.str(), { description: "The task it happened to, the thing outside that did, the kind of policy set, or the queue declared; null for the organization itself" }),
   data: s.record(s.json(), { description: "What else is known of it, by type" }),
 });
 
@@ -225,6 +225,12 @@ export const EVENTS_REPLY = s.obj({
 /** A live lease, as a manager sees it. */
 export const LEASE_VIEW = s.obj({ id: idOf("lease", "The lease"), task: taskId, title: s.str(), worker: principalId, issued_at: s.time(), heartbeat_at: s.time(), expires_at: s.time() });
 export type LeaseView = Infer<typeof LEASE_VIEW>;
+
+/** A queue the organization has declared. */
+export const QUEUE_VIEW = s.obj({ queue: queueName(), description: s.nullable(s.str()), declared_by: principalId, declared_at: s.time() });
+export type QueueView = Infer<typeof QUEUE_VIEW>;
+export const QUEUES_REPLY = s.obj({ queues: s.arr(QUEUE_VIEW, { description: "By name; none while any name will do" }) });
+export const REMOVE_QUEUE_REPLY = s.obj({ removed: queueName() });
 
 /** Whether the organization gives out work. */
 const PAUSED = s.nullable(s.obj({ at: s.time(), by: principalId, reason: s.nullable(s.str()) }), { description: "Set while it is paused, and gives out no new work" });

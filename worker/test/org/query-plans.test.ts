@@ -15,6 +15,7 @@ import { stubOf, type Body } from "./harness.ts";
 const WHOLE_TABLE: Record<string, string> = {
   "SELECT id FROM organization": "the organization table has one row",
   "FROM organization WHERE paused_at IS NOT NULL": "the organization table has one row",
+  "FROM queues ORDER BY name": "an organization declares few queues, and they are listed whole",
   "SELECT state, COUNT(*) AS n FROM tasks GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
   "FROM leases l JOIN tasks t ON t.id = l.task_id ORDER BY l.issued_at": "get_outstanding lists every live lease",
   "FROM tasks ORDER BY id DESC LIMIT ?": "list_tasks without filters reads one page, newest first, along the primary key",
@@ -92,6 +93,8 @@ describe("query plans", () => {
       expect(op("add_external_edge", "ana", { task: split, external: merged }).id).toBe(split);
       expect(op("explain_task", "mia", { task: split }).waits_for_external.length).toBe(1);
       expect(op("satisfy_external", "ana", { external: merged }).waited).toBeGreaterThan(0);
+      op("create_queue", "ana", { queue: "spare" });
+      op("remove_queue", "ana", { queue: "spare" });
       op("pause_organization", "ana", { reason: "a while" });
       op("resume_organization", "ana", {});
       const note = op("add_note", "sam", { task: split, text: "Harder than it looks" });

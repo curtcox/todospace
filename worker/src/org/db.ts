@@ -52,6 +52,8 @@ const READIES: Record<EventType, boolean> = {
   "policy.set": true,
   "organization.paused": false,
   "organization.resumed": true,
+  "queue.declared": false,
+  "queue.removed": false,
 };
 
 /** The event that says only that a lease goes on. They come all day, and change nothing anyone watches for. */

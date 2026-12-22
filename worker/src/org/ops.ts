@@ -19,6 +19,7 @@ import { askForWork } from "./work.ts";
 import { listWorkers } from "./workers.ts";
 import { explainTask, setPolicy } from "./explain.ts";
 import { pauseOrganization, resumeOrganization } from "./pause.ts";
+import { createQueue, listQueues, removeQueue } from "./queues.ts";
 import { policies } from "./policies.ts";
 
 /** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
@@ -53,6 +54,9 @@ const ORG_HANDLERS: OrgHandlers = {
   list_events: listEvents,
   list_policies: (db) => ({ policies: policies(db) }),
   set_policy: setPolicy,
+  list_queues: (db) => listQueues(db),
+  create_queue: createQueue,
+  remove_queue: removeQueue,
   pause_organization: pauseOrganization,
   resume_organization: resumeOrganization,
 };

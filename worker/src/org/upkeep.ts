@@ -6,6 +6,7 @@ import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, type TaskFields } from "./fields.ts";
 import { addEdge, finishTask, removeEdge, unfinishTask, unknownTask } from "./graph.ts";
 import { isAmong, leaseOn, takeBack } from "./leases.ts";
+import { requireDeclared } from "./queues.ts";
 import { markPrerequisites } from "./order.ts";
 import { externalId } from "./outside.ts";
 import { reindexTask } from "./texts.ts";
@@ -22,11 +23,16 @@ function isTheirs(db: OrgDb, call: OrgCall, task: Reported): boolean {
   return false;
 }
 
+/** Refuse a change to a task that someone else reported, unless the caller may act on those (an owner). */
+function requireReporter(db: OrgDb, call: OrgCall, task: Reported): void {
+  if (call.others !== true && !isTheirs(db, call, task)) throw new ApiError("forbidden", `${task.id} was reported by ${task.reported_by}: they or an owner may do this`, { reason: "not_your_task", task: task.id });
+}
+
 /** The task a call names, if the caller may change it. */
 function requireTheirs(db: OrgDb, call: OrgCall, id: string): Reported {
   const task = find(db, id);
   if (task === undefined) throw unknownTask(`no task ${id}`, id);
-  if (call.others !== true && !isTheirs(db, call, task)) throw new ApiError("forbidden", `${id} was reported by ${task.reported_by}: they or an owner may do this`, { reason: "not_your_task" });
+  requireReporter(db, call, task);
   requireQueue(call, task.queue);
   return task;
 }
@@ -55,11 +61,18 @@ export function cancelTask(db: OrgDb, call: OrgCall, { task: id, reason }: Input
   return { cancelled };
 }
 
-/** reopen_task */
+/** The tasks this one is a part of that reopening it opens again: those finished, up to the first that is not. */
+function reopenedWith(db: OrgDb, { parent }: Reported): Reported[] {
+  const whole = parent === null ? undefined : find(db, parent);
+  return whole === undefined || !isSatisfied(whole.state) ? [] : [whole, ...reopenedWith(db, whole)];
+}
+
+/** reopen_task. A whole that was cancelled comes back with its part, so that is for whoever could reopen the whole. */
 export function reopenTask(db: OrgDb, call: OrgCall, { task: id, reason }: InputOf<"reopen_task">): ReplyOf<"reopen_task"> {
   const task = requireTheirs(db, call, id);
   if (!isSatisfied(task.state)) throw new ApiError("conflict", `${id} is ${task.state}, not finished`, { reason: "not_finished", state: task.state });
   if (db.one("SELECT 1 AS yes FROM tasks WHERE parent = ? LIMIT 1", id) !== undefined) throw new ApiError("conflict", `${id} was split, so its work is in its parts: reopen those that are to be done`, { reason: "has_parts" });
+  for (const whole of reopenedWith(db, task)) if (whole.state === "cancelled") requireReporter(db, call, whole);
   const reopened = unfinishTask(db, call, id, "open", reason === undefined ? {} : { reason });
   markPrerequisites(db, reopened);
   return { reopened };
@@ -70,8 +83,11 @@ const GIVING: readonly (keyof TaskFields)[] = ["queue", "needs", "not_before"];
 
 /** edit_task */
 export function editTask(db: OrgDb, call: OrgCall, { organization: _org, task: id, needs, not_before, ...given }: InputOf<"edit_task">): ReplyOf<"edit_task"> {
-  const { state } = requireUnfinished(db, call, id);
-  if (given.queue !== undefined) requireQueue(call, given.queue);
+  const { state, queue: from } = requireUnfinished(db, call, id);
+  if (given.queue !== undefined) {
+    requireQueue(call, given.queue);
+    requireDeclared(db, given.queue, from);
+  }
   requireSound(given);
   const t = taskDetail(db, id, call.now);
   const ms = (time: string | null) => (time === null ? null : Date.parse(time));

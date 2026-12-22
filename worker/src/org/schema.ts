@@ -222,6 +222,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   ALTER TABLE organization ADD COLUMN paused_by TEXT;
   ALTER TABLE organization ADD COLUMN paused_reason TEXT;
   `,
+  `
+  -- The queues declared, if any (worker/src/org/queues.ts). A task's queue need not be one of them.
+  CREATE TABLE queues (name TEXT PRIMARY KEY, description TEXT, declared_by TEXT NOT NULL, declared_at INTEGER NOT NULL) WITHOUT ROWID;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

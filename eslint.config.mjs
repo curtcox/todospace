@@ -64,7 +64,7 @@ const uiBareFetch = [
 ];
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "build/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "build/**", "**/test-results/**", "**/playwright-report/**"] },
   // A disable comment must say why, and one that no longer suppresses anything fails.
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
   { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "e2e/**/*.ts"] },

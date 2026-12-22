@@ -421,6 +421,10 @@ From an eighth review on 2026-12-22, after ^edit-task:
   PLAN §3.5 and §9: add_note (progress notes and links without changing state).
   Found while working: nothing showed what a failed attempt's worker said of it, nor the late reports "kept for review", so whoever was given the task next could not learn why it came back.
   Done: add_note, for whoever may report work to the task's queue, whatever its state; list_notes; and list_attempts, with each attempt's outcome, notes, evidence, failure and late report (worker/src/org/notes.ts). Tasks show how many notes they have, search finds them, and the MCP work_loop prompt says to read both before trying a task again. Lists share one way to page (worker/src/page.ts). Tested in worker/test/org/notes.test.ts, with their queries in query-plans.test.ts and queue limits in worker/test/directory.test.ts. Not yet: on the website (^ui-tasks); a holder is not told of a new note.
+- [x] A part of a cancelled task is reopened by whoever may reopen the whole ^q-reopen who:curt needs:decide done:2026-12-22
+  Reopening a part opens again the tasks it is a part of, so whoever reported only a part could bring back a whole that its reporter or an owner had cancelled.
+- [x] Reopening a part does not bring back a cancelled task for someone who could not reopen it ^reopen-whole who:claude needs:ts,tests after:cancel-task,q-reopen done:2026-12-22
+  Done: reopen_task checks every cancelled task that would come back with the part (worker/src/org/upkeep.ts). One that was done, or is still under way, is as before. Tested in upkeep.test.ts.
 - [ ] A task's page on the website: its notes and attempts, and cancelling, reopening and editing it ^ui-tasks who:claude needs:ts,tests after:add-note
   Left over from ^search, ^scoring, ^workers, ^cancel-task, ^edit-task and ^add-note, whose operations the website does not call: also a search box, why a task is where it is in the order, the workers, and the policies.
 - [x] Dependencies on things outside the organization ^external-edges who:claude needs:ts,tests after:edit-task done:2026-12-22
@@ -431,10 +435,11 @@ From an eighth review on 2026-12-22, after ^edit-task:
   Done: update_organization changes its name (recorded with the changes to members). While it is paused (pause_organization, resume_organization; worker/src/org/pause.ts), an ask is told organization_paused, unless the worker is at its limit and gets back what it holds; leases go on, and work is still reported. Those waiting are given work as soon as it resumes. get_outstanding, explain_task and the website's manager page say that it is paused. For owners, by the scope admin:policies. Tested by vectors in spec/vectors/assign.json, and in worker/test/org/pause.test.ts and worker/test/directory.test.ts. Not yet: buttons on the website (^ui-tasks).
 - [ ] Delete an organization ^delete-organization who:claude needs:ts,tests after:organization-upkeep,export
   PLAN §11: soft for 30 days, with an export offered first, then hard. Split from ^organization-upkeep: it needs the export.
-- [ ] Declare an organization's queues ^queues who:claude needs:ts,tests after:organization-upkeep,q-queues
+- [x] Declare an organization's queues ^queues who:claude needs:ts,tests after:organization-upkeep,q-queues done:2026-12-22
   PLAN §9: create_queue. Split from ^organization-upkeep.
-- [ ] Whether reporting to a queue nobody declared is refused ^q-queues who:curt needs:decide
-  Today a queue exists once a task names it, so a mistyped name makes one that no worker may ever ask for. create_queue is only worth having if names not declared are refused or flagged. Suggested: declaring is optional, and once an organization declares any queue, only those declared are taken.
+  Done: create_queue, remove_queue and list_queues (worker/src/org/queues.ts). While any queue is declared, a new or moved task in another is refused (undeclared_queue, with those there are). The default queue always counts, tasks already in an undeclared queue stay there and are given out, and parts may stay in their task's queue. Tested in worker/test/org/queues.test.ts and query-plans.test.ts. Not yet: on the website (^ui-tasks).
+- [x] Reporting to a queue nobody declared is refused once any is declared ^q-queues who:curt needs:decide done:2026-12-22
+  Today a queue exists once a task names it, so a mistyped name makes one that no worker may ever ask for. Decided: declaring is optional, and once an organization declares any queue, only those declared are taken.
 - [ ] Managers read the graph around a task, one worker, and history ^manager-reads who:claude needs:ts after:workers,audit-read
   PLAN §4.3 and §9: get_graph, get_worker and history.
 

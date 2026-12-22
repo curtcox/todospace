@@ -148,6 +148,8 @@ export const EVENT_TYPES = [
   "policy.set",
   "organization.paused",
   "organization.resumed",
+  "queue.declared",
+  "queue.removed",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

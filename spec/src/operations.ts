@@ -5,7 +5,7 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
+import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
 import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
@@ -17,6 +17,7 @@ const task = TASK_ID;
 const queue = queueName();
 /** One dependency: a task, and what it waits for. */
 const EDGE = s.obj({ organization, task, after: PREREQUISITE_ID });
+const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
 const organizationName = shownText(100, "What members see it called");
@@ -626,6 +627,45 @@ export const OPERATIONS = [
     scope: "admin:policies",
     input: s.tagged("kind", { organization }, SETTINGS),
     reply: SET_POLICY_REPLY,
+    runsIn: "organization",
+    tags: ["admin"],
+    dryRun: true,
+  }),
+  op({
+    name: "list_queues",
+    method: "GET",
+    path: "/v1/organizations/{organization}/queues",
+    summary: "The queues the organization has declared. While there are any, tasks go only in those and in default",
+    scope: "tasks:read",
+    input: s.obj({ organization }),
+    reply: QUEUES_REPLY,
+    runsIn: "organization",
+    tags: ["work"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
+    name: "create_queue",
+    method: "PUT",
+    path: QUEUE_PATH,
+    summary: "Declare a queue, or describe one again. Declaring the first means that new tasks in any queue not declared, but for default, are refused; tasks there already stay",
+    scope: "admin:policies",
+    input: s.obj({ organization, queue, "description?": shownText(500, "What goes in it") }),
+    reply: QUEUE_VIEW,
+    links: { list_queues: {}, remove_queue: {} },
+    repeatable: true,
+    runsIn: "organization",
+    tags: ["admin"],
+    dryRun: true,
+  }),
+  op({
+    name: "remove_queue",
+    method: "DELETE",
+    path: QUEUE_PATH,
+    summary: "Take back create_queue. The queue's tasks stay in it, and are still given out. Once no queue is declared, any name will do again",
+    scope: "admin:policies",
+    input: s.obj({ organization, queue }),
+    reply: REMOVE_QUEUE_REPLY,
     runsIn: "organization",
     tags: ["admin"],
     dryRun: true,
