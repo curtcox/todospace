@@ -5,7 +5,7 @@
 import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, SATISFIED_STATES, capabilitiesOf, capabilitySignature, type NewTaskInput, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
-import type { OrgCall, OrgDb } from "./db.ts";
+import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { newId } from "../ids.ts";
 
 /** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
@@ -103,8 +103,9 @@ function joinParent(db: OrgDb, id: string, parent: string): void {
   db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", parent);
 }
 
-/** Insert tasks, all open, with their edges. Returns each new task's id, in order. */
+/** Insert tasks, all open, in queues the caller may report to, with their edges. Returns each new task's id, in order. */
 export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[]): string[] {
+  for (const t of tasks) requireQueue(call, t.queue ?? DEFAULT_QUEUE);
   const { rows, byKey } = identify(call, tasks);
   const resolve = (ref: string, field: string): string => {
     const id = byKey.get(ref) ?? db.one<{ id: string }>("SELECT id FROM tasks WHERE id = ?", ref)?.id;

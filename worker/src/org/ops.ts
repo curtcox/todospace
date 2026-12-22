@@ -44,7 +44,7 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
 /** What the object's alarm does: expire leases past their time, as the system. */
 export function onAlarm(db: OrgDb, now: number): void {
   const org = db.one<{ id: string }>("SELECT id FROM organization")?.id ?? "";
-  expireLeases(db, { org, actor: "system", now });
+  expireLeases(db, { org, actor: "system", queues: null, now });
 }
 
 /**

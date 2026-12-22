@@ -90,6 +90,28 @@ test("an owner invites someone, who joins with the code once", async ({ page, br
   await expect(panel(page, "Members").getByRole("row", { name: /dee .*manager/ })).toBeVisible();
 });
 
+test("an owner limits a member to a queue, and the member is told", async ({ page, browser }) => {
+  const org = await newOrg(["dee"]);
+  await signIn(page, "ana", org, "/members");
+  const row = panel(page, "Members").getByRole("row", { name: /local:dee/ });
+  await row.getByLabel("Queues for dee").fill("docs");
+  await row.getByRole("button", { name: "Set" }).click();
+  await expect(page.getByText("dee works in docs.")).toBeVisible();
+
+  const other = await browser.newPage();
+  await signIn(other, "dee", org);
+  await expect(panel(other, "Give me work")).toContainText("You work in docs");
+  const form = panel(other, "Report work that needs doing");
+  await form.getByLabel("Title").fill("Ship");
+  await form.getByRole("button", { name: "Report" }).click();
+  await expect(other.getByRole("status")).toContainText("forbidden_queue");
+  await other.close();
+
+  await row.getByLabel("Queues for dee").fill("");
+  await row.getByRole("button", { name: "Set" }).click();
+  await expect(page.getByText("dee works in every queue.")).toBeVisible();
+});
+
 test("an owner changes a member's roles, revokes a code, and removes the member", async ({ page }) => {
   const org = await newOrg(["dee"]);
   await signIn(page, "ana", org, "/members");

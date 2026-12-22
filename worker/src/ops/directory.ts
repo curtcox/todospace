@@ -2,7 +2,7 @@
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
 import { INVITATION_LIMITS, rolesGive } from "@todospace/spec";
-import { accept, createOrganization, invite, members, myOrganizations, openInvitations, removeMember, revokeInvitation, setRoles, type Joiner } from "../directory.ts";
+import { accept, createOrganization, invite, members, myOrganizations, openInvitations, removeMember, revokeInvitation, setQueues, setRoles, type Joiner } from "../directory.ts";
 import type { Principal } from "../auth/principal.ts";
 import { revokeWorker } from "./org.ts";
 import type { HandlerOf } from "./types.ts";
@@ -15,7 +15,7 @@ export const create_organization: HandlerOf<"create_organization"> = async ({ en
 export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await myOrganizations(env.DB, principal.id) });
 
 export const invite_member: HandlerOf<"invite_member"> = async ({ env, write, principal, now }, i) =>
-  invite(env.DB, write, i.organization, principal.id, i.roles, now + (i.expires_in_h ?? INVITATION_LIMITS.default_h) * HOUR_MS, now);
+  invite(env.DB, write, i.organization, principal.id, i.roles, i.queues ?? null, now + (i.expires_in_h ?? INVITATION_LIMITS.default_h) * HOUR_MS, now);
 
 export const accept_invitation: HandlerOf<"accept_invitation"> = async ({ env, write, principal, now }, { code }) => accept(env.DB, write, code, joiner(principal), now);
 
@@ -28,6 +28,12 @@ export const revoke_invitation: HandlerOf<"revoke_invitation"> = async ({ env, w
 export const set_member_roles: HandlerOf<"set_member_roles"> = async (ctx, { organization, principal, roles }) => {
   const member = await setRoles(ctx.env.DB, ctx.write, organization, principal, roles);
   if (!rolesGive(member.roles, "work:ask")) await revokeWorker(ctx, organization, principal);
+  return member;
+};
+
+export const set_member_queues: HandlerOf<"set_member_queues"> = async (ctx, { organization, principal, queues }) => {
+  const member = await setQueues(ctx.env.DB, ctx.write, organization, principal, queues ?? null);
+  if (member.queues !== null) await revokeWorker(ctx, organization, principal, member.queues);
   return member;
 };
 

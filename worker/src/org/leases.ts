@@ -150,9 +150,11 @@ export function releaseLease(db: OrgDb, call: OrgCall, id: string, fence: number
   return { released: true };
 }
 
-/** Take back every lease a worker holds, because it may no longer work here: its tasks are open again at once. */
-export function revokeLeases(db: OrgDb, call: OrgCall, worker: string): void {
+/** Take back the leases a worker holds outside the queues it may still work in: their tasks are open again at once. */
+export function revokeLeases(db: OrgDb, call: OrgCall, worker: string, allowed: readonly string[]): void {
   for (const lease of heldBy(db, worker, call.now)) {
+    const queue = db.one<{ queue: string }>("SELECT queue FROM tasks WHERE id = ?", lease.task_id)?.queue;
+    if (queue !== undefined && allowed.includes(queue)) continue;
     endLease(db, call, lease, "revoked");
     reopen(db, call, lease.task_id, { backoff: false });
     db.event(call, "lease.revoked", lease.task_id, { lease: lease.id, worker });

@@ -29,6 +29,11 @@ const REASONS: Record<TryAgainReason, string> = {
 };
 export const reasonText = (r: TryAgainReason): string => REASONS[r];
 
+/** How a page says there is no queue limit. */
+export const EVERY_QUEUE = "every queue";
+/** The queues someone is limited to, for a person; null is no limit. */
+export const queuesText = (queues: readonly string[] | null): string => queues?.join(", ") ?? EVERY_QUEUE;
+
 /** What went wrong, in a sentence a person can act on, with the server's code if it refused. */
 export const errorText = (e: unknown): string => (e instanceof TodospaceError ? `${explain(e)} [${e.code}]` : explain(e));
 

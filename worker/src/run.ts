@@ -64,13 +64,13 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   // An operation naming an organization is open only to its members (PLAN §1, rule 4).
   const organization = organizationOf(op, value);
-  if (organization !== null && principal) await requireMember(o.env.DB, organization, principal, op.scope);
+  const queues = organization !== null && principal ? await requireMember(o.env.DB, organization, principal, op.scope) : null;
 
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.
   if (key !== null && acceptsIdempotencyKey(op)) checkKey(key);
   const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun ? { key, hash: await requestHash(op.name, value) } : null;
-  const ctx = { env: o.env, principal, now, dryRun, via: o.via, req: o.req };
+  const ctx = { env: o.env, principal, queues, now, dryRun, via: o.via, req: o.req };
   // The reply to a keyed write is kept by whoever makes the write, in its transaction: an
   // organization's object, or ctx.write for the Worker's own operations.
   const result =

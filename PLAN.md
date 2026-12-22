@@ -112,7 +112,7 @@ scoping (`queue:<org>/<queue>`).
 | Entity | Key fields | Notes |
 |---|---|---|
 | **Organization** | `org_id`, name, visibility (`private`/`public`), owner `acct`, payer `acct`, policies, alert topic, created | One payer per organization pays for it through tally (§10). Public organizations: §2.5. |
-| **Member** | `org_id`, principal (DBA `acct`, or a device `dk` for a single agent), roles (`owner`, `manager`, `worker`), display name, kind (`human`/`agent`/`workload`) | DBA has no organizations, so todospace owns membership (§7, §13). |
+| **Member** | `org_id`, principal (DBA `acct`, or a device `dk` for a single agent), roles (`owner`, `manager`, `worker`), queues (every one unless limited), display name, kind (`human`/`agent`/`workload`) | DBA has no organizations, so todospace owns membership (§7, §13). |
 | **Worker profile** | member, declared capabilities, granted capabilities, demonstrated capabilities, WIP limit, availability (now/until, weekly window plus time zone), last seen, reliability stats | Declared on each ask; granted by an owner; demonstrated from history. |
 | **Task** | `task_id` (ULID), `org_id`, queue, title, body (Markdown, opaque), state, `needs` (capabilities), importance, value curve, due, estimate (distribution), risk, origin, parent, `created_by`, `reported_by`, tags, external refs, evidence refs, `version` | §2.2–§2.4. |
 | **Edge** | from, to, kind (`after` FS, plus `start-after` SS later), lag | Dependency graph. Cycles are refused on insert. |
@@ -584,6 +584,11 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
 - **Roles live in todospace** because DBA has no organizations (§13). The effective permission is
   the **intersection** of the DBA grant (what this device may do) and the membership role (what
   this principal may do in this organization), as in cloudmail.
+- **Queue limits** are part of the membership too (owner decision 2026-12-22). An owner can limit a
+  member to some queues, in the invitation or later (`set_member_queues`): they ask for work and
+  report it only there, and any other queue is refused with `forbidden_queue`. They still read
+  every task, so dependencies across queues stay visible. Once DBA grants name
+  `queue:<org>/<name>` resources, the two limits intersect like the scopes do.
 - **Agents are members too**, with `kind: agent`. An owner can enroll an agent device with
   `dba enroll --aud <todospace host> --action todospace:work:*`, or issue a fleet enrollment token
   for many agents with fixed grants. Agent-reported tasks can be held for review by policy.
@@ -724,7 +729,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `history`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
-| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `remove_member`, `set_capabilities`, `create_queue`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
+| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `remove_member`, `set_capabilities`, `create_queue`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |

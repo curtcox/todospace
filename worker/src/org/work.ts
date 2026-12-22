@@ -2,13 +2,15 @@
 // handed to the pure choice (worker/src/analysis/assign.ts), then a lease issued or resumed.
 import type { AskReply, InputOf } from "@todospace/spec";
 import { chooseWork, type Candidate } from "../analysis/assign.ts";
-import type { OrgCall, OrgDb } from "./db.ts";
+import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { wipPolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
 
 export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_work">): AskReply {
   const status = input.status ?? {};
+  for (const queue of input.queues ?? []) requireQueue(call, queue);
+  const queues = input.queues ?? call.queues;
   const policy = wipPolicy(db);
   const held = heldBy(db, call.actor, call.now);
   const candidates = db.all<Candidate>(
@@ -19,7 +21,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
     {
       now: call.now,
       offered: status.capabilities ?? [],
-      ...(input.queues !== undefined ? { queues: input.queues } : {}),
+      ...(queues !== null ? { queues } : {}),
       ...(status.max_effort_h !== undefined ? { max_effort_h: status.max_effort_h } : {}),
       ...(status.available_until !== undefined ? { available_until: Date.parse(status.available_until) } : {}),
       limit: Math.min(status.max_tasks ?? policy.per_worker, policy.per_worker_max),

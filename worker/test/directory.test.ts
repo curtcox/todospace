@@ -32,7 +32,7 @@ async function join(owner: string, org: string, who: string, roles: string[]): P
 describe("organizations", () => {
   it("are made by create_organization, with the caller as owner, and listed for their members only", async () => {
     const r = await call("ana", "POST", "/v1/organizations", { name: "Acme" });
-    expect(r.body).toEqual({ id: expect.stringMatching(/^org_[0-9A-Z]{26}$/), name: "Acme", roles: ["owner"], created_at: expect.any(String) });
+    expect(r.body).toEqual({ id: expect.stringMatching(/^org_[0-9A-Z]{26}$/), name: "Acme", roles: ["owner"], queues: null, created_at: expect.any(String) });
     const second = await newOrg("ana", "Beta");
     expect((await call("ana", "GET", "/v1/organizations")).body.organizations.map((o: { id: string }) => o.id)).toEqual([r.body.id, second]);
     expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [] });
@@ -68,7 +68,7 @@ describe("invitations", () => {
   it("let one person join with the roles named, once", async () => {
     const org = await newOrg("ana");
     const inv = await call("ana", "POST", `/v1/organizations/${org}/invitations`, { roles: ["worker", "manager"], expires_in_h: 2 });
-    expect(inv.body).toEqual({ id: expect.stringMatching(/^ivt_/), code: expect.stringMatching(/^inv_[0-9A-Z]{32}$/), roles: ["manager", "worker"], expires_at: expect.any(String) });
+    expect(inv.body).toEqual({ id: expect.stringMatching(/^ivt_/), code: expect.stringMatching(/^inv_[0-9A-Z]{32}$/), roles: ["manager", "worker"], queues: null, expires_at: expect.any(String) });
 
     const joined = await call("bo", "POST", "/v1/invitations/accept", { code: inv.body.code });
     expect(joined.body).toMatchObject({ id: org, name: "Acme", roles: ["manager", "worker"] });
@@ -93,7 +93,7 @@ describe("invitations", () => {
     expect((await call("bo", "POST", "/v1/invitations/accept", { code: "inv_00000000000000000000000000000000" })).status).toBe(404);
 
     const now = Date.now();
-    const old = await invite(db, plainWrite(db), org, "local:ana", ["worker"], now + 1000, now);
+    const old = await invite(db, plainWrite(db), org, "local:ana", ["worker"], null, now + 1000, now);
     await expect(accept(db, plainWrite(db), old.code, { id: "local:cy", kind: "human", displayName: "cy" }, now + 1000)).rejects.toMatchObject({ code: "not_found" });
   });
 });
@@ -155,6 +155,46 @@ describe("owners", () => {
       expect((await call("ana", "GET", tasks)).body.tasks).toMatchObject([{ state: "open", view: "ready" }]);
       expect((await call("ana", "GET", `/v1/organizations/${org}/outstanding`)).body.leases).toEqual([]);
     }
+  });
+
+  it("limit a member to some queues: what they ask for and report, not what they see", async () => {
+    const org = await newOrg("ana");
+    const base = `/v1/organizations/${org}`;
+    const inv = await call("ana", "POST", `${base}/invitations`, { roles: ["worker"], queues: ["docs", "build", "docs"] });
+    expect(inv.body.queues).toEqual(["build", "docs"]);
+    expect((await call("ana", "GET", `${base}/invitations`)).body.invitations).toMatchObject([{ queues: ["build", "docs"] }]);
+    expect((await call("bo", "POST", "/v1/invitations/accept", { code: inv.body.code })).body.queues).toEqual(["build", "docs"]);
+    expect((await call("bo", "GET", "/v1/organizations")).body.organizations).toMatchObject([{ id: org, queues: ["build", "docs"] }]);
+
+    // Reports: every task in the call must be in one of them, the default queue included.
+    const refused = await call("bo", "POST", `${base}/tasks`, { tasks: [{ title: "Fine", queue: "docs" }, { title: "Not named" }] });
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toMatchObject({ code: "forbidden_queue", queue: "default", queues: ["build", "docs"] });
+    expect((await call("bo", "POST", `${base}/tasks?dry_run=1`, { tasks: [{ title: "Ops", queue: "ops" }] })).body.error.code).toBe("forbidden_queue");
+    await call("ana", "POST", `${base}/tasks`, { tasks: [{ title: "Ops", queue: "ops", importance: 5 }, { title: "Docs", queue: "docs" }] });
+    expect((await call("bo", "GET", `${base}/tasks`)).body.tasks.map((t: { title: string }) => t.title)).toEqual(["Docs", "Ops"]);
+
+    // Asks: another queue is refused by name, and never given when none is named.
+    expect((await call("bo", "POST", `${base}/work/ask`, { queues: ["docs", "ops"] })).body.error).toMatchObject({ code: "forbidden_queue", queue: "ops" });
+    const held = await call("bo", "POST", `${base}/work/ask`, {});
+    expect(held.body).toMatchObject({ outcome: "task", task: { title: "Docs" } });
+
+    // A task's parts may go in its own queue or the member's, and nowhere else.
+    const report = (parts: object[]) => call("bo", "POST", `${base}/leases/${held.body.lease.id}/report`, { fence: 1, outcome: "decomposed", parts, keep_first: true });
+    expect((await report([{ title: "Part", queue: "ops" }])).body.error.code).toBe("forbidden_queue");
+    const parts = await report([{ title: "Write" }, { title: "Build", queue: "build" }]);
+    expect(parts.body).toMatchObject({ outcome: "decomposed", lease: { fence: 1 } });
+
+    // Moved to another queue, they lose what they hold outside it; with the limit lifted, all is open to them.
+    const limit = (queues?: string[]) => call("ana", "PUT", `${member(org, "local:bo")}/queues`, queues ? { queues } : {});
+    expect((await limit(["docs", "ops"])).body).toMatchObject({ principal: "local:bo", queues: ["docs", "ops"], roles: ["worker"] });
+    expect((await call("bo", "GET", `${base}/leases`)).body.leases).toMatchObject([{ task: { title: "Write" } }]);
+    expect((await limit(["build"])).body.queues).toEqual(["build"]);
+    expect((await call("bo", "GET", `${base}/leases`)).body.leases).toEqual([]);
+    expect((await call("bo", "POST", `${base}/work/ask`, {})).body).toMatchObject({ outcome: "task", task: { title: "Build" } });
+    expect((await limit()).body.queues).toBeNull();
+    expect((await call("bo", "POST", `${base}/work/ask`, { queues: ["ops"], status: { max_tasks: 2 } })).body).toMatchObject({ outcome: "task", task: { title: "Ops" } });
+    expect((await call("ana", "PUT", `${member(org, "local:nobody")}/queues`, {})).body.error).toMatchObject({ code: "not_found", reason: "no_such_member" });
   });
 
   it("end a removed member's long poll without giving it the task just taken back", async () => {

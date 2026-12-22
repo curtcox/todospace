@@ -12,6 +12,8 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   env: Env;
   /** Null only for public operations called anonymously. */
   principal: P;
+  /** The queues the caller is limited to in the organization the input names; null for every queue. */
+  queues: readonly string[] | null;
   now: number;
   dryRun: boolean;
   /** The Idempotency-Key a write carried, for the organization's object, which keeps the reply with the write. */

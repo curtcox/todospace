@@ -4,9 +4,9 @@ import { useSignal } from "@preact/signals";
 import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
-import { attempt, errorText, num, present, reasonText, relative, type Say } from "./forms.ts";
+import { attempt, errorText, num, present, queuesText, reasonText, relative, type Say } from "./forms.ts";
 import { useMessage } from "./parts.tsx";
-import { client, org } from "./session.ts";
+import { client, current, org } from "./session.ts";
 
 type Held = { lease: LeaseGrant; task: TaskView };
 
@@ -68,6 +68,7 @@ function Ask({ onLease, say }: { onLease: () => Promise<void>; say: Say }) {
   return (
     <form class="panel" onSubmit={ask}>
       <h2>Give me work</h2>
+      {current.value?.queues && <p class="quiet">You work in {queuesText(current.value.queues)}: ask for work there, and name one of them in what you report.</p>}
       <div class="fields">
         <label>
           Queues <input value={queues.value} onInput={(e) => (queues.value = e.currentTarget.value)} placeholder="any" />

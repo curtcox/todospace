@@ -81,14 +81,15 @@ export class OrgDO extends DurableObject {
   }
 
   /**
-   * A worker may no longer work here (removed, or without the role): take back its leases, and end
-   * the long polls it has open, which were let in before and would otherwise be given a task.
+   * A worker may now work only in the allowed queues (none, when removed or without the role): take
+   * back its other leases, and end the long polls it has open, which were let in before and would
+   * otherwise be given a task they no longer may have.
    */
-  async revokeWorker(call: OrgCall, worker: string): Promise<void> {
+  async revokeWorker(call: OrgCall, worker: string, allowed: readonly string[]): Promise<void> {
     for (const p of this.polls) if (p.actor === worker) p.over = true;
     this.ctx.storage.transactionSync(() => {
       ensureOrganization(this.db, call);
-      revokeLeases(this.db, call, worker);
+      revokeLeases(this.db, call, worker, allowed);
     });
     this.db.takeReadied();
     // Every poll, since the worker's own must end though nothing became ready.

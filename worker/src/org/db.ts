@@ -1,12 +1,22 @@
 // The organization's SQLite, as the code in this folder uses it, and what every call carries.
 import type { EventType } from "@todospace/spec";
+import { ApiError } from "../errors.ts";
 
 /** Who is calling and when: the same for everything one call changes. */
 export interface OrgCall {
   org: string;
   /** The principal id, for events and reported_by. */
   actor: string;
+  /** The queues the caller may ask for work in and report work to; null for every queue. */
+  queues: readonly string[] | null;
   now: number;
+}
+
+/** Refuse work in, or for, a queue the caller is not allowed (PLAN §7). */
+export function requireQueue(call: OrgCall, queue: string): void {
+  if (call.queues !== null && !call.queues.includes(queue)) {
+    throw new ApiError("forbidden_queue", `you may not work in the queue ${queue}, only in ${call.queues.join(", ")}`, { queue, queues: call.queues });
+  }
 }
 
 /**

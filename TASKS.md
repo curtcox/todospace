@@ -4,8 +4,8 @@ The work list for this repository, in [Tasklines](https://github.com/curtcox/tod
 The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check this file with
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
-- **Last updated:** 2026-12-21
-- **Phase:** 0 to 2 are mostly done (open: queue grants, MCP, WebMCP, the SDK); 3 (identity, money and first deployment) is next. Tech debt comes before features.
+- **Last updated:** 2026-12-22
+- **Phase:** 0 to 2 are mostly done (open: MCP, WebMCP, the SDK); 3 (identity, money and first deployment) is next. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -197,8 +197,10 @@ From a second review on 2026-12-21, after the first was done:
 - [x] Owners remove members, change roles, and revoke unused invitations ^members-admin who:claude needs:ts after:directory done:2026-12-21
   PLAN §7. Keep at least one owner; a removed member's leases are released. Step-up once ^dba lands.
   Done: operations list_invitations, revoke_invitation, set_member_roles and remove_member (admin:members). Invitations have an id (ivt_<ULID>, worker/migrations/0004_invitation_ids.sql) that owners list and revoke by; codes are never listed, and a revoked one expires at once. Changing roles or removing is one conditional statement that refuses to leave the organization without an owner (conflict, reason last_owner), so two owners demoting each other at once cannot both succeed; an unknown member is not_found (no_such_member). The Members page edits roles in place, revokes open codes, and removes after a second click. Checked: 5 new tests in worker/test/directory.test.ts (dropping the guard fails "always leave the organization an owner"), 1 new e2e test, and the fuzz (2173 + 652 cases, no issues). Not yet: a removed member's leases are not released at once, but lapse when they expire, since every call the member makes is refused (releasing them needs a call into the organization's Durable Object); step-up waits for ^dba.
-- [ ] Queue grants and intake rules; refuse other queues with forbidden_queue ^queue-grants who:claude needs:ts after:directory
+- [x] Queue grants and intake rules; refuse other queues with forbidden_queue ^queue-grants who:claude needs:ts after:directory done:2026-12-22
   PLAN §5.8 and §7 (queue:<org>/<name> resources).
+  Owner decision 2026-12-22: a limit covers asking and reporting, not reading.
+  Done: a membership has queues, null for every one (worker/migrations/0005_member_queues.sql), set in invite_member or with the new set_member_queues, and shown in list_members, list_invitations and list_my_organizations. The runner passes them with the call; the organization's object refuses ask_for_work naming another queue, never gives a task from one, and refuses report_needed and a decomposition's parts in one (forbidden_queue, 403). Limiting a member takes back the leases they hold elsewhere and ends their open long polls. The Members page sets the limit, and the Work page says it. Tested in worker/test/directory.test.ts and e2e/tests/sign-in.spec.ts. Left to other tasks: intake rules (^rules) and DBA's queue resources (^roles).
 - [x] Readiness: unmet-dependency counts, cycle refusal, parts inherit dependencies ^readiness who:claude needs:ts,tests after:schema done:2026-12-21
   PLAN §5.2. Vectors in spec/vectors/readiness.json.
   Done: the definition is pure, in worker/src/analysis/readiness.ts (readiness: unmet counts, ready/blocked/later views, rollups; findCycle over prerequisites, inherited prerequisites and decomposed-to-part waits, expanding an edge added to a parent to its parts). It is checked against spec/vectors/readiness.json (6 readiness cases, 6 cycle cases; a cycle vector says only whether adding is cyclic, and the test checks any reported path is a real one). The OrgDO keeps the counts incrementally in worker/src/org/graph.ts: insertTasks (keys or ids, parts only under a decomposed task, inherited edges copied as rows marked via, cycles refused and rolled back), finishTask (done or cancelled satisfy; waiters decremented; parents roll up), decompose. checkGraph is the nightly full check (PLAN §5.0); a 120-step random history agrees with it, and dropping the waiter update fails three tests. A dependency-cruiser rule keeps analysis/ pure.
@@ -240,6 +242,7 @@ From a second review on 2026-12-21, after the first was done:
   PLAN §7.
 - [ ] Register the todospace audience with DBA ^dba-register who:curt needs:ops after:dba,q-domain
 - [ ] Roles kept by todospace, intersected with the DBA grant ^roles who:claude needs:ts after:dba,q-ecosystem
+  And a member's queues with the grant's queue:<org>/<name> resources (PLAN §7).
 - [ ] PayerDO per paying account with the tally meter; reserve from the OrgDO; budgets and per-member caps ^tally who:claude needs:ts after:report,q-payer,provider-registry
   PLAN §6.1 and §10.
 - [ ] Cost model, price generator and CI margin checks; GET /v1/prices ^prices who:claude needs:ts,ci after:tally

@@ -4,7 +4,7 @@
 // the client's call() returns them, so none of these can drift apart.
 import { s, type Infer, type Schema } from "./schema.ts";
 import { PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
-import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, queueName } from "./fields.ts";
+import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
 import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -96,9 +96,11 @@ export type Outstanding = Infer<typeof OUTSTANDING>;
 
 /** A member's roles in one organization (PLAN §7). */
 const roles = s.arr(s.enum(ROLES), { minItems: 1 });
+/** The queues a member is limited to. */
+const queues = s.nullable(memberQueues("Queues they may ask for work in and report work to; null for every queue"));
 
-/** An organization, as one of its members sees it: with the caller's own roles. */
-export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), roles, created_at: s.time() });
+/** An organization, as one of its members sees it: with the caller's own roles and queues. */
+export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), roles, queues, created_at: s.time() });
 export type OrganizationView = Infer<typeof ORGANIZATION_VIEW>;
 
 export const MY_ORGANIZATIONS_REPLY = s.obj({ organizations: s.arr(ORGANIZATION_VIEW) });
@@ -107,11 +109,12 @@ export const INVITATION_REPLY = s.obj({
   id: INVITATION_ID,
   code: { ...INVITATION_CODE_SCHEMA, description: "Shown only now: pass it to the one you invite, who accepts it with accept_invitation" },
   roles,
+  queues,
   expires_at: s.time(),
 });
 
 /** One member of an organization. */
-export const MEMBER = s.obj({ principal: principalId, display_name: s.str(), kind: s.enum(PRINCIPAL_KINDS), roles, joined_at: s.time() });
+export const MEMBER = s.obj({ principal: principalId, display_name: s.str(), kind: s.enum(PRINCIPAL_KINDS), roles, queues, joined_at: s.time() });
 export type Member = Infer<typeof MEMBER>;
 
 export const MEMBERS_REPLY = s.obj({ members: s.arr(MEMBER) });
@@ -119,7 +122,7 @@ export const MEMBERS_REPLY = s.obj({ members: s.arr(MEMBER) });
 export const REMOVE_MEMBER_REPLY = s.obj({ removed: principalId });
 
 /** An invitation not yet accepted, as owners see it: never its code. */
-export const INVITATION_VIEW = s.obj({ id: INVITATION_ID, roles, created_by: principalId, created_at: s.time(), expires_at: s.time() });
+export const INVITATION_VIEW = s.obj({ id: INVITATION_ID, roles, queues, created_by: principalId, created_at: s.time(), expires_at: s.time() });
 
 export const INVITATIONS_REPLY = s.obj({ invitations: s.arr(INVITATION_VIEW) });
 

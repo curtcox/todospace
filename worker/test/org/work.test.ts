@@ -49,7 +49,7 @@ describe("ask_for_work", () => {
     const org = newOrg();
     const [t = ""] = await seed(org, [{ title: "T" }]);
     const g = await inOrg(org, (db, call) => issueLease(db, { ...call, actor: "bot" }, t));
-    const late = { org, actor: "bot", now: Date.parse(g.expires_at) };
+    const late = { org, actor: "bot", queues: null, now: Date.parse(g.expires_at) };
     await inOrg(org, (db) => {
       expect(askForWork(db, { ...late, now: late.now - 1 }, { organization: org })).toMatchObject({ resumed: true });
       expect(askForWork(db, late, { organization: org })).toMatchObject({ outcome: "try_again_later", reason: "no_ready_work" });
@@ -83,7 +83,7 @@ describe("ask_for_work", () => {
     const started = Date.now();
     const waiting = ask(org, "second", { wait_s: 20 });
     await new Promise((r) => setTimeout(r, 200));
-    const released = await stubOf(org).run("release", { org, actor: "first", now: Date.now() }, { organization: org, lease, fence: 1 }, false);
+    const released = await stubOf(org).run("release", { org, actor: "first", queues: null, now: Date.now() }, { organization: org, lease, fence: 1 }, false);
     expect(released.ok).toBe(true);
     expect(await waiting).toMatchObject({ outcome: "task", resumed: false, task: { id: t }, lease: { fence: 2 } });
     expect(Date.now() - started).toBeLessThan(5000);
@@ -106,7 +106,7 @@ describe("waiting asks", () => {
         await f();
         return looks - before;
       };
-      const call = (actor: string) => ({ org, actor, now: Date.now() });
+      const call = (actor: string) => ({ org, actor, queues: null, now: Date.now() });
       return {
         read: await looksAfter(() => o.run("get_outstanding", call("ana"), { organization: org }, false)),
         heartbeat: await looksAfter(() => o.run("heartbeat", call("first"), { organization: org, ...on }, false)),
