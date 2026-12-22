@@ -687,8 +687,14 @@ for managers.
   the caller after a change, so someone removed, or whose
   credential was revoked, hears nothing more. A stream lasts up to an hour.
 
-Waiting longer than one call goes through the protocol's tasks extension (`^mcp-tasks`) or a SubEtha
-wake topic (§8.6). A client without a credential gets a 401 naming the protected-resource metadata
+**Longer waits.** A client that declares the protocol's tasks extension
+(`io.modelcontextprotocol/tasks`) may ask with `wait_s` up to an hour. Over 25 s, with no work ready,
+the call answers with a task to poll (`tasks/get`). These are MCP's tasks, not an organization's.
+Nothing is kept for one: its id says who asked what, and until when, and each poll asks again as the
+caller, all of them under one idempotency key, so a poll whose answer was lost gets the same lease
+from the next. Work is given only to a poll, so a client that has gone or cancelled holds none.
+
+A worker may also idle on a SubEtha wake topic (§8.6). A client without a credential gets a 401 naming the protected-resource metadata
 (RFC 9728), which sends it to DBA's connector OAuth.
 
 The protocol's own conformance suite runs against it before each release (`pnpm run conformance`),

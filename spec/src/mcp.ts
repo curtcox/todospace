@@ -5,7 +5,9 @@ import { SERVICE_SUMMARY, UNTRUSTED_TEXT_WARNING } from "./about.ts";
 import type { Scope } from "./actions.ts";
 import { ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD } from "./fields.ts";
 import type { Operation, OperationName } from "./operations.ts";
-import { isRecord, oneOf, type JsonSchema } from "./schema.ts";
+import { isRecord, oneOf, s, type JsonSchema } from "./schema.ts";
+import { ASK_LIMITS } from "./tasks.ts";
+import { HOUR_MS } from "./time.ts";
 import { IDEMPOTENCY_KEY_SCHEMA, IDEMPOTENCY_ARGUMENT, RESERVED_PARAMS, acceptsDryRun, acceptsIdempotencyKey, pathMatcher, type HttpMethod, type ReservedParam } from "./wire.ts";
 
 /**
@@ -26,6 +28,9 @@ export const MCP_METHODS = {
   readResource: "resources/read",
   getPrompt: "prompts/get",
   listen: "subscriptions/listen",
+  getTask: "tasks/get",
+  updateTask: "tasks/update",
+  cancelTask: "tasks/cancel",
 } as const;
 
 /** The one HTTP method the endpoint answers. */
@@ -39,10 +44,19 @@ export const MCP_META = {
   subscriptionId: "io.modelcontextprotocol/subscriptionId",
 } as const;
 
+/** What a result of the stateless protocol says it is: the answer, or a task to poll for it. */
+export const MCP_RESULT = { complete: "complete", task: "task" } as const;
+
+/** The extension by which a call answers with a task to poll, for clients that say they know it. Its tasks are the protocol's, not an organization's. */
+export const MCP_TASKS = "io.modelcontextprotocol/tasks";
+
 export const MCP_HEADERS = { version: "MCP-Protocol-Version", method: "Mcp-Method", name: "Mcp-Name" } as const;
 
 /** The methods whose Mcp-Name header repeats one of their params, and which. */
-const NAMED_BY: ReadonlyMap<string, "name" | "uri"> = new Map([[MCP_METHODS.callTool, "name"], [MCP_METHODS.getPrompt, "name"], [MCP_METHODS.readResource, "uri"]]);
+const NAMED_BY: ReadonlyMap<string, "name" | "uri" | "taskId"> = new Map([
+  [MCP_METHODS.callTool, "name"], [MCP_METHODS.getPrompt, "name"], [MCP_METHODS.readResource, "uri"],
+  [MCP_METHODS.getTask, "taskId"], [MCP_METHODS.updateTask, "taskId"], [MCP_METHODS.cancelTask, "taskId"],
+]);
 
 /** The param a message's Mcp-Name header repeats, or null for a method that has no such header. */
 export function mcpNameOf({ method, params }: Pick<RpcMessage, "method" | "params">): { param: string; value: unknown } | null {
@@ -50,21 +64,28 @@ export function mcpNameOf({ method, params }: Pick<RpcMessage, "method" | "param
   return param === undefined ? null : { param, value: params[param] };
 }
 
-/** A value as an Mcp-Name header carries it: as it is, or Base64 when a header could not hold it. */
-export function toMcpHeader(value: string): string {
-  if (/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(value) && !/^=\?base64\?.*\?=$/.test(value)) return value;
-  return `=?base64?${btoa(String.fromCharCode(...new TextEncoder().encode(value)))}?=`;
-}
+/** Any text as Base64, by way of UTF-8. */
+export const toBase64 = (text: string): string => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
-/** The value an Mcp-Name header carries, or null when it is not well formed. */
-export function fromMcpHeader(header: string): string | null {
-  const encoded = /^=\?base64\?(.*)\?=$/.exec(header)?.[1];
-  if (encoded === undefined) return header;
+/** The text Base64 stands for, or null when it is not well formed. */
+export function fromBase64(encoded: string): string | null {
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)));
   } catch {
     return null;
   }
+}
+
+/** A value as an Mcp-Name header carries it: as it is, or Base64 when a header could not hold it. */
+export function toMcpHeader(value: string): string {
+  if (/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(value) && !/^=\?base64\?.*\?=$/.test(value)) return value;
+  return `=?base64?${toBase64(value)}?=`;
+}
+
+/** The value an Mcp-Name header carries, or null when it is not well formed. */
+export function fromMcpHeader(header: string): string | null {
+  const encoded = /^=\?base64\?(.*)\?=$/.exec(header)?.[1];
+  return encoded === undefined ? header : fromBase64(encoded);
 }
 
 /** Guidance for the model using the server, given once when it connects. */
@@ -82,6 +103,9 @@ export function waitAsked(op: Operation, args: Record<string, unknown>): number 
   const wait = op.input.properties?.[WAIT_FIELD] === undefined ? undefined : args[WAIT_FIELD];
   return typeof wait === "number" && wait > 0 ? wait : 0;
 }
+
+/** What a client that knows the tasks extension may ask for: a longer wait than one call is held. */
+export const LONG_WAIT = s.int({ minimum: 0, maximum: HOUR_MS / 1000, description: `Wait up to this long for work to become ready. Over ${String(ASK_LIMITS.max_wait_s)} s, the answer may be a task to poll for it` });
 
 export interface McpTool {
   name: string;
@@ -136,6 +160,12 @@ export function toolOf(op: Operation): McpTool {
       openWorldHint: false,
     },
   };
+}
+
+/** The tool as a client that knows the tasks extension is offered it. */
+export function withLongWait(tool: McpTool): McpTool {
+  const { properties } = tool.inputSchema;
+  return properties?.[WAIT_FIELD] === undefined ? tool : { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...properties, [WAIT_FIELD]: LONG_WAIT } } };
 }
 
 // ---- Resources: reads worth keeping an eye on, each answered by an operation
@@ -251,6 +281,7 @@ export const RPC_ERRORS = {
   invalid_params: -32602,
   internal_error: -32603,
   header_mismatch: -32020,
+  missing_capability: -32021,
   unsupported_version: -32022,
 } as const;
 export type RpcErrorName = keyof typeof RPC_ERRORS;

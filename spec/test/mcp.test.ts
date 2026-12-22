@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, OPERATIONS, OPERATION_BY_NAME, checkOperations, defineOperation, fromMcpHeader, pathParams, resourceAt, rpcMessage, s, summaryUri, toMcpHeader, toolOf, undoOf, type Operation } from "../src/index.ts";
+import { IDEMPOTENCY_ARGUMENT, LONG_WAIT, MCP_METHODS, MCP_PROMPTS, MCP_RESOURCES, OPERATIONS, OPERATION_BY_NAME, checkOperations, defineOperation, fromMcpHeader, mcpNameOf, pathParams, resourceAt, rpcMessage, s, summaryUri, toMcpHeader, toolOf, undoOf, withLongWait, type Operation } from "../src/index.ts";
 
 const byName = (name: string): Operation => {
   const op = OPERATION_BY_NAME.get(name);
@@ -29,6 +29,13 @@ describe("toolOf", () => {
     for (const name of ["list_tasks", "heartbeat"]) expect(toolOf(byName(name)).inputSchema.properties, name).not.toHaveProperty(IDEMPOTENCY_ARGUMENT);
     expect(toolOf(byName("whoami")).title).toBe("Whoami");
     expect(toolOf(byName("ask_for_work")).title).toBe("Ask for work");
+  });
+
+  it("offers a longer wait only on a tool that waits", () => {
+    const [ask, me] = [toolOf(byName("ask_for_work")), toolOf(byName("whoami"))];
+    expect(withLongWait(ask).inputSchema.properties?.wait_s).toEqual(LONG_WAIT);
+    expect(ask.inputSchema.properties?.wait_s).not.toEqual(LONG_WAIT);
+    expect(withLongWait(me)).toBe(me);
   });
 
   it("keeps the key's name free", () => {
@@ -81,6 +88,10 @@ describe("the wire", () => {
     }
     expect(toMcpHeader("Hello, 世界")).toBe("=?base64?SGVsbG8sIOS4lueVjA==?=");
     expect([fromMcpHeader("=?base64?!?="), fromMcpHeader("=?base64?/w==?=")]).toEqual([null, null]);
+  });
+
+  it("names a task in a header, as it names a tool", () => {
+    for (const method of [MCP_METHODS.getTask, MCP_METHODS.updateTask, MCP_METHODS.cancelTask]) expect(mcpNameOf({ method, params: { taskId: "t" } })).toEqual({ param: "taskId", value: "t" });
   });
 
   it("reads one request or notification, and nothing else", () => {

@@ -1,6 +1,6 @@
 // How MCP travels over HTTP (PLAN §8.3; the spec's Streamable HTTP transport): which generation of
 // the protocol a request speaks, whether its headers and body agree, and how answers are written.
-import { MCP_HEADERS, MCP_META, MCP_METHODS, MCP_VERSIONS, RPC_ERRORS, SERVICE_NAME, SPEC_VERSION, fromMcpHeader, isHandshakeVersion, isRecord, isStatelessVersion, mcpNameOf, metaOf, type RpcErrorName, type RpcId, type RpcMessage } from "@todospace/spec";
+import { MCP_HEADERS, MCP_META, MCP_METHODS, MCP_RESULT, MCP_VERSIONS, RPC_ERRORS, SERVICE_NAME, SPEC_VERSION, fromMcpHeader, isHandshakeVersion, isRecord, isStatelessVersion, mcpNameOf, metaOf, type RpcErrorName, type RpcId, type RpcMessage } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { isLoopback } from "../providers/http.ts";
 import { apiJson } from "../respond.ts";
@@ -76,7 +76,7 @@ export function allowsOrigin(env: Env, origin: string | null): boolean {
 export const resultMessage = (x: Exchange, result: Record<string, unknown>) => ({
   jsonrpc: "2.0",
   id: x.id,
-  result: x.generation === "handshake" ? result : { resultType: "complete", ...result, _meta: { [MCP_META.serverInfo]: SERVER_INFO, ...(isRecord(result._meta) ? result._meta : {}) } },
+  result: x.generation === "handshake" ? result : { resultType: MCP_RESULT.complete, ...result, _meta: { [MCP_META.serverInfo]: SERVER_INFO, ...(isRecord(result._meta) ? result._meta : {}) } },
 });
 
 /** A refusal; one that answers no request in particular leaves its id out. */

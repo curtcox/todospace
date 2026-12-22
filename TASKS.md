@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-22
-- **Phase:** 0 to 2 are mostly done (open: ^mcp-tasks); 3 (identity, money and first deployment) is next. Tech debt comes before features.
+- **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is next. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -297,9 +297,12 @@ From a sixth review on 2026-12-22, after ^tasklines-import:
   Done: worker/src/mcp/ serves the operation list as tools through the operation runner, for the stateless protocol of 2026-07-28 and for clients that open with initialize (2025-11-25, 2025-06-18), keeping nothing between requests. spec/src/mcp.ts turns an operation into a tool (no oneOf at the top of an input schema, which model APIs refuse: report_done's outcomes are told in words) and holds the resources, prompts and wire rules. A new operation, get_task, answers the task resource. ask_for_work with wait_s answers on a stream, with progress; subscriptions/listen, which replaced the GET stream the plan had, says when a watched summary or task changes. todospace mcp is the stdio bridge.
   Found while checking against wrangler dev: a client that hung up while waiting was left holding a lease, because a stream learns that no one is there only from the second write after they leave. The server now writes twice before it hands over a held answer, and operations declare what undoes them (undo). A method named toString was looked up on Object's prototype.
   Checked: 19 Worker tests, 10 in spec, 6 for the bridge, and 2 end to end (the bridge, and a real hang-up). The MCP project's conformance suite (0.2.0; pnpm run conformance, now part of release:check) fails nothing that is ours in either generation; the rest need its own test fixtures or features not offered, each excused with its reason in scripts/src/mcp-conformance.ts. Real clients in local mode: Claude Code 2.1 connects over HTTP, the MCP Inspector calls a tool, and the official TypeScript SDKs (1.32.3, and 2.6.0 in both generations) list, call, wait with progress and read. Not checked: Claude Desktop, and a model working through the prompts (docs/release.md, step 5).
-  Not yet: the alerts resource (^detectors), OAuth sign-in (^dba), waits longer than 25 s (^mcp-tasks).
-- [ ] MCP tasks extension: let ask_for_work wait longer than one call, where the client supports it ^mcp-tasks who:claude needs:ts after:mcp
+  Not yet: the alerts resource (^detectors), OAuth sign-in (^dba). Waits longer than 25 s came with ^mcp-tasks.
+- [x] MCP tasks extension: let ask_for_work wait longer than one call, where the client supports it ^mcp-tasks who:claude needs:ts after:mcp done:2026-12-22
   PLAN §8.3. io.modelcontextprotocol/tasks (tasks/get, tasks/update). The conformance suite has scenarios for it, excused until then in scripts/src/mcp-conformance.ts.
+  Done: a client that declares the extension is offered wait_s up to an hour, and an ask over 25 s with nothing ready answers with a task to poll (worker/src/mcp/waits.ts). Nothing is stored for one: its id holds what was asked, and each poll asks again as the caller under one idempotency key, so work is given only to a poll and a lost answer comes back on the next. An ask too long for an id (4,000 characters, since it travels in a header) is held 25 s as before.
+  Checked: 6 Worker tests and 2 in spec. The official client (@modelcontextprotocol/ext-tasks 0.2.3) waited, got work reported meanwhile, and cancelled, against wrangler dev; it found that the result inside a task needs its own resultType. The conformance suite's tasks scenarios are no longer excused whole, only the checks that need its own tools.
+  Not done: notifications/tasks on subscriptions/listen, which is optional (work is taken only when polled, so a poll finds it up to 5 s late), and a wake topic (^alerts-subetha). A cancelled task that is polled again anyway still answers.
 - [x] Website: worker console and a basic manager view ^ui-basic who:claude needs:ts after:report done:2026-12-21
   PLAN §8.1.
   Add @preact/signals back to ui/package.json when the UI first uses it: ^release-checks removed it as unused (knip).

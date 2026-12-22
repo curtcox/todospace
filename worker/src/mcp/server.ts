@@ -2,8 +2,8 @@
 // reads are resources too, and every call goes through the operation runner like REST's. It keeps
 // nothing between requests, for either generation of the protocol.
 import {
-  DISCOVERY_PATHS, HOUR_MS, MCP_HTTP_METHOD, MCP_INSTRUCTIONS, MCP_METHODS, IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, MCP_VERSIONS, JSON_MEDIA_TYPE,
-  acceptsIdempotencyKey, isHandshakeVersion, isRecord, isReservedParam, metaOf, resourceAt, rolesGive, rpcMessage, summaryUri, toolOf, undoOf, waitAsked,
+  ASK_LIMITS, DISCOVERY_PATHS, HOUR_MS, MCP_HTTP_METHOD, MCP_INSTRUCTIONS, MCP_METHODS, IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, MCP_RESULT, MCP_TASKS, MCP_VERSIONS, JSON_MEDIA_TYPE, LONG_WAIT, WAIT_FIELD,
+  acceptsIdempotencyKey, isHandshakeVersion, isRecord, isReservedParam, metaOf, resourceAt, rolesGive, rpcMessage, summaryUri, toolOf, undoOf, validate, waitAsked, withLongWait,
   type McpPrompt, type McpTool, type Operation, type OrganizationView, type RpcMessage, type Scope,
 } from "@todospace/spec";
 import { authenticate } from "../auth/index.ts";
@@ -15,10 +15,12 @@ import { ApiError, NOT_JSON, methodNotAllowed, noCredential, toApiError } from "
 import { changesIn } from "../ops/org.ts";
 import type { ErasedHandler } from "../ops/types.ts";
 import { apiJson } from "../respond.ts";
+import { randomDigits } from "../ids.ts";
 import { runOperation } from "../run.ts";
 import { listen } from "./listen.ts";
 import { RpcError, SERVER_INFO, allowsOrigin, generationOf, refuse, resultMessage, type Exchange } from "./protocol.ts";
 import { pause, streamed, takesStream, type Stream } from "./stream.ts";
+import { WAITING, isLong, isWaiting, knowsTasks, mayImprove, noTask, requireTasks, taskIdOf, taskOf, waitOf, type Wait } from "./waits.ts";
 
 /** An operation with what runs it. */
 export interface Served {
@@ -51,7 +53,7 @@ async function tellProgress(c: McpCall, { send }: Stream, total: number, until: 
   for (;;) {
     await pause(PROGRESS_MS, until);
     if (until.aborted) return;
-    await send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken, progress: Math.round((Date.now() - start) / 1000), total, message: "Waiting for work to become ready" } });
+    await send({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken, progress: Math.round((Date.now() - start) / 1000), total, message: WAITING } });
   }
 }
 
@@ -69,6 +71,11 @@ const mayIn = (principal: Principal, o: OrganizationView, scope: Scope): boolean
  */
 const offered = (principal: Principal, organizations: readonly OrganizationView[], scope: Scope | null): boolean =>
   scope === null || (holds(principal, scope) && (organizations.length === 0 || organizations.some((o) => mayIn(principal, o, scope))));
+
+/** A call's reply as a tool's result. */
+const resultOf = (reply: unknown): Result => ({ content: [{ type: "text", text: JSON.stringify(reply) }], structuredContent: reply });
+/** A refused call as a tool's result. The model reads why, and can put it right: the same typed error REST answers. */
+const failureOf = (e: ApiError): Result => ({ content: [{ type: "text", text: JSON.stringify(e.toJSON()) }], isError: true });
 
 const textArgument = (params: Record<string, unknown>, name: string): string => {
   const v = params[name];
@@ -114,6 +121,12 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   /** A tool's answer: at once, or on a stream for a call that may be held, if the client takes one. */
   async function callTool(c: McpCall): Promise<Result | Response> {
     const call = readCall(c);
+    const asked = waitAsked(call.tool.op, call.raw);
+    if (isLong(asked) && knowsTasks(c.exchange, c.params) && validate(LONG_WAIT, asked).problems.length === 0) {
+      const task = await startWait(c, call, asked);
+      if (task) return task;
+      call.raw[WAIT_FIELD] = ASK_LIMITS.max_wait_s;
+    }
     const wait_s = waitAsked(call.tool.op, call.raw);
     if (wait_s === 0 || !takesStream(c.req)) return answerCall(c, call);
     return streamed(c.waitUntil, async (stream) => {
@@ -141,12 +154,55 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
 
   async function answerCall(c: McpCall, { tool, raw, reserved, key }: ReturnType<typeof readCall>): Promise<Result> {
     try {
-      const reply = await run(tool, c, raw, reserved, key);
-      return { content: [{ type: "text", text: JSON.stringify(reply) }], structuredContent: reply };
+      return resultOf(await run(tool, c, raw, reserved, key));
     } catch (e) {
-      // The model reads why, and can put it right: the same typed error REST answers.
-      return { content: [{ type: "text", text: JSON.stringify(toApiError(e).toJSON()) }], isError: true };
+      return failureOf(toApiError(e));
     }
+  }
+
+  /** One look at what a wait asks for: what it answers now, and whether it is worth looking again. */
+  async function look(c: McpCall, tool: Served, wait: Wait, reserved: Record<string, unknown> = {}): Promise<{ result: Result; again: boolean }> {
+    try {
+      const reply = await run(tool, c, { ...wait.arguments, [WAIT_FIELD]: 0 }, reserved, wait.key);
+      return { result: resultOf(reply), again: mayImprove(reply) };
+    } catch (e) {
+      const error = toApiError(e);
+      return { result: failureOf(error), again: error.status >= 500 || error.code === "rate_limited" };
+    }
+  }
+
+  /** Answer a long wait: with the call's result if there is one already, else with a task. Null when its id would be too long. */
+  async function startWait(c: McpCall, { tool, raw, reserved, key }: ReturnType<typeof readCall>, wait_s: number): Promise<Result | null> {
+    const { [WAIT_FIELD]: _wait, ...args } = raw;
+    const wait: Wait = { caller: c.principal.id, tool: tool.op.name, arguments: args, key: key ?? `mcp-task-${randomDigits(26)}`, since: Date.now(), wait_s };
+    const taskId = taskIdOf(wait);
+    if (taskId === null) return null;
+    const { result, again } = await look(c, tool, wait, reserved);
+    // A first look that failed says so at once: the call can simply be made again.
+    return again && result.isError !== true ? { resultType: MCP_RESULT.task, ...taskOf(taskId, wait, Date.now(), null) } : result;
+  }
+
+  /** The wait a request about a task names, and its tool. */
+  function readWait(c: McpCall): { taskId: string; wait: Wait; tool: Served } {
+    requireTasks(c.exchange, c.params);
+    const taskId = textArgument(c.params, "taskId");
+    const wait = waitOf(taskId, c.principal.id, Date.now());
+    const tool = served.get(wait.tool);
+    if (tool?.op.input.properties?.[WAIT_FIELD] === undefined) throw noTask();
+    return { taskId, wait, tool };
+  }
+
+  async function getTask(c: McpCall): Promise<Result> {
+    const { taskId, wait, tool } = readWait(c);
+    const { result, again } = await look(c, tool, wait);
+    const now = Date.now();
+    return taskOf(taskId, wait, now, again && isWaiting(wait, now) ? null : result);
+  }
+
+  /** Nothing asks a task's client for input, and a wait that is no longer polled takes no work, so there is nothing to do. */
+  async function acknowledgeTask(c: McpCall): Promise<Result> {
+    readWait(c);
+    return {};
   }
 
   /** Reads the resource at a URI, as the text it is sent as; null for no resource of ours. */
@@ -170,6 +226,8 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
 
   /** Answer subscriptions/listen with its stream. */
   async function openListen(c: McpCall): Promise<Response> {
+    // Tasks are polled: none is told of on a stream, but a client must say it knows them to ask.
+    if (isRecord(c.params.notifications) && c.params.notifications.taskIds !== undefined) requireTasks(c.exchange, c.params);
     const work = listen(c.exchange, c.params, {
       read: async (uri) => {
         const read = readerOf(c, uri);
@@ -210,7 +268,8 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
   const methods: Readonly<Record<string, (c: McpCall) => Promise<Result | Response>>> = {
     "tools/list": async (c) => {
       const organizations = await organizationsOf(c.env.DB, c.principal);
-      return { tools: [...served.values()].filter(({ op }) => offered(c.principal, organizations, op.scope)).map(({ tool }) => tool), ...FRESH.caller };
+      const long = knowsTasks(c.exchange, c.params);
+      return { tools: [...served.values()].filter(({ op }) => offered(c.principal, organizations, op.scope)).map(({ tool }) => (long ? withLongWait(tool) : tool)), ...FRESH.caller };
     },
     [MCP_METHODS.callTool]: callTool,
     "resources/list": async (c) => {
@@ -231,11 +290,14 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
     stateless: {
       "server/discover": async () => ({
         supportedVersions: [...MCP_VERSIONS.stateless, ...MCP_VERSIONS.handshake],
-        capabilities: { tools: {}, resources: { subscribe: true }, prompts: {} },
+        capabilities: { tools: {}, resources: { subscribe: true }, prompts: {}, extensions: { [MCP_TASKS]: {} } },
         instructions: MCP_INSTRUCTIONS,
         ...FRESH.server,
       }),
       [MCP_METHODS.listen]: openListen,
+      [MCP_METHODS.getTask]: getTask,
+      [MCP_METHODS.updateTask]: acknowledgeTask,
+      [MCP_METHODS.cancelTask]: acknowledgeTask,
     },
     handshake: {
       [MCP_METHODS.initialize]: async (c) => {

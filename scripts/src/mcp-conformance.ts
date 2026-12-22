@@ -15,7 +15,11 @@ const SUITE = "@modelcontextprotocol/conformance@0.2.0";
 const REVISIONS = [MCP_VERSIONS.stateless[0], MCP_VERSIONS.handshake[0]];
 
 /** Failures that say the suite's own fixtures are missing. */
-const NO_FIXTURE = [/Unknown (tool|prompt): test_/, /^Not testable: /, /^Tool 'json_schema_2020_12_tool' not found/];
+const NO_FIXTURE = [
+  /Unknown (tool|prompt): test_/, /^Not testable: /, /^Tool 'json_schema_2020_12_tool' not found/,
+  // The tasks extension's: ask_for_work's own tasks are tested in worker/test/mcp.test.ts.
+  /Unknown tool: (greet|slow_compute|failing_job|protocol_error_job|confirm_delete|multi_input)$/, /^routing-task fixture /, /^tools\/call for failing_job /,
+];
 /** Checks of what this server does not offer or declare, by the scenario they are in. */
 const NOT_OFFERED: Readonly<Record<string, string>> = {
   "completion-complete": "no completions",
@@ -29,8 +33,6 @@ const NOT_OFFERED: Readonly<Record<string, string>> = {
   "input-required-result-multi-round": "needs a fixture that asks the client for input",
   "input-required-result-tampered-state": "needs a fixture that asks the client for input",
 };
-/** The tasks extension, which this server does not declare. */
-const EXTENSION = /^tasks-/;
 
 interface Check { scenario: string; id: string; status: string; why: string }
 
@@ -43,7 +45,7 @@ function checksIn(folder: string): Check[] {
   });
 }
 
-const excused = (c: Check): boolean => EXTENSION.test(c.scenario) || Object.hasOwn(NOT_OFFERED, c.scenario) || NO_FIXTURE.some((r) => r.test(c.why));
+const excused = (c: Check): boolean => Object.hasOwn(NOT_OFFERED, c.scenario) || NO_FIXTURE.some((r) => r.test(c.why));
 
 /** Run the suite for one revision; answers its checks. Its exit code is no use here: fixtures fail it. */
 function runSuite(url: string, revision: string, folder: string): Promise<Check[]> {
