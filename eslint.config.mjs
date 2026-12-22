@@ -48,6 +48,13 @@ const envComparison = [
   },
 ];
 
+const inheritedNames = [
+  {
+    selector: "BinaryExpression[operator='in'][left.type!='Literal']",
+    message: "Every object answers to names like \"constructor\": ask Object.hasOwn whether it has a name that is not written here.",
+  },
+];
+
 const uiBareFetch = [
   {
     selector: "CallExpression[callee.name='fetch']",
@@ -96,16 +103,20 @@ export default tseslint.config(
     },
   },
   {
+    files: ["spec/src/**/*.ts", "worker/src/env.ts", "cli/src/**/*.ts", "scripts/src/**/*.ts"],
+    rules: { "no-restricted-syntax": ["error", ...inheritedNames] },
+  },
+  {
     files: ["worker/src/**/*.ts"],
     ignores: ["worker/src/providers/http.ts", "worker/src/env.ts"],
-    rules: { "no-restricted-syntax": ["error", ...bareFetch, ...envComparison] },
+    rules: { "no-restricted-syntax": ["error", ...bareFetch, ...envComparison, ...inheritedNames] },
   },
   {
     files: ["worker/src/providers/http.ts"],
-    rules: { "no-restricted-syntax": ["error", ...envComparison] },
+    rules: { "no-restricted-syntax": ["error", ...envComparison, ...inheritedNames] },
   },
   {
     files: ["ui/src/**/*.{ts,tsx}"],
-    rules: { "no-restricted-syntax": ["error", ...uiBareFetch] },
+    rules: { "no-restricted-syntax": ["error", ...uiBareFetch, ...inheritedNames] },
   },
 );

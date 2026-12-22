@@ -61,6 +61,7 @@ describe("operation commands", () => {
   it("refuse bad flags before calling, and say what the server refused", async () => {
     const { sent, fetch } = server(() => ({ status: 403, body: { error: { code: "not_a_member", message: "local:ana is not a member" } } }));
     expect(await cli(["tasks", "--nope", "1"], fetch)).toMatchObject({ code: 2, err: "list_tasks has no --nope: see todospace help list_tasks" });
+    expect(await cli(["tasks", "--constructor", "1"], fetch)).toMatchObject({ code: 2, err: expect.stringContaining("has no --constructor") });
     expect(await cli(["tasks", "--limit", "many"], fetch)).toMatchObject({ code: 2, err: expect.stringContaining("limit must be") });
     expect(sent).toHaveLength(0);
     expect(await cli(["tasks"], fetch)).toMatchObject({ code: 1, err: "not_a_member: local:ana is not a member" });

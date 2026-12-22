@@ -39,7 +39,7 @@ export function compare(found: Repeats, accepted: Accepted["repeats"]): string[]
   const listed = (kind: Literal["kind"]) => (kind === "string" ? accepted.strings : accepted.regexes);
   const show = (kind: Literal["kind"], value: string) => (kind === "string" ? JSON.stringify(value) : value);
   for (const r of found.values())
-    if (!(r.value in listed(r.kind)))
+    if (!Object.hasOwn(listed(r.kind), r.value))
       problems.push(
         `${show(r.kind, r.value)} is written in ${r.at.join(", ")}: name it once and import it, or list it in ${ACCEPTED_FILE} with the reason`,
       );

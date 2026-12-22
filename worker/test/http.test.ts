@@ -312,6 +312,21 @@ describe("the client and the REST surface agree (spec/src/wire.ts)", () => {
   }
 });
 
+describe("a field named as every object's prototype is", () => {
+  it("is refused as unknown, in a body and in a query", async () => {
+    const headers = { authorization: "LocalDev ana", "content-type": "application/json" };
+    const answers = await Promise.all([
+      SELF.fetch("https://todospace.test/v1/organizations", { method: "POST", headers, body: '{"name":"Ops","__proto__":{"x":1}}' }),
+      SELF.fetch("https://todospace.test/v1/organizations", { method: "POST", headers, body: '{"__proto__":{"name":"Ops"}}' }),
+      SELF.fetch("https://todospace.test/v1/organizations?__proto__=1", { headers }),
+    ]);
+    for (const res of answers) {
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { error: { problems: unknown[] } }).error.problems).toContainEqual({ path: "__proto__", message: "is not a known field" });
+    }
+  });
+});
+
 describe("paths that are not pages", () => {
   it("are not found, as JSON, rather than the website", async () => {
     for (const path of ["/v1/nope", "/.well-known/oauth-authorization-server", "/auth/nope", "/hooks/nope", "/dev/nope"]) {

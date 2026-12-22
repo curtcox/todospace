@@ -136,6 +136,13 @@ export type JsonValue = string | number | boolean | null | readonly JsonValue[] 
 /** A JSON object: not null, not a list. */
 export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/**
+ * An object schema's field by name, which may be a caller's: only the schema's own, since every
+ * object also answers to names like "constructor".
+ */
+export const fieldOf = (schema: JsonSchema, name: string): JsonSchema | undefined =>
+  schema.properties !== undefined && Object.hasOwn(schema.properties, name) ? schema.properties[name] : undefined;
+
 /** Whether RFC 3339 text names a moment there is: not month 13, nor 30 February, which Date.parse would move to March. */
 function isMoment(text: string): boolean {
   if (Number.isNaN(Date.parse(text))) return false;
@@ -212,22 +219,23 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
     }
     case "object": {
       if (!isRecord(v)) { problems.push({ path: at, message: "must be an object" }); break; }
-      const out: Record<string, unknown> = {};
+      const out: [string, unknown][] = [];
       const obj = v;
-      for (const k of schema.required ?? []) if (obj[k] === undefined) problems.push({ path: path ? `${path}.${k}` : k, message: "is required" });
+      for (const k of schema.required ?? []) if (!Object.hasOwn(obj, k) || obj[k] === undefined) problems.push({ path: path ? `${path}.${k}` : k, message: "is required" });
       for (const [k, x] of Object.entries(obj)) {
         if (x === undefined) continue;
-        const field = schema.properties?.[k] ?? (typeof schema.additionalProperties === "object" ? schema.additionalProperties : undefined);
+        const field = fieldOf(schema, k) ?? (typeof schema.additionalProperties === "object" ? schema.additionalProperties : undefined);
         if (!field) {
           if (schema.additionalProperties === false) problems.push({ path: path ? `${path}.${k}` : k, message: "is not a known field" });
-          else out[k] = x;
+          else out.push([k, x]);
           continue;
         }
         const r = validate(field, x, opts, path ? `${path}.${k}` : k);
         problems.push(...r.problems);
-        out[k] = r.value;
+        out.push([k, r.value]);
       }
-      v = out;
+      // Not by assignment, which would make a field named __proto__ the object's prototype.
+      v = Object.fromEntries(out);
       break;
     }
     case undefined:

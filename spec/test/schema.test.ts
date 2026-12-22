@@ -27,6 +27,19 @@ describe("tagged objects", () => {
   });
 });
 
+describe("objects", () => {
+  it("have only the fields their schema names, not those every object answers to", () => {
+    const limited = s.obj({ roles: s.str(), "hours?": s.int({ maximum: 10 }) });
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      const v: unknown = JSON.parse(`{"roles":"a","${name}":{"hours":99}}`);
+      expect(validate(limited, v).problems).toEqual([{ path: name, message: "is not a known field" }]);
+    }
+    expect(validate(limited, Object.create({ roles: "a" })).problems).toEqual([{ path: "roles", message: "is required" }]);
+    const open = validate(s.record(s.any()), JSON.parse('{"__proto__":{"hours":99}}')).value;
+    expect([Object.keys(open), open.hours]).toEqual([["__proto__"], undefined]);
+  });
+});
+
 describe("strings", () => {
   it("count characters, not UTF-16 units, and match patterns over characters (found by Schemathesis)", () => {
     const bold = "\u{1D413}\u{1D421}\u{1D41E}"; // three characters, six UTF-16 units

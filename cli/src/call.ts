@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, validate, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { flagName, parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -18,7 +18,7 @@ const GLOBAL_FLAGS = {
   [IDEMPOTENCY_ARGUMENT]: "Retries with the same key get the first reply",
 } as const;
 export type GlobalFlag = keyof typeof GLOBAL_FLAGS;
-const isGlobalFlag = (k: string): k is GlobalFlag => k in GLOBAL_FLAGS;
+const isGlobalFlag = (k: string): k is GlobalFlag => Object.hasOwn(GLOBAL_FLAGS, k);
 
 /** Short names for the commands used most. */
 export const ALIASES: Readonly<Record<string, { op: OperationName; defaults?: Record<string, unknown> }>> = {
@@ -39,9 +39,6 @@ export function commandOperation(command: string): { op: Operation; defaults: Re
   const op = OPERATIONS.find((o) => o.name === name);
   return op ? { op, defaults: alias?.defaults ?? {} } : null;
 }
-
-/** A field's schema, in a plain object or in a tagged one (whose properties list every variant's). */
-const fieldOf = (op: Operation, field: string): JsonSchema | undefined => op.input.properties?.[field];
 
 /** JSON for fields holding objects or lists of them; text for the rest, which validation reads as the schema says. */
 function flagValue(schema: JsonSchema, field: string, text: string | true): unknown {
@@ -123,10 +120,10 @@ function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, def
   if (!isRecord(base)) throw new Error("--input must be a JSON object");
   const raw: Record<string, unknown> = { ...defaults, ...base };
   const organization = io.env?.[ENV.organization];
-  if (fieldOf(op, ORGANIZATION_FIELD) && organization) raw[ORGANIZATION_FIELD] ??= organization;
+  if (fieldOf(op.input, ORGANIZATION_FIELD) && organization) raw[ORGANIZATION_FIELD] ??= organization;
   for (const [field, text] of flags) {
     if (isGlobalFlag(field)) continue;
-    const schema = fieldOf(op, field);
+    const schema = fieldOf(op.input, field);
     if (!schema) throw new Error(`${op.name} has no --${flagName(field)}: see todospace help ${op.name}`);
     raw[field] = flagValue(schema, field, text);
   }

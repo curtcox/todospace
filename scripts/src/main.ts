@@ -19,7 +19,7 @@ const CHECKS: Record<string, (repo: Repo) => string[] | Promise<string[]>> = {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const asked = process.argv.slice(2);
-const unknown = asked.filter((name) => !(name in CHECKS));
+const unknown = asked.filter((name) => !Object.hasOwn(CHECKS, name));
 if (unknown.length > 0) {
   console.error(`unknown check: ${unknown.join(", ")} (known: ${Object.keys(CHECKS).join(", ")})`);
   process.exit(2);

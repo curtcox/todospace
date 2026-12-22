@@ -2,7 +2,7 @@
 // plus the OpenAPI document, llms.txt and health (generated in @todospace/spec). The app is a function of its
 // operations and handlers, so tests can drive it with their own.
 import { Hono } from "hono";
-import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, authChallenge, RESERVED_PARAMS, SPEC_VERSION, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
+import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, authChallenge, RESERVED_PARAMS, SPEC_VERSION, fieldOf, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { registerDevRoutes } from "./dev.ts";
@@ -26,13 +26,14 @@ export type { AppEnv } from "./env.ts";
  * query) is converted to its declared types; the body is JSON and keeps its own.
  */
 async function readRequest(op: Operation, req: Request, params: Record<string, string>): Promise<{ raw: Record<string, unknown>; reserved: Record<string, unknown> }> {
-  const raw: Record<string, unknown> = {};
+  // Without a prototype, so that a parameter named __proto__ is one more unknown field, and refused.
+  const raw: Record<string, unknown> = Object.create(null);
   const reserved: Record<string, unknown> = {};
   const url = new URL(req.url);
   const bodyless = isBodyless(op);
   for (const k of new Set(url.searchParams.keys())) {
     if (isReservedParam(k)) reserved[k] = fromQuery(RESERVED_PARAMS[k], url.searchParams, k);
-    else if (bodyless) raw[k] = fromQuery(op.input.properties?.[k], url.searchParams, k);
+    else if (bodyless) raw[k] = fromQuery(fieldOf(op.input, k), url.searchParams, k);
   }
   if (!bodyless) {
     const text = await req.text();
@@ -48,8 +49,8 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
     }
   }
   for (const [k, text] of Object.entries(params)) {
-    const v = fromText(op.input.properties?.[k], text);
-    if (k in raw && raw[k] !== v) throw new ApiError("bad_request", `${k} is in the path; leave it out of the body`, { reason: "param_conflict" });
+    const v = fromText(fieldOf(op.input, k), text);
+    if (Object.hasOwn(raw, k) && raw[k] !== v) throw new ApiError("bad_request", `${k} is in the path; leave it out of the body`, { reason: "param_conflict" });
     raw[k] = v;
   }
   return { raw, reserved };

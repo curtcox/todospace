@@ -59,7 +59,7 @@ export const MEASURES: Record<string, { what: string; at: (ctx: Context) => stri
 
 export function compare(counts: Record<string, number>, found: Record<string, string[]>): string[] {
   const problems: string[] = [];
-  for (const name of Object.keys(counts)) if (!(name in MEASURES)) problems.push(`${name} is not a measure: drop it from ${RATCHET_FILE}`);
+  for (const name of Object.keys(counts)) if (!Object.hasOwn(MEASURES, name)) problems.push(`${name} is not a measure: drop it from ${RATCHET_FILE}`);
   for (const [name, { what }] of Object.entries(MEASURES)) {
     const at = found[name] ?? [];
     const kept = counts[name];
