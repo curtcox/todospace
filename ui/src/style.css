@@ -34,7 +34,6 @@ form.bare { display: inline; }
 button.quiet { background: transparent; color: inherit; border-color: var(--line); }
 button:disabled { opacity: 0.6; cursor: wait; }
 .lease .meta { color: var(--soft); margin: 0.2rem 0 0.5rem; font-size: 0.9rem; }
-.lease .body { white-space: pre-wrap; }
 .lease form { border-top: 1px solid var(--line); padding-top: 0.75rem; }
 .said { padding: 0.5rem 0.75rem; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .quiet { color: var(--soft); }
@@ -53,3 +52,12 @@ td:nth-child(n + 2) { font-variant-numeric: tabular-nums; }
 .id { color: var(--soft); font-family: ui-monospace, monospace; }
 code { font-size: 0.85em; }
 .orgs { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0; }
+.facts div { display: contents; }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note { border-top: 1px solid var(--line); padding: 0.5rem 0; }
+.note p { margin: 0; }
+.panel > form { margin-top: 0.75rem; }
+pre { overflow-x: auto; margin: 0.25rem 0; }

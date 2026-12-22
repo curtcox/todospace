@@ -6,6 +6,7 @@
 import { computed, signal } from "@preact/signals";
 import { LOCALDEV_SCHEME, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
 import { errorText } from "./forms.ts";
+import { linkTo, opened, page } from "./route.ts";
 
 const STORE = "todospace.session";
 
@@ -60,7 +61,7 @@ export async function loadOrganizations(): Promise<string | null> {
 }
 
 /** Where signing in with devicebasedauth.org starts, to come back to this page. */
-export const signInLink = (): string => `${SIGN_IN_PATHS.start}?${new URLSearchParams({ return: location.pathname }).toString()}`;
+export const signInLink = (): string => `${SIGN_IN_PATHS.start}?${new URLSearchParams({ return: linkTo(page.value, opened.value) }).toString()}`;
 
 /** Check local mode's name with whoami, then keep it. Answers what went wrong, or null. */
 export async function signIn(name: string): Promise<string | null> {

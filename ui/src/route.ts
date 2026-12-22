@@ -1,7 +1,7 @@
 // The site's pages, by path. The Worker serves index.html for any path it does not own
 // (wrangler.jsonc: single-page-application), so these paths work when typed or reloaded.
 import { signal } from "@preact/signals";
-import { keysOf, rolesGive, type Role, type Scope } from "@todospace/spec";
+import { keysOf, rolesGive, type IdKind, type Role, type Scope } from "@todospace/spec";
 
 export const PAGES = {
   "/": { title: "Home", scope: null },
@@ -19,12 +19,23 @@ export const mayUse = (roles: readonly Role[], p: Page): boolean => {
 
 const known = (p: string): Page => keysOf(PAGES).find((k) => k === p) ?? "/";
 
+/** The query parameter naming the task the manager page shows by itself. */
+const TASK_PARAM = "task" satisfies IdKind;
+const taskHere = (): string | null => new URLSearchParams(location.search).get(TASK_PARAM);
+
 export const page = signal<Page>(known(location.pathname));
+/** The task shown by itself, on the manager page. */
+export const opened = signal<string | null>(taskHere());
 addEventListener("popstate", () => {
   page.value = known(location.pathname);
+  opened.value = taskHere();
 });
 
-export function go(to: Page): void {
-  if (to !== page.value) history.pushState(null, "", to);
+/** Where a page is, with the task it shows. */
+export const linkTo = (to: Page, task: string | null = null): string => (task === null ? to : `${to}?${new URLSearchParams({ [TASK_PARAM]: task }).toString()}`);
+
+export function go(to: Page, task: string | null = null): void {
+  if (to !== page.value || task !== opened.value) history.pushState(null, "", linkTo(to, task));
   page.value = to;
+  opened.value = task;
 }

@@ -5,12 +5,18 @@ import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, type InputOf, type Outstanding, t
 import { useEffect } from "preact/hooks";
 import { attempt, present, relative } from "./forms.ts";
 import { useMessage } from "./parts.tsx";
+import { opened } from "./route.ts";
 import { client, org } from "./session.ts";
+import { TaskLink, TaskPage } from "./task.tsx";
 
 const REFRESH_MS = 15_000;
 type Listed = ReplyOf<"list_tasks">["tasks"][number];
 
 export function Manage() {
+  return opened.value === null ? <Overview /> : <TaskPage key={opened.value} id={opened.value} />;
+}
+
+function Overview() {
   const outstanding = useSignal<Outstanding | null>(null);
   const { say, message } = useMessage();
   const now = useSignal(Date.now());
@@ -106,7 +112,9 @@ export function Manage() {
                   {o.leases.map((l) => (
                     <tr key={l.id}>
                       <td>{l.worker}</td>
-                      <td>{l.title}</td>
+                      <td>
+                        <TaskLink id={l.task} title={l.title} />
+                      </td>
                       <td>{relative(l.issued_at, now.value)}</td>
                       <td>{relative(l.heartbeat_at, now.value)}</td>
                       <td>{relative(l.expires_at, now.value)}</td>
@@ -130,6 +138,7 @@ function Tasks() {
   const tasks = useSignal<Listed[]>([]);
   /** What asks for the page after those listed: the filter they were listed by, whatever the form says since. */
   const next = useSignal<InputOf<"list_tasks"> | null>(null);
+  const words = useSignal("");
   const { say, message } = useMessage();
 
   const list = async (asked: InputOf<"list_tasks">) => {
@@ -140,6 +149,13 @@ function Tasks() {
       say("");
     });
   };
+  const search = () =>
+    attempt(say, async () => {
+      const found = present({ state: TASK_STATES.find((s) => s === state.value), queue: queue.value.trim() });
+      tasks.value = (await client.value.call("search_tasks", { organization: org.value, text: words.value.trim(), ...found })).tasks;
+      next.value = null;
+      say("");
+    });
   const load = () =>
     list({
       organization: org.value,
@@ -156,7 +172,7 @@ function Tasks() {
 
   const filter = (e: Event) => {
     e.preventDefault();
-    void load();
+    void (words.value.trim() === "" ? load() : search());
   };
   const now = Date.now();
 
@@ -164,6 +180,9 @@ function Tasks() {
     <section class="panel">
       <h2>Tasks</h2>
       <form class="fields" onSubmit={filter}>
+        <label>
+          Words <input type="search" maxLength={200} value={words.value} onInput={(e) => (words.value = e.currentTarget.value)} placeholder="any" />
+        </label>
         <label>
           State
           <select value={state.value} onChange={(e) => (state.value = e.currentTarget.value)}>
@@ -175,7 +194,7 @@ function Tasks() {
         </label>
         <label>
           View
-          <select value={view.value} onChange={(e) => (view.value = e.currentTarget.value)}>
+          <select value={words.value.trim() === "" ? view.value : ""} disabled={words.value.trim() !== ""} onChange={(e) => (view.value = e.currentTarget.value)}>
             <option value="">any</option>
             {OPEN_VIEWS.map((v) => (
               <option key={v}>{v}</option>
@@ -207,7 +226,7 @@ function Tasks() {
             {tasks.value.map((t) => (
               <tr key={t.id}>
                 <td>
-                  {t.title}
+                  <TaskLink {...t} />
                   <br />
                   <small class="id">{t.id}</small>
                 </td>

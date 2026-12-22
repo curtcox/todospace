@@ -27,7 +27,7 @@ worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts 
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
            organization's tables)
 ui/        Preact website with signals, built by Vite into worker/public: the worker console
-           (src/work.tsx), manager view (src/manage.tsx), choosing or making an organization
+           (src/work.tsx), manager view (src/manage.tsx, src/task.tsx), choosing or making an organization
            (src/organizations.tsx) and members (src/members.tsx), every call through spec's client;
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
