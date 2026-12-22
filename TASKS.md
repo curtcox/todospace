@@ -268,6 +268,10 @@ From a seventh review on 2026-12-22, after ^mcp-tasks:
   Compared with the operation list, several had neither an operation nor a task: those that maintain tasks and organizations, and some reads.
   Done: ^cancel-task, ^edit-task, ^organization-upkeep and ^manager-reads. The others belong to tasks there were.
 
+- [x] Checks run side by side never take each other's port ^own-port who:claude needs:tests after:own-site done:2026-12-22
+  Found running e2e beside fuzz and conformance: "Address already in use". Not the website's port but the inspector's: wrangler dev looks for a free one from 9229 up, so servers starting together find the same one.
+  Done: the system picks the inspector's port (scripts/src/local-worker.ts). Checked by starting three servers at once, twice (two of three failed each time before; none with a port each), then four at once, three times, with this fix, and by running e2e, conformance and fuzz side by side three times: all passed.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21

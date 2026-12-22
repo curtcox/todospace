@@ -51,7 +51,9 @@ export async function startLocalWorker(opts: { port?: number } = {}): Promise<Lo
   // Chosen last, so that nothing else started meanwhile takes it.
   const port = opts.port ?? (await freePort());
   const base = `http://127.0.0.1:${String(port)}`;
-  const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state, "--assets", site, "--var", `PUBLIC_URL:${base}`], { cwd: WORKER, env: QUIET_ENV, stdio: ["ignore", "ignore", "inherit"], detached: true });
+  // Inspector port 0: the system picks it. By default wrangler looks for a free one from 9229 up, and
+  // servers starting together find the same one.
+  const dev = spawn("pnpm", ["run", "serve", "--port", String(port), "--ip", "127.0.0.1", "--inspector-port", "0", "--persist-to", state, "--assets", site, "--var", `PUBLIC_URL:${base}`], { cwd: WORKER, env: QUIET_ENV, stdio: ["ignore", "ignore", "inherit"], detached: true });
   const stop = () => {
     // wrangler dev starts workerd as a child: stop the whole group.
     if (dev.pid !== undefined && dev.exitCode === null) {
