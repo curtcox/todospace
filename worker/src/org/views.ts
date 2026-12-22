@@ -96,6 +96,13 @@ export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
   return { leases: held.map((l) => ({ lease: grantFor(db, l), task: taskView(db, l.task_id, call.now) })) };
 }
 
+/** Where in the list a page begins, as the last one said: each order has places of its own. */
+function placeOf(after: string, byDue: boolean): { due: number; id: string } {
+  const dot = after.indexOf(".");
+  if (byDue !== dot > 0) throw new ApiError("conflict", "after is from a list in another order: pass the last page's next with the filters it was listed by", { reason: "other_list" });
+  return { due: Number(after.slice(0, Math.max(0, dot))), id: after.slice(dot + 1) };
+}
+
 /**
  * list_tasks: newest first (ids sort by creation), or with due_before the soonest due first, a page
  * at a time. Tags and due times have an index of their own, which the query is made to read in order.
@@ -111,21 +118,23 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   if (i.view !== undefined) filter(viewSql(i.view, call.now));
   if (i.queue !== undefined) filter("queue = ?", i.queue);
   if (i.reported_by !== undefined) filter("reported_by = ?", i.reported_by);
+  const place = i.after === undefined ? null : placeOf(i.after, i.due_before !== undefined);
   let [from, order] = ["tasks", "id DESC"];
   if (i.due_before !== undefined) {
     [from, order] = ["tasks INDEXED BY tasks_due", "due, id"];
     filter("due < ?", Date.parse(i.due_before));
     if (i.tag !== undefined) filter("EXISTS (SELECT 1 FROM task_tags WHERE tag = ? AND task_id = id)", i.tag);
-    if (i.after !== undefined) filter("(due, id) > ((SELECT due FROM tasks WHERE id = ?), ?)", i.after, i.after);
+    if (place !== null) filter("(due, id) > (?, ?)", place.due, place.id);
   } else if (i.tag !== undefined) {
     [from, order] = ["task_tags CROSS JOIN tasks ON id = task_id", "task_id DESC"];
     filter("tag = ?", i.tag);
-    if (i.after !== undefined) filter("task_id < ?", i.after);
-  } else if (i.after !== undefined) filter("id < ?", i.after);
+    if (place !== null) filter("task_id < ?", place.id);
+  } else if (place !== null) filter("id < ?", place.id);
   const limit = i.limit ?? LIST_LIMITS.default;
   const rows = db.all<TaskRow>(`SELECT ${TASK_COLUMNS} FROM ${from} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`, ...args, limit + 1);
   const page = rows.slice(0, limit);
-  return { tasks: page.map((r) => toDetail(r, call.now)), next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
+  const last = rows.length > limit ? page.at(-1) : undefined;
+  return { tasks: page.map((r) => toDetail(r, call.now)), next: last === undefined ? null : `${i.due_before === undefined ? "" : `${String(last.due)}.`}${last.id}` };
 }
 
 /** get_outstanding, first cut: counts, and who holds what. */

@@ -16,6 +16,7 @@ export * from "./jsonc.ts";
 export * from "./llms.ts";
 export * from "./mcp.ts";
 export * from "./openapi.ts";
+export * from "./operation.ts";
 export * from "./operations.ts";
 export * from "./providers.ts";
 export * from "./replies.ts";

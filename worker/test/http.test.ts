@@ -133,6 +133,14 @@ describe("authentication and scopes", () => {
 });
 
 describe("input", () => {
+  it("refuses a query parameter a write would not read, such as a misspelt dry_run", async () => {
+    const { call, made } = setup();
+    for (const query of ["dryrun=1", "dry-run=true", "title=x"]) {
+      expect(await call(`/v1/things?${query}`, { method: "POST", as: "ana", body: JSON.stringify({ title: "x" }) }), query).toMatchObject({ status: 400, body: { error: { code: "bad_request", reason: "not_a_query_parameter" } } });
+    }
+    expect(made()).toBe(0);
+  });
+
   it("merges path params and coerces the query", async () => {
     const { call } = setup();
     const r = await call("/v1/things/7?n=3&tags=a,b&tags=c", { as: "ana" });

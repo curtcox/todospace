@@ -2,7 +2,7 @@
 // plus the OpenAPI document, llms.txt and health (generated in @todospace/spec). The app is a function of its
 // operations and handlers, so tests can drive it with their own.
 import { Hono } from "hono";
-import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, authChallenge, RESERVED_PARAMS, SPEC_VERSION, fieldOf, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
+import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, authChallenge, RESERVED_PARAMS, RESERVED_PARAM_NAMES, SPEC_VERSION, fieldOf, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { BODY_LIMIT, readText } from "./body.ts";
@@ -35,6 +35,8 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
   for (const k of new Set(url.searchParams.keys())) {
     if (isReservedParam(k)) reserved[k] = fromQuery(RESERVED_PARAMS[k], url.searchParams, k);
     else if (bodyless) raw[k] = fromQuery(fieldOf(op.input, k), url.searchParams, k);
+    // Left unsaid, a misspelt dry_run would do what it was to try.
+    else throw new ApiError("bad_request", `${op.name} takes only ${RESERVED_PARAM_NAMES.join(", ")} in the query, not ${k}: its input goes in the body`, { reason: "not_a_query_parameter" });
   }
   if (!bodyless) {
     const text = await readText(req, BODY_LIMIT.call);

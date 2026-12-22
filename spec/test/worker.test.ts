@@ -18,7 +18,7 @@ function standIn(answers: Partial<Record<OperationName, unknown[]>>) {
   const client = {
     call: async (name: OperationName, input: unknown, extra: CallOptions = {}) => {
       sent.push({ name, input, at: (Date.now() - start) / 1000, ...extra });
-      const list = answers[name] ?? [{}];
+      const list = answers[name] ?? [name === "heartbeat" ? LEASE : {}];
       const answer = list.length > 1 ? list.shift() : list[0];
       if (answer instanceof Error) throw answer;
       return answer;
@@ -37,6 +37,18 @@ afterEach(() => {
 });
 
 describe("a worker", () => {
+  it("keeps a lease at the pace the last heartbeat set, which an edited estimate changes", async () => {
+    const { client, of } = standIn({ ask_for_work: [gives("a")], heartbeat: [LEASE, { ...LEASE, heartbeat_every_s: 3 }, { ...LEASE, heartbeat_every_s: 3 }, { ...LEASE, heartbeat_every_s: 20 }], report_done: [{ outcome: "done", task: "tsk_1" }] });
+    const ended = worker({ client, organization, once: true }, async () => {
+      await new Promise((r) => setTimeout(r, 70_000));
+      return { outcome: "done" };
+    });
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(await ended).toBe(true);
+    expect(of("heartbeat").map((s) => s.at)).toEqual([10, 20, 23, 26, 46, 66]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("asks, does the task and reports it with the time it took, until stopped", async () => {
     const stop = new AbortController();
     const { client, sent, of } = standIn({ ask_for_work: [gives("a"), gives("b")], report_done: [{ outcome: "done", task: "tsk_1" }] });

@@ -99,7 +99,7 @@ describe("query plans", () => {
       for (const filter of [{ tag: "docs" }, { reported_by: "ana" }, { due_before: day }, { due_before: day, tag: "docs", reported_by: "ana" }]) {
         op("list_tasks", "mia", { ...filter, state: "open" });
         const { next } = op("list_tasks", "mia", { ...filter, limit: 1 });
-        op("list_tasks", "mia", { ...filter, after: next ?? first.task.id });
+        op("list_tasks", "mia", { ...filter, after: next ?? `${"due_before" in filter ? "0." : ""}${first.task.id}` });
       }
       op("search_tasks", "mia", { text: "later", state: "open", queue: "default" });
       op("search_tasks", "mia", { text: "p1" });

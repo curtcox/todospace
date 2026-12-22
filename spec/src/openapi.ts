@@ -1,7 +1,7 @@
 import { AUTH_SUMMARY, DISCOVERY_PATHS, SERVICE_NAME, SERVICE_SUMMARY } from "./about.ts";
 import { ERROR_BODY_SCHEMA, ERROR_CODES, ERRORS } from "./errors.ts";
 import { qualify } from "./actions.ts";
-import type { Operation } from "./operations.ts";
+import type { Operation } from "./operation.ts";
 import { IDEMPOTENCY_HEADER, IDEMPOTENCY_KEY_SCHEMA, JSON_MEDIA_TYPE, RESERVED_PARAMS, type ReservedParam, acceptsDryRun, acceptsIdempotencyKey, isBodyless, pathParams } from "./wire.ts";
 
 /** Error answers by status class, each naming its codes from errors.json. */
@@ -13,7 +13,7 @@ const ERROR_RESPONSES = Object.fromEntries(
 );
 
 /**
- * An operation's reply links (operations.ts) as OpenAPI links: each field from the reply, by JSON
+ * An operation's reply links (operation.ts) as OpenAPI links: each field from the reply, by JSON
  * pointer; shared path parameters from the request. Fields the target reads from its path or
  * query are parameters, the rest its body.
  */

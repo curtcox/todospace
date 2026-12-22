@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ASK_LIMITS } from "@todospace/spec";
 import { withMembers } from "../members.ts";
 import type { OrgDO } from "../../src/durable/organization.ts";
-import { insertTasks, type NewTask } from "../../src/org/graph.ts";
+import { insertTasks, type NewTask } from "../../src/org/adding.ts";
 import { issueLease } from "../../src/org/leases.ts";
 import { myLeases } from "../../src/org/views.ts";
 import { askForWork } from "../../src/org/work.ts";

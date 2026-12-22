@@ -77,6 +77,8 @@ describe("operation commands", () => {
     expect(await cli(["tasks", "--limit", "many"], fetch)).toMatchObject({ code: 2, err: expect.stringContaining("limit must be") });
     expect(await cli(["tasks", "--json", "open"], fetch)).toMatchObject({ code: 2, err: "--json takes no value, not open" });
     for (const flag of ["--idempotency-key", "--input", "--as", "--url"]) expect(await cli(["report", "--tasks", '[{"title":"T"}]', flag], fetch)).toMatchObject({ code: 2, err: `${flag} needs a value` });
+    expect(await cli(["tasks", "--reported-by", "ana", "--reported_by=bo"], fetch)).toMatchObject({ code: 2, err: "--reported-by is given twice" });
+    expect(await cli(["work", "--queues", "a", "--queues", "b", "--", "make"], fetch)).toMatchObject({ code: 2, err: "--queues is given twice" });
     expect(sent).toHaveLength(0);
     expect(await cli(["tasks"], fetch)).toMatchObject({ code: 1, err: "not_a_member: local:ana is not a member" });
     expect(await cli(["tasks"], fetch, { env: { TODOSPACE_URL: "" } })).toMatchObject({ code: 2, err: expect.stringContaining("TODOSPACE_URL") });

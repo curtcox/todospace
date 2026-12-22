@@ -4,7 +4,8 @@ import type { InputOf, ReplyOf, ReportDoneReply } from "@todospace/spec";
 import { isoOrNull } from "../time.ts";
 import { Kept } from "./answers.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { decompose, finishTask, newTaskFrom, possibleDuplicate, reportTasks } from "./graph.ts";
+import { decompose, newTaskFrom, possibleDuplicate, reportTasks } from "./adding.ts";
+import { finishTask } from "./graph.ts";
 import { checkLease, endLease, issueLease, keepLateReport, reopen } from "./leases.ts";
 import { taskView } from "./views.ts";
 

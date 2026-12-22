@@ -4,7 +4,8 @@
 import { SERVICE_SUMMARY, UNTRUSTED_TEXT_WARNING } from "./about.ts";
 import type { Scope } from "./actions.ts";
 import { ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD } from "./fields.ts";
-import type { Operation, OperationName } from "./operations.ts";
+import type { Operation } from "./operation.ts";
+import type { OperationName } from "./operations.ts";
 import { isRecord, oneOf, s, type JsonSchema } from "./schema.ts";
 import { ASK_LIMITS } from "./tasks.ts";
 import { HOUR_MS } from "./time.ts";

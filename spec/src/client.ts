@@ -2,7 +2,8 @@
 // CLI and SDK users call operations by name and get typed errors. Works in browsers, Workers and
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
 import { ERRORS, type ErrorCode } from "./errors.ts";
-import { OPERATION_BY_NAME, type InputOf, type Operation, type OperationName, type ReplyOf } from "./operations.ts";
+import type { Operation } from "./operation.ts";
+import { OPERATION_BY_NAME, type InputOf, type OperationName, type ReplyOf } from "./operations.ts";
 import { isRecord } from "./schema.ts";
 import { CONTENT_TYPE_HEADER, IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
 

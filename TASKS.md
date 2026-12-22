@@ -272,6 +272,24 @@ From a seventh review on 2026-12-22, after ^mcp-tasks:
   Found running e2e beside fuzz and conformance: "Address already in use". Not the website's port but the inspector's: wrangler dev looks for a free one from 9229 up, so servers starting together find the same one.
   Done: the system picks the inspector's port (scripts/src/local-worker.ts). Checked by starting three servers at once, twice (two of three failed each time before; none with a port each), then four at once, three times, with this fix, and by running e2e, conformance and fuzz side by side three times: all passed.
 
+From an eighth review on 2026-12-22, after ^edit-task:
+
+- [x] A lease is kept alive at the pace it now has ^beat-pace who:claude needs:ts,tests after:edit-task,work-loop done:2026-12-22
+  A heartbeat's answer says how often to send the next, and both loops, worker()'s and the website's, went on at the pace the lease began with. A shorter estimate (edit_task) or a new lease policy could cut a lease from an hour to five minutes, and it lapsed while its worker was busy on it.
+  Done: one keepAlive (spec/src/worker.ts) for both, which follows each answer. Tested in spec/test/worker.test.ts.
+- [x] A write refuses a query parameter it would not read ^stray-query who:claude needs:ts,tests after:wire done:2026-12-22
+  POST ...?dryrun=1 did the write it was meant to try, without a word.
+  Done: 400, reason not_a_query_parameter. Tested in worker/test/http.test.ts, for three such names.
+- [x] Paging through what is due goes on from where it was ^due-pages who:claude needs:ts,tests after:search,edit-task done:2026-12-22
+  The next page began after a task, by the time it was due when that page was asked for. Now that a task can be edited, one that was no longer due ended the list early, and one due at another time skipped or repeated others.
+  Done: next holds the time as well as the task (TASK_PLACE), for lists with due_before; an after from a list in the other order is refused. Tested in worker/test/org/search.test.ts.
+- [x] A CLI flag given twice is refused ^flag-twice who:claude needs:ts,tests after:cli-own-flags done:2026-12-22
+  `--queues a --queues b` asked only in b.
+  Done: for every command, with exit 2. Tested in cli/test/commands.test.ts.
+- [x] The two largest modules do one thing each ^split-modules who:claude needs:ts after:edit-task done:2026-12-22
+  spec/src/operations.ts held the list, what an operation is, the checks on it and the following of links; worker/src/org/graph.ts held adding tasks as well as the graph. ^rules, ^external-edges and every new operation add to them.
+  Done: spec/src/operation.ts and worker/src/org/adding.ts. Nothing but where code is changed.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21

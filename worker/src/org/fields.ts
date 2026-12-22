@@ -1,5 +1,5 @@
 // The fields of a task that its reporter gives and may change later, and the columns that hold
-// them: written the same way when a task is reported (graph.ts) and when it is edited (upkeep.ts).
+// them: written the same way when a task is reported (adding.ts) and when it is edited (upkeep.ts).
 import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, capabilitySignature, type NewTaskInput, type ValueCurve } from "@todospace/spec";
 import { titleKey } from "../analysis/words.ts";
 import { requireInOrder } from "../errors.ts";

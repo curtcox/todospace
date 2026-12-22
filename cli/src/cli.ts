@@ -3,7 +3,7 @@
 // repository's Tasklines file, and `instance` for instance files.
 import { OPERATIONS, SPEC_VERSION } from "@todospace/spec";
 import { ALIASES, ENV, callCommand, commandOperation, operationHelp } from "./call.ts";
-import { flagName } from "./flags.ts";
+import { BadFlags, flagName } from "./flags.ts";
 import { IMPORT_USAGE, importCommand } from "./import.ts";
 import { instanceCommand } from "./instance.ts";
 import type { Io } from "./io.ts";
@@ -67,6 +67,6 @@ export async function main(args: string[], io: Io): Promise<number> {
     }
   } catch (e) {
     io.err(e instanceof Error ? e.message : String(e));
-    return 1;
+    return e instanceof BadFlags ? 2 : 1;
   }
 }

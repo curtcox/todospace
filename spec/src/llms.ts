@@ -1,7 +1,7 @@
 // llms.txt for an instance, generated from its operation list like the OpenAPI document.
 import { AUTH_SUMMARY, DISCOVERY_PATHS, SERVICE_SUMMARY, UNTRUSTED_TEXT_WARNING } from "./about.ts";
 import { qualify } from "./actions.ts";
-import type { Operation } from "./operations.ts";
+import type { Operation } from "./operation.ts";
 import { IDEMPOTENCY_HEADER } from "./wire.ts";
 
 export function llmsTxt(ops: readonly Operation[], publicUrl: string): string {

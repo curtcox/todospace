@@ -90,6 +90,13 @@ describe("list_tasks", () => {
       expect(titles(await reply(org, "mia", "list_tasks", filter)), JSON.stringify(filter)).toEqual(want);
       expect(await paged(org, filter), JSON.stringify(filter)).toEqual(want);
     }
+    // A page goes on from where the last one ended, though its last task is due at another time now, or none.
+    const first = await reply(org, "mia", "list_tasks", { due_before: at(30), limit: 2 });
+    expect(titles(first)).toEqual(["B", "C"]);
+    await reply(org, "ana", "edit_task", { task: first.tasks[1]!.id, value_curve: { kind: "standard" } });
+    expect(titles(await reply(org, "mia", "list_tasks", { due_before: at(30), after: first.next! }))).toEqual(["E", "A"]);
+    await reply(org, "ana", "edit_task", { task: first.tasks[1]!.id, value_curve: { kind: "deadline", due: at(5) } });
+    expect(await run(org, "mia", "list_tasks", { after: first.next! })).toMatchObject({ ok: false, error: { code: "conflict", detail_json: JSON.stringify({ reason: "other_list" }) } });
     expect((await reply(org, "mia", "list_tasks", { due_before: at(6) })).tasks.map((t) => t.due)).toEqual([at(5), at(5)]);
   });
 });

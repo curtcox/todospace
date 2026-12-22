@@ -29,6 +29,9 @@ export function bareFlag(flags: Flags, field: string): boolean {
   return v !== "false";
 }
 
+/** Flags that cannot be read, whatever the command: it exits 2, as for any bad flag. */
+export class BadFlags extends Error {}
+
 export function parseFlags(argv: readonly string[]): Parsed {
   const flags = new Map<string, string | true>();
   const positional: string[] = [];
@@ -42,6 +45,8 @@ export function parseFlags(argv: readonly string[]): Parsed {
       positional.push(a);
       continue;
     }
+    // Keeping one of the two would drop the other without a word.
+    if (flags.has(fieldName(name))) throw new BadFlags(`--${flagName(name)} is given twice`);
     const next = own[i + 1];
     if (m?.[2] !== undefined) flags.set(fieldName(name), m[2]);
     else if (next !== undefined && !next.startsWith("--")) {

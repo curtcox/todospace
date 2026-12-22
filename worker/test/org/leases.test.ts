@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { LEASE_POLICY_DEFAULTS } from "@todospace/spec";
 import { withMembers } from "../members.ts";
 import type { OrgDb } from "../../src/org/db.ts";
-import { insertTasks } from "../../src/org/graph.ts";
+import { insertTasks } from "../../src/org/adding.ts";
 import { expireLeases, findLease, heartbeat, issueLease, releaseLease } from "../../src/org/leases.ts";
 import { onAlarm } from "../../src/org/ops.ts";
 import { inOrg, newOrg, run, stubOf } from "./harness.ts";

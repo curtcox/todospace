@@ -3,6 +3,7 @@
 // gives it one that runs a command (cli/src/work.ts).
 import { explain, isLeaseLost, isPassing, type TodospaceClient } from "./client.ts";
 import type { InputOf, OperationName, ReplyOf } from "./operations.ts";
+import type { LeaseGrant } from "./replies.ts";
 import { ASK_LIMITS, BEATS_PER_LEASE, type FailureClass, type TryAgainReason } from "./tasks.ts";
 import { HOUR_MS } from "./time.ts";
 
@@ -73,7 +74,7 @@ const sleep = (ms: number, stop?: AbortSignal) =>
     stop?.addEventListener("abort", done);
   });
 
-interface Keeping {
+export interface Keeping {
   /** Aborted if the lease is gone. */
   lost: AbortSignal;
   /** Whether the lease must have lapsed: no heartbeat was answered for as long as it lasts, by this computer's clock. */
@@ -82,23 +83,43 @@ interface Keeping {
   stop: () => void;
 }
 
-/** Heartbeat every heartbeat_every_s until stopped. */
-function keepAlive({ client, organization, log }: WorkerOptions, { lease, task }: Given): Keeping {
+/** What to do when a heartbeat is answered, or is not. */
+export interface Heard {
+  extended?: (lease: LeaseGrant) => void;
+  failed?: (error: unknown) => void;
+}
+
+/** Keep a lease alive until stopped, at the pace each answer sets: an edited estimate or a new lease policy changes it. */
+export function keepAlive(client: TodospaceClient, organization: string, { id, fence, heartbeat_every_s }: LeaseGrant, heard: Heard = {}): Keeping {
   const lost = new AbortController();
-  const every_ms = lease.heartbeat_every_s * 1000;
+  let every_s = heartbeat_every_s;
   let answered = Date.now();
+  let stopped = false;
   const beat = async () => {
     const sent = Date.now();
     try {
-      await client.call("heartbeat", { organization, lease: lease.id, fence: lease.fence });
+      const lease = await client.call("heartbeat", { organization, lease: id, fence });
+      if (stopped) return;
       answered = sent;
+      if (lease.heartbeat_every_s !== every_s) {
+        every_s = lease.heartbeat_every_s;
+        clearInterval(timer);
+        timer = beating();
+      }
+      heard.extended?.(lease);
     } catch (e) {
-      log?.callFailed?.("heartbeat", e, task);
+      if (stopped) return;
+      heard.failed?.(e);
       if (isLeaseLost(e)) lost.abort();
     }
   };
-  const timer = setInterval(() => void beat(), every_ms);
-  return { lost: lost.signal, lapsed: () => Date.now() - answered >= every_ms * BEATS_PER_LEASE, stop: () => clearInterval(timer) };
+  const beating = () => setInterval(() => void beat(), every_s * 1000);
+  let timer = beating();
+  const stop = () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+  return { lost: lost.signal, lapsed: () => Date.now() - answered >= every_s * 1000 * BEATS_PER_LEASE, stop };
 }
 
 async function giveBack({ client, organization, log }: WorkerOptions, { lease, task }: Given, reason: string): Promise<void> {
@@ -130,7 +151,8 @@ async function deliver({ client, organization, log }: WorkerOptions, { lease, ta
 
 /** Do one leased task, to its report or its return. */
 async function workOn(o: WorkerOptions, given: Given, work: Work): Promise<{ ok: boolean; then: "ask" | "wait" | "stop" }> {
-  const keeping = keepAlive(o, given);
+  const { lease, task } = given;
+  const keeping = keepAlive(o.client, o.organization, lease, { failed: (e) => o.log?.callFailed?.("heartbeat", e, task) });
   try {
     return await workAndReport(o, given, work, keeping);
   } finally {

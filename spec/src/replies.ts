@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -110,7 +110,7 @@ export type TaskDetail = Infer<typeof TASK_DETAIL>;
 
 export const TASK_LIST_REPLY = s.obj({
   tasks: s.arr(TASK_DETAIL),
-  next: s.nullable(taskId, { description: "Pass as after for the next page; null on the last" }),
+  next: s.nullable(TASK_PLACE, { description: "Pass as after for the next page; null on the last" }),
 });
 
 const TASK_NAME = { id: taskId, title: s.str() };

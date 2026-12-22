@@ -1,7 +1,7 @@
 // The worker console (PLAN §8.1): ask for work, keep the leases you hold alive, report what
 // happened, and report new work. Every action is one operation, called as any client would.
 import { useSignal } from "@preact/signals";
-import { ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
+import { ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, keepAlive, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
 import { attempt, errorText, num, present, queuesText, reasonText, relative, type Say } from "./forms.ts";
@@ -94,23 +94,21 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
   const now = useSignal(Date.now());
   const call = { organization: org.value, lease: grant.value.id, fence: grant.value.fence };
 
-  // Heartbeats while the page is open (PLAN §3.1): one every heartbeat_every_s.
+  // Heartbeats while the page is open (PLAN §3.1): at the pace the server sets.
   useEffect(() => {
-    const beat = async () => {
-      try {
-        grant.value = await client.value.call("heartbeat", { organization: org.value, lease: grant.value.id, fence: grant.value.fence });
-      } catch (e) {
+    const keeping = keepAlive(client.value, org.value, held.lease, {
+      extended: (lease) => (grant.value = lease),
+      failed: (e) => {
         say(`“${task.title}”: ${errorText(e)}`);
-        if (isLeaseLost(e)) await onEnd();
-      }
-    };
-    const beats = setInterval(() => void beat(), grant.value.heartbeat_every_s * 1000);
+        if (isLeaseLost(e)) void onEnd();
+      },
+    });
     const tick = setInterval(() => (now.value = Date.now()), 15_000);
     return () => {
-      clearInterval(beats);
+      keeping.stop();
       clearInterval(tick);
     };
-  }, [grant.value.id]);
+  }, [held.lease.id]);
 
   const release = () =>
     attempt(say, async () => {

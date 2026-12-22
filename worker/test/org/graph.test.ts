@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { readiness } from "../../src/analysis/readiness.ts";
 import { ApiError } from "../../src/errors.ts";
-import { addEdge, checkGraph, decompose, finishTask, insertTasks, removeEdge, snapshot, unfinishTask } from "../../src/org/graph.ts";
+import { decompose, insertTasks } from "../../src/org/adding.ts";
+import { addEdge, checkGraph, finishTask, removeEdge, snapshot, unfinishTask } from "../../src/org/graph.ts";
 import { inOrg, newOrg } from "./harness.ts";
 
 describe("inserting tasks", () => {

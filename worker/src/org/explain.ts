@@ -5,6 +5,7 @@ import { DAY_MS, POLICY_ORDER, SATISFIED_STATES } from "@todospace/spec";
 import { requireInOrder } from "../errors.ts";
 import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
+import { satisfiedList } from "./graph.ts";
 import { firstReady, markAll, scoreNow } from "./order.ts";
 import { policyView, scoringPolicy, writePolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
@@ -37,7 +38,7 @@ function because(db: OrgDb, t: TaskView, waiting: number): string {
 /** explain_task */
 export function explainTask(db: OrgDb, id: string, now: number): Explanation {
   const t = taskView(db, id, now);
-  const unmet = `FROM edges e JOIN tasks p ON p.id = e.after_id WHERE e.task_id = ? AND p.state NOT IN (${SATISFIED_STATES.map(() => "?").join(", ")})`;
+  const unmet = `FROM edges e JOIN tasks p ON p.id = e.after_id WHERE e.task_id = ? AND p.state NOT IN (${satisfiedList})`;
   const waiting = db.one<{ n: number }>(`SELECT COUNT(*) AS n ${unmet}`, id, ...SATISFIED_STATES)?.n ?? 0;
   const waits_for = db.all<{ id: string; title: string; state: TaskState }>(`SELECT p.id, p.title, p.state ${unmet} ORDER BY e.after_id LIMIT ${String(SHOWN.waits_for)}`, id, ...SATISFIED_STATES);
   const score = t.state === "open" ? scoreNow(db, id, now) : null;

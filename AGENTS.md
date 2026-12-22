@@ -11,6 +11,7 @@ comes from devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md) and th
 
 ```
 spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, CLI, OpenAPI),
+           operation.ts (what an operation is, and the checks on the list),
            replies.ts (what each operation answers, as schemas), wire.ts (how a call travels over
            HTTP: paths, query, body, reserved params), schema helpers, closed sets, errors.json,
            mcp.ts (each operation as an MCP tool, the resources and prompts),
