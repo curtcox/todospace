@@ -7,6 +7,7 @@ import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { satisfiedList } from "./graph.ts";
 import { firstReady, markAll, scoreNow } from "./order.ts";
+import { pausedNow } from "./pause.ts";
 import { policyView, scoringPolicy, writePolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
 
@@ -21,7 +22,7 @@ function because(db: OrgDb, t: TaskView, waiting: { tasks: number; outside: numb
     case "open":
       if (waiting.tasks + waiting.outside > 0) return `it waits for ${[...counted(waiting.tasks, "unfinished task"), ...counted(waiting.outside, "thing").map((s) => `${s} outside the organization`)].join(" and ")}`;
       if (t.view === "later") return `it is not to start before ${t.not_before ?? "a later time"}`;
-      return `it is ready, for a worker in the queue ${t.queue}${t.needs.length > 0 ? ` who offers ${t.needs.join(", ")}` : ""}`;
+      return `it is ready${pausedNow(db) === null ? "" : ", though the organization is paused"}, for a worker in the queue ${t.queue}${t.needs.length > 0 ? ` who offers ${t.needs.join(", ")}` : ""}`;
     case "leased": {
       const lease = db.one<{ worker: string; expires_at: number }>("SELECT worker, expires_at FROM leases WHERE task_id = ?", t.id);
       return lease === undefined ? "a worker holds it" : `${lease.worker} holds it, until ${iso(lease.expires_at)} unless they extend it`;

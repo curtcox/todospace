@@ -50,6 +50,8 @@ const READIES: Record<EventType, boolean> = {
   "report.late": false,
   // A higher WIP limit lets a waiting worker have one more.
   "policy.set": true,
+  "organization.paused": false,
+  "organization.resumed": true,
 };
 
 /** The event that says only that a lease goes on. They come all day, and change nothing anyone watches for. */

@@ -213,7 +213,7 @@ export const ORGANIZATION_EVENT = s.obj({
   actor: s.str({ description: `Who did it; ${SYSTEM_ACTOR} for what no caller did` }),
   credential: s.nullable(s.str(), { description: "The id of the credential it was done with; null for the system" }),
   type: s.enum(EVENT_TYPES),
-  subject: s.nullable(s.str(), { description: "The task it happened to, the thing outside that did, or the kind of policy set" }),
+  subject: s.nullable(s.str(), { description: "The task it happened to, the thing outside that did, or the kind of policy set; null for the organization itself" }),
   data: s.record(s.json(), { description: "What else is known of it, by type" }),
 });
 
@@ -226,12 +226,18 @@ export const EVENTS_REPLY = s.obj({
 export const LEASE_VIEW = s.obj({ id: idOf("lease", "The lease"), task: taskId, title: s.str(), worker: principalId, issued_at: s.time(), heartbeat_at: s.time(), expires_at: s.time() });
 export type LeaseView = Infer<typeof LEASE_VIEW>;
 
+/** Whether the organization gives out work. */
+const PAUSED = s.nullable(s.obj({ at: s.time(), by: principalId, reason: s.nullable(s.str()) }), { description: "Set while it is paused, and gives out no new work" });
+export const PAUSE_REPLY = s.obj({ paused: PAUSED });
+export type PauseReply = Infer<typeof PAUSE_REPLY>;
+
 /** get_outstanding, first cut (PLAN §4.1; ^outstanding adds effort, trends and blockers). */
 export const OUTSTANDING = s.obj({
   by_state: s.arr(s.obj({ state: s.enum(TASK_STATES), count })),
   open: s.keyed(OPEN_VIEWS, count),
   by_queue: s.arr(s.obj({ queue: queueName(), open: count, ready: count })),
   leases: s.arr(LEASE_VIEW),
+  paused: PAUSED,
 });
 export type Outstanding = Infer<typeof OUTSTANDING>;
 
@@ -276,8 +282,8 @@ export const MEMBER_CHANGE = s.obj({
   actor: { ...principalId, description: "Who made the change" },
   credential: s.str({ description: "The id of the credential it was made with" }),
   type: s.enum(DIRECTORY_EVENT_TYPES),
-  subject: s.str({ description: "The member or invitation changed" }),
-  "name?": s.str({ description: "What the organization was called" }),
+  subject: s.str({ description: "The member, invitation or organization changed" }),
+  "name?": s.str({ description: "What the organization was called from then on" }),
   "roles?": roles,
   "queues?": queues,
   "invitation?": { ...INVITATION_ID, description: "The invitation they joined with" },

@@ -1,6 +1,20 @@
 {
-  "about": "What ask_for_work gives a worker (PLAN §3.1, §5.5, §5.7). A candidate is an open task with every prerequisite met; it is ready once not_before (ms) has passed. A worker past its available_until is told outside_availability. A worker holding as many leases as its limit gets back the one held longest that is reachable (in a queue its credential allows), and is told wip_limit_reached when none is. Otherwise it gets the best ready task in its queues whose needs it offers (case-insensitively) and whose p50 estimate, if any, fits max_effort_h: the highest score_key (score.json), then the oldest, then the lowest id. With none, it is told no_matching_capability if a ready task it could fit is held back only by capabilities, else no_ready_work, and to retry when the next task it could do becomes ready, at least 1 s and at most retry_after_s (30) away.",
+  "about": "What ask_for_work gives a worker (PLAN §3.1, §5.5, §5.7). A candidate is an open task with every prerequisite met; it is ready once not_before (ms) has passed. A worker past its available_until is told outside_availability. A worker holding as many leases as its limit gets back the one held longest that is reachable (in a queue its credential allows), and is told wip_limit_reached when none is. While the organization is paused, any other is told organization_paused. Otherwise it gets the best ready task in its queues whose needs it offers (case-insensitively) and whose p50 estimate, if any, fits max_effort_h: the highest score_key (score.json), then the oldest, then the lowest id. With none, it is told no_matching_capability if a ready task it could fit is held back only by capabilities, else no_ready_work, and to retry when the next task it could do becomes ready, at least 1 s and at most retry_after_s (30) away.",
   "cases": [
+    {
+      "name": "nothing new while the organization is paused",
+      "ask": { "now": 1000000, "offered": [], "limit": 2, "paused": true },
+      "held": [{ "lease": "ls_1", "issued_at": 5, "reachable": true }],
+      "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": null }],
+      "choice": { "kind": "wait", "reason": "organization_paused", "retry_after_s": 30 }
+    },
+    {
+      "name": "what is held comes back at the limit, paused or not",
+      "ask": { "now": 1000000, "offered": [], "limit": 1, "paused": true },
+      "held": [{ "lease": "ls_1", "issued_at": 5, "reachable": true }],
+      "candidates": [],
+      "choice": { "kind": "resume", "lease": "ls_1" }
+    },
     {
       "name": "nothing at all",
       "ask": { "now": 1000000, "offered": [], "limit": 1 },

@@ -216,6 +216,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- What tasks wait for outside the organization (worker/src/org/outside.ts): edges name it by id, as they do a task.
   CREATE TABLE externals (id TEXT PRIMARY KEY, source TEXT NOT NULL, external_id TEXT NOT NULL, happened_at INTEGER, UNIQUE (source, external_id)) WITHOUT ROWID;
   `,
+  `
+  -- While paused_at is set, no new work is given out (worker/src/org/pause.ts).
+  ALTER TABLE organization ADD COLUMN paused_at INTEGER;
+  ALTER TABLE organization ADD COLUMN paused_by TEXT;
+  ALTER TABLE organization ADD COLUMN paused_reason TEXT;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

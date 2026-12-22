@@ -157,6 +157,16 @@ describe("owners", () => {
     }
   });
 
+  it("rename an organization, which is recorded, and nobody else may", async () => {
+    const org = await newOrg("ana");
+    const inv = await call("ana", "POST", `/v1/organizations/${org}/invitations`, { roles: ["manager"] });
+    await call("bo", "POST", "/v1/invitations/accept", { code: inv.body.code });
+    expect((await call("bo", "PATCH", `/v1/organizations/${org}`, { name: "Mine" })).body.error).toMatchObject({ code: "forbidden", reason: "role_lacks_scope" });
+    expect((await call("ana", "PATCH", `/v1/organizations/${org}`, { name: " Garden " })).body).toMatchObject({ id: org, name: "Garden", roles: ["owner"] });
+    expect((await call("bo", "GET", "/v1/organizations")).body.organizations).toMatchObject([{ id: org, name: "Garden", roles: ["manager"] }]);
+    expect((await call("ana", "GET", `/v1/organizations/${org}/member-changes?limit=1`)).body.changes).toMatchObject([{ type: "organization.renamed", subject: org, name: "Garden", actor: "local:ana" }]);
+  });
+
   it("limit a member to some queues: what they ask for and report, not what they see", async () => {
     const org = await newOrg("ana");
     const base = `/v1/organizations/${org}`;

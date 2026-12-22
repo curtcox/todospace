@@ -426,8 +426,15 @@ From an eighth review on 2026-12-22, after ^edit-task:
 - [x] Dependencies on things outside the organization ^external-edges who:claude needs:ts,tests after:edit-task done:2026-12-22
   PLAN §5.2 and §9: external edges, and satisfy_external. Today a task waits only for tasks of its own organization.
   Done: a task waits for something outside, named by a source and its id there, with after_external when it is reported or as a part, or with add_external_edge; satisfy_external, for owners, says it happened, before or after anything waits for it (worker/src/org/outside.ts). It has an id of its own, which edges name as they name a task's, so parts inherit it, remove_edge takes it away, and one count covers both. explain_task says what is waited for outside. Tested in upkeep.test.ts, in the long random history of graph.test.ts and in query-plans.test.ts. Not yet: a webhook rule that satisfies one (^gh-actions); taking back a satisfy_external said by mistake; the form on the website (^ui-tasks).
-- [ ] Rename, pause and delete an organization, and declare its queues ^organization-upkeep who:claude needs:ts after:roles
-  PLAN §9: update_organization, pause_organization, delete_organization and create_queue. The reason organization_paused is declared, and nothing answers it.
+- [x] Rename and pause an organization ^organization-upkeep who:claude needs:ts after:roles done:2026-12-22
+  PLAN §9: update_organization and pause_organization. The reason organization_paused is declared, and nothing answers it. Deleting one is ^delete-organization, and declaring queues ^queues.
+  Done: update_organization changes its name (recorded with the changes to members). While it is paused (pause_organization, resume_organization; worker/src/org/pause.ts), an ask is told organization_paused, unless the worker is at its limit and gets back what it holds; leases go on, and work is still reported. Those waiting are given work as soon as it resumes. get_outstanding, explain_task and the website's manager page say that it is paused. For owners, by the scope admin:policies. Tested by vectors in spec/vectors/assign.json, and in worker/test/org/pause.test.ts and worker/test/directory.test.ts. Not yet: buttons on the website (^ui-tasks).
+- [ ] Delete an organization ^delete-organization who:claude needs:ts,tests after:organization-upkeep,export
+  PLAN §11: soft for 30 days, with an export offered first, then hard. Split from ^organization-upkeep: it needs the export.
+- [ ] Declare an organization's queues ^queues who:claude needs:ts,tests after:organization-upkeep,q-queues
+  PLAN §9: create_queue. Split from ^organization-upkeep.
+- [ ] Whether reporting to a queue nobody declared is refused ^q-queues who:curt needs:decide
+  Today a queue exists once a task names it, so a mistyped name makes one that no worker may ever ask for. create_queue is only worth having if names not declared are refused or flagged. Suggested: declaring is optional, and once an organization declares any queue, only those declared are taken.
 - [ ] Managers read the graph around a task, one worker, and history ^manager-reads who:claude needs:ts after:workers,audit-read
   PLAN §4.3 and §9: get_graph, get_worker and history.
 

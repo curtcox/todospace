@@ -108,6 +108,15 @@ export async function myOrganizations(db: D1Database, principal: string): Promis
   return results.map(toView);
 }
 
+/** Call an organization something else. Answers it as the member making the change sees it. */
+export async function renameOrganization(db: D1Database, write: Write, organization: string, member: string, name: string, change: Change): Promise<OrganizationView> {
+  const was = (await myOrganizations(db, member)).find((o) => o.id === organization);
+  if (was === undefined) throw new ApiError("not_a_member", `${member} is not a member of ${organization}`, { organization });
+  const renamed = { ...was, name };
+  await write([db.prepare("UPDATE organizations SET name = ? WHERE id = ?").bind(name, organization), recorded(db, change, organization, "organization.renamed", organization, { name })], renamed);
+  return renamed;
+}
+
 /** The organizations a caller may be shown: theirs, less any their credential is limited away from. */
 export const organizationsOf = async (db: D1Database, p: Principal): Promise<OrganizationView[]> => (await myOrganizations(db, p.member)).filter((o) => p.grants.size === 0 || reachesAny(p, o.id));
 

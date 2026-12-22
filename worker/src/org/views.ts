@@ -9,6 +9,7 @@ import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
 import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
+import { pausedNow } from "./pause.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
 export type TaskRow = {
@@ -155,6 +156,7 @@ export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
     open: { ready: open?.ready ?? 0, blocked: open?.blocked ?? 0, later: open?.later ?? 0 },
     by_queue,
     leases: leases.map((l) => ({ id: l.id, task: l.task, title: l.title, worker: l.worker, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) })),
+    paused: pausedNow(db),
   };
 }
 

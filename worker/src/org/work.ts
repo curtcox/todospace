@@ -6,6 +6,7 @@ import { allowsQueue } from "../analysis/queues.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { readyTasks, scoreNow } from "./order.ts";
+import { pausedNow } from "./pause.ts";
 import { wipPolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
 import { noteAsk } from "./workers.ts";
@@ -20,6 +21,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
   const choice = chooseWork(
     {
       now: call.now,
+      paused: pausedNow(db) !== null,
       offered: status.capabilities ?? [],
       ...(queues !== null ? { queues } : {}),
       ...(status.max_effort_h !== undefined ? { max_effort_h: status.max_effort_h } : {}),

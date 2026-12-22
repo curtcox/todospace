@@ -2,7 +2,7 @@
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
 import { HOUR_MS, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
-import { accept, countMadeBy, createOrganization, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, revokeInvitation, setQueues, setRoles, type Change, type Joiner } from "../directory.ts";
+import { accept, countMadeBy, createOrganization, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, revokeInvitation, setQueues, setRoles, type Change, type Joiner } from "../directory.ts";
 import type { Principal } from "../auth/principal.ts";
 import { requireRoom } from "../limits.ts";
 import { revokeMember } from "./org.ts";
@@ -18,6 +18,9 @@ export const create_organization: HandlerOf<"create_organization"> = async (ctx,
   await requireRoom(env, "organizations", () => countMadeBy(env.DB, principal.member));
   return createOrganization(env.DB, write, joiner(principal), name.trim(), changeOf(ctx));
 };
+
+export const update_organization: HandlerOf<"update_organization"> = async (ctx, { organization, name }) =>
+  renameOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, name.trim(), changeOf(ctx));
 
 export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await organizationsOf(env.DB, principal) });
 

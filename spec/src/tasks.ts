@@ -146,6 +146,8 @@ export const EVENT_TYPES = [
   "lease.revoked",
   "report.late",
   "policy.set",
+  "organization.paused",
+  "organization.resumed",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

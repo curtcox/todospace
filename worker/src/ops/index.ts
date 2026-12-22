@@ -36,4 +36,6 @@ export const HANDLERS: HandlersFor<KnownOperation> = {
   list_events: orgHandler("list_events"),
   list_policies: orgHandler("list_policies"),
   set_policy: orgHandler("set_policy"),
+  pause_organization: orgHandler("pause_organization"),
+  resume_organization: orgHandler("resume_organization"),
 };

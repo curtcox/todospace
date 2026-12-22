@@ -39,6 +39,8 @@ export interface Held {
 
 export interface Ask {
   now: number;
+  /** Whether the organization is, and so gives out nothing new. */
+  paused?: boolean;
   /** Capability names offered now; matched case-insensitively. */
   offered: readonly string[];
   /** Only these queues, or those with a prefix ending in "*"; every queue when absent. */
@@ -63,6 +65,7 @@ export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks): 
     const oldest = held.filter((h) => h.reachable).sort((a, b) => a.issued_at - b.issued_at || (a.lease < b.lease ? -1 : 1))[0];
     return oldest === undefined ? { kind: "wait", reason: "wip_limit_reached", retry_after_s: ASK_LIMITS.retry_after_s } : { kind: "resume", lease: oldest.lease };
   }
+  if (ask.paused === true) return { kind: "wait", reason: "organization_paused", retry_after_s: ASK_LIMITS.retry_after_s };
 
   const offered = new Set(ask.offered.map((n) => n.trim().toLowerCase()));
   const able = ({ needs }: Group) => capabilitiesOf(needs).every((n) => offered.has(n));

@@ -38,6 +38,11 @@ export function Manage() {
         <>
           <section class="panel">
             <h2>Outstanding</h2>
+            {o.paused && (
+              <p>
+                Paused by {o.paused.by} {relative(o.paused.at, now.value)}, so no new work is given out{o.paused.reason === null ? "" : `: ${o.paused.reason}`}.
+              </p>
+            )}
             <h3 class="sub">Open tasks</h3>
             <dl class="counts">
               {OPEN_VIEWS.map((v) => (

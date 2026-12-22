@@ -5,7 +5,7 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
+import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
 import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
@@ -17,6 +17,9 @@ const task = TASK_ID;
 const queue = queueName();
 /** One dependency: a task, and what it waits for. */
 const EDGE = s.obj({ organization, task, after: PREREQUISITE_ID });
+/** What pausing sets, and resuming takes away. */
+const PAUSE_PATH = "/v1/organizations/{organization}/pause";
+const organizationName = shownText(100, "What members see it called");
 const EDGE_PATH = "/v1/organizations/{organization}/tasks/{task}/after/{after}";
 /** ask_for_work's lease, for the calls made on it. */
 const ON_LEASE = { lease: "/lease/id", fence: "/lease/fence" };
@@ -133,9 +136,19 @@ export const OPERATIONS = [
     path: "/v1/organizations",
     summary: "Make an organization. You are its owner; invite others with invite_member",
     scope: null,
-    input: s.obj({ name: shownText(100, "What members see it called") }),
+    input: s.obj({ name: organizationName }),
     reply: ORGANIZATION_VIEW,
     links: { invite_member: { organization: "/id" }, list_members: { organization: "/id" }, report_needed: { organization: "/id" }, ask_for_work: { organization: "/id" }, list_tasks: { organization: "/id" }, get_outstanding: { organization: "/id" } },
+    tags: ["directory"],
+  }),
+  op({
+    name: "update_organization",
+    method: "PATCH",
+    path: "/v1/organizations/{organization}",
+    summary: "Change what an organization is called. Its id stays",
+    scope: "admin:policies",
+    input: s.obj({ organization, name: organizationName }),
+    reply: ORGANIZATION_VIEW,
     tags: ["directory"],
   }),
   op({
@@ -616,6 +629,31 @@ export const OPERATIONS = [
     runsIn: "organization",
     tags: ["admin"],
     dryRun: true,
+  }),
+  op({
+    name: "pause_organization",
+    method: "PUT",
+    path: PAUSE_PATH,
+    summary: "Give out no new work until resume_organization. Workers keep the tasks they hold and report on them, and work that needs doing can still be reported",
+    scope: "admin:policies",
+    input: s.obj({ organization, "reason?": shownText(500, "Why, for those who look") }),
+    reply: PAUSE_REPLY,
+    links: { resume_organization: {} },
+    repeatable: true,
+    runsIn: "organization",
+    tags: ["admin"],
+  }),
+  op({
+    name: "resume_organization",
+    method: "DELETE",
+    path: PAUSE_PATH,
+    summary: "Give out work again after pause_organization, to those who are waiting first",
+    scope: "admin:policies",
+    input: s.obj({ organization }),
+    reply: PAUSE_REPLY,
+    repeatable: true,
+    runsIn: "organization",
+    tags: ["admin"],
   }),
 ] as const;
 
