@@ -222,7 +222,7 @@ From a second review on 2026-12-21, after the first was done:
 
 ## Phase 2. Surfaces
 
-- [ ] Custom MCP server at /mcp: tools filtered by permission, resources, prompts, SSE streaming for waits and notifications ^mcp who:claude needs:ts after:report,q-mcp
+- [/] Custom MCP server at /mcp: tools filtered by permission, resources, prompts, SSE streaming for waits and notifications ^mcp who:claude needs:ts after:report,q-mcp
   PLAN §8.3. Conformance test against the MCP spec's examples; check with real clients.
 - [x] Website: worker console and a basic manager view ^ui-basic who:claude needs:ts after:report done:2026-12-21
   PLAN §8.1.

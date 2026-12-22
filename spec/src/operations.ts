@@ -5,7 +5,7 @@
 import { s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
-import { ASK_REPLY, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { ASK_REPLY, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, VALUE_CURVE_KINDS, type ReportOutcome } from "./tasks.ts";
 import { RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
@@ -282,7 +282,7 @@ export const OPERATIONS = [
     scope: "tasks:report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
-    links: { ask_for_work: {} },
+    links: { ask_for_work: {}, get_task: { task: "/created/0/id" } },
     runsIn: "organization",
     tags: ["work"],
     dryRun: true,
@@ -339,6 +339,18 @@ export const OPERATIONS = [
       "after?": { ...task, description: "The last page's next: only tasks older than this one" },
     }),
     reply: TASK_LIST_REPLY,
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "get_task",
+    method: "GET",
+    path: "/v1/organizations/{organization}/tasks/{task}",
+    summary: "One task: its state, what it needs and how many prerequisites it still waits for",
+    scope: "tasks:read",
+    input: s.obj({ organization, task }),
+    reply: TASK_DETAIL,
     runsIn: "organization",
     tags: ["manage"],
     readOnly: true,

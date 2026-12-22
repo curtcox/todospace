@@ -26,6 +26,7 @@ export const ALIASES: Readonly<Record<string, { op: OperationName; defaults?: Re
   report: { op: "report_needed" },
   leases: { op: "list_my_leases" },
   tasks: { op: "list_tasks" },
+  task: { op: "get_task" },
   outstanding: { op: "get_outstanding" },
   orgs: { op: "list_my_organizations" },
 };

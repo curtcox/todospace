@@ -8,7 +8,7 @@ import { expireLeases, heartbeat, releaseLease } from "./leases.ts";
 import { Kept, Waiting, type Answer } from "./answers.ts";
 import { firstReply, keepReply } from "./replies.ts";
 import { reportDone, reportNeeded } from "./report.ts";
-import { listTasks, myLeases, outstanding } from "./views.ts";
+import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
 import { askForWork } from "./work.ts";
 
 /** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
@@ -25,6 +25,7 @@ const ORG_HANDLERS: OrgHandlers = {
   report_needed: reportNeeded,
   list_my_leases: (db, call) => myLeases(db, call),
   list_tasks: listTasks,
+  get_task: (db, call, i) => taskDetail(db, i.task, call.now),
   get_outstanding: (db, call) => outstanding(db, call),
 };
 

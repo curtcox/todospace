@@ -1,6 +1,6 @@
 // How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
 // operation that returns one, and the reads behind the worker console and the manager view.
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskState, type TaskView } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { iso, isoOrNull } from "../time.ts";
@@ -68,11 +68,18 @@ function toView(r: TaskRow, now: number): TaskView {
   };
 }
 
-export function taskView(db: OrgDb, id: string, now: number): TaskView {
+const toDetail = (r: TaskRow, now: number): TaskDetail => ({ ...toView(r, now), unmet: r.unmet });
+
+function taskRow(db: OrgDb, id: string): TaskRow {
   const r = db.one<TaskRow>(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = ?`, id);
   if (r === undefined) throw new ApiError("not_found", `no task ${id}`);
-  return toView(r, now);
+  return r;
 }
+
+export const taskView = (db: OrgDb, id: string, now: number): TaskView => toView(taskRow(db, id), now);
+
+/** get_task: one task, as list_tasks shows it. */
+export const taskDetail = (db: OrgDb, id: string, now: number): TaskDetail => toDetail(taskRow(db, id), now);
 
 /** list_my_leases: the caller's live leases, longest held first. */
 export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
@@ -95,7 +102,7 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   const limit = i.limit ?? LIST_LIMITS.default;
   const rows = db.all<TaskRow>(`SELECT ${TASK_COLUMNS} FROM tasks ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`, ...args, limit + 1);
   const page = rows.slice(0, limit);
-  return { tasks: page.map((r) => ({ ...toView(r, call.now), unmet: r.unmet })), next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
+  return { tasks: page.map((r) => toDetail(r, call.now)), next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
 }
 
 /** get_outstanding, first cut: counts, and who holds what. */

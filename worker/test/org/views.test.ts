@@ -4,7 +4,7 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { OPEN_VIEWS, type ReplyOf } from "@todospace/spec";
 import { withMembers } from "../members.ts";
-import { newOrg, reply } from "./harness.ts";
+import { newOrg, reply, run } from "./harness.ts";
 
 /** Four tasks: a ready one in docs, a blocked one, a later one, and one leased by bot. */
 async function seed(org: string) {
@@ -54,6 +54,16 @@ describe("list_tasks", () => {
     expect(first.next).toBe(first.tasks[2]?.id);
     const rest = await reply(org, "ana", "list_tasks", { limit: 3, after: first.next ?? "" });
     expect(rest).toEqual({ tasks: [expect.objectContaining({ id: ids[0] })], next: null });
+  });
+});
+
+describe("get_task", () => {
+  it("shows one task as list_tasks does, and says when there is none", async () => {
+    const org = newOrg();
+    const { ids } = await seed(org);
+    const { tasks } = await reply(org, "ana", "list_tasks", {});
+    for (const id of ids) expect(await reply(org, "ana", "get_task", { task: id })).toEqual(tasks.find((t) => t.id === id));
+    expect(await run(org, "ana", "get_task", { task: "tsk_none" })).toMatchObject({ ok: false, error: { code: "not_found" } });
   });
 });
 
