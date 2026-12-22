@@ -13,5 +13,10 @@ describe("work as text", () => {
       { title: "Test it", after: ["a"] },
       { key: "c", title: "Ship", after: ["a", "b"] },
     ]);
+    expect(parts("[a] Sell it !urgent\nTell them !urgent after: a\nTidy up after: a")).toEqual([
+      { key: "a", title: "Sell it", keeps_urgency: true },
+      { title: "Tell them", keeps_urgency: true, after: ["a"] },
+      { title: "Tidy up", after: ["a"] },
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 // Field schemas that operations' inputs and replies share, so an id or a queue name is described
 // the same way wherever it appears.
 import { s, type Infer, type Schema } from "./schema.ts";
-import { ID_PREFIXES, type IdKind } from "./tasks.ts";
+import { ID_PREFIXES, type IdKind, type ValueCurveKind } from "./tasks.ts";
 
 /** An id of the given kind: its prefix and a ULID. */
 export const idOf = (kind: IdKind, description: string): Schema<string> => s.str({ pattern: `^${ID_PREFIXES[kind]}[0-9A-Za-z_-]{1,64}$`, description });
@@ -27,6 +27,16 @@ export const ASK_STATUS = s.obj({
 
 /** A name or title for people to read: some text, not only spaces. */
 export const shownText = (maxLength: number, description?: string): Schema<string> => s.str({ minLength: 1, maxLength, pattern: "\\S", ...(description !== undefined ? { description } : {}) });
+
+/** How a task's value changes with time. */
+export const VALUE_CURVE = s.tagged("kind", {}, {
+  standard: {},
+  deadline: { due: s.time({ description: "deadline: full value until then" }) },
+  decay: { "start_by?": s.time({ description: "decay: value falls after then; default once reported" }) },
+  expedite: {},
+  window: { from: s.time({ description: "window: valuable from then" }), until: s.time({ description: "window: valuable until then, which is not before from" }) },
+} satisfies Record<ValueCurveKind, unknown>, { description: "How the task's value changes with time (PLAN §2.3)" });
+export type ValueCurve = Infer<typeof VALUE_CURVE>;
 
 /** Where a task comes from outside todospace: a source, and its id there. An organization holds one task for each. */
 export const EXTERNAL_REF = s.obj({

@@ -15,7 +15,7 @@ export const WORK_USAGE = [
   "usage: todospace work [--organization <id>] [--capabilities a,b] [--queues a,b] [--wait-s <s>] [--once] -- <command> [args...]",
   `  and ${CONNECTION_USAGE.flags}`,
   `  The command gets its task as JSON on stdin and in $${TASK_ENV.task}, with $${TASK_ENV.id} and $${TASK_ENV.title}.`,
-  `  Exit ${String(WORK_EXIT.done)}: done. Exit ${String(WORK_EXIT.decomposed)}: decomposed into the parts it printed, one per line ("[a] First", "Then after: a"). Other: failed.`,
+  `  Exit ${String(WORK_EXIT.done)}: done. Exit ${String(WORK_EXIT.decomposed)}: decomposed into the parts it printed, one per line ("[a] First", "Then after: a"); " !urgent" after a title keeps the task's deadline or urgency. Other: failed.`,
   `  --wait-s  How long each ask waits for work to become ready (default ${String(ASK_LIMITS.max_wait_s)}).`,
   "  --once  Work at most one task, then stop.",
   ...CONNECTION_USAGE.lines,

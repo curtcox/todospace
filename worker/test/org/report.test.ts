@@ -136,6 +136,22 @@ describe("report_done", () => {
     expect(await inOrg(org, (db) => checkGraph(db, Date.now()))).toEqual([]);
   });
 
+  it("decomposed: a part has the task's urgency only when it says so", async () => {
+    const org = newOrg();
+    for (const value_curve of [{ kind: "deadline", due: "2027-01-05T00:00:00Z" }, { kind: "expedite" }, { kind: "decay" }] as const) {
+      await report(org, [{ title: "Big", value_curve }]);
+      const got = (await call(org, "bot", "ask_for_work", {})).value;
+      expect(got.task.value_curve).toEqual(value_curve);
+      const own = { kind: "deadline", due: "2027-02-01T00:00:00Z" } as const;
+      const parts = [{ title: "Must" , keeps_urgency: true }, { title: "Can wait" }, { title: "Its own", keeps_urgency: true, value_curve: own }];
+      const r = await call(org, "bot", "report_done", { lease: got.lease.id, fence: got.lease.fence, outcome: "decomposed", parts });
+      const curves = await Promise.all((r.value.parts as string[]).map(async (task) => (await call(org, "ana", "get_task", { task })).value.value_curve));
+      // A decay goes on from when the whole was reported.
+      expect(curves).toEqual([value_curve.kind === "decay" ? { kind: "decay", start_by: got.task.created_at } : value_curve, { kind: "standard" }, own]);
+      for (let l = await call(org, "bot", "ask_for_work", {}); l.value.outcome === "task"; l = await call(org, "bot", "ask_for_work", {})) await call(org, "bot", "report_done", { lease: l.value.lease.id, fence: l.value.lease.fence, outcome: "done" });
+    }
+  });
+
   it("failed: the task reopens after the backoff, and the failure is kept", async () => {
     const org = newOrg();
     const [t = ""] = await report(org, [{ title: "T" }]);

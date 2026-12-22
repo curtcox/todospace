@@ -1,6 +1,6 @@
 // What tasks are found by besides their own columns: their words, in the full-text index, and
 // their tags. Written with the change each belongs to; read in search.ts and views.ts.
-import type { NewTaskInput } from "@todospace/spec";
+import { VALUE_CURVE, parseJson, validate, type NewTaskInput, type ValueCurve } from "@todospace/spec";
 import { oneForm } from "../analysis/words.ts";
 import type { OrgDb } from "./db.ts";
 
@@ -16,6 +16,13 @@ export function indexTask(db: OrgDb, id: string, { title, body = "", tags = [] }
 }
 
 export const indexNotes = (db: OrgDb, task: string, notes: string): void => addText(db, task, { notes });
+
+/** A stored value curve, which was checked when it was reported. */
+export function curveFrom(json: string): ValueCurve {
+  const { value, problems } = validate(VALUE_CURVE, parseJson(json));
+  if (problems.length > 0) throw new Error(`a stored value curve is not one: ${json}`);
+  return value;
+}
 
 /** When a task is due, in ms: its deadline, or the end of its window. */
 export function dueOf(curve: NewTaskInput["value_curve"]): number | null {

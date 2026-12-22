@@ -30,8 +30,10 @@ PLAN §16. Open questions that don't block early phases are listed there, not he
   PLAN §13 and §16 D7.
 - [x] Organizations begin with create_organization; people join by accepting an invitation ^q-directory who:curt needs:decide done:2026-12-21
   PLAN §7 and §16 D8. Asked while working ^directory.
-- [ ] Should the parts of a decomposed task take its value curve? ^q-parts-curve who:curt needs:decide
-  Found in the fifth review. PLAN §3.3 has parts inherit queue, needs and importance only, so breaking up an expedited task, or one with a deadline, leaves its parts with no urgency, although it can't finish before them. Suggested: they inherit it too, unless they give their own.
+- [x] Whether a part of a decomposed task takes its deadline or urgency is for whoever splits it to say ^q-parts-curve who:curt needs:decide done:2026-12-22
+  Found in the fifth review: parts inherit queue, needs and importance, and lost the value curve without a word. Decided: it depends on the task being split, since a deadline is often a reason to split it into what must be done by then and what can wait. PLAN §3.3.
+- [x] Let whoever splits a task say which parts keep its urgency ^parts-urgency who:claude needs:ts,tests after:q-parts-curve done:2026-12-22
+  Done: a part takes the task's value curve only with keeps_urgency, or `!urgent` after its title in the website, `todospace work` and SDK line format. Replies show each task's value_curve, so a worker sees that one is urgent; the website and the MCP prompt then say to mark the parts. In `todospace import`, several tasks left of one with a deadline must each say keeps_deadline. Tested in worker/test/org/report.test.ts, spec/test/text.test.ts and cli/test/import.test.ts.
 
 ## Phase 0. Scaffold
 

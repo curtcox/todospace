@@ -106,6 +106,22 @@ describe("the review", () => {
   });
 });
 
+describe("what remains of a task with a deadline", () => {
+  it("must say of each part whether it keeps it; one alone does unless it says not", async () => {
+    const due = readTasklines("- [/] Launch ^launch due:2027-01-31\n", "2027-01-02");
+    const run = async (tasks: object[]) => {
+      let asked = 0;
+      const r = await review(mapTasks(due, "example"), due, { ask: async () => (asked++, JSON.stringify({ answers: [{ ref: "^launch", verdict: "remains", tasks }] })), exists: async () => true });
+      return { asked, why: r.unsettled.get("^launch"), curves: r.tasks.map((t) => [t.ref, t.task.value_curve?.kind]) };
+    };
+    const [a, b] = [{ key: "a", title: "A" }, { key: "b", title: "B" }];
+    expect(await run([{ ...a, keeps_deadline: true }, b])).toMatchObject({ asked: 2, why: [expect.stringContaining("b must say keeps_deadline")] });
+    expect((await run([{ ...a, keeps_deadline: true }, { ...b, keeps_deadline: false }])).curves).toEqual([["^launch/a", "deadline"], ["^launch/b", undefined], ["^launch", "deadline"]]);
+    expect((await run([a])).curves).toEqual([["^launch", "deadline"]]);
+    expect((await run([{ ...a, keeps_deadline: false }])).curves).toEqual([["^launch", undefined]]);
+  });
+});
+
 describe("the plan", () => {
   it("can be read back, changed, and is refused when a change breaks it", async () => {
     const { plan } = await reviewed([settleWrite, { ref: "^shop", verdict: "as_written" }]);

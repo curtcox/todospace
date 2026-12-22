@@ -4,9 +4,9 @@
 // OperationName, so an operation without a handler does not compile.
 import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
-import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
+import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
 import { ASK_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY, WORKERS_REPLY } from "./replies.ts";
-import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind, type ValueCurveKind } from "./tasks.ts";
+import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /**
@@ -105,21 +105,14 @@ const SETTINGS = {
 
 const tag = s.str({ minLength: 1, maxLength: 64 });
 
-/** A task to create (PLAN §3.4): in report_needed, and as a part in report_done. */
-export const NEW_TASK = s.obj({
+const NEW_TASK_FIELDS = {
   "key?": s.str({ minLength: 1, maxLength: 64, description: "A local name, so other tasks in the same call can wait for this one" }),
   title: shownText(200),
   "body?": s.str({ maxLength: 20000 }),
   "queue?": { ...queue, description: "Default: default, or a part's parent's queue" },
   "needs?": s.arr(CAPABILITY_NAME, { maxItems: 20, description: "Capabilities a worker must offer to be given this task" }),
   "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
-  "value_curve?": s.tagged("kind", {}, {
-    standard: {},
-    deadline: { due: s.time({ description: "deadline: full value until then" }) },
-    decay: { "start_by?": s.time({ description: "decay: value falls after then; default once reported" }) },
-    expedite: {},
-    window: { from: s.time({ description: "window: valuable from then" }), until: s.time({ description: "window: valuable until then, which is not before from" }) },
-  } satisfies Record<ValueCurveKind, unknown>, { description: "How the task's value changes with time; default standard" }),
+  "value_curve?": { ...VALUE_CURVE, description: "How the task's value changes with time; default standard" },
   "not_before?": s.time({ description: "Not ready before then" }),
   "est?": s.obj({ p50: s.num({ minimum: 0, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, description: "Hours, rarely over; at least p50" }) }),
   "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),
@@ -127,8 +120,17 @@ export const NEW_TASK = s.obj({
   "related_to?": task,
   "external?": { ...EXTERNAL_REF, description: "The task's reference outside todospace. report_needed answers one it already has a task for with that task, unchanged, so reporting it again adds nothing" },
   "tags?": s.arr(tag, { maxItems: 20 }),
-});
+};
+/** A task to create (PLAN §3.4), as report_needed takes it. */
+export const NEW_TASK = s.obj(NEW_TASK_FIELDS);
 export type NewTaskInput = Infer<typeof NEW_TASK>;
+
+/** A part of a decomposed task, in report_done. Whether it is as urgent as the task is for whoever splits it to say. */
+const PART = s.obj({
+  ...NEW_TASK_FIELDS,
+  "keeps_urgency?": s.bool({ description: "It must be done by the task's deadline, or is as urgent in the way the task's value_curve says. Without it, or a value_curve of its own, the part can wait" }),
+});
+export type PartInput = Infer<typeof PART>;
 
 export const OPERATIONS = [
   // ---- Meta
@@ -325,7 +327,7 @@ export const OPERATIONS = [
       {
         done: {},
         decomposed: {
-          parts: s.arr(NEW_TASK, { minItems: 1, maxItems: 100, description: "The parts; each inherits the task's queue, needs and importance unless it gives its own" }),
+          parts: s.arr(PART, { minItems: 1, maxItems: 100, description: "The parts; each inherits the task's queue, needs and importance unless it gives its own, but its value_curve only with keeps_urgency" }),
           "keep_first?": s.bool({ description: "Lease the first part to you, if it is ready" }),
         },
         failed: { failure: s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "Why" }) },

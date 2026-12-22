@@ -5,6 +5,7 @@ import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { allowsQueue } from "../analysis/queues.ts";
 import { iso, isoOrNull } from "../time.ts";
+import { curveFrom } from "./texts.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
 
@@ -20,6 +21,7 @@ export type TaskRow = {
   tags_json: string;
   est_p50_h: number | null;
   est_p90_h: number | null;
+  value_curve_json: string;
   not_before: number | null;
   due: number | null;
   unmet: number;
@@ -32,7 +34,7 @@ export type TaskRow = {
   created_at: number;
 };
 
-export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, not_before, due, unmet, parent, related_to, external_source, external_id, attempts, reported_by, created_at";
+export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, parent, related_to, external_source, external_id, attempts, reported_by, created_at";
 
 /**
  * Each open view as SQL over the tasks table: the rule openView (worker/src/analysis/readiness.ts)
@@ -63,6 +65,7 @@ function toView(r: TaskRow, now: number): TaskView {
     importance: r.importance,
     tags: stringList(r.tags_json),
     est: r.est_p50_h === null ? null : { p50_h: r.est_p50_h, p90_h: r.est_p90_h },
+    value_curve: curveFrom(r.value_curve_json),
     not_before: isoOrNull(r.not_before),
     due: isoOrNull(r.due),
     parent: r.parent,

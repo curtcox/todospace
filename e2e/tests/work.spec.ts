@@ -42,6 +42,23 @@ test("decomposes a task into parts and keeps the first", async ({ page }) => {
   expect(blocked.tasks.map((t) => [t.title, t.unmet])).toEqual([["Deploy it", 1]]);
 });
 
+test("splitting a task with a deadline asks which parts keep it", async ({ page }) => {
+  const org = await newOrg();
+  const due = new Date(Date.now() + 86_400_000).toISOString();
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Launch", value_curve: { kind: "deadline", due } }] });
+  await signIn(page, "ana", org);
+  await askForWork(page);
+  const lease = panel(page, "Launch");
+  await lease.getByLabel("It is").selectOption("decomposed");
+  await expect(lease).toContainText("This task has a deadline or is urgent");
+  await lease.getByLabel("Keep the first part").uncheck();
+  await lease.getByLabel("Parts, one per line").fill("Sell it !urgent\nTidy up");
+  await lease.getByRole("button", { name: "Report" }).click();
+  await expect(said(page)).toContainText("is now 2 parts");
+  const { tasks } = await agent("ana").call("list_tasks", { organization: org.id, state: "open" });
+  expect(tasks.map((t) => [t.title, t.value_curve.kind]).sort()).toEqual([["Sell it", "deadline"], ["Tidy up", "standard"]]);
+});
+
 test("reports a failure, and gives a task back", async ({ page }) => {
   const org = await newOrg();
   await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Flaky", importance: 5 }, { title: "Other" }] });

@@ -252,6 +252,9 @@ failure.
 - `decomposed` atomically creates the parts (each can inherit the parent's queue, `needs` and
   importance), adds the edges, marks the parent `decomposed` and frees the worker. The worker
   can ask to **keep** the first part (`keep_first: true`), which keeps WIP flow.
+- Parts don't inherit the parent's value curve (owner decision 2026-12-22): a deadline is often why a
+  task is split, into what must be done by then and what can wait. Whoever splits it marks the parts
+  that must with `keeps_urgency`, or `!urgent` where parts are typed as lines.
 - Evidence is kept by reference: commit SHAs, PR URLs, or 256t CIDs published to HashBin (§8.8).
 
 ### 3.4 Report something that needs doing: `report_needed`

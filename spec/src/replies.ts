@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
+import { ASK_STATUS, EXTERNAL_REF, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -53,6 +53,7 @@ const TASK_FIELDS = {
   importance: s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
   tags: s.arr(s.str()),
   est: s.nullable(s.obj({ p50_h: s.num({ minimum: 0 }), p90_h: s.nullable(s.num({ minimum: 0 })) })),
+  value_curve: VALUE_CURVE,
   not_before: s.nullable(s.time()),
   due: s.nullable(s.time({ description: "Its deadline, or the end of its window" })),
   parent: s.nullable(taskId),

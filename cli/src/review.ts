@@ -29,6 +29,7 @@ const ANSWER = s.tagged("verdict", { ref: s.str({ description: "The task, as ask
         "body?": s.str({ maxLength: 15000 }),
         "needs?": NEEDS,
         "est_h?": s.num({ minimum: 0, description: "Its p50, in hours" }),
+        "keeps_deadline?": s.bool({ description: "Whether it must be done by the task's deadline, or can wait. Needed of each when the task has one and several are left" }),
         "after?": s.arr(s.str({ minLength: 1 }), { maxItems: 50, description: "Keys of others of these, or refs of tasks in the file" }),
       }),
       { minItems: 1, maxItems: 20, description: "What is left to do, and only that" },
@@ -118,6 +119,7 @@ function questionOn(m: MappedTask, mapped: readonly MappedTask[], { tasks }: Tas
     doubts: m.questions,
     ...(parent === undefined ? {} : { part_of: say(parent) }),
     parts: tasks.filter((t) => t.parent !== null && t.parent === at?.id).map(say),
+    deadline: m.task.value_curve?.kind === "deadline" ? m.task.value_curve.due : null,
     waits_for: m.after,
     waited_for_by: mapped.filter((o) => o.after.includes(m.ref)).map((o) => ({ ref: o.ref, title: o.task.title })),
     allowed_verdicts: allowed(m),
@@ -158,6 +160,7 @@ async function use(m: MappedTask, given: readonly unknown[], result: Working, by
     case "remains": {
       const wrong = answer.tasks.flatMap((r, i) => needsProblems(m, r.needs, `tasks[${String(i)}].needs`));
       const tasks = result.tasks.flatMap((t) => (t.ref === m.ref ? remaining(t, answer) : [t]));
+      if (m.task.value_curve !== undefined && answer.tasks.length > 1) for (const r of answer.tasks) if (r.keeps_deadline === undefined) wrong.push(`${r.key} must say keeps_deadline: whether it must be done by the task's deadline, or can wait`);
       const known = new Set([...result.tasks.map((t) => t.ref), ...answer.tasks.map((r) => r.key)]);
       for (const r of answer.tasks) for (const a of r.after ?? []) if (!known.has(a)) wrong.push(`${r.key} waits for ${a}, which is no key here nor an unfinished task's ref`);
       if (new Set(answer.tasks.map((r) => r.key)).size < answer.tasks.length) wrong.push("two of its tasks have the same key");
@@ -201,11 +204,11 @@ function remaining(t: MappedTask, answer: Extract<Answer, { verdict: "remains" }
   const refOf = (key: string) => (tasks.some((r) => r.key === key) ? (tasks.length === 1 ? t.ref : `${t.ref}/${key}`) : key);
   // The estimate was of all of it.
   const { est: _est, body: _body, tags, needs, importance, value_curve, not_before } = t.task;
-  const inherited = { ...(tags ? { tags } : {}), ...(needs ? { needs } : {}), ...(importance ? { importance } : {}), ...(value_curve ? { value_curve } : {}), ...(not_before ? { not_before } : {}) };
+  const inherited = { ...(tags ? { tags } : {}), ...(needs ? { needs } : {}), ...(importance ? { importance } : {}), ...(not_before ? { not_before } : {}) };
   const left = tasks.map((r): MappedTask => {
     const ref = refOf(r.key);
     const body = text(tasks.length === 1 ? (r.body ?? t.task.body) : text(r.body, `Part of: ${t.task.title}`), saidDone);
-    const task: NewTaskInput = { title: r.title, ...(body !== "" ? { body } : {}), ...inherited, ...(r.est_h !== undefined ? { est: { p50: r.est_h } } : {}), ...(t.task.external ? { external: { ...t.task.external, id: ref } } : {}) };
+    const task: NewTaskInput = { title: r.title, ...(body !== "" ? { body } : {}), ...inherited, ...(value_curve && (r.keeps_deadline ?? tasks.length === 1) ? { value_curve } : {}), ...(r.est_h !== undefined ? { est: { p50: r.est_h } } : {}), ...(t.task.external ? { external: { ...t.task.external, id: ref } } : {}) };
     return { ...t, ref, after: [...new Set([...t.after, ...(r.after ?? []).map(refOf)])], ...withNeeds({ ...t, task }, r.needs), questions: [] };
   });
   if (tasks.length === 1) return left;

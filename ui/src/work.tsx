@@ -1,7 +1,7 @@
 // The worker console (PLAN §8.1): ask for work, keep the leases you hold alive, report what
 // happened, and report new work. Every action is one operation, called as any client would.
 import { useSignal } from "@preact/signals";
-import { ASK_LIMITS, DEFAULT_QUEUE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
+import { ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
 import { attempt, errorText, num, present, queuesText, reasonText, relative, type Say } from "./forms.ts";
@@ -124,11 +124,13 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
       <h3>{task.title}</h3>
       <p class="meta">
         {task.queue}
-        {task.needs.length > 0 && ` · needs ${task.needs.join(", ")}`} · importance {task.importance} · lease ends {relative(grant.value.expires_at, now.value)}
+        {task.needs.length > 0 && ` · needs ${task.needs.join(", ")}`} · importance {task.importance}
+        {task.value_curve.kind !== DEFAULT_VALUE_CURVE.kind && ` · ${task.value_curve.kind}`}
+        {task.due !== null && ` · due ${relative(task.due, now.value)}`} · lease ends {relative(grant.value.expires_at, now.value)}
         {task.attempts > 1 && ` · attempt ${String(task.attempts)}`}
       </p>
       {task.body && <p class="body">{task.body}</p>}
-      <Report call={call} title={task.title} onEnd={onEnd} say={say}>
+      <Report call={call} title={task.title} urgent={task.value_curve.kind !== DEFAULT_VALUE_CURVE.kind} onEnd={onEnd} say={say}>
         <button class="quiet" type="button" onClick={() => void release()}>
           Give it back
         </button>
@@ -139,7 +141,7 @@ function Lease({ held, onEnd, say }: { held: Held; onEnd: () => Promise<void>; s
 
 type LeaseCall = { organization: string; lease: string; fence: number };
 
-function Report({ call, title, onEnd, say, children }: { call: LeaseCall; title: string; onEnd: () => Promise<void>; say: Say; children: ComponentChildren }) {
+function Report({ call, title, urgent, onEnd, say, children }: { call: LeaseCall; title: string; urgent: boolean; onEnd: () => Promise<void>; say: Say; children: ComponentChildren }) {
   const outcome = useSignal<ReportOutcome>("done");
   const notes = useSignal("");
   const effort = useSignal("");
@@ -207,6 +209,11 @@ function Report({ call, title, onEnd, say, children }: { call: LeaseCall; title:
       {outcome.value === "decomposed" && (
         <label class="wide">
           Parts, one per line: <code>[key] Title after: other-key</code>
+          {urgent && (
+            <>
+              . This task has a deadline or is urgent: put <code>!urgent</code> after the title of each part that is too. The others can wait.
+            </>
+          )}
           <textarea rows={4} value={pieces.value} onInput={(e) => (pieces.value = e.currentTarget.value)} />
         </label>
       )}
