@@ -125,7 +125,8 @@ export const s = {
   nullable: <T>(schema: Schema<T>, o: Opts = {}): Schema<T | null> => ({ oneOf: [schema, { type: "null" }], ...o }),
   /** An object whose every value matches one schema, under any key. */
   record: <T>(values: Schema<T>, o: Opts = {}): Schema<Record<string, T>> => ({ type: "object", additionalProperties: values, ...o }),
-  any: (o: Opts = {}): Schema<unknown> => ({ ...o }),
+  /** Any JSON value. */
+  json: (o: Opts = {}): Schema<JsonValue> => ({ ...o }),
 };
 
 export interface SchemaProblem { path: string; message: string }

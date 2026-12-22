@@ -5,7 +5,7 @@
 import { isRecord, s, type Infer, type JsonSchema, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES, type Scope } from "./actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_FIELD, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText } from "./fields.ts";
-import { ASK_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
+import { ASK_REPLY, EVENTS_REPLY, EXPLANATION, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, OUTSTANDING, RELEASE_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, TASK_LIST_REPLY } from "./replies.ts";
 import { ASK_LIMITS, EVIDENCE_KINDS, FAILURE_CLASSES, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind, type ValueCurveKind } from "./tasks.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
@@ -449,6 +449,23 @@ export const OPERATIONS = [
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
+  }),
+  op({
+    name: "list_events",
+    method: "GET",
+    path: "/v1/organizations/{organization}/events",
+    summary: "What happened in the organization, or to one task, newest first: who did it, and with which credential. Changes to members are in list_member_changes",
+    scope: "events:read",
+    input: s.obj({
+      organization,
+      "task?": { ...TASK_ID, description: "Only what happened to this task" },
+      "limit?": listLimit,
+      "before?": s.int({ minimum: 1, description: "The last page's next: only events before this one" }),
+    }),
+    reply: EVENTS_REPLY,
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
   }),
 
   // ---- Owner (PLAN §2.1): policies, which are data

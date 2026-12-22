@@ -3,10 +3,10 @@
 // them, and their types are read from them: the Worker's handlers are typed to return them and
 // the client's call() returns them, so none of these can drift apart.
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
-import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES } from "./actions.ts";
+import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PRINCIPAL_ID, TASK_ID, idOf, memberQueues, queueName } from "./fields.ts";
-import { IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
+import { EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -131,6 +131,22 @@ export const POLICIES_REPLY = s.obj({ policies: s.arr(POLICY) });
 export const SET_POLICY_REPLY = s.obj({
   ...POLICY_FIELDS,
   first: s.arr(s.obj({ ...TASK_NAME, why: s.str() }), { description: "For scoring: the tasks that are ready now, in their order under this policy, the first 20" }),
+});
+
+/** One thing that happened in an organization (PLAN §2.1). */
+export const ORGANIZATION_EVENT = s.obj({
+  seq: s.int({ minimum: 1 }),
+  at: s.time(),
+  actor: s.str({ description: `Who did it; ${SYSTEM_ACTOR} for what no caller did` }),
+  credential: s.nullable(s.str(), { description: "The id of the credential it was done with; null for the system" }),
+  type: s.enum(EVENT_TYPES),
+  subject: s.nullable(s.str(), { description: "The task it happened to, or the kind of policy set" }),
+  data: s.record(s.json(), { description: "What else is known of it, by type" }),
+});
+
+export const EVENTS_REPLY = s.obj({
+  events: s.arr(ORGANIZATION_EVENT),
+  next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }),
 });
 
 /** A live lease, as a manager sees it. */

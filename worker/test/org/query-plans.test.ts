@@ -87,6 +87,8 @@ describe("query plans", () => {
       op("list_tasks", "mia", { queue: "docs", after: page.next, limit: 2 });
       for (const task of [first, second, third, fourth]) op("explain_task", "mia", { task: task.task.id });
       op("list_policies", "mia", {});
+      const events = op("list_events", "mia", { limit: 1 });
+      op("list_events", "mia", { task: first.task.id, before: events.next });
       op("set_policy", "ana", { kind: "wip", per_worker: 2 });
       expect(op("set_policy", "ana", { kind: "scoring", aging_days: 7 }).first.length).toBeGreaterThan(0);
 

@@ -582,6 +582,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   | `todospace:work:ask`, `todospace:work:report` | workers | `org:<org>/*`, `queue:<org>/build` |
   | `todospace:tasks:report` | workers, CI, integrations | `queue:<org>/*` |
   | `todospace:tasks:read` | managers, workers | `org:<org>/*` |
+  | `todospace:events:read` | managers | `org:<org>` |
   | `todospace:alerts:ack` | managers | `org:<org>` |
   | `todospace:admin:members`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
   | `todospace:system:run` | the cronly job credential | `org:<org>` |

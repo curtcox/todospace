@@ -35,7 +35,7 @@ describe("objects", () => {
       expect(validate(limited, v).problems).toEqual([{ path: name, message: "is not a known field" }]);
     }
     expect(validate(limited, Object.create({ roles: "a" })).problems).toEqual([{ path: "roles", message: "is required" }]);
-    const open = validate(s.record(s.any()), JSON.parse('{"__proto__":{"hours":99}}')).value;
+    const open = validate(s.record(s.json()), JSON.parse('{"__proto__":{"hours":99}}')).value;
     expect([Object.keys(open), open.hours]).toEqual([["__proto__"], undefined]);
   });
 });

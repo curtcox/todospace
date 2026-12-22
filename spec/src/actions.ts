@@ -21,6 +21,7 @@ export const SCOPE_DEFINITIONS = [
   { name: "work:report", summary: "Report leased work done, decomposed or failed", perQueue: true },
   { name: "tasks:report", summary: "Report work that needs doing", perQueue: true },
   { name: "tasks:read", summary: "Read tasks, queues, views and forecasts" },
+  { name: "events:read", summary: "Read an organization's events: who did what, with which credential" },
   { name: "alerts:ack", summary: "Acknowledge alerts" },
   { name: "admin:members", summary: "Manage members, roles and invitations" },
   { name: "admin:policies", summary: "Change an organization's policies" },
@@ -42,7 +43,7 @@ export type Role = (typeof ROLES)[number];
 
 export const ROLE_SCOPES: Record<Role, readonly Scope[]> = {
   owner: GRANTABLE_SCOPES,
-  manager: ["tasks:read", "alerts:ack", "account:read"],
+  manager: ["tasks:read", "events:read", "alerts:ack", "account:read"],
   worker: ["work:ask", "work:report", "tasks:report", "tasks:read", "account:read"],
 };
 

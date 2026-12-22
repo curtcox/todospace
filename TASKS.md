@@ -359,8 +359,9 @@ From a fourth review on 2026-12-22, after ^order:
 - [x] Keep a record of changes to members, roles, queues and invitations ^audit-directory who:claude needs:ts after:audit-credential done:2026-12-22
   PLAN §11. The directory is in D1, which keeps only how things stand; who removed or promoted whom is lost.
   Done: a directory_events table in D1 (worker/migrations/0009_directory_events.sql) with who, from which credential, when, what (DIRECTORY_EVENT_TYPES in spec) and to whom. Each change writes its event last in its own transaction, only if it changed something, so a refused change or a retry leaves none and a lost race can't leave a false one. Codes are never in it. Owners read it, newest first, with the new operation list_member_changes. Tested in worker/test/directory.test.ts. Not yet: a page for it on the website; an organization's own events (^audit-read).
-- [ ] Let managers read an organization's events: who did what to a task, from which credential ^audit-read who:claude needs:ts after:audit-directory
+- [x] Let managers read an organization's events: who did what to a task, from which credential ^audit-read who:claude needs:ts after:audit-directory done:2026-12-22
   They are kept, but no operation shows them.
+  Done: list_events shows an organization's events, or one task's, newest first: who, with which credential, what and when (worker/src/org/events.ts). It needs a new scope, events:read, which managers and owners have, since a worker needs no one's credential ids. Tested in worker/test/org/events.test.ts, with its queries in query-plans.test.ts. Not yet: a page for it on the website.
 - [ ] Verify the self-hosting guide on a fresh account ^self-host who:curt needs:ops after:staging
 
 ## Upstream issues filed
