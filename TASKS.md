@@ -136,6 +136,29 @@ fixes what it flags, or after.
   There is no release process yet. Write docs/release.md: `pnpm check`, Schemathesis, knip (configured with test entries), the ratchet lists, and a review of new duplication and boundary exceptions since the last release. The owner runs it.
   docs/release.md is the checklist the owner runs: start clean; pnpm run release:check (pnpm check, then knip, then pnpm run fuzz, then pnpm run release:review, stopping at the first failure; about 100 s); review the exceptions; review the architecture with the questions from the original review; checks that arrive later (MCP clients, staging); tag release-YYYY-MM-DD. knip runs with its defaults (its Vitest plugin takes tests as entries; worker/vitest.config.ts now resolves paths from its own location) and is clean: 32 exports only their own file used are no longer exported, isProduction is deleted, the root's vitest and the UI's unused @preact/signals are removed (^ui-basic notes it), and the fuzz run calls the worker package's migrate:local and serve scripts instead of wrangler. scripts/src/review.ts lists what changed since the latest release-* tag in scripts/ratchet.json, scripts/accepted.json, suppression comments, and the boundary configuration; its pure parts are tested.
 
+### Checks for what the 2026-12-23 review found
+
+That review (Tech debt, below) found problems `pnpm check` passes. The literal checks compare whole
+strings, so they see neither numbers nor what is inside SQL; ownership stops at the folder; and a list
+kept by hand can fall behind. As before, survey first, then turn each check on in the change that
+fixes what it flags, or after. The survey may add, change or drop the tasks after it.
+
+- [ ] Survey tools that could have flagged what the review found, and choose which to adopt, and whether in the build or before a release ^tools-survey-2 who:claude needs:ts,ci,docs
+  Run each candidate against 84692d0, before the fixes, whatever has been fixed by then, and record in docs/checks.md which of ^task-state, ^sql-sets, ^one-limit, ^owned-tables and ^rule-record it flags, its other findings, its time and the decision. Try existing tools before writing one: Semgrep or ast-grep rules, an SQL parser or linter over the queries in the sources, dependency-cruiser rules within worker/src/org, ESLint's no-magic-numbers, and jscpd and sonarjs again on this code (dropped in the first survey). Then extensions of our own: closed-sets.ts, dup.ts and table-owner reading SQL, literals.ts reading numbers.
+  Fast and exact goes in `pnpm check`; slow, or needing judgement, in `pnpm run release:check` or docs/release.md. Say what nothing can flag, so that the release review asks it.
+- [ ] A closed-set value written inside SQL fails the build ^tools-sql-sets who:claude needs:ts,ci after:tools-survey-2,sql-sets
+  Likely closed-sets.ts reading the quoted values in SQL strings and templates, against the sets spec exports; migrations are left out. Should flag ^sql-sets at 84692d0, and cover a condition repeated between queries, such as ready, if the survey finds a way.
+- [ ] Only the owner of a column may write it ^tools-column-owner who:claude needs:ts,ci after:tools-survey-2,task-state
+  Likely an option of todospace/table-owner naming columns: state, version and updated_at of tasks, only in the module ^task-state makes. It must see UPDATE and INSERT, templates included, and fail on a column list it can't read. Should flag ^task-state at 84692d0.
+- [ ] A limit written again as a number fails the build ^tools-limits who:claude needs:ts,ci after:tools-survey-2,one-limit
+  A schema's limits (maxLength, maxItems, maximum) repeated as a plain number elsewhere, JSX attributes included. Small numbers coincide, so choose what counts by its findings at head. Should flag ^one-limit at 84692d0.
+- [ ] A hand-kept list that must cover a set fails when it falls behind ^tools-complete-lists who:claude needs:ts,ci after:tools-survey-2,owned-tables,rule-record
+  A list that means "some of these" (such as TOWARDS) should be a record over the whole set, which the compiler checks; look for the arrays of closed-set values in worker/src that are not, and decide whether a check can tell them apart. Should flag ^rule-record's TOWARDS and ABOUT at 84692d0; ^owned-tables brings its own check.
+- [ ] Before each release, plant the known faults and see that the checks refuse them ^tools-probes who:claude needs:ts,ci after:tools-sql-sets,tools-column-owner,tools-limits,tools-complete-lists
+  ^owned-tables was a check that had quietly stopped covering what it was for. Keep one small fault for each check (a query from the wrong module, a state written elsewhere, a copied limit, a crossed boundary), apply each to a throwaway copy, and fail if `check:arch` or the typecheck passes. A step of `pnpm run release:check`, in docs/release.md's table.
+- [ ] The release review looks inside modules ^release-inside who:claude needs:docs,ci after:tools-survey-2
+  docs/release.md step 4 asks about reaching across barriers. Ask also: does a table have more writers than at the last release, is a condition written in a second query, must a caller remember a second call, does one new case need edits in several places? Have `pnpm run release:review` print what it can count of these since the last release, such as the modules that write each table.
+
 ## Tech debt
 
 From a review on 2026-12-21: promises the code makes and does not keep, gaps earlier tasks left, and
@@ -311,6 +334,29 @@ From a ninth review on 2026-12-22, after ^ui-settings:
 - [x] The conformance run installs its suite once, and says what went wrong ^conformance-install who:claude needs:tests after:own-port done:2026-12-22
   Its two runs each started npx at once. On a new machine that could leave the suite half installed in npx's cache, and from then on every run failed with only "no such directory", since what the suite printed was thrown away.
   Done: installed before the two runs begin, and a run without results shows what the suite said. Checked with the damaged copy, which is now named, and with none: 146 checks passed, none failed. knip found nothing, and the fuzz run's 2295 cases passed.
+
+From an architecture review on 2026-12-23, at 84692d0: the boundaries between modules hold, but
+inside worker/src/org the rules about tasks are copies in SQL, which no check reads. Do these before
+new features that touch task state. The checks for them are under "Checks for what the 2026-12-23
+review found".
+
+- [ ] One module changes a task's state, by a declared table of transitions ^task-state who:claude needs:ts,tests after:split-modules
+  adding.ts, graph.ts and leases.ts each write tasks.state, nine updates in five files write `updated_at = ?, version = version + 1` by hand, and some callers must remember markPrerequisites afterwards. Declare which state may follow which, and what each change brings with it (unmet counts, roll-up, marking for rescoring), once; the others ask that module. Reporting inserts through it too.
+  Done when no other module writes state, version or updated_at of tasks, a change the table does not allow is refused, no caller has to call markPrerequisites after a change of state, and a test tries every pair of states. checkGraph and the query plans still pass.
+- [ ] Sets of states and outcomes, and what ready means, are named once and their SQL made from that ^sql-sets who:claude needs:ts,tests
+  "Failed or expired" is written in alerts.ts, fit.ts, leases.ts and rules.ts (twice), and again as SHOWS in workers.ts; "open or leased" in alerts.ts and rules.ts (twice); the unfinished states in adding.ts and, without decomposed, in alerts.ts; "ready" in VIEW_SQL (views.ts), READY (order.ts) and alerts.ts. satisfiedList in graph.ts is the pattern: a typed set, and SQL made from it.
+  Done when each set has one name, saying what it is for, and org's queries hold no list of states or outcomes. Migrations keep theirs, which worker/test/closed-sets.test.ts compares. A partial index is used only if the query repeats its condition: worker/test/org/query-plans.test.ts must still pass.
+- [ ] Limits on what a task says are declared once, in spec ^one-limit who:claude needs:ts,tests
+  worker/src/org/rules.ts writes the longest title (200) and body (20,000) and the most needs (20) again. So do the website's maxLength attributes (task.tsx, work.tsx, settings.tsx, organizations.tsx, manage.tsx), LONGEST in spec/src/worker.ts and the title and needs in cli/src/review.ts.
+  Done when the schemas and all of these read the same constants, or the schema itself. A limit that is lower on purpose (review.ts allows 15,000 for a body) says why.
+- [ ] The table ownership rule covers every table of an organization ^owned-tables who:claude needs:ts,ci
+  TABLE_OWNERS in eslint.config.mjs lists the organization's tables by hand and lacks ten: task_texts, task_search, task_tags, workers, worker_attempts, notes, externals, queues, capabilities and open_counts. Queries on six of them from worker/src/limits.ts passed lint; the import boundary is all that guards them.
+  Take the names from the migrations, as ORG_TABLES (worker/src/org/schema.ts) does; an ESLint config can't load that file's TypeScript, so read its text or have a test compare the two. Done when a new table is covered, or fails a check, with nothing else to remember, D1's tables (worker/migrations) included.
+- [ ] A rule by which the system adds tasks is one record ^rule-record who:claude needs:ts,tests after:rules
+  A new rule needs an entry in SYSTEM_RULES and its policy settings (spec/src/tasks.ts), when it is due (worker/src/analysis/rules.ts), its text in TASKS and its dry run in wouldAdd (worker/src/org/rules.ts), and whether it goes once the task is done, in TOWARDS and ABOUT (worker/src/org/upkeep.ts). The compiler asks for some of these; TOWARDS, ABOUT and wouldAdd can be forgotten without a word.
+  Done when a rule added to the closed set does not compile until all of it is said, and what is pure stays in analysis.
+- [ ] AGENTS.md says to change a rule where it is owned, not add a special case beside it ^owner-first who:claude needs:docs after:task-state,sql-sets
+  Under Conventions: before adding a condition for one case, find what owns the rule and change it there; if nothing does, make an owner first. Name the owners of task state and of the named sets.
 
 ## Phase 1. Core queue
 
