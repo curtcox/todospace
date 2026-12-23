@@ -39,3 +39,19 @@ jobs:
           pnpm todospace instance check examples/instance.example.json
           pnpm todospace instance render examples/instance.example.json --env staging --out "$RUNNER_TEMP/staging"
           pnpm --filter @todospace/worker exec wrangler deploy --dry-run --config "$RUNNER_TEMP/staging/wrangler.jsonc"
+  # On its own, since a new advisory can fail it with nothing changed here.
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 object ids, which actions/checkout can't fetch.
+      - name: Check out
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm run check:deps

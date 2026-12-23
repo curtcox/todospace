@@ -63,7 +63,8 @@ pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name som
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
 pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Playwright options
                       # follow, e.g. -g reload); CI runs it after pnpm check
-pnpm run release:check   # before a release (docs/release.md): check, knip, e2e, fuzz, conformance,
+pnpm run check:deps   # known vulnerabilities in the dependencies (needs the network); CI runs it on its own
+pnpm run release:check   # before a release (docs/release.md): check, check:deps, knip, e2e, fuzz, conformance,
                          # release:review
 pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
                       # Schemathesis options after --)

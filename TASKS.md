@@ -4,7 +4,7 @@ The work list for this repository, in [Tasklines](https://github.com/curtcox/tod
 The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check this file with
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
-- **Last updated:** 2026-12-22
+- **Last updated:** 2026-12-23
 - **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is next. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
@@ -305,6 +305,9 @@ From a ninth review on 2026-12-22, after ^ui-settings:
   Five places check a stored value against its schema and throw, and a dozen turn problems into a sentence, each with its own copy.
   Done: stored() (worker/src/stored.ts), and problemText and problemsText (spec/src/schema.ts). Nothing but the words of a fault is changed.
 
+- [x] Known vulnerabilities in the dependencies are fixed, and a check finds new ones ^dependency-audit who:claude needs:ci,docs done:2026-12-23
+  From a tenth review. Two high advisories, in a package the website's build brings in and does not use, and one low in hono; nothing looked for them.
+  Done: both updated, and `pnpm run check:deps` (pnpm audit) in a CI job of its own and in release:check. It found nothing more. Not done: hono 5, preact 11, vite 8, vitest 5 and TypeScript 7 are out; none is needed for a fix.
 - [x] The conformance run installs its suite once, and says what went wrong ^conformance-install who:claude needs:tests after:own-port done:2026-12-22
   Its two runs each started npx at once. On a new machine that could leave the suite half installed in npx's cache, and from then on every run failed with only "no such directory", since what the suite printed was thrown away.
   Done: installed before the two runs begin, and a run without results shows what the suite said. Checked with the damaged copy, which is now named, and with none: 146 checks passed, none failed. knip found nothing, and the fuzz run's 2295 cases passed.

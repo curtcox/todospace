@@ -28,6 +28,7 @@ It stops at the first failure. In order:
 | Step | What it checks | When it fails |
 |---|---|---|
 | `pnpm check` | What CI runs: boundaries, lint, repository checks, types, tests, TASKS.md | Fix it as you would in CI. |
+| `pnpm run check:deps` | Known vulnerabilities in what is installed (`pnpm audit`) | Update the package, or override the one that brings it in (`pnpm.overrides`). Ignore an advisory in package.json only if it can't concern us, with the reason in docs/checks.md. |
 | `pnpm run knip` | Unused files, dependencies and exports, with the test files as entries | Delete what is unused, or drop `export` from what only its own file uses. Something kept for a coming task comes back with that task: note it on the task, not in a knip ignore list. |
 | `pnpm run e2e` | Playwright: the website in Chromium against a fresh local-mode `wrangler dev` (about 20 s; CI runs it too) | Each failure names the test and the step; Playwright's error context is in `e2e/test-results/`. Fix the website or the test; a changed message is a changed test. |
 | `pnpm run fuzz` | Schemathesis against a fresh local-mode `wrangler dev`: requests generated from the published OpenAPI document, each operation alone and then chains of calls along its links, and every answer checked against it, replies included (about two minutes; needs Python 3.10+) | Each failure prints a `curl` to reproduce it and an `st replay` id (run it in `.cache/`). Fix the cause, in the contract or the code, with a test; never loosen a check or the schema to make it pass. |

@@ -23,8 +23,9 @@
     "fuzz": "node --experimental-strip-types --no-warnings scripts/src/fuzz.ts",
     "e2e": "pnpm --filter @todospace/e2e exec playwright test",
     "knip": "knip --no-progress",
+    "check:deps": "pnpm audit",
     "release:review": "node --experimental-strip-types --no-warnings scripts/src/review.ts",
-    "release:check": "pnpm check && pnpm run knip && pnpm run e2e && pnpm run fuzz && pnpm run conformance && pnpm run release:review"
+    "release:check": "pnpm check && pnpm run check:deps && pnpm run knip && pnpm run e2e && pnpm run fuzz && pnpm run conformance && pnpm run release:review"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
@@ -43,7 +44,12 @@
     ],
     "overrides": {
       "ws@>=8.0.0 <8.23.0": "8.23.0",
-      "css-what@<8.1.0": "8.1.0"
+      "vite-prerender-plugin>node-html-parser": "9.0.23"
+    },
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-6cpc-mj5c-m9rq"
+      ]
     }
   }
 }

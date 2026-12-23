@@ -14,7 +14,7 @@
   "dependencies": {
     "@devicebasedauth/verify": "0.3.0",
     "@todospace/spec": "workspace:*",
-    "hono": "4.13.19"
+    "hono": "4.13.26"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.9.0",
