@@ -49,6 +49,10 @@ const READIES: Record<EventType, boolean> = {
   "report.late": false,
   // A higher WIP limit lets a waiting worker have one more.
   "policy.set": true,
+  "alert.opened": false,
+  "alert.acked": false,
+  "alert.muted": false,
+  "alert.resolved": false,
   "organization.paused": false,
   "organization.resumed": true,
   "queue.declared": false,
@@ -116,6 +120,11 @@ export class OrgDb {
     this.run("INSERT INTO events (at, actor, credential, type, subject, data_json) VALUES (?, ?, ?, ?, ?, ?)", call.now, call.actor, call.credential, type, subject, JSON.stringify(data));
     if (type !== HEARTBEAT) this.pending.changed = true;
     if (READIES[type]) this.pending.readied = true;
+  }
+
+  /** Whether the transaction under way has changed anything but how long a lease lasts. */
+  get changing(): boolean {
+    return this.pending.changed;
   }
 
   /** The transaction is over: count what it did if it was kept. Answers whether it changed anything but how long a lease lasts, and may have made work ready. */

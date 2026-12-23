@@ -6,8 +6,9 @@ import { DurableObject } from "cloudflare:workers";
 import { environmentDefinition, isRecord, parseJson, type OrgOperationName, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall } from "../org/db.ts";
-import { isAmong, nextExpiry, revokeLeases, type Workers } from "../org/leases.ts";
-import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
+import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
+import { watchSoon } from "../org/alerts.ts";
+import { answer, ensureOrganization, nextAlarm, onAlarm, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
 import { lastChange } from "../org/views.ts";
 import type { KeyedRequest } from "../replay.ts";
@@ -80,7 +81,11 @@ export class OrgDO extends DurableObject<OrgEnv> {
   private transact<T>(change: () => T): T {
     let kept = false;
     try {
-      const result = this.ctx.storage.transactionSync(change);
+      const result = this.ctx.storage.transactionSync(() => {
+        const answered = change();
+        if (this.db.changing) watchSoon(this.db, Date.now());
+        return answered;
+      });
       kept = true;
       return result;
     } finally {
@@ -159,18 +164,18 @@ export class OrgDO extends DurableObject<OrgEnv> {
     for (const p of this.polls) p.wake();
   }
 
-  /** Lease expiry (PLAN §5.0: time per lease runs on the object's alarm). */
+  /** Lease expiry, and looking for what is wrong (PLAN §5.0: both run on the object's alarm). */
   override async alarm(): Promise<void> {
     this.transact(() => onAlarm(this.db, Date.now()));
     await this.schedule();
   }
 
   /**
-   * An alarm no later than the next expiry. Writing it is billed, so one that is early enough
+   * An alarm no later than the next thing it is for. Writing it is billed, so one that is early enough
    * stays: when it runs with nothing due (the lease was extended or ended), it sets the next.
    */
   private async schedule(): Promise<void> {
-    const at = nextExpiry(this.db);
+    const at = nextAlarm(this.db);
     if (at === null) return;
     const set = await this.ctx.storage.getAlarm();
     if (set === null || set > at) await this.ctx.storage.setAlarm(at);

@@ -188,6 +188,13 @@ export const MCP_RESOURCES = {
     description: "An organization's outstanding work: tasks by state, view and queue, and who holds what",
     operation: "get_outstanding",
   },
+  alerts: {
+    uriTemplate: `todospace://org/{${ORGANIZATION_FIELD}}/alerts`,
+    name: "alerts",
+    title: "Alerts",
+    description: "What the system has found wrong in an organization, and still is",
+    operation: "list_alerts",
+  },
   task: {
     uriTemplate: `todospace://org/{${ORGANIZATION_FIELD}}/task/{task}`,
     name: "task",
@@ -212,8 +219,10 @@ export function resourceAt(uri: string): { resource: McpResource; input: Record<
   return null;
 }
 
-/** The URI of an organization's summary. */
-export const summaryUri = (organization: string): string => MCP_RESOURCES.summary.uriTemplate.replace(`{${ORGANIZATION_FIELD}}`, encodeURIComponent(organization));
+/** The resources each organization has one of. */
+export const ORGANIZATION_RESOURCES: readonly McpResource[] = [MCP_RESOURCES.summary, MCP_RESOURCES.alerts];
+/** The URI of one of those, for an organization. */
+export const resourceUri = ({ uriTemplate }: McpResource, organization: string): string => uriTemplate.replace(`{${ORGANIZATION_FIELD}}`, encodeURIComponent(organization));
 
 // ---- Prompts
 
@@ -261,7 +270,7 @@ export const MCP_PROMPTS: readonly McpPrompt[] = [
       [
         `Triage the outstanding work in the todospace organization ${organization}.`,
         "",
-        "1. Call get_outstanding for the counts, and for who holds which task.",
+        "1. Call list_alerts for what the system has found wrong, and get_outstanding for the counts, and for who holds which task.",
         "2. Call list_tasks with view blocked, then with state failed, then with view ready.",
         "3. Tell me briefly: what is stuck and on what, which leases have run long, which queues have ready work that no one is taking, and the three things most worth my attention. Name tasks by title and id.",
         "",

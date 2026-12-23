@@ -47,6 +47,19 @@ test("renames, pauses, declares queues and changes a policy", async ({ page }) =
   await expect(said(page)).toHaveText("Saved. First now: Waiting.");
   await expect(order).toContainText("Set by local:ana");
   expect((await ana.call("list_policies", { organization: org.id })).policies.find((p) => p.kind === "scoring")?.settings.aging_days).toBe(7);
+
+  await ana.call("report_needed", { organization: org.id, tasks: [{ title: "Vast", est: { p50: 9 }, needs: ["gpu"] }] });
+  const rules = panel(page, "Tasks the system adds");
+  await rules.getByLabel("max_task_h").fill("8");
+  await rules.getByRole("button", { name: "Save" }).click();
+  await expect(said(page)).toHaveText("Saved. With these all along, it would have added a task about: Vast (decompose).");
+  const watched = panel(page, "What managers are alerted to");
+  // It is found once it has waited a third of a second.
+  await expect(async () => {
+    await watched.getByLabel("unassignable_h").fill("0.0001");
+    await watched.getByRole("button", { name: "Save" }).click();
+    await expect(said(page)).toContainText("Found now: 1 ready task waiting over 0.0001 hours for gpu", { timeout: 1000 });
+  }).toPass();
 });
 
 test("shows managers who has asked for work, and workers no such list or settings", async ({ page }) => {

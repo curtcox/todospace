@@ -1,7 +1,7 @@
 // The manager view (ui/src/manage.tsx): outstanding work, who holds what, and the task list.
 import { expect, test } from "@playwright/test";
 import { LIST_LIMITS } from "@todospace/spec";
-import { agent, newOrg, panel, signIn } from "./helpers.ts";
+import { agent, newOrg, panel, said, signIn } from "./helpers.ts";
 
 test("shows open work by view and state, who holds what, and the tasks, filtered", async ({ page }) => {
   const org = await newOrg(["bot", "mia"]);
@@ -70,4 +70,24 @@ test("shows what was asked for last, though an earlier list comes after it", asy
   await (await late).finished();
   await page.evaluate(() => new Promise(requestAnimationFrame));
   await expect(tasks.getByRole("link")).toHaveText(["Paint"]);
+});
+
+test("shows managers what is wrong, to be marked as seen or muted", async ({ page }) => {
+  const org = await newOrg([]);
+  // The system looks some minutes after a change, so what it would find is given here.
+  const alert = { id: "alr_1", detector: "growth", severity: "warning", subject: null, explanation: "150 open tasks, up from 80", state: "open", first_seen: new Date().toISOString(), last_seen: new Date().toISOString(), times: 1, muted_until: null as string | null };
+  await page.route(`**/v1/organizations/${org.id}/alerts`, (route) => route.fulfill({ json: { alerts: [alert], next: null } }));
+  await page.route("**/alerts/alr_1/*", async (route) => {
+    const muted = route.request().url().endsWith("/mute");
+    Object.assign(alert, muted ? { state: "muted", muted_until: new Date(Date.now() + 86_400_000).toISOString() } : { state: "acked", muted_until: null });
+    await route.fulfill({ json: alert });
+  });
+  await signIn(page, "ana", org, "/manage");
+  const alerts = panel(page, "Alerts");
+  await expect(alerts).toContainText("150 open tasks, up from 80");
+  await alerts.getByRole("button", { name: "Mute for a day" }).click();
+  await expect(alerts).toContainText("muted, open again");
+  await alerts.getByRole("button", { name: "Seen" }).click();
+  await expect(said(page)).toHaveText("Marked as seen.");
+  await expect(alerts.getByRole("button", { name: "Seen" })).toHaveCount(0);
 });

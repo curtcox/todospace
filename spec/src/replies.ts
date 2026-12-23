@@ -5,8 +5,8 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, AWAITED, CAPABILITY_NAME, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
-import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
+import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -191,9 +191,32 @@ export type PolicyView = Infer<typeof POLICY>;
 
 export const POLICIES_REPLY = s.obj({ policies: s.arr(POLICY) });
 
+/** What a detector finds wrong. */
+const FINDING = {
+  detector: s.enum(DETECTORS),
+  severity: s.enum(ALERT_SEVERITIES),
+  subject: s.nullable(s.str(), { description: "What it is about: for unassignable what the tasks need, comma-separated; for failing the task; for untaken the queue; for growth nothing" }),
+  explanation: s.str(),
+};
+const FINDING_VIEW = s.obj(FINDING);
+export type Finding = Infer<typeof FINDING_VIEW>;
+
+export const ALERT = s.obj({
+  id: ALERT_ID,
+  ...FINDING,
+  state: s.enum(ALERT_STATES, { description: "resolved once it is no longer so; open again if it comes back" }),
+  first_seen: s.time({ description: "When it was last found after not being so" }),
+  last_seen: s.time(),
+  times: s.int({ minimum: 1, description: "How many times it has come up" }),
+  muted_until: s.nullable(s.time()),
+});
+export type AlertView = Infer<typeof ALERT>;
+export const ALERTS_REPLY = s.obj({ alerts: s.arr(ALERT, { description: "Newest first" }), next: s.nullable(ALERT_ID, { description: "Pass as after for the next page; null on the last" }) });
+
 export const SET_POLICY_REPLY = s.obj({
   ...POLICY_FIELDS,
   first: s.arr(s.obj({ ...TASK_NAME, why: s.str() }), { description: "For scoring: the tasks that are ready now, in their order under this policy, the first 20" }),
+  would_alert: s.arr(FINDING_VIEW, { description: "For detector: what these settings find wrong now" }),
   would_add: s.arr(s.obj({ ...TASK_NAME, rule: s.enum(SYSTEM_RULES) }), { description: "For rule: the unfinished tasks it would add one about as they are, had it held all along, at most 20 for each rule. It adds them only as tasks are reported, fail or are done from now on" }),
 });
 

@@ -1,0 +1,25 @@
+{
+  "about": "What the system alerts managers to (PLAN §5.9). offers is what each worker about offers, with all it implies. waited holds the ready tasks nothing has happened to for unassignable_h and for untaken_h, by queue and needs. unassignable: some of the first need what no one worker offers whole, once for each such needs. failing: an unfinished task has at least failing_after attempts that failed or expired. untaken: some of the second that a worker about could do, or that need nothing, once for each queue, unless the organization is paused. growth: now is at least growth_ratio times before and growth_min more. A setting of 0 turns its detector off. finds is each detector and its subject.",
+  "policy": { "active_h": 24, "unassignable_h": 1, "failing_after": 3, "untaken_h": 24, "growth_ratio": 1.5, "growth_min": 50, "growth_h": 24 },
+  "nothing": { "paused": false, "offers": [], "waited": { "unassignable": [], "untaken": [] }, "failed": [], "open": { "now": 0, "before": null } },
+  "cases": [
+    { "name": "nothing wrong", "facts": {}, "finds": [] },
+    {
+      "name": "work no one worker offers everything for, once for all that need the same",
+      "facts": { "offers": [["gpu"], ["ts"]], "waited": { "unassignable": [{ "queue": "a", "needs": "gpu,ts", "n": 2 }, { "queue": "b", "needs": "gpu,ts", "n": 1 }, { "queue": "a", "needs": "ts", "n": 4 }, { "queue": "a", "needs": "", "n": 4 }], "untaken": [] } },
+      "finds": [["unassignable", "gpu,ts"]]
+    },
+    {
+      "name": "work nobody takes, by queue, but for what nobody can",
+      "facts": { "offers": [["ts"]], "waited": { "unassignable": [], "untaken": [{ "queue": "a", "needs": "ts", "n": 1 }, { "queue": "a", "needs": "", "n": 2 }, { "queue": "b", "needs": "gpu", "n": 1 }] } },
+      "finds": [["untaken", "a"]]
+    },
+    { "name": "while paused, nobody can take work", "facts": { "paused": true, "waited": { "unassignable": [], "untaken": [{ "queue": "a", "needs": "", "n": 2 }] } }, "finds": [] },
+    { "name": "a task that keeps failing", "facts": { "failed": [{ "id": "tsk_a", "title": "A", "n": 3 }, { "id": "tsk_b", "title": "B", "n": 2 }] }, "finds": [["failing", "tsk_a"]] },
+    { "name": "open tasks half as many again, and 50 more", "facts": { "open": { "now": 150, "before": 100 } }, "finds": [["growth", null]] },
+    { "name": "from nothing to 50", "facts": { "open": { "now": 50, "before": 0 } }, "finds": [["growth", null]] },
+    { "name": "many more, but not in proportion", "facts": { "open": { "now": 1100, "before": 1000 } }, "finds": [] },
+    { "name": "in proportion, but few", "facts": { "open": { "now": 49, "before": 1 } }, "finds": [] },
+    { "name": "growth from what is not known", "facts": { "open": { "now": 1000, "before": null } }, "finds": [] }
+  ]
+}

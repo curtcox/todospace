@@ -240,6 +240,15 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX tasks_about ON tasks (related_to, origin) WHERE origin IS NOT NULL;
   CREATE INDEX tasks_added ON tasks (created_at) WHERE origin IS NOT NULL;
   `,
+  `
+  -- Watching for what is wrong (worker/src/org/alerts.ts): when to look next, null with nothing to
+  -- look for, and how many tasks were to be done each time.
+  ALTER TABLE organization ADD COLUMN watch_at INTEGER;
+  CREATE TABLE open_counts (at INTEGER PRIMARY KEY, n INTEGER NOT NULL);
+  ALTER TABLE alerts ADD COLUMN muted_until INTEGER;
+  CREATE INDEX alerts_state ON alerts (state, id);
+  CREATE INDEX alerts_live ON alerts (id) WHERE state <> 'resolved';
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

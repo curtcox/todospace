@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDEMPOTENCY_ARGUMENT, LONG_WAIT, MCP_METHODS, MCP_PROMPTS, MCP_RESOURCES, OPERATIONS, OPERATION_BY_NAME, checkOperations, defineOperation, fromMcpHeader, mcpNameOf, pathParams, resourceAt, rpcMessage, s, summaryUri, toMcpHeader, toolOf, undoOf, withLongWait, type Operation } from "../src/index.ts";
+import { IDEMPOTENCY_ARGUMENT, LONG_WAIT, MCP_METHODS, MCP_PROMPTS, MCP_RESOURCES, OPERATIONS, OPERATION_BY_NAME, checkOperations, defineOperation, fromMcpHeader, mcpNameOf, pathParams, resourceAt, rpcMessage, s, resourceUri, toMcpHeader, toolOf, undoOf, withLongWait, type Operation } from "../src/index.ts";
 
 const byName = (name: string): Operation => {
   const op = OPERATION_BY_NAME.get(name);
@@ -51,7 +51,7 @@ describe("resources", () => {
       expect(op.readOnly).toBe(true);
       expect(pathParams(r.uriTemplate).sort()).toEqual([...(op.input.required ?? [])].sort());
     }
-    expect(resourceAt(summaryUri("org_1"))).toMatchObject({ resource: { operation: "get_outstanding" }, input: { organization: "org_1" } });
+    expect(resourceAt(resourceUri(MCP_RESOURCES.summary, "org_1"))).toMatchObject({ resource: { operation: "get_outstanding" }, input: { organization: "org_1" } });
     expect(resourceAt("todospace://org/org_1/task/tsk_1")?.input).toEqual({ organization: "org_1", task: "tsk_1" });
     for (const uri of ["todospace://org/org_1", "todospace://org/a/b/summary", "todospace://org/%zz/summary", "https://example.com"]) expect(resourceAt(uri), uri).toBeNull();
   });

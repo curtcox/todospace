@@ -6,7 +6,8 @@ import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { ApiError } from "../errors.ts";
 import type { KeyedRequest } from "../replay.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { expireLeases, heartbeat, releaseLease } from "./leases.ts";
+import { expireLeases, heartbeat, nextExpiry, releaseLease } from "./leases.ts";
+import { ackAlert, listAlerts, muteAlert, nextWatch, watchIfDue } from "./alerts.ts";
 import { Kept, Waiting, type Answer } from "./answers.ts";
 import { firstReply, keepReply } from "./replies.ts";
 import { cancelTask, dependOn, dependOnOutside, editTask, reopenTask, stopDepending } from "./upkeep.ts";
@@ -58,6 +59,9 @@ const ORG_HANDLERS: OrgHandlers = {
   list_workers: listWorkers,
   get_worker: getWorker,
   list_events: listEvents,
+  list_alerts: listAlerts,
+  ack_alert: ackAlert,
+  mute_alert: muteAlert,
   list_policies: (db) => ({ policies: policies(db) }),
   set_policy: setPolicy,
   list_queues: (db) => listQueues(db),
@@ -83,11 +87,18 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
   db.run("INSERT OR IGNORE INTO organization (id, created_at) VALUES (?, ?)", call.org, call.now);
 }
 
-/** What the object's alarm does: expire leases past their time, as the system. */
+/** When the object's alarm is next to run: when a lease expires, or it is time to look for what is wrong. */
+export function nextAlarm(db: OrgDb): number | null {
+  const times = [nextExpiry(db), nextWatch(db)].filter((t) => t !== null);
+  return times.length === 0 ? null : Math.min(...times);
+}
+
+/** What the object's alarm does, as the system: expire leases past their time, and look for what is wrong. */
 export function onAlarm(db: OrgDb, now: number): void {
   const org = db.one<{ id: string }>("SELECT id FROM organization")?.id ?? "";
   const call = { org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now };
   for (const { task_id } of expireLeases(db, call)) afterBadEnd(db, call, task_id);
+  watchIfDue(db, call);
 }
 
 /**

@@ -12,12 +12,12 @@ describe("policies", () => {
   it("are the defaults until one is set, which replaces all of its kind", async () => {
     const org = newOrg();
     const unset = { version: 0, set_by: null, set_at: null };
-    expect((await reply(org, "bo", "list_policies", {})).policies).toEqual((["scoring", "wip", "lease", "rule"] as const).map((kind) => ({ kind, ...unset, settings: POLICY_DEFAULTS[kind] })));
+    expect((await reply(org, "bo", "list_policies", {})).policies).toEqual((["scoring", "wip", "lease", "rule", "detector"] as const).map((kind) => ({ kind, ...unset, settings: POLICY_DEFAULTS[kind] })));
 
     await reply(org, "ana", "set_policy", { kind: "wip", per_worker: 2 });
     const set = await reply(org, "ana", "set_policy", { kind: "wip", per_worker_max: 9 });
-    expect(set).toEqual({ kind: "wip", version: 2, settings: { per_worker: 1, per_worker_max: 9 }, set_by: "ana", set_at: expect.any(String), first: [], would_add: [] });
-    const { first: _first, would_add: _would_add, ...view } = set;
+    expect(set).toEqual({ kind: "wip", version: 2, settings: { per_worker: 1, per_worker_max: 9 }, set_by: "ana", set_at: expect.any(String), first: [], would_add: [], would_alert: [] });
+    const { first: _first, would_add: _would_add, would_alert: _would_alert, ...view } = set;
     expect((await reply(org, "bo", "list_policies", {})).policies[1]).toEqual(view);
     expect((await eventsOf(org)).map((e) => e.type)).toEqual(["policy.set", "policy.set"]);
   });
@@ -56,7 +56,7 @@ describe("policies", () => {
     for (const policy of [{ kind: "wip", per_worker: 5 }, { kind: "lease", min_s: 120, max_s: 60 }, { kind: "lease", backoff_max_s: 30 }] as const) {
       expect(await run(org, "ana", "set_policy", policy), JSON.stringify(policy)).toMatchObject({ ok: false, error: { code: "validation_failed" } });
     }
-    expect((await reply(org, "ana", "list_policies", {})).policies.map((p) => p.version)).toEqual([0, 0, 0, 0]);
+    expect((await reply(org, "ana", "list_policies", {})).policies.map((p) => p.version)).toEqual([0, 0, 0, 0, 0]);
     expect((await run(org, "ana", "set_policy", { kind: "wip", per_worker: 5, per_worker_max: 5 })).ok).toBe(true);
   });
 

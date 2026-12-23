@@ -1,10 +1,10 @@
-// A basic manager view (PLAN §8.1): what is outstanding, who holds what, and the tasks, filtered.
-// The full dashboard (flow, forecasts, alerts) waits for ^outstanding and the forecast tasks.
+// A basic manager view (PLAN §8.1): what is wrong or outstanding, who holds what, and the tasks, filtered.
+// The full dashboard (flow, forecasts) waits for ^outstanding and the forecast tasks.
 import { useSignal } from "@preact/signals";
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { attempt, pagesOf, present, relative } from "./forms.ts";
-import { typed, useList, useMessage } from "./parts.tsx";
+import { typed, type Change, useChanges, useList, useMessage } from "./parts.tsx";
 import { opened } from "./route.ts";
 import { client, current, org } from "./session.ts";
 import { TaskLink, TaskPage } from "./task.tsx";
@@ -16,21 +16,83 @@ export function Manage() {
   return opened.value === null ? <Overview /> : <TaskPage key={opened.value} id={opened.value} />;
 }
 
+/** How long a mute lasts. */
+const MUTE_MS = DAY_MS;
+
+/** What the system has found wrong, for whoever may say they have seen it. */
+function Alerts({ alerts, now, change }: { alerts: readonly AlertView[]; now: number; change: Change }) {
+  const may = rolesGive(current.value?.roles ?? [], "alerts:ack");
+  const ack = (alert: string) =>
+    change(async () => {
+      await client.value.call("ack_alert", { organization: org.value, alert });
+      return "Marked as seen.";
+    });
+  const mute = (alert: string) =>
+    change(async () => {
+      await client.value.call("mute_alert", { organization: org.value, alert, until: new Date(Date.now() + MUTE_MS).toISOString() });
+      return "Muted for a day.";
+    });
+  if (alerts.length === 0) return null;
+  return (
+    <section class="panel">
+      <h2>Alerts</h2>
+      <table>
+        <tbody>
+          {alerts.map((a) => (
+            <tr key={a.id}>
+              <td>
+                {a.explanation}
+                {a.detector === "failing" && a.subject !== null && (
+                  <>
+                    {" "}
+                    <TaskLink id={a.subject} title="Open it" />
+                  </>
+                )}
+              </td>
+              <td>since {relative(a.first_seen, now)}</td>
+              <td>{a.state === "muted" && a.muted_until !== null ? `muted, open again ${relative(a.muted_until, now)}` : a.state === "acked" ? "seen" : ""}</td>
+              {may && (
+                <td>
+                  {a.state !== "acked" && (
+                    <button type="button" class="quiet" onClick={() => void ack(a.id)}>
+                      Seen
+                    </button>
+                  )}
+                  {a.state !== "muted" && (
+                    <button type="button" class="quiet" onClick={() => void mute(a.id)}>
+                      Mute for a day
+                    </button>
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function Overview() {
+  const alerts = useSignal<readonly AlertView[]>([]);
   const outstanding = useSignal<Outstanding | null>(null);
-  const { say, message } = useMessage();
   const now = useSignal(Date.now());
 
   const load = async () => {
-    await attempt(say, async () => {
-      outstanding.value = await client.value.call("get_outstanding", { organization: org.value });
-      now.value = Date.now();
-      say("");
-    });
+    const call = { organization: org.value };
+    const [counts, wrong] = await Promise.all([client.value.call("get_outstanding", call), client.value.call("list_alerts", call)]);
+    outstanding.value = counts;
+    alerts.value = wrong.alerts;
+    now.value = Date.now();
   };
+  const { change, say, message } = useChanges(load);
   useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), REFRESH_MS);
+    const refresh = () =>
+      attempt(say, async () => {
+        await load();
+        say("");
+      });
+    const t = setInterval(() => void refresh(), REFRESH_MS);
     return () => {
       clearInterval(t);
     };
@@ -40,6 +102,7 @@ function Overview() {
   return (
     <>
       {message}
+      <Alerts alerts={alerts.value} now={now.value} change={change} />
       {o && (
         <>
           <section class="panel">

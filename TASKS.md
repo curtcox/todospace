@@ -425,8 +425,12 @@ From a ninth review on 2026-12-22, after ^ui-settings:
   Done: worker/src/org/rules.ts, with when a failure calls for a task in worker/src/analysis/rules.ts (spec/vectors/rules.json), and a rule policy that sets each. Parts given for a task that was to be split become the parts of the original, whoever holds it; what research, an experiment or a root cause finds is noted on the original; and what waits for a reviewed task waits for its review, by ordinary dependencies. report_done's retry changes a failed task, and the reply says what changed and was added. Tested in worker/test/org/rules.test.ts, with the queries in query-plans.test.ts. Not yet: retry in the website's report form; an owner's own list of tags to review; the task to acquire a capability.
 - [ ] Repeating tasks: the next one when one is done ^repeat who:claude needs:ts,tests after:rules
   PLAN §5.8. Split from ^rules. Tasklines' every:, with its deadline and start moved on.
-- [ ] Detectors and alerts with dedup, ack and auto-resolve ^detectors who:claude needs:ts,tests after:scoring
+- [x] Detectors and alerts with dedup, ack and auto-resolve ^detectors who:claude needs:ts,tests after:scoring done:2026-12-23
   PLAN §5.9 and §5.10. With the MCP resource todospace://org/<org>/alerts (PLAN §8.3; an entry in MCP_RESOURCES).
+  Owner's decision: first the tasks no worker can do, those that keep failing, ready work nobody takes, and excess growth of open tasks.
+  Done: the four, in worker/src/analysis/detect.ts (spec/vectors/detectors.json), and a detector policy that sets each. worker/src/org/alerts.ts runs them on the object's alarm and keeps one alert for each thing found: open, acked, muted until a time, or resolved by itself. list_alerts, ack_alert and mute_alert, the MCP resource, and the manager page. A dry run of set_policy says what other settings would find now. Tested in worker/test/org/alerts.test.ts, query-plans.test.ts and e2e/tests/manage.spec.ts. Not yet: the other detectors PLAN §5.9 lists (^detectors-more); growth in an organization's first day, with nothing to measure against.
+- [ ] The rest of the detectors ^detectors-more who:claude needs:ts,tests after:detectors
+  PLAN §5.9: flow, structure, quality and suspicious activity. Split from ^detectors.
 
 ## Phase 5. Managers
 

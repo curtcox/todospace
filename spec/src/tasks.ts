@@ -125,6 +125,14 @@ export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 export const ALERT_STATES = ["open", "acked", "resolved", "muted"] as const;
 export type AlertState = (typeof ALERT_STATES)[number];
 
+/** What the system watches an organization for (PLAN §5.9): ready work that needs what no worker offers, a task that keeps failing, ready work nobody takes, and open tasks growing much faster than they are done. */
+export const DETECTORS = ["unassignable", "failing", "untaken", "growth"] as const;
+export type Detector = (typeof DETECTORS)[number];
+
+/** An organization's detector policy: how far each goes before it is an alert. 0 turns a detector off, but for active_h and growth_min. */
+export const DETECTOR_POLICY_DEFAULTS = { active_h: 24, unassignable_h: 1, failing_after: 3, untaken_h: 24, growth_ratio: 1.5, growth_min: 50, growth_h: 24 } as const;
+export type DetectorPolicy = { -readonly [K in keyof typeof DETECTOR_POLICY_DEFAULTS]: number };
+
 export const ALERT_SEVERITIES = ["info", "warning", "critical"] as const;
 export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
 
@@ -133,7 +141,7 @@ export const POLICY_KINDS = ["scoring", "rule", "detector", "wip", "lease"] as c
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
 /** The policies that are settings, each a number, and what holds until an organization sets its own. */
-export const POLICY_DEFAULTS = { scoring: SCORING_POLICY_DEFAULTS, wip: WIP_POLICY_DEFAULTS, lease: LEASE_POLICY_DEFAULTS, rule: RULE_POLICY_DEFAULTS } as const satisfies Partial<Record<PolicyKind, Readonly<Record<string, number>>>>;
+export const POLICY_DEFAULTS = { scoring: SCORING_POLICY_DEFAULTS, wip: WIP_POLICY_DEFAULTS, lease: LEASE_POLICY_DEFAULTS, rule: RULE_POLICY_DEFAULTS, detector: DETECTOR_POLICY_DEFAULTS } as const satisfies Partial<Record<PolicyKind, Readonly<Record<string, number>>>>;
 export type SettingsKind = keyof typeof POLICY_DEFAULTS;
 /** Settings of which the first may not be more than the second, defaults included. */
 export const POLICY_ORDER = {
@@ -141,6 +149,7 @@ export const POLICY_ORDER = {
   wip: [["per_worker", "per_worker_max"]],
   lease: [["min_s", "max_s"], ["backoff_base_s", "backoff_max_s"]],
   rule: [],
+  detector: [],
 } as const satisfies { [K in SettingsKind]: readonly (readonly [keyof (typeof POLICY_DEFAULTS)[K], keyof (typeof POLICY_DEFAULTS)[K]])[] };
 
 /** What the append-only event log records (PLAN §2.1): the source of every view, webhook and export. */
@@ -163,6 +172,10 @@ export const EVENT_TYPES = [
   "lease.revoked",
   "report.late",
   "policy.set",
+  "alert.opened",
+  "alert.acked",
+  "alert.muted",
+  "alert.resolved",
   "organization.paused",
   "organization.resumed",
   "queue.declared",

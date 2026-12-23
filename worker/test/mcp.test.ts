@@ -2,7 +2,7 @@
 // what the caller may do, resources, prompts, and answers sent on a stream.
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { ASK_LIMITS, MCP_META, MCP_PROMPTS, MCP_TASKS, MCP_VERSIONS, OPERATIONS, RPC_ERRORS, summaryUri, toMcpHeader, validate, type Operation, type Role } from "@todospace/spec";
+import { ASK_LIMITS, MCP_META, MCP_PROMPTS, MCP_RESOURCES, MCP_TASKS, MCP_VERSIONS, OPERATIONS, RPC_ERRORS, resourceUri, toMcpHeader, validate, type Operation, type Role } from "@todospace/spec";
 import { bearer, revokeAtIssuer, sendEvent } from "./dba-device.ts";
 import { withMembers } from "./members.ts";
 
@@ -189,9 +189,9 @@ describe("resources", () => {
     const org = await orgWith(["mcp-reader"]);
     const as = "mcp-reader";
     const { created } = await ok("report_needed", { organization: org, tasks: [{ title: "Watch me" }] }, { as });
-    expect((await rpc("resources/list", {}, { as })).body.result.resources.map((r: Json) => r.uri)).toEqual([summaryUri(org)]);
+    expect((await rpc("resources/list", {}, { as })).body.result.resources.map((r: Json) => r.uri)).toEqual([resourceUri(MCP_RESOURCES.summary, org), resourceUri(MCP_RESOURCES.alerts, org)]);
     expect((await rpc("resources/list", {}, { as, scopes: "work:ask" })).body.result.resources).toEqual([]);
-    expect((await rpc("resources/templates/list")).body.result.resourceTemplates).toHaveLength(2);
+    expect((await rpc("resources/templates/list")).body.result.resourceTemplates).toHaveLength(3);
     const uri = `todospace://org/${org}/task/${created[0].id}`;
     const { contents } = (await rpc("resources/read", { uri }, { as })).body.result;
     expect(contents[0]).toMatchObject({ uri, mimeType: "application/json" });
@@ -335,7 +335,7 @@ describe("subscriptions/listen", () => {
     const org = await orgWith(["ana", "watcher"]);
     const { created } = await ok("report_needed", { organization: org, tasks: [{ key: "a", title: "First" }, { title: "Then", after: ["a"] }] });
     const [first, then] = created.map((c: Json) => `todospace://org/${org}/task/${c.id}`);
-    const stream = messages(await send("subscriptions/listen", { notifications: { toolsListChanged: true, resourceSubscriptions: [then, first, "file:///x", summaryUri("org_other")] } }, { as: "watcher" }));
+    const stream = messages(await send("subscriptions/listen", { notifications: { toolsListChanged: true, resourceSubscriptions: [then, first, "file:///x", resourceUri(MCP_RESOURCES.summary, "org_other")] } }, { as: "watcher" }));
     const about = { _meta: { [MCP_META.subscriptionId]: 7 } };
     expect(await stream.next()).toEqual({ jsonrpc: "2.0", method: "notifications/subscriptions/acknowledged", params: { notifications: { resourceSubscriptions: [then, first] }, ...about } });
     // Finishing the first task unblocks the second: both have changed, though only one was touched.
@@ -353,7 +353,7 @@ describe("subscriptions/listen", () => {
     const owner = await bearer("ana");
     const org = (await owner.call("POST", "/v1/organizations", { name: "Ops" })).body.id as string;
     const [watcher, reporter] = await Promise.all([bearer("ana"), bearer("ana")]);
-    const uri = summaryUri(org);
+    const uri = resourceUri(MCP_RESOURCES.summary, org);
     const stream = messages(await send("subscriptions/listen", { notifications: { resourceSubscriptions: [uri] } }, { headers: watcher.headers }));
     expect((await stream.next())?.params.notifications).toEqual({ resourceSubscriptions: [uri] });
     await sendEvent(await revokeAtIssuer(watcher.id));

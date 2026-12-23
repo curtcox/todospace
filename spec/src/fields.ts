@@ -70,6 +70,9 @@ export const TASK_PLACE = s.str({ pattern: `^(-?\\d{1,16}\\.)?${ID_PREFIXES.task
 /** A principal's id: a worker, a reporter, a member. */
 export const PRINCIPAL_ID = s.str({ minLength: 1, description: "A principal" });
 
+/** An alert's id. */
+export const ALERT_ID = idOf("alert", "An alert");
+
 /** An invitation's id, which owners see and revoke it by; not its code. */
 export const INVITATION_ID = idOf("invitation", "An invitation");
 

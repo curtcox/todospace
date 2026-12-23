@@ -485,8 +485,19 @@ what the rules would add for the tasks there are.
 
 ### 5.9 Monitoring (detectors)
 
-Each detector is a pure function over the indexed state plus recent events. It is versioned, and
-its output feeds alerts:
+Detectors are a pure function over what is counted in the organization
+(`worker/src/analysis/detect.ts`, checked against `spec/vectors/detectors.json`), and what they find
+feeds alerts. The first four (owner decision 2026-12-23), on by default, with an organization's
+**detector** policy for how far each goes:
+
+- `unassignable`: ready tasks that need what no worker about offers, once for all that need the same.
+- `failing`: a task that has failed or been dropped `failing_after` times.
+- `untaken`: ready work in a queue that nobody has taken for `untaken_h`.
+- `growth`: excess growth of open tasks, at least `growth_ratio` times as many as `growth_h` ago and
+  `growth_min` more.
+
+The object's alarm runs them 10 minutes after a change and otherwise hourly, while there is work or an
+alert. Later:
 
 - **Flow:** stale leases (no heartbeat), work stuck in `open` too long, starvation (age vs
   score), WIP over limits, throughput drop, arrivals much faster than completions.
@@ -504,6 +515,7 @@ its output feeds alerts:
 
 ### 5.10 Alerting
 
+- `list_alerts`, `ack_alert` and `mute_alert` are for managers and owners to read and answer them.
 - An **alert** is the open condition from a detector, deduplicated by `(detector, subject)`. It
   has `open → acked → resolved` (automatic when the condition clears) and `muted` (until a time).
 - Delivery: each organization has a **SubEtha topic** (`@<owner>/todospace_<org>_alerts`).
@@ -697,7 +709,7 @@ are arguments. A refused call is a tool result with the typed error (§9), so th
 right.
 
 **Resources:** `todospace://org/<org>/summary` and `…/task/<id>`, each answered by a read operation.
-`…/alerts` comes with the detectors (§5.10). **Prompts:** `work_loop` (ask, do, report) and `triage`
+`…/alerts` is what is wrong now (§5.10). **Prompts:** `work_loop` (ask, do, report) and `triage`
 for managers.
 
 **Streams.** Two answers are Server-Sent Events:

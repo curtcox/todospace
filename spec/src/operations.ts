@@ -4,9 +4,9 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
-import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
+import { ALERT_ID, ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ALERT, ALERTS_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT_STATES, ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
 const op = defineOperation;
@@ -15,6 +15,7 @@ const organization = ORGANIZATION_ID;
 const lease = { organization, lease: idOf("lease", "The lease, from ask_for_work"), fence: s.int({ minimum: 1, description: "The lease's fence, from ask_for_work" }) };
 const task = TASK_ID;
 const queue = queueName();
+const alert = ALERT_ID;
 /** One dependency: a task, and what it waits for. */
 const EDGE = s.obj({ organization, task, after: PREREQUISITE_ID });
 const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
@@ -38,6 +39,7 @@ const listLimit = s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At
 const DAYS_S = 86_400;
 const seconds = (minimum: number, maximum: number, description: string) => s.int({ minimum, maximum, description });
 const times = (what: string) => s.int({ minimum: 0, maximum: 100, description: `rule: once this many times ${what}; 0 for never` });
+const hours = (what: string) => s.num({ minimum: 0, maximum: 8760, description: `detector: alert once ${what}; 0 for never` });
 export const POLICY_SETTINGS = {
   scoring: {
     "aging_days?": s.num({ minimum: 1, maximum: 3650, description: "scoring: a score doubles each time a task has waited this many days more" }),
@@ -68,6 +70,15 @@ export const POLICY_SETTINGS = {
     "max_task_h?": s.num({ minimum: 0, maximum: 10_000, description: "rule: a task reported with a longer estimate, in hours, waits for one to split it; 0 for no such limit" }),
     "change_retries?": s.int({ minimum: 0, maximum: 1, description: "rule: 1 to change a failed task as its worker's report says in retry, before it is tried again" }),
     "a_day?": s.int({ minimum: 0, maximum: 10_000, description: "rule: the most tasks the system adds in a day" }),
+  },
+  detector: {
+    "active_h?": s.num({ minimum: 0.25, maximum: 720, description: "detector: a worker counts as about for this many hours after it asks for work" }),
+    "unassignable_h?": hours("ready tasks have waited this many hours for capabilities no worker about offers"),
+    "failing_after?": s.int({ minimum: 0, maximum: 100, description: "detector: alert once a task has failed or its lease expired this many times; 0 for never" }),
+    "untaken_h?": hours("ready tasks that workers could do have waited this many hours for one"),
+    "growth_ratio?": s.num({ minimum: 0, maximum: 1000, description: "detector: alert when there are this many times as many open tasks as growth_h ago; 0 for never" }),
+    "growth_min?": s.int({ minimum: 1, maximum: 1_000_000, description: "detector: and at least this many more" }),
+    "growth_h?": s.num({ minimum: 1, maximum: 720, description: "detector: the hours growth is measured over" }),
   },
 } satisfies { [K in SettingsKind]: { [F in `${keyof (typeof POLICY_DEFAULTS)[K] & string}?`]: Schema<number> } };
 
@@ -672,12 +683,50 @@ export const OPERATIONS = [
     readOnly: true,
   }),
 
+  // ---- Alerts (PLAN §5.10)
+  op({
+    name: "list_alerts",
+    method: "GET",
+    path: "/v1/organizations/{organization}/alerts",
+    summary: "What the system has found wrong and still is: work no worker can do, tasks that keep failing, ready work nobody takes, open tasks piling up. With state, those in it, resolved ones too",
+    scope: "tasks:read",
+    input: s.obj({ organization, "state?": s.enum(ALERT_STATES), "limit?": listLimit, "after?": { ...alert, description: "The last page's next: only alerts after this one" } }),
+    reply: ALERTS_REPLY,
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "ack_alert",
+    method: "POST",
+    path: "/v1/organizations/{organization}/alerts/{alert}/ack",
+    summary: "Say that you have seen an alert. It stays, acked, until it is no longer so",
+    scope: "alerts:ack",
+    input: s.obj({ organization, alert }),
+    reply: ALERT,
+    runsIn: "organization",
+    tags: ["manage"],
+    repeatable: true,
+  }),
+  op({
+    name: "mute_alert",
+    method: "POST",
+    path: "/v1/organizations/{organization}/alerts/{alert}/mute",
+    summary: "Leave an alert aside until a time. It is open again then, if it is still so. To hear of it sooner, acknowledge it",
+    scope: "alerts:ack",
+    input: s.obj({ organization, alert, until: s.time({ description: "When to open it again" }) }),
+    reply: ALERT,
+    runsIn: "organization",
+    tags: ["manage"],
+    repeatable: true,
+  }),
+
   // ---- Owner (PLAN §2.1): policies, which are data
   op({
     name: "list_policies",
     method: "GET",
     path: "/v1/organizations/{organization}/policies",
-    summary: "The organization's settings in force: how ready tasks are ordered (scoring), how many a worker holds (wip), how long leases last (lease), and which tasks the system adds (rule)",
+    summary: "The organization's settings in force: how ready tasks are ordered (scoring), how many a worker holds (wip), how long leases last (lease), which tasks the system adds (rule), and what it alerts managers to (detector)",
     scope: "tasks:read",
     input: s.obj({ organization }),
     reply: POLICIES_REPLY,
@@ -689,7 +738,7 @@ export const OPERATIONS = [
     name: "set_policy",
     method: "POST",
     path: "/v1/organizations/{organization}/policies",
-    summary: "Replace the settings of one kind; those left out are their defaults. For scoring it answers which ready tasks now come first, and for rule what it would add for tasks as they are, so a dry run shows what a change would do",
+    summary: "Replace the settings of one kind; those left out are their defaults. For scoring it answers which ready tasks now come first, and for rule what it would add for tasks as they are, and for detector what it finds wrong now, so a dry run shows what a change would do",
     scope: "admin:policies",
     input: SET_POLICY_INPUT,
     reply: SET_POLICY_REPLY,

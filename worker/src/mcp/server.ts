@@ -2,8 +2,8 @@
 // reads are resources too, and every call goes through the operation runner like REST's. It keeps
 // nothing between requests, for either generation of the protocol.
 import {
-  ASK_LIMITS, DISCOVERY_PATHS, HOUR_MS, MCP_HTTP_METHOD, MCP_INSTRUCTIONS, MCP_METHODS, IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, MCP_RESULT, MCP_TASKS, MCP_VERSIONS, JSON_MEDIA_TYPE, LONG_WAIT, WAIT_FIELD,
-  acceptsIdempotencyKey, isHandshakeVersion, isRecord, isReservedParam, metaOf, resourceAt, rolesGive, rpcMessage, summaryUri, toolOf, undoOf, validate, waitAsked, withLongWait,
+  ASK_LIMITS, DISCOVERY_PATHS, HOUR_MS, MCP_HTTP_METHOD, MCP_INSTRUCTIONS, MCP_METHODS, IDEMPOTENCY_ARGUMENT, MCP_PROMPTS, MCP_RESOURCES, MCP_RESULT, MCP_TASKS, MCP_VERSIONS, ORGANIZATION_RESOURCES, JSON_MEDIA_TYPE, LONG_WAIT, WAIT_FIELD,
+  acceptsIdempotencyKey, isHandshakeVersion, isRecord, isReservedParam, metaOf, resourceAt, resourceUri, rolesGive, rpcMessage, toolOf, undoOf, validate, waitAsked, withLongWait,
   type McpPrompt, type McpTool, type Operation, type OrganizationView, type RpcMessage, type Scope,
 } from "@todospace/spec";
 import { authenticate } from "../auth/index.ts";
@@ -273,9 +273,11 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
     },
     [MCP_METHODS.callTool]: callTool,
     "resources/list": async (c) => {
-      const { title, description, name } = MCP_RESOURCES.summary;
       const readable = (await organizationsOf(c.env.DB, c.principal)).filter((o) => mayIn(c.principal, o, "tasks:read"));
-      return { resources: readable.map((o) => ({ uri: summaryUri(o.id), name: `${name}: ${o.name}`, title: `${title}: ${o.name}`, description, mimeType: JSON_MEDIA_TYPE })), ...FRESH.caller };
+      const resources = readable.flatMap((o) =>
+        ORGANIZATION_RESOURCES.map((r) => ({ uri: resourceUri(r, o.id), name: `${r.name}: ${o.name}`, title: `${r.title}: ${o.name}`, description: r.description, mimeType: JSON_MEDIA_TYPE })),
+      );
+      return { resources, ...FRESH.caller };
     },
     "resources/templates/list": async () => ({
       resourceTemplates: Object.values(MCP_RESOURCES).map(({ uriTemplate, name, title, description }) => ({ uriTemplate, name, title, description, mimeType: JSON_MEDIA_TYPE })),

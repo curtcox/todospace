@@ -7,14 +7,18 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
-import { nextExpiry } from "../../src/org/leases.ts";
-import { answer, ensureOrganization, onAlarm } from "../../src/org/ops.ts";
+import { watchSoon } from "../../src/org/alerts.ts";
+import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
 import { stubOf, type Body } from "./harness.ts";
 
 /** Queries that read every row of a table, and why that is what they are for. */
 const WHOLE_TABLE: Record<string, string> = {
   "SELECT id FROM organization": "the organization table has one row",
   "FROM organization WHERE paused_at IS NOT NULL": "the organization table has one row",
+  "SELECT watch_at FROM organization": "the organization table has one row",
+  "UPDATE organization SET watch_at": "the organization table has one row",
+  "WHERE state = 'open' AND unmet = 0 AND updated_at <= ?1": "watching for what is wrong counts every ready task, along the index of them, once an hour or after a change",
+  "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
   "FROM queues ORDER BY name": "an organization declares few queues, and they are listed whole",
   "FROM capabilities ORDER BY name": "an organization declares few capabilities, and what one implies may take in any of them",
   "SELECT state, COUNT(*) AS n FROM tasks GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
@@ -80,7 +84,20 @@ describe("query plans", () => {
       expect(fourth.outcome).toBe("task");
       now += 24 * 3_600_000;
       onAlarm(db, now);
-      nextExpiry(db);
+      expect(nextAlarm(db)).toBe(null);
+      // Something is found wrong, seen, left aside and over.
+      op("set_policy", "ana", { kind: "detector", failing_after: 1 });
+      watchSoon(db, now);
+      now += 3_600_000;
+      onAlarm(db, now);
+      const wrong = op("list_alerts", "mia", { limit: 1 }).alerts[0];
+      expect(wrong.state).toBe("open");
+      op("mute_alert", "mia", { alert: wrong.id, until: new Date(now).toISOString() });
+      op("ack_alert", "mia", { alert: wrong.id });
+      op("set_policy", "ana", { kind: "detector", failing_after: 0, unassignable_h: 0, untaken_h: 0 });
+      now += 2 * 3_600_000;
+      onAlarm(db, now);
+      expect(op("list_alerts", "mia", { state: "resolved" }).alerts.length).toBeGreaterThan(0);
       // Cancelled with its parts, and open again.
       const split = op("report_needed", "ana", { tasks: [{ title: "S", importance: 5, queue: "split" }] }).created[0].id;
       const whole = op("ask_for_work", "sam", { queues: ["split"] });
