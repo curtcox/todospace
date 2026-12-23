@@ -1,6 +1,6 @@
 // The tasks the system adds about others (worker/src/org/rules.ts).
 import { describe, expect, it } from "vitest";
-import { DAY_MS, LEASE_POLICY_DEFAULTS, SYSTEM_ACTOR, type NewTaskInput } from "@todospace/spec";
+import { DAY_MS, LEASE_POLICY_DEFAULTS, LONGEST, MOST, SYSTEM_ACTOR, type NewTaskInput } from "@todospace/spec";
 import { checkGraph } from "../../src/org/graph.ts";
 import { onAlarm } from "../../src/org/ops.ts";
 import { inOrg, newOrg, parseReply, reply, run, type Body } from "./harness.ts";
@@ -97,6 +97,20 @@ describe("a task that failed", () => {
     await reply(org, "ana", "set_policy", { kind: "rule", change_retries: 0 });
     const next = await ask(org, "bot", { capabilities: ["ts", "gpu"], now: Date.now() + 60_000 * 60 });
     expect(await fail(org, "bot", next!.on, { failure: { class: "wrong_capability" }, retry: { add_details: "No more" } })).toMatchObject({ changed: [] });
+  });
+
+  it("is changed only within what report_needed would take", async () => {
+    const org = newOrg();
+    const needs = Array.from({ length: MOST.needs }, (_, i) => `n${String(i).padStart(2, "0")}`);
+    // Characters outside the BMP are two UTF-16 units each, and one character of the limit.
+    const body = "🌍".repeat(LONGEST.body - 5);
+    const [t = ""] = await add(org, [{ title: "Full", body, needs }]);
+    const on = (await ask(org, "bot", { capabilities: needs }))!.on;
+    const failure = { class: "wrong_capability" } as const;
+    await expect(fail(org, "bot", on, { failure, retry: { add_details: "1234" } })).rejects.toThrow("retry.add_details");
+    await expect(fail(org, "bot", on, { failure, retry: { add_needs: ["more"] } })).rejects.toThrow("retry.add_needs");
+    expect(await fail(org, "bot", on, { failure, retry: { add_details: "123", add_needs: ["N00"] } })).toMatchObject({ changed: ["body"] });
+    expect(await get(org, t)).toMatchObject({ body: `${body}\n\n123`, needs });
   });
 
   it("or was dropped often enough gets one to find the cause, and what the system added gets nothing", async () => {

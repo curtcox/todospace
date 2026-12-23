@@ -2,7 +2,7 @@
 // needs, to review it, or to find why it keeps failing. Each is an ordinary task, given out like any
 // other, and the one it is about goes on meanwhile. When they are due is worker/src/analysis/rules.ts's
 // to say. No rule adds a task about one that a rule added.
-import { DAY_MS, SYSTEM_ACTOR, capabilitiesOf, isRecord, isSatisfied, parseJson, FAILURE_CLASSES, type AttemptOutcome, type FailureClass, type InputOf, type ReplyOf, type SystemRule, type TaskState } from "@todospace/spec";
+import { DAY_MS, LONGEST, MOST, SYSTEM_ACTOR, capabilitiesOf, capabilitySignature, characters, cut, isRecord, isSatisfied, parseJson, FAILURE_CLASSES, type AttemptOutcome, type FailureClass, type InputOf, type ReplyOf, type SystemRule, type TaskState } from "@todospace/spec";
 import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { REVIEWED, rulesDue, type Added, type BadEnd } from "../analysis/rules.ts";
 import { ApiError } from "../errors.ts";
@@ -52,15 +52,13 @@ const TASKS: Record<SystemRule, { title: string; body: (id: string) => string; n
   },
 };
 
-const LONGEST_TITLE = 200;
-
 /** Add a rule's task about another, unless the system has added too many: then it is left out, and what made it act goes on. */
 function add(db: OrgDb, call: OrgCall, rule: SystemRule, about: Subject, place: { parent?: string; after?: readonly string[] } = {}): string | null {
   const today = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM tasks WHERE origin IS NOT NULL AND created_at > ?", call.now - DAY_MS)?.n ?? 0;
   if (today >= rulePolicy(db).a_day || !db.hasRoom(1, call.now)) return null;
   const { title, body, needs, alone, tags } = TASKS[rule];
   const task = {
-    title: [...`${title}: ${about.title}`].slice(0, LONGEST_TITLE).join(""),
+    title: cut(`${title}: ${about.title}`, LONGEST.title),
     body: body(about.id),
     queue: about.queue,
     importance: about.importance,
@@ -104,8 +102,6 @@ export function afterBadEnd(db: OrgDb, call: OrgCall, id: string): { id: string;
 }
 
 type Retry = Extract<InputOf<"report_done">, { outcome: "failed" }>["retry"];
-const LONGEST_BODY = 20_000;
-const MOST_NEEDS = 20;
 
 /** Change a failed task as its worker says, before it is tried again. Answers the fields that changed. */
 export function changeForRetry(db: OrgDb, call: OrgCall, id: string, retry: Retry): string[] {
@@ -113,9 +109,9 @@ export function changeForRetry(db: OrgDb, call: OrgCall, id: string, retry: Retr
   const was = taskView(db, id, call.now);
   const { add_details, add_needs, est } = retry;
   const body = [was.body, add_details].filter(Boolean).join("\n\n");
-  const needs = [...was.needs, ...(add_needs ?? [])];
-  if (body.length > LONGEST_BODY) throw new ApiError("validation_failed", "retry.add_details: the task's details would be too long; say it in notes", { reason: "too_long" });
-  if (needs.length > MOST_NEEDS) throw new ApiError("validation_failed", `retry.add_needs: a task needs ${String(MOST_NEEDS)} capabilities at most`, { reason: "too_many" });
+  const needs = capabilitiesOf(capabilitySignature([...was.needs, ...(add_needs ?? [])]));
+  if (characters(body) > LONGEST.body) throw new ApiError("validation_failed", "retry.add_details: the task's details would be too long; say it in notes", { reason: "too_long" });
+  if (needs.length > MOST.needs) throw new ApiError("validation_failed", `retry.add_needs: a task needs ${String(MOST.needs)} capabilities at most`, { reason: "too_many" });
   const now = changeTask(db, call, id, { body, needs, ...(est === undefined ? {} : { est }) }, false);
   return (["body", "needs", "est"] as const).filter((f) => JSON.stringify(now[f]) !== JSON.stringify(was[f]));
 }

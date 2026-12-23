@@ -2,6 +2,7 @@
 // them as OpenAPI and MCP tool schemas, and validate requests and replies the same way on every
 // surface.
 // Adapted from cloudmail's spec/src/schema.ts (MIT).
+import { characters } from "./limits.ts";
 
 export type JsonSchema = {
   type?: "string" | "integer" | "number" | "boolean" | "object" | "array" | "null";
@@ -199,7 +200,7 @@ export function validate<T>(schema: Schema<T>, value: unknown, opts: { coerce?: 
     case "string":
       if (typeof v !== "string") { problems.push({ path: at, message: "must be a string" }); break; }
       // JSON Schema counts characters (code points), not UTF-16 units, and its patterns are Unicode-aware.
-      const chars = [...v].length;
+      const chars = characters(v);
       if (schema.minLength !== undefined && chars < schema.minLength) problems.push({ path: at, message: `must be at least ${schema.minLength} characters` });
       if (schema.maxLength !== undefined && chars > schema.maxLength) problems.push({ path: at, message: `must be at most ${schema.maxLength} characters` });
       if (schema.pattern && !new RegExp(schema.pattern, "u").test(v)) problems.push({ path: at, message: `must match ${schema.pattern}` });

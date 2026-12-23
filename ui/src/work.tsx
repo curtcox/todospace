@@ -1,7 +1,7 @@
 // The worker console (PLAN §8.1): ask for work, keep the leases you hold alive, report what
 // happened, and report new work. Every action is one operation, called as any client would.
 import { useSignal } from "@preact/signals";
-import { ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, keepAlive, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
+import { LONGEST, ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, keepAlive, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
 import { capabilitiesText, errorText, num, present, queuesText, reasonText, relative, type Say } from "./forms.ts";
@@ -262,7 +262,7 @@ function ReportNew({ change }: { change: Change }) {
     <form class="panel" onSubmit={report}>
       <h2>Report work that needs doing</h2>
       <label class="wide">
-        Title <input required maxLength={200} {...typed(title)} />
+        Title <input required maxLength={LONGEST.title} {...typed(title)} />
       </label>
       <label class="wide">
         Details <textarea rows={3} {...typed(body)} />

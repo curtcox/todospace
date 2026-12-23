@@ -1,0 +1,32 @@
+// The most that a text or a list a caller gives may hold, where more than one place must know: the
+// schemas that refuse more, whoever adds to such a text, and the pages that ask for it. A limit only
+// one schema has stays in that schema.
+
+/** Texts, in characters. */
+export const LONGEST = {
+  /** A task's title. */
+  title: 200,
+  /** What a task says beside its title. */
+  body: 20_000,
+  /** What is said of a task: a note on it, what an attempt came to, or why it failed. */
+  notes: 20_000,
+  /** Why something was done, for the record. */
+  reason: 2000,
+  /** Words for people to read about a queue or a pause. */
+  remark: 500,
+  organization_name: 100,
+  capability: 64,
+  /** The words to search for. */
+  search: 200,
+} as const;
+
+/** Lists. */
+export const MOST = {
+  /** The capabilities one task needs. */
+  needs: 20,
+} as const;
+
+/** How long a text is, as schemas count: characters, not UTF-16 units. */
+export const characters = (text: string): number => [...text].length;
+/** A text, or as much of its start as a limit allows. */
+export const cut = (text: string, longest: number): string => [...text].slice(0, longest).join("");

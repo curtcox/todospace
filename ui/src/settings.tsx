@@ -1,7 +1,7 @@
 // An owner's settings (PLAN §7): the organization's name, whether it gives out work, the queues and
 // capabilities it declares, and the policies that decide the order of work, limits and leases.
 import { useSignal } from "@preact/signals";
-import { POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, validate, type CapabilityView, type PauseReply, type PolicyView, type QueueView } from "@todospace/spec";
+import { LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, validate, type CapabilityView, type PauseReply, type PolicyView, type QueueView } from "@todospace/spec";
 import { num, present, relative } from "./forms.ts";
 import { SAVED, typed, useChanges, type Change } from "./parts.tsx";
 import { client, current, loadOrganizations, org } from "./session.ts";
@@ -50,7 +50,7 @@ function Name({ change }: { change: Change }) {
       <h2>Name</h2>
       <div class="fields">
         <label>
-          What members see it called <input required maxLength={100} {...typed(name)} />
+          What members see it called <input required maxLength={LONGEST.organization_name} {...typed(name)} />
         </label>
         <button>Rename</button>
       </div>
@@ -83,7 +83,7 @@ function Pause({ paused, change }: { paused: Shown["paused"]; change: Change }) 
       <div class="fields">
         {!paused && (
           <label>
-            Why <input maxLength={500} {...typed(reason)} />
+            Why <input maxLength={LONGEST.remark} {...typed(reason)} />
           </label>
         )}
         <button>{paused ? "Resume" : "Pause"}</button>
@@ -135,7 +135,7 @@ function Queues({ queues, change }: { queues: readonly QueueView[]; change: Chan
           Queue <input required {...typed(queue)} placeholder="docs" />
         </label>
         <label>
-          What goes in it <input maxLength={500} {...typed(description)} />
+          What goes in it <input maxLength={LONGEST.remark} {...typed(description)} />
         </label>
         <button>Declare</button>
       </form>
@@ -192,7 +192,7 @@ function Capabilities({ capabilities, change }: { capabilities: readonly Capabil
       )}
       <form class="fields" onSubmit={declare}>
         <label>
-          Capability <input required maxLength={64} {...typed(name)} placeholder="ts" />
+          Capability <input required maxLength={LONGEST.capability} {...typed(name)} placeholder="ts" />
         </label>
         <label>
           Also called <input {...typed(others)} placeholder="typescript" />

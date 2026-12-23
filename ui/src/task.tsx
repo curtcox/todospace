@@ -1,7 +1,7 @@
 // One task (PLAN §8.1): what it says, why it is or is not ready, what was noted and tried, and what
 // may be done to it. The server decides who may: the page offers changes to those whose role can report.
 import { useSignal } from "@preact/signals";
-import { IMPORTANCE, isSatisfied, list, rolesGive, type ReplyOf } from "@todospace/spec";
+import { LONGEST, IMPORTANCE, isSatisfied, list, rolesGive, type ReplyOf } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { num, pagesOf, present, relative, typedOver } from "./forms.ts";
 import { SAVED, typed, useChanges, useList, type Change, type List } from "./parts.tsx";
@@ -352,7 +352,7 @@ function Edit({ task, change }: { task: Task; change: Change }) {
     <form class="panel" onSubmit={save}>
       <h2>Edit</h2>
       <label class="wide">
-        Title <input required maxLength={200} {...field("title")} />
+        Title <input required maxLength={LONGEST.title} {...field("title")} />
       </label>
       <label class="wide">
         Details <textarea rows={4} {...field("body")} />

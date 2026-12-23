@@ -2,7 +2,7 @@
 // asked of a command the importer names, such as an AI in the checkout, and each answer is checked by
 // rule before it is used. One that fails goes back once, with why; after that the task stays
 // unsettled. Task text is passed as data. The command is to read the checkout, not change it.
-import { NEW_TASK, isRecord, problemText, s, validate, type Infer, type NewTaskInput } from "@todospace/spec";
+import { LONGEST, MOST, NEW_TASK, isRecord, problemText, s, validate, type Infer, type NewTaskInput } from "@todospace/spec";
 import { loops, type MappedTask, type Question } from "./map.ts";
 import type { ListedTask, TaskList } from "./tasklines.ts";
 
@@ -11,9 +11,10 @@ const EVIDENCE = s.arr(s.obj({ kind: s.enum(["commit", "path"], { description: "
   maxItems: 50,
   description: "What shows it",
 });
-const NEEDS = s.arr(s.str({ minLength: 1 }), { maxItems: 20, description: "The capabilities a worker must have, with all that the task says it needs already" });
-const because = s.str({ minLength: 1, maxLength: 2000 });
-const notes = s.str({ minLength: 1, maxLength: 5000, description: "What is done" });
+const NEEDS = s.arr(s.str({ minLength: 1 }), { maxItems: MOST.needs, description: "The capabilities a worker must have, with all that the task says it needs already" });
+const because = s.str({ minLength: 1, maxLength: LONGEST.reason });
+const LONGEST_DONE = 5000;
+const notes = s.str({ minLength: 1, maxLength: LONGEST_DONE, description: "What is done" });
 
 /** An answer: what became of one task that was asked about. */
 const ANSWER = s.tagged("verdict", { ref: s.str({ description: "The task, as asked" }) }, {
@@ -25,8 +26,9 @@ const ANSWER = s.tagged("verdict", { ref: s.str({ description: "The task, as ask
     tasks: s.arr(
       s.obj({
         key: s.str({ pattern: "^[A-Za-z][A-Za-z0-9_-]{0,31}$", description: "A name, so that others of these can wait for it" }),
-        title: s.str({ minLength: 1, maxLength: 200 }),
-        "body?": s.str({ maxLength: 15000 }),
+        title: s.str({ minLength: 1, maxLength: LONGEST.title }),
+        // What is done goes at its end.
+        "body?": s.str({ maxLength: LONGEST.body - LONGEST_DONE }),
         "needs?": NEEDS,
         "est_h?": s.num({ minimum: 0, description: "Its p50, in hours" }),
         "keeps_deadline?": s.bool({ description: "Whether it must be done by the task's deadline, or can wait. Needed of each when the task has one and several are left" }),

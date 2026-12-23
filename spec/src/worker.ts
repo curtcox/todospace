@@ -2,6 +2,7 @@
 // happened, and ask again. SDK users give worker() a function that does a task; `todospace work`
 // gives it one that runs a command (cli/src/work.ts).
 import { explain, isLeaseLost, isPassing, type TodospaceClient } from "./client.ts";
+import { LONGEST, cut } from "./limits.ts";
 import type { InputOf, OperationName, ReplyOf } from "./operations.ts";
 import type { LeaseGrant } from "./replies.ts";
 import { ASK_LIMITS, BEATS_PER_LEASE, type FailureClass, type TryAgainReason } from "./tasks.ts";
@@ -56,10 +57,6 @@ const WAITED_FOR: readonly TryAgainReason[] = ["no_ready_work", "no_matching_cap
 
 /** Why a task comes back from a worker told to stop. */
 export const WORKER_STOPPED = "the worker was stopped";
-
-/** The longest texts report_done and release take; their schemas count characters. */
-const LONGEST = { detail: 20_000, reason: 2000 } as const;
-const cut = (text: string, max: number): string => [...text].slice(0, max).join("");
 
 /** Wait, or less if stopped. It takes its listener off the signal, which a long run waits on many times. */
 const sleep = (ms: number, stop?: AbortSignal) =>
@@ -160,7 +157,7 @@ async function workOn(o: WorkerOptions, given: Given, work: Work): Promise<{ ok:
   }
 }
 
-const failedWith = (detail: string): Outcome => ({ outcome: "failed", failure: { class: "other" satisfies FailureClass, detail: cut(detail, LONGEST.detail) } });
+const failedWith = (detail: string): Outcome => ({ outcome: "failed", failure: { class: "other" satisfies FailureClass, detail: cut(detail, LONGEST.notes) } });
 
 async function workAndReport(o: WorkerOptions, given: Given, work: Work, keeping: Keeping): Promise<{ ok: boolean; then: "ask" | "wait" | "stop" }> {
   const { log, stop } = o;

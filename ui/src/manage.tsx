@@ -1,7 +1,7 @@
 // A basic manager view (PLAN §8.1): what is wrong or outstanding, who holds what, and the tasks, filtered.
 // The full dashboard (flow, forecasts) waits for ^outstanding and the forecast tasks.
 import { useSignal } from "@preact/signals";
-import { DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { LONGEST, DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { attempt, pagesOf, present, relative } from "./forms.ts";
 import { typed, type Change, useChanges, useList, useMessage } from "./parts.tsx";
@@ -285,7 +285,7 @@ function Tasks() {
       <h2>Tasks</h2>
       <form class="fields" onSubmit={filter}>
         <label>
-          Words <input type="search" maxLength={200} {...typed(words)} placeholder="any" />
+          Words <input type="search" maxLength={LONGEST.search} {...typed(words)} placeholder="any" />
         </label>
         <label>
           State

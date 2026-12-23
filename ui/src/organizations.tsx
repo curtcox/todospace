@@ -1,6 +1,7 @@
 // Choosing the organization to work in (PLAN §7): one you belong to, a new one you own, or one an
 // invitation's code lets you join.
 import { useSignal } from "@preact/signals";
+import { LONGEST } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { attempt, type Say } from "./forms.ts";
 import { typed, useMessage } from "./parts.tsx";
@@ -50,7 +51,7 @@ function Create({ say }: { say: Say }) {
       <h2>New organization</h2>
       <div class="fields">
         <label>
-          Name <input required maxLength={100} {...typed(name)} />
+          Name <input required maxLength={LONGEST.organization_name} {...typed(name)} />
         </label>
         <button>Make it</button>
       </div>

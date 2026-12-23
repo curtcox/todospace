@@ -1,6 +1,7 @@
 // Field schemas that operations' inputs and replies share, so an id or a queue name is described
 // the same way wherever it appears.
 import { s, type Infer, type Schema } from "./schema.ts";
+import { LONGEST } from "./limits.ts";
 import { EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, type IdKind, type ValueCurveKind } from "./tasks.ts";
 
 /** An id of the given kind: its prefix and a ULID. */
@@ -13,7 +14,7 @@ export const queueName = (description = "A queue"): Schema<string> => s.str({ pa
 export const memberQueues = (description: string): Schema<string[]> => s.arr(queueName(), { minItems: 1, maxItems: 50, description });
 
 /** A capability's name: no comma, which separates names in a signature and in lists typed as text, and no space around it. */
-export const CAPABILITY_NAME = s.str({ maxLength: 64, pattern: "^[^\\s,]([^,]*[^\\s,])?$", description: "A capability" });
+export const CAPABILITY_NAME = s.str({ maxLength: LONGEST.capability, pattern: "^[^\\s,]([^,]*[^\\s,])?$", description: "A capability" });
 
 /** The capabilities a member may offer: what an owner says they can do. */
 export const memberCapabilities = (description: string): Schema<string[]> => s.arr(CAPABILITY_NAME, { maxItems: 100, description });
@@ -48,7 +49,7 @@ export type ValueCurve = Infer<typeof VALUE_CURVE>;
 export const EVIDENCE = s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 });
 
 /** Why an attempt at a task failed. */
-export const FAILURE = s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: 20000 }) }, { description: "Why" });
+export const FAILURE = s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: LONGEST.notes }) }, { description: "Why" });
 
 /** Something outside the organization: a source, and its id there. */
 const outside = (source: string, id: string) => s.obj({ source: shownText(500, source), id: shownText(200, id) });

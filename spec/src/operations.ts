@@ -6,6 +6,7 @@ import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
 import { ALERT, ALERTS_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
@@ -23,7 +24,7 @@ const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
 const CAPABILITIES_PATH = "/v1/organizations/{organization}/capabilities";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
-const organizationName = shownText(100, "What members see it called");
+const organizationName = shownText(LONGEST.organization_name, "What members see it called");
 const EDGE_PATH = "/v1/organizations/{organization}/tasks/{task}/after/{after}";
 /** ask_for_work's lease, for the calls made on it. */
 const ON_LEASE = { lease: "/lease/id", fence: "/lease/fence" };
@@ -89,10 +90,10 @@ const tag = s.str({ minLength: 1, maxLength: 64 });
 
 const NEW_TASK_FIELDS = {
   "key?": s.str({ minLength: 1, maxLength: 64, description: "A local name, so other tasks in the same call can wait for this one" }),
-  title: shownText(200),
-  "body?": s.str({ maxLength: 20000 }),
+  title: shownText(LONGEST.title),
+  "body?": s.str({ maxLength: LONGEST.body }),
   "queue?": { ...queue, description: "Default: default, or a part's parent's queue" },
-  "needs?": s.arr(CAPABILITY_NAME, { maxItems: 20, description: "Capabilities a worker must offer to be given this task" }),
+  "needs?": s.arr(CAPABILITY_NAME, { maxItems: MOST.needs, description: "Capabilities a worker must offer to be given this task" }),
   "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
   "value_curve?": { ...VALUE_CURVE, description: "How the task's value changes with time; default standard" },
   "not_before?": s.time({ description: "Not ready before then" }),
@@ -341,7 +342,7 @@ export const OPERATIONS = [
         ...lease,
         "effort_h?": s.num({ minimum: 0, description: "Hours spent" }),
         "evidence?": EVIDENCE,
-        "notes?": s.str({ maxLength: 20000 }),
+        "notes?": s.str({ maxLength: LONGEST.notes }),
       },
       {
         done: {},
@@ -354,7 +355,7 @@ export const OPERATIONS = [
           "retry?": s.obj(
             {
               "add_details?": s.str({ minLength: 1, maxLength: 10_000, description: "Added at the end of its details" }),
-              "add_needs?": s.arr(CAPABILITY_NAME, { minItems: 1, maxItems: 20, description: "Capabilities it turns out to need too" }),
+              "add_needs?": s.arr(CAPABILITY_NAME, { minItems: 1, maxItems: MOST.needs, description: "Capabilities it turns out to need too" }),
               "est?": NEW_TASK_FIELDS["est?"],
             },
             { description: "How to change the task before it is tried again, unless the organization's rule policy says not to" },
@@ -388,7 +389,7 @@ export const OPERATIONS = [
     summary: "Cancel a task that is not to be done, with its unfinished parts and what the system added for it. Whoever holds one loses the lease, and what waited for it no longer does. For its reporter, or an owner",
     scope: "tasks:report",
     forOthers: "admin:tasks",
-    input: s.obj({ organization, task, "reason?": s.str({ maxLength: 2000, description: "Why, for the task's events" }) }),
+    input: s.obj({ organization, task, "reason?": s.str({ maxLength: LONGEST.reason, description: "Why, for the task's events" }) }),
     reply: CANCEL_REPLY,
     links: { reopen_task: { task: "/cancelled/0" } },
     runsIn: "organization",
@@ -402,7 +403,7 @@ export const OPERATIONS = [
     summary: "Open a done or cancelled task again. What waits for it is blocked again, and so is a task it is a part of. A task that was split is reopened by its parts. For its reporter, or an owner",
     scope: "tasks:report",
     forOthers: "admin:tasks",
-    input: s.obj({ organization, task, "reason?": s.str({ maxLength: 2000, description: "Why, for the task's events" }) }),
+    input: s.obj({ organization, task, "reason?": s.str({ maxLength: LONGEST.reason, description: "Why, for the task's events" }) }),
     reply: REOPEN_REPLY,
     links: { cancel_task: { task: "/reopened/0" } },
     runsIn: "organization",
@@ -482,7 +483,7 @@ export const OPERATIONS = [
     path: "/v1/organizations/{organization}/tasks/{task}/notes",
     summary: "Add a note to a task, finished or not: something learned, progress, or a link. It changes nothing else, and stays",
     scope: "tasks:report",
-    input: s.obj({ organization, task, text: s.str({ minLength: 1, maxLength: 20000, pattern: "\\S" }), "evidence?": { ...EVIDENCE, description: "Links to go with it" } }),
+    input: s.obj({ organization, task, text: s.str({ minLength: 1, maxLength: LONGEST.notes, pattern: "\\S" }), "evidence?": { ...EVIDENCE, description: "Links to go with it" } }),
     reply: NOTE,
     links: { list_notes: {} },
     runsIn: "organization",
@@ -545,7 +546,7 @@ export const OPERATIONS = [
     path: "/v1/organizations/{organization}/leases/{lease}/release",
     summary: "Give a leased task back without failing it; it is open again at once",
     scope: "work:ask",
-    input: s.obj({ ...lease, "reason?": s.str({ maxLength: 2000 }) }),
+    input: s.obj({ ...lease, "reason?": s.str({ maxLength: LONGEST.reason }) }),
     reply: RELEASE_REPLY,
     runsIn: "organization",
     tags: ["work"],
@@ -581,7 +582,7 @@ export const OPERATIONS = [
     path: "/v1/organizations/{organization}/search",
     summary: "Tasks with all of these words, or words that start with them, in the title and body, in one note or in the notes of one attempt; the best matches first",
     scope: "tasks:read",
-    input: s.obj({ organization, text: s.str({ minLength: 1, maxLength: 200, pattern: "\\S", description: "The words to find, in any order" }), "state?": s.enum(TASK_STATES), "queue?": queue, "limit?": listLimit }),
+    input: s.obj({ organization, text: s.str({ minLength: 1, maxLength: LONGEST.search, pattern: "\\S", description: "The words to find, in any order" }), "state?": s.enum(TASK_STATES), "queue?": queue, "limit?": listLimit }),
     reply: SEARCH_REPLY,
     runsIn: "organization",
     tags: ["manage"],
@@ -765,7 +766,7 @@ export const OPERATIONS = [
     path: QUEUE_PATH,
     summary: "Declare a queue, or describe one again. Declaring the first means that new tasks in any queue not declared, but for default, are refused; tasks there already stay",
     scope: "admin:policies",
-    input: s.obj({ organization, queue, "description?": shownText(500, "What goes in it") }),
+    input: s.obj({ organization, queue, "description?": shownText(LONGEST.remark, "What goes in it") }),
     reply: QUEUE_VIEW,
     links: { list_queues: {}, remove_queue: {} },
     repeatable: true,
@@ -835,7 +836,7 @@ export const OPERATIONS = [
     path: PAUSE_PATH,
     summary: "Give out no new work until resume_organization. Workers keep the tasks they hold and report on them, and work that needs doing can still be reported",
     scope: "admin:policies",
-    input: s.obj({ organization, "reason?": shownText(500, "Why, for those who look") }),
+    input: s.obj({ organization, "reason?": shownText(LONGEST.remark, "Why, for those who look") }),
     reply: PAUSE_REPLY,
     links: { resume_organization: {} },
     repeatable: true,
