@@ -9,6 +9,7 @@ import { decompose, newTaskFrom, possibleDuplicate, reportTasks } from "./adding
 import { finishTask } from "./graph.ts";
 import { checkLease, endLease, issueLease, keepLateReport, reopen } from "./leases.ts";
 import { taskView } from "./views.ts";
+import { allGranted } from "./vocabulary.ts";
 
 type DoneInput = InputOf<"report_done">;
 
@@ -32,7 +33,7 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
       const parts = decompose(db, call, lease.task_id, i.parts.map(newTaskFrom));
       const first = parts[0];
       const kept = i.keep_first === true && first !== undefined ? taskView(db, first, call.now) : null;
-      const theirs = kept !== null && kept.view === "ready" && allowsTask(call, kept.queue, kept.needs);
+      const theirs = kept !== null && kept.view === "ready" && allowsTask(allGranted(db, call), kept.queue, kept.needs);
       return { outcome: "decomposed", task: lease.task_id, parts, lease: theirs ? issueLease(db, call, kept.id) : null };
     }
     case "failed": {

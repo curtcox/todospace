@@ -5,7 +5,7 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
@@ -18,6 +18,8 @@ const queue = queueName();
 /** One dependency: a task, and what it waits for. */
 const EDGE = s.obj({ organization, task, after: PREREQUISITE_ID });
 const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
+/** Without the name, which may hold what a path may not (".." is one). */
+const CAPABILITIES_PATH = "/v1/organizations/{organization}/capabilities";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
 const organizationName = shownText(100, "What members see it called");
@@ -706,6 +708,50 @@ export const OPERATIONS = [
     scope: "admin:policies",
     input: s.obj({ organization, queue }),
     reply: REMOVE_QUEUE_REPLY,
+    runsIn: "organization",
+    tags: ["admin"],
+    dryRun: true,
+  }),
+  op({
+    name: "list_capabilities",
+    method: "GET",
+    path: CAPABILITIES_PATH,
+    summary: "The capabilities the organization has declared: what else each is called, and what it implies",
+    scope: "tasks:read",
+    input: s.obj({ organization }),
+    reply: CAPABILITIES_REPLY,
+    runsIn: "organization",
+    tags: ["work"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
+    name: "set_capability",
+    method: "PUT",
+    path: CAPABILITIES_PATH,
+    summary: "Declare a capability, or declare it again: other names for it, which mean the same in what tasks need, workers offer and members are granted, and what it implies, which whoever offers it offers too",
+    scope: "admin:policies",
+    input: s.obj({
+      organization,
+      capability: CAPABILITY_NAME,
+      "also_called?": s.arr(CAPABILITY_NAME, { maxItems: 20, description: "Other names for the same, in place of those it has: typescript, for ts" }),
+      "implies?": s.arr(CAPABILITY_NAME, { maxItems: 20, description: "What whoever can do it can do too, in place of what it implied: js, for ts" }),
+    }),
+    reply: CAPABILITY_VIEW,
+    links: { list_capabilities: {}, remove_capability: { capability: "/capability" } },
+    repeatable: true,
+    runsIn: "organization",
+    tags: ["admin"],
+    dryRun: true,
+  }),
+  op({
+    name: "remove_capability",
+    method: "DELETE",
+    path: CAPABILITIES_PATH,
+    summary: "Take back set_capability: the name means only itself again. Tasks that need it still do",
+    scope: "admin:policies",
+    input: s.obj({ organization, capability: CAPABILITY_NAME }),
+    reply: REMOVE_CAPABILITY_REPLY,
     runsIn: "organization",
     tags: ["admin"],
     dryRun: true,

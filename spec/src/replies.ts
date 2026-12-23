@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ASK_STATUS, AWAITED, CAPABILITY_NAME, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -214,7 +214,7 @@ export const ORGANIZATION_EVENT = s.obj({
   actor: s.str({ description: `Who did it; ${SYSTEM_ACTOR} for what no caller did` }),
   credential: s.nullable(s.str(), { description: "The id of the credential it was done with; null for the system" }),
   type: s.enum(EVENT_TYPES),
-  subject: s.nullable(s.str(), { description: "The task it happened to, the thing outside that did, the kind of policy set, or the queue declared; null for the organization itself" }),
+  subject: s.nullable(s.str(), { description: "The task it happened to, the thing outside that did, the kind of policy set, or the queue or capability declared; null for the organization itself" }),
   data: s.record(s.json(), { description: "What else is known of it, by type" }),
 });
 
@@ -249,6 +249,18 @@ export const QUEUE_VIEW = s.obj({ queue: queueName(), description: s.nullable(s.
 export type QueueView = Infer<typeof QUEUE_VIEW>;
 export const QUEUES_REPLY = s.obj({ queues: s.arr(QUEUE_VIEW, { description: "By name; none while any name will do" }) });
 export const REMOVE_QUEUE_REPLY = s.obj({ removed: queueName() });
+
+/** A capability an organization has declared (PLAN §5.5). */
+export const CAPABILITY_VIEW = s.obj({
+  capability: CAPABILITY_NAME,
+  also_called: s.arr(CAPABILITY_NAME, { description: "Other names for the same" }),
+  implies: s.arr(CAPABILITY_NAME, { description: "What whoever can do it can do too" }),
+  declared_by: principalId,
+  declared_at: s.time(),
+});
+export type CapabilityView = Infer<typeof CAPABILITY_VIEW>;
+export const CAPABILITIES_REPLY = s.obj({ capabilities: s.arr(CAPABILITY_VIEW, { description: "By name. A name not declared means only itself" }) });
+export const REMOVE_CAPABILITY_REPLY = s.obj({ removed: CAPABILITY_NAME });
 
 /** Whether the organization gives out work. */
 const PAUSED = s.nullable(s.obj({ at: s.time(), by: principalId, reason: s.nullable(s.str()) }), { description: "Set while it is paused, and gives out no new work" });

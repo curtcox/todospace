@@ -53,6 +53,9 @@ const READIES: Record<EventType, boolean> = {
   "organization.resumed": true,
   "queue.declared": false,
   "queue.removed": false,
+  // A worker waiting may offer what a task needs by another name.
+  "capability.declared": true,
+  "capability.removed": false,
 };
 
 /** The event that says only that a lease goes on. They come all day, and change nothing anyone watches for. */

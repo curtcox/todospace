@@ -29,6 +29,15 @@ test("renames, pauses, declares queues and changes a policy", async ({ page }) =
   await queues.getByRole("button", { name: "Remove" }).click();
   await expect(queues).toContainText("None, so a task may name any queue.");
 
+  const names = panel(page, "Capabilities");
+  await names.getByLabel("Capability").fill("TS");
+  await names.getByLabel("Also called").fill("typescript");
+  await names.getByLabel("Implies").fill("js, node");
+  await names.getByRole("button", { name: "Declare" }).click();
+  await expect(names.getByRole("row", { name: "ts typescript js, node" })).toBeVisible();
+  await names.getByRole("button", { name: "Remove" }).click();
+  await expect(said(page)).toHaveText("ts means only itself again.");
+
   const order = panel(page, "The order of work");
   await order.getByLabel("aging_days").fill("0");
   await order.getByRole("button", { name: "Save" }).click();

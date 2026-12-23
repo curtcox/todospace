@@ -226,6 +226,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- The queues declared, if any (worker/src/org/queues.ts). A task's queue need not be one of them.
   CREATE TABLE queues (name TEXT PRIMARY KEY, description TEXT, declared_by TEXT NOT NULL, declared_at INTEGER NOT NULL) WITHOUT ROWID;
   `,
+  `
+  -- The capabilities declared, if any (worker/src/org/vocabulary.ts): their other names, and what they imply, as signatures.
+  CREATE TABLE capabilities (name TEXT PRIMARY KEY, also_called TEXT NOT NULL, implies TEXT NOT NULL, declared_by TEXT NOT NULL, declared_at INTEGER NOT NULL) WITHOUT ROWID;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

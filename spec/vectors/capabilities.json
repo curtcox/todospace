@@ -1,0 +1,18 @@
+{
+  "about": "What a worker can do, by what it offers and the names an organization has declared (PLAN §5.5). Each declared capability may be also_called other names, which mean the same: whoever offers any of them offers all. What it implies comes with it, and not the other way round. Both are followed as far as they go. Names are compared in any case, and answered lowercase and sorted.",
+  "declared": [
+    { "capability": "ts", "also_called": ["typescript"], "implies": ["js"] },
+    { "capability": "js", "also_called": ["javascript"], "implies": [] },
+    { "capability": "react", "also_called": [], "implies": ["ts", "css"] },
+    { "capability": "ops", "also_called": [], "implies": ["sre"] },
+    { "capability": "sre", "also_called": [], "implies": ["ops"] }
+  ],
+  "cases": [
+    { "name": "nothing offers nothing", "offered": [], "all": [] },
+    { "name": "a name not declared is itself", "offered": ["GPU"], "all": ["gpu"] },
+    { "name": "another name for it means the same, and what it implies comes too", "offered": ["TypeScript"], "all": ["javascript", "js", "ts", "typescript"] },
+    { "name": "what is implied does not imply it back", "offered": ["javascript"], "all": ["javascript", "js"] },
+    { "name": "through others", "offered": ["react"], "all": ["css", "javascript", "js", "react", "ts", "typescript"] },
+    { "name": "two that imply each other", "offered": ["sre"], "all": ["ops", "sre"] }
+  ]
+}

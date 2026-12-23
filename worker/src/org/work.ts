@@ -11,11 +11,12 @@ import { readyTasks, scoreNow } from "./order.ts";
 import { pausedNow } from "./pause.ts";
 import { wipPolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
+import { allGranted, allOf } from "./vocabulary.ts";
 import { noteAsk } from "./workers.ts";
 
 /** Refuse an offer of what the caller has not been granted (PLAN §5.5), rather than pass over it: a worker that thinks it offers it would wait for nothing. */
-function requireGranted({ capabilities }: OrgCall, offered: readonly string[]): void {
-  const beyond = notGranted(capabilities, offered);
+function requireGranted(db: OrgDb, { queues, capabilities }: OrgCall, offered: readonly string[]): void {
+  const beyond = notGranted(allGranted(db, { queues, capabilities }).capabilities, offered);
   if (beyond.length === 0) return;
   const may = capabilities?.length ? `, only ${capabilities.join(", ")}` : ", nor anything else";
   throw new ApiError("forbidden", `you may not offer ${beyond.join(", ")} here${may}`, { reason: "capability_not_granted", not_granted: beyond, capabilities });
@@ -24,7 +25,7 @@ function requireGranted({ capabilities }: OrgCall, offered: readonly string[]): 
 export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_work">): AskReply {
   const status = input.status ?? {};
   for (const queue of input.queues ?? []) requireQueue(call, queue);
-  requireGranted(call, status.capabilities ?? []);
+  requireGranted(db, call, status.capabilities ?? []);
   const queues = input.queues ?? call.queues;
   noteAsk(db, call, input.status);
   const policy = wipPolicy(db);
@@ -33,7 +34,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
     {
       now: call.now,
       paused: pausedNow(db) !== null,
-      offered: status.capabilities ?? [],
+      offered: allOf(db, status.capabilities ?? []),
       ...(queues !== null ? { queues } : {}),
       ...(status.max_effort_h !== undefined ? { max_effort_h: status.max_effort_h } : {}),
       ...(status.available_until !== undefined ? { available_until: Date.parse(status.available_until) } : {}),

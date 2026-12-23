@@ -12,6 +12,7 @@ import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
 import { indexNotes } from "./texts.ts";
+import { allGranted } from "./vocabulary.ts";
 import { countAttempt } from "./workers.ts";
 
 /** A row of leases, with its task's queue and needs. A type, not an interface, so OrgDb reads it as a row. */
@@ -182,8 +183,9 @@ export const leaseOn = (db: OrgDb, taskId: string): Lease | null => db.one<Lease
 
 /** Take back the leases workers hold on what they may no longer work on: their tasks are open again at once. */
 export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: WorkLimits): void {
+  const limits = allGranted(db, allowed);
   for (const lease of heldAmong(db, whose, call.now)) {
-    if (allowsTask(allowed, lease.queue, capabilitiesOf(lease.needs))) continue;
+    if (allowsTask(limits, lease.queue, capabilitiesOf(lease.needs))) continue;
     takeBack(db, call, lease);
     reopen(db, call, lease.task_id, { backoff: false });
   }

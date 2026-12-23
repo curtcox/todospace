@@ -22,6 +22,7 @@ import { getGraph, getWorker } from "./managers.ts";
 import { explainTask, setPolicy } from "./explain.ts";
 import { pauseOrganization, resumeOrganization } from "./pause.ts";
 import { createQueue, listQueues, removeQueue } from "./queues.ts";
+import { listCapabilities, removeCapability, setCapability } from "./vocabulary.ts";
 import { policies } from "./policies.ts";
 
 /** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
@@ -61,6 +62,9 @@ const ORG_HANDLERS: OrgHandlers = {
   list_queues: (db) => listQueues(db),
   create_queue: createQueue,
   remove_queue: removeQueue,
+  list_capabilities: (db) => listCapabilities(db),
+  set_capability: setCapability,
+  remove_capability: removeCapability,
   pause_organization: pauseOrganization,
   resume_organization: resumeOrganization,
 };
