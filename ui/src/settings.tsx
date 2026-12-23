@@ -206,7 +206,7 @@ function Capabilities({ capabilities, change }: { capabilities: readonly Capabil
   );
 }
 
-const POLICY_TITLES: Record<PolicyView["kind"], string> = { scoring: "The order of work", wip: "How much a worker holds", lease: "How long a worker has" };
+const POLICY_TITLES: Record<PolicyView["kind"], string> = { scoring: "The order of work", wip: "How much a worker holds", lease: "How long a worker has", rule: "Tasks the system adds" };
 
 /** One policy's settings, each described as its operation describes it. */
 function Policy({ policy, change }: { policy: PolicyView; change: Change }) {
@@ -218,7 +218,8 @@ function Policy({ policy, change }: { policy: PolicyView; change: Change }) {
       const settings = Object.fromEntries(keysOf(texts.value).map((k) => [k, num(texts.value[k] ?? "")]));
       const { value, problems } = validate(SET_POLICY_INPUT, { organization: org.value, kind: policy.kind, ...present(settings) });
       if (problems.length > 0) throw new Error(problemsText(problems));
-      const { first } = await client.value.call("set_policy", value);
+      const { first, would_add } = await client.value.call("set_policy", value);
+      if (would_add.length > 0) return `${SAVED} With these all along, it would have added a task about: ${would_add.slice(0, 5).map((t) => `${t.title} (${t.rule})`).join(", ")}.`;
       return first.length === 0 ? SAVED : `${SAVED} First now: ${first.slice(0, 5).map((t) => t.title).join(", ")}.`;
     });
   };

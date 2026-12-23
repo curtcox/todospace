@@ -77,11 +77,17 @@ export class OrgDb {
     this.tasksAMinute = tasksAMinute;
   }
 
+  /** Whether that many new tasks would be taken now. */
+  hasRoom(n: number, now: number): boolean {
+    const kept = this.burst.minute === Math.floor(now / MINUTE_MS) ? this.burst.tasks : 0;
+    return kept + this.pending.tasks + n <= this.tasksAMinute;
+  }
+
   /** Count new tasks. Refused past so many kept in a minute; counted in memory, which lasts while the object is busy. */
   countNewTasks(n: number, now: number): void {
     const minute = Math.floor(now / MINUTE_MS);
     if (this.burst.minute !== minute) this.burst = { minute, tasks: 0 };
-    if (this.burst.tasks + this.pending.tasks + n > this.tasksAMinute) {
+    if (!this.hasRoom(n, now)) {
       const retry_after_s = Math.ceil(((minute + 1) * MINUTE_MS - now) / 1000);
       throw new ApiError("rate_limited", `an organization takes at most ${String(this.tasksAMinute)} new tasks a minute`, { retry_after_s, limit: this.tasksAMinute });
     }

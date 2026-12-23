@@ -19,6 +19,7 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM capabilities ORDER BY name": "an organization declares few capabilities, and what one implies may take in any of them",
   "SELECT state, COUNT(*) AS n FROM tasks GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
   "FROM leases l JOIN tasks t ON t.id = l.task_id ORDER BY l.issued_at": "get_outstanding lists every live lease",
+  "FROM (SELECT task_id, outcome FROM attempts ORDER BY rowid DESC LIMIT 1000)": "set_policy looks back over the latest attempts, along the primary key, and no further",
   "FROM tasks ORDER BY id DESC LIMIT ?": "list_tasks without filters reads one page, newest first, along the primary key",
 };
 
@@ -127,6 +128,18 @@ describe("query plans", () => {
       const events = op("list_events", "mia", { limit: 1 });
       op("list_events", "mia", { task: first.task.id, before: events.next });
       op("set_policy", "ana", { kind: "wip", per_worker: 2 });
+      // What the system adds: a review, a task to split one, whose parts go to it, and what a failure calls for.
+      const added = op("report_needed", "ana", { tasks: [{ key: "r", title: "Risky", tags: ["prod"], queue: "rules" }, { title: "Waits", after: ["r"], queue: "rules" }] }).created;
+      const risky = op("ask_for_work", "ria", { queues: ["rules"] });
+      expect(risky.task.id).toBe(added[0].id);
+      op("report_done", "ria", { lease: risky.lease.id, fence: risky.lease.fence, outcome: "failed", failure: { class: "too_large" }, retry: { add_details: "More" } });
+      const splitting = op("ask_for_work", "kim", { queues: ["rules"], status: { capabilities: ["decompose", "review"] } });
+      expect(op("report_done", "kim", { lease: splitting.lease.id, fence: splitting.lease.fence, outcome: "decomposed", parts: [{ title: "Risky 1", tags: ["prod"] }], keep_first: true }).task).toBe(added[0].id);
+      const kept = op("list_my_leases", "kim", {}).leases[0];
+      op("report_done", "kim", { lease: kept.lease.id, fence: kept.lease.fence, outcome: "done", notes: "Careful" });
+      op("ask_for_work", "ria", { queues: ["rules"], status: { capabilities: ["review"] } });
+      expect(op("set_policy", "ana", { kind: "rule", max_task_h: 1 }).kind).toBe("rule");
+      op("report_needed", "ana", { tasks: [{ title: "Vast", est: { p50: 9 }, queue: "rules" }] });
       expect(op("set_policy", "ana", { kind: "scoring", aging_days: 7 }).first.length).toBeGreaterThan(0);
 
       const scans: string[] = [];

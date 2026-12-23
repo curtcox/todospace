@@ -173,7 +173,7 @@ describe("report_done", () => {
     const l = await lease(org, "bot");
     const now = Date.now();
     const r = await call(org, "bot", "report_done", { lease: l.id, fence: l.fence, outcome: "failed", failure: { class: "environment", detail: "no network" } }, { now });
-    expect(r.value).toEqual({ outcome: "failed", task: t, not_before: new Date(now + LEASE_POLICY_DEFAULTS.backoff_base_s * 1000).toISOString() });
+    expect(r.value).toEqual({ outcome: "failed", task: t, not_before: new Date(now + LEASE_POLICY_DEFAULTS.backoff_base_s * 1000).toISOString(), changed: [], added: [] });
     expect(await stateOf(org, t)).toBe("open");
     expect(await inOrg(org, (db) => db.one("SELECT outcome, failure_json FROM attempts WHERE lease_id = ?", l.id))).toEqual({ outcome: "failed", failure_json: JSON.stringify({ class: "environment", detail: "no network" }) });
     expect(await call(org, "bot", "ask_for_work", {})).toMatchObject({ value: { outcome: "try_again_later", reason: "no_ready_work" } });

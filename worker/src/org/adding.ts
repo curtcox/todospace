@@ -1,6 +1,6 @@
 // Adding tasks to the organization (PLAN §3.3, §3.4): those reported, and the parts of one that is
 // decomposed. What they wait for, and the counts of it, are graph.ts's.
-import { DEFAULT_QUEUE, capabilitiesOf, type ExternalRef, type NewTaskInput, type PartInput, type TaskState } from "@todospace/spec";
+import { DEFAULT_QUEUE, capabilitiesOf, type ExternalRef, type NewTaskInput, type PartInput, type SystemRule, type TaskState } from "@todospace/spec";
 import { titleKey } from "../analysis/words.ts";
 import { ApiError } from "../errors.ts";
 import { newId } from "../ids.ts";
@@ -32,6 +32,8 @@ export interface NewTask {
   /** A decomposed task this is a part of. */
   parent?: string;
   related_to?: string;
+  /** The rule by which the system adds it, about the task in related_to. */
+  origin?: SystemRule;
   /** Its reference outside todospace; the organization has at most one task for each. */
   external?: ExternalRef;
   tags?: readonly string[];
@@ -96,6 +98,7 @@ function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
     ...columnsOf(withDefaults(t)),
     parent: t.parent ?? null,
     related_to: t.related_to ?? null,
+    origin: t.origin ?? null,
     reported_by: call.actor,
     created_at: call.now,
     updated_at: call.now,
@@ -131,7 +134,10 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   reported.forEach((row, i) => {
     if (row.existing) return;
     requireSound(row.task, `${field}[${i}].`);
-    requireDeclared(db, row.task.queue ?? DEFAULT_QUEUE, row.task.parent === undefined ? undefined : requireDecomposed(db, row.task.parent));
+    const { origin, parent, queue = DEFAULT_QUEUE } = row.task;
+    const whole = parent === undefined ? undefined : requireDecomposed(db, parent);
+    // What the system adds goes where the task it is about is.
+    requireDeclared(db, queue, origin === undefined ? whole : queue);
     if (row.task.related_to !== undefined) resolve(row.task.related_to, `${field}[${i}].related_to`);
     insertRow(db, call, row);
     for (const ref of row.task.after ?? []) declared.push([row.id, resolve(ref, `${field}[${i}].after`)]);
@@ -140,7 +146,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
 
   connect(db, rows.map(({ id, task }) => ({ id, parent: task.parent })), declared);
   for (const { id, task } of rows) {
-    db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}) });
+    db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}), ...(task.origin !== undefined ? { rule: task.origin, about: task.related_to } : {}) });
   }
   const ids = rows.map((r) => r.id);
   if (rows.some((r) => r.task.parent !== undefined) || declared.length) markPrerequisites(db, ids);
@@ -159,13 +165,13 @@ export function insertTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
  * A task's work moves into its parts (PLAN §3.3): it becomes decomposed and waits for them. Each
  * part takes the task's queue, needs and importance unless it gives its own. A deadline is often why
  * a task is split, into what must be done by then and what can wait, so a part is as urgent as the
- * task only when it says so.
+ * task only when it says so. needs, if given, is what they need instead of what the task does.
  */
-export function decompose(db: OrgDb, call: OrgCall, id: string, parts: readonly Part[]): string[] {
+export function decompose(db: OrgDb, call: OrgCall, id: string, parts: readonly Part[], needs?: readonly string[]): string[] {
   if (parts.length === 0) throw new ApiError("validation_failed", "a decomposition needs at least one part", { reason: "no_parts" });
   const from = db.one<{ queue: string; needs: string; importance: number; value_curve_json: string; created_at: number }>("SELECT queue, needs, importance, value_curve_json, created_at FROM tasks WHERE id = ?", id);
   if (from === undefined) throw new ApiError("not_found", `no task ${id}`);
-  const inherited = { queue: from.queue, needs: capabilitiesOf(from.needs), importance: from.importance };
+  const inherited = { queue: from.queue, needs: needs ?? capabilitiesOf(from.needs), importance: from.importance };
   const curve = curveFrom(from.value_curve_json);
   // A decay that began when the task was reported goes on from then.
   const urgency = { value_curve: curve.kind === "decay" ? { start_by: iso(from.created_at), ...curve } : curve };

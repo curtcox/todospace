@@ -1,7 +1,6 @@
 // An organization's policies (PLAN §2.1): versioned JSON, the highest version in force, every
-// setting falling back to the default spec declares. The kinds here are settings, each a number;
-// rules and detectors come with their tasks (^rules, ^detectors).
-import { POLICY_DEFAULTS, isRecord, keysOf, parseJson, type LeasePolicy, type PolicyView, type ScoringPolicy, type SettingsKind, type WipPolicy } from "@todospace/spec";
+// setting, each a number, falling back to the default spec declares.
+import { POLICY_DEFAULTS, isRecord, keysOf, parseJson, type LeasePolicy, type PolicyView, type RulePolicy, type ScoringPolicy, type SettingsKind, type WipPolicy } from "@todospace/spec";
 import { isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 
@@ -21,6 +20,7 @@ const settingsOf = <D extends Readonly<Record<string, number>>>(db: OrgDb, kind:
 
 export const leasePolicy = (db: OrgDb): LeasePolicy => settingsOf(db, "lease", POLICY_DEFAULTS.lease);
 export const wipPolicy = (db: OrgDb): WipPolicy => settingsOf(db, "wip", POLICY_DEFAULTS.wip);
+export const rulePolicy = (db: OrgDb): RulePolicy => settingsOf(db, "rule", POLICY_DEFAULTS.rule);
 export const scoringPolicy = (db: OrgDb): ScoringPolicy => settingsOf(db, "scoring", POLICY_DEFAULTS.scoring);
 
 /** The policy of a kind in force, as it is shown. */

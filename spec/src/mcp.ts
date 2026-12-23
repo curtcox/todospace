@@ -243,7 +243,7 @@ export const MCP_PROMPTS: readonly McpPrompt[] = [
         `1. Call ask_for_work${queues ? ` with queues ${queues}` : ""}, and wait_s 20 so it waits for work to become ready.`,
         "2. If it answers try_again_later, stop and tell me what it said.",
         "3. If it answers with a task, do it. If its attempts are more than 1 or it has notes, read list_attempts and list_notes first. Send heartbeat at least every heartbeat_every_s seconds with the lease's id and fence.",
-        "4. Report with report_done: done with evidence, decomposed into parts if it is too big (if its value_curve is not standard, set keeps_urgency on the parts that must be done in time; the rest can wait), or failed with why. If you can't do it at all, release it.",
+        "4. Report with report_done: done with evidence, decomposed into parts if it is too big (if its value_curve is not standard, set keeps_urgency on the parts that must be done in time; the rest can wait), or failed with why, and in retry what about the task should change before the next try. If you can't do it at all, release it.",
         "5. Report other work you find that needs doing with report_needed, rather than doing it now.",
         "6. Go back to step 1.",
         "",

@@ -108,7 +108,7 @@ function About({ task: t, why }: Shown) {
           </Fact>
         )}
         {t.related_to !== null && (
-          <Fact name="Found during">
+          <Fact name={t.origin === null ? "Found during" : `Added by the system (${t.origin}) for`}>
             <TaskLink id={t.related_to} title={t.related_to} />
           </Fact>
         )}

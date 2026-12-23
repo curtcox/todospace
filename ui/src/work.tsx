@@ -231,7 +231,7 @@ function reportText(reply: ReplyOf<"report_done">, title: string): string {
     case "decomposed":
       return `“${title}” is now ${String(reply.parts.length)} parts${reply.lease ? "; you hold the first" : ""}.`;
     case "failed":
-      return `“${title}” failed${reply.not_before ? `; it can be tried again ${relative(reply.not_before, Date.now())}` : ""}.`;
+      return `“${title}” failed${reply.not_before ? `; it can be tried again ${relative(reply.not_before, Date.now())}` : ""}.${reply.added.length > 0 ? ` The system added about it: ${reply.added.map((a) => a.rule).join(", ")}.` : ""}`;
   }
 }
 

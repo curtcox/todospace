@@ -191,8 +191,8 @@ export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: 
   }
 }
 
-/** Expire every lease past its time (the object's alarm runs this). Returns the expired lease ids. */
-export function expireLeases(db: OrgDb, call: OrgCall): string[] {
+/** Expire every lease past its time (the object's alarm runs this). Returns the expired leases. */
+export function expireLeases(db: OrgDb, call: OrgCall): Lease[] {
   // Narrowed along the index; the rule itself, and the order, are expired's.
   const over = expired(db.all<Lease>(`${SELECT_LEASES} WHERE expires_at <= ?`, call.now), call.now);
   for (const lease of over) {
@@ -200,7 +200,7 @@ export function expireLeases(db: OrgDb, call: OrgCall): string[] {
     reopen(db, call, lease.task_id, { backoff: true });
     db.event(call, "lease.expired", lease.task_id, { lease: lease.id, worker: lease.worker });
   }
-  return over.map((l) => l.id);
+  return over;
 }
 
 /** When the next lease expires, for the object's alarm; null with none live. */

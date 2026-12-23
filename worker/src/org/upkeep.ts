@@ -1,6 +1,6 @@
 // Putting right what was reported (PLAN §2.2): cancelling a task that is not to be done, opening one
 // again, and changing what one says and waits for. For whoever reported it, or someone who may act on what others did (an owner).
-import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, type InputOf, type ReplyOf, type TaskState } from "@todospace/spec";
+import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, type InputOf, type ReplyOf, type SystemRule, type TaskDetail, type TaskState } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, type TaskFields } from "./fields.ts";
@@ -12,15 +12,23 @@ import { externalId } from "./outside.ts";
 import { reindexTask } from "./texts.ts";
 import { taskDetail } from "./views.ts";
 
-type Reported = { id: string; state: TaskState; queue: string; parent: string | null; reported_by: string };
-const find = (db: OrgDb, id: string): Reported | undefined => db.one<Reported>("SELECT id, state, queue, parent, reported_by FROM tasks WHERE id = ?", id);
+type Reported = { id: string; state: TaskState; queue: string; parent: string | null; related_to: string | null; origin: string | null; reported_by: string };
+const find = (db: OrgDb, id: string): Reported | undefined => db.one<Reported>("SELECT id, state, queue, parent, related_to, origin, reported_by FROM tasks WHERE id = ?", id);
 
-/** Whether the caller, or an agent of theirs, reported the task or one it is a part of. */
+/** The task whose reporter may change this one too: the one it was added about by the system, or is a part of. */
+const under = ({ origin, related_to, parent }: Reported): string | null => (origin === null ? parent : related_to);
+
+/** Whether the caller, or an agent of theirs, reported the task or one it is under. */
 function isTheirs(db: OrgDb, call: OrgCall, task: Reported): boolean {
-  for (let at: Reported | undefined = task; at !== undefined; at = at.parent === null ? undefined : find(db, at.parent)) {
+  for (let at: Reported | undefined = task; at !== undefined; at = findUnder(db, at)) {
     if (isAmong({ member: call.actor }, at.reported_by)) return true;
   }
   return false;
+}
+
+function findUnder(db: OrgDb, task: Reported): Reported | undefined {
+  const above = under(task);
+  return above === null ? undefined : find(db, above);
 }
 
 /** Refuse a change to a task that someone else reported, unless the caller may act on those (an owner). */
@@ -44,13 +52,29 @@ function requireUnfinished(db: OrgDb, call: OrgCall, id: string): Reported {
   return task;
 }
 
-/** Cancel a task and its unfinished parts. The task goes first, so that its last part does not finish it. */
+/** What the system adds to get a task done, of no use once it is, and what it adds once it is done. */
+const TOWARDS = ["decompose", "research", "experiment"] as const satisfies readonly SystemRule[];
+const ABOUT = [...TOWARDS, "review"] as const satisfies readonly SystemRule[];
+
+type Unfinished = { id: string; state: TaskState };
+const unfinished = (tasks: readonly Unfinished[]): string[] => tasks.filter((t) => !isSatisfied(t.state)).map((t) => t.id);
+const addedFor = (db: OrgDb, id: string, rules: readonly SystemRule[]): string[] =>
+  unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE origin IS NOT NULL AND related_to = ? AND origin IN (SELECT value FROM json_each(?)) ORDER BY id", id, JSON.stringify(rules)));
+
+/** Cancel a task, its unfinished parts and what the system added for it. The task goes first, so that its last part does not finish it. */
 function cancel(db: OrgDb, call: OrgCall, id: string, data: Record<string, unknown>): string[] {
   const lease = leaseOn(db, id);
   if (lease !== null) takeBack(db, call, lease);
   finishTask(db, call, id, "cancelled", data);
-  const parts = db.all<{ id: string; state: TaskState }>("SELECT id, state FROM tasks WHERE parent = ? ORDER BY id", id);
-  return [id, ...parts.filter((p) => !isSatisfied(p.state)).flatMap((p) => cancel(db, call, p.id, { ...data, with: id }))];
+  const also = (ids: readonly string[]) => ids.flatMap((other) => cancel(db, call, other, { ...data, with: id }));
+  const parts = also(unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE parent = ? ORDER BY id", id)));
+  return [id, ...parts, ...also(addedFor(db, id, ABOUT))];
+}
+
+/** A task's work is done, or is in its parts: cancel what the system added to get it done. */
+export function withdraw(db: OrgDb, call: OrgCall, id: string): void {
+  const cancelled = addedFor(db, id, TOWARDS).flatMap((other) => cancel(db, call, other, { with: id }));
+  if (cancelled.length > 0) markPrerequisites(db, cancelled);
 }
 
 /** cancel_task */
@@ -88,6 +112,11 @@ export function editTask(db: OrgDb, call: OrgCall, { organization: _org, task: i
     requireQueue(call, given.queue);
     requireDeclared(db, given.queue, from);
   }
+  return changeTask(db, call, id, { ...given, ...(needs === undefined ? {} : { needs }), ...(not_before === undefined ? {} : { not_before }) }, state === "leased");
+}
+
+/** Change what a task says, but not who may be given it, nor when, while a worker holds it. */
+export function changeTask(db: OrgDb, call: OrgCall, id: string, { needs, not_before, ...given }: Omit<InputOf<"edit_task">, "organization" | "task">, held_now: boolean): TaskDetail {
   requireSound(given);
   const t = taskDetail(db, id, call.now);
   const ms = (time: string | null) => (time === null ? null : Date.parse(time));
@@ -97,7 +126,7 @@ export function editTask(db: OrgDb, call: OrgCall, { organization: _org, task: i
   const changed = keysOf(now).filter((f) => JSON.stringify(now[f]) !== JSON.stringify(was[f]));
   if (changed.length === 0) return t;
   const held = changed.filter((f) => GIVING.includes(f));
-  if (state === "leased" && held.length > 0) throw new ApiError("conflict", `a worker holds ${id}, so its ${held.join(" and ")} can't change until they are done or give it back`, { reason: "task_held", fields: held });
+  if (held_now && held.length > 0) throw new ApiError("conflict", `a worker holds ${id}, so its ${held.join(" and ")} can't change until they are done or give it back`, { reason: "task_held", fields: held });
   const columns = columnsOf(now);
   db.run(`UPDATE tasks SET ${keysOf(columns).map((c) => `${c} = ?`).join(", ")}, updated_at = ?, version = version + 1, rescore_at = 0 WHERE id = ?`, ...Object.values(columns), call.now, id);
   reindexTask(db, id, was, now);

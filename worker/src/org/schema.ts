@@ -234,6 +234,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- Who asked for work lately, and so could take a task (worker/src/org/fit.ts).
   CREATE INDEX workers_asked ON workers (asked_at);
   `,
+  `
+  -- The rule by which the system added a task (worker/src/org/rules.ts), which is then about the one in related_to.
+  ALTER TABLE tasks ADD COLUMN origin TEXT;
+  CREATE INDEX tasks_about ON tasks (related_to, origin) WHERE origin IS NOT NULL;
+  CREATE INDEX tasks_added ON tasks (created_at) WHERE origin IS NOT NULL;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

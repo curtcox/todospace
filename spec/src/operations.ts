@@ -6,7 +6,7 @@ import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
 import { ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
-import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
+import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
 const op = defineOperation;
@@ -37,6 +37,7 @@ const listLimit = s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At
 /** A policy's settings, with the values they may have. One left out is its default. */
 const DAYS_S = 86_400;
 const seconds = (minimum: number, maximum: number, description: string) => s.int({ minimum, maximum, description });
+const times = (what: string) => s.int({ minimum: 0, maximum: 100, description: `rule: once this many times ${what}; 0 for never` });
 export const POLICY_SETTINGS = {
   scoring: {
     "aging_days?": s.num({ minimum: 1, maximum: 3650, description: "scoring: a score doubles each time a task has waited this many days more" }),
@@ -57,6 +58,16 @@ export const POLICY_SETTINGS = {
     "default_s?": seconds(60, 7 * DAYS_S, "lease: how long with no estimate"),
     "backoff_base_s?": seconds(0, 7 * DAYS_S, "lease: how long a task waits after its first expiry or failure, doubling with each"),
     "backoff_max_s?": seconds(0, 7 * DAYS_S, "lease: the longest it waits"),
+  },
+  rule: {
+    "decompose_after?": times("a task has failed as too_large, the system adds one to split it"),
+    "research_after?": times("a task has failed as blocked_by_missing_info, the system adds one to find it out"),
+    "experiment_after?": times("a task has failed for a bug, its environment or another reason, the system adds one to try out what would work"),
+    "root_cause_after?": times("a task has failed or its lease expired, the system adds one to find why"),
+    "review?": s.int({ minimum: 0, maximum: 1, description: `rule: 1 to add a review once a task tagged ${REVIEWED_TAGS.join(", ")} is done, by someone else who offers review; what waits for the task waits for the review too` }),
+    "max_task_h?": s.num({ minimum: 0, maximum: 10_000, description: "rule: a task reported with a longer estimate, in hours, waits for one to split it; 0 for no such limit" }),
+    "change_retries?": s.int({ minimum: 0, maximum: 1, description: "rule: 1 to change a failed task as its worker's report says in retry, before it is tried again" }),
+    "a_day?": s.int({ minimum: 0, maximum: 10_000, description: "rule: the most tasks the system adds in a day" }),
   },
 } satisfies { [K in SettingsKind]: { [F in `${keyof (typeof POLICY_DEFAULTS)[K] & string}?`]: Schema<number> } };
 
@@ -327,7 +338,17 @@ export const OPERATIONS = [
           parts: s.arr(PART, { minItems: 1, maxItems: 100, description: "The parts; each inherits the task's queue, needs and importance unless it gives its own, but its value_curve only with keeps_urgency" }),
           "keep_first?": s.bool({ description: "Lease the first part to you, if it is ready" }),
         },
-        failed: { failure: FAILURE },
+        failed: {
+          failure: FAILURE,
+          "retry?": s.obj(
+            {
+              "add_details?": s.str({ minLength: 1, maxLength: 10_000, description: "Added at the end of its details" }),
+              "add_needs?": s.arr(CAPABILITY_NAME, { minItems: 1, maxItems: 20, description: "Capabilities it turns out to need too" }),
+              "est?": NEW_TASK_FIELDS["est?"],
+            },
+            { description: "How to change the task before it is tried again, unless the organization's rule policy says not to" },
+          ),
+        },
       } satisfies Record<ReportOutcome, unknown>,
     ),
     reply: REPORT_DONE_REPLY,
@@ -353,7 +374,7 @@ export const OPERATIONS = [
     name: "cancel_task",
     method: "POST",
     path: "/v1/organizations/{organization}/tasks/{task}/cancel",
-    summary: "Cancel a task that is not to be done, with its unfinished parts. Whoever holds one loses the lease, and what waited for it no longer does. For its reporter, or an owner",
+    summary: "Cancel a task that is not to be done, with its unfinished parts and what the system added for it. Whoever holds one loses the lease, and what waited for it no longer does. For its reporter, or an owner",
     scope: "tasks:report",
     forOthers: "admin:tasks",
     input: s.obj({ organization, task, "reason?": s.str({ maxLength: 2000, description: "Why, for the task's events" }) }),
@@ -656,7 +677,7 @@ export const OPERATIONS = [
     name: "list_policies",
     method: "GET",
     path: "/v1/organizations/{organization}/policies",
-    summary: "The organization's settings in force: how ready tasks are ordered (scoring), how many a worker holds (wip), and how long leases last (lease)",
+    summary: "The organization's settings in force: how ready tasks are ordered (scoring), how many a worker holds (wip), how long leases last (lease), and which tasks the system adds (rule)",
     scope: "tasks:read",
     input: s.obj({ organization }),
     reply: POLICIES_REPLY,
@@ -668,7 +689,7 @@ export const OPERATIONS = [
     name: "set_policy",
     method: "POST",
     path: "/v1/organizations/{organization}/policies",
-    summary: "Replace the settings of one kind; those left out are their defaults. For scoring it answers which ready tasks now come first, so a dry run shows what a change would do",
+    summary: "Replace the settings of one kind; those left out are their defaults. For scoring it answers which ready tasks now come first, and for rule what it would add for tasks as they are, so a dry run shows what a change would do",
     scope: "admin:policies",
     input: SET_POLICY_INPUT,
     reply: SET_POLICY_REPLY,

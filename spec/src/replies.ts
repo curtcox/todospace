@@ -6,7 +6,7 @@ import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { ASK_STATUS, AWAITED, CAPABILITY_NAME, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
-import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
+import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -58,6 +58,7 @@ const TASK_FIELDS = {
   due: s.nullable(s.time({ description: "Its deadline, or the end of its window" })),
   parent: s.nullable(taskId),
   related_to: s.nullable(taskId),
+  origin: s.nullable(s.enum(SYSTEM_RULES), { description: "For a task the system added, the rule that did; related_to is the task it is about" }),
   external: s.nullable(EXTERNAL_REF, { description: "Its reference outside todospace, as its reporter gave it" }),
   attempts: { ...count, description: "How many times a worker has been given it; list_attempts says how each ended" },
   notes: { ...count, description: "How many notes there are on it, in list_notes" },
@@ -80,7 +81,11 @@ export type AskReply = Infer<typeof ASK_REPLY>;
 export const REPORT_DONE_REPLY = s.tagged("outcome", { task: taskId }, {
   done: {},
   decomposed: { parts: s.arr(taskId), lease: s.nullable(LEASE_GRANT) },
-  failed: { not_before: s.nullable(s.time({ description: "When the task is open again" })) },
+  failed: {
+    not_before: s.nullable(s.time({ description: "When the task is open again" })),
+    changed: s.arr(s.str(), { description: "The fields of the task that changed for the next try" }),
+    added: s.arr(s.obj({ id: taskId, rule: s.enum(SYSTEM_RULES) }), { description: "Tasks the system added about it" }),
+  },
 } satisfies Record<ReportOutcome, unknown>);
 export type ReportDoneReply = Infer<typeof REPORT_DONE_REPLY>;
 
@@ -98,7 +103,7 @@ export const REPORT_NEEDED_REPLY = s.obj({
 });
 
 /** What cancel_task and reopen_task answer: the task first, then those that changed with it. */
-export const CANCEL_REPLY = s.obj({ cancelled: s.arr(taskId, { description: "The task, then the parts cancelled with it" }) });
+export const CANCEL_REPLY = s.obj({ cancelled: s.arr(taskId, { description: "The task, then its parts and what the system added for it that were cancelled with it" }) });
 export const REOPEN_REPLY = s.obj({ reopened: s.arr(taskId, { description: "The task, then the tasks it is a part of that wait for it again" }) });
 
 export const RELEASE_REPLY = s.obj({ released: s.lit(true) });
@@ -189,6 +194,7 @@ export const POLICIES_REPLY = s.obj({ policies: s.arr(POLICY) });
 export const SET_POLICY_REPLY = s.obj({
   ...POLICY_FIELDS,
   first: s.arr(s.obj({ ...TASK_NAME, why: s.str() }), { description: "For scoring: the tasks that are ready now, in their order under this policy, the first 20" }),
+  would_add: s.arr(s.obj({ ...TASK_NAME, rule: s.enum(SYSTEM_RULES) }), { description: "For rule: the unfinished tasks it would add one about as they are, had it held all along, at most 20 for each rule. It adds them only as tasks are reported, fail or are done from now on" }),
 });
 
 export const SEARCH_REPLY = s.obj({ tasks: s.arr(TASK_DETAIL, { description: "The best matches first" }) });

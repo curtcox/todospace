@@ -1,6 +1,6 @@
 // How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
 // operation that returns one, and the reads behind the worker console and the manager view.
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type LeaseView, type OpenView, type Outstanding, type ReplyOf, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
+import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type LeaseView, type OpenView, type Outstanding, type ReplyOf, type SystemRule, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { allowsQueue } from "../analysis/queues.ts";
@@ -29,6 +29,7 @@ export type TaskRow = {
   unmet: number;
   parent: string | null;
   related_to: string | null;
+  origin: SystemRule | null;
   external_source: string | null;
   external_id: string | null;
   attempts: number;
@@ -37,7 +38,7 @@ export type TaskRow = {
   created_at: number;
 };
 
-export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, parent, related_to, external_source, external_id, attempts, notes, reported_by, created_at";
+export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, parent, related_to, origin, external_source, external_id, attempts, notes, reported_by, created_at";
 
 /**
  * Each open view as SQL over the tasks table: the rule openView (worker/src/analysis/readiness.ts)
@@ -73,6 +74,7 @@ function toView(r: TaskRow, now: number): TaskView {
     due: isoOrNull(r.due),
     parent: r.parent,
     related_to: r.related_to,
+    origin: r.origin,
     external: r.external_source === null || r.external_id === null ? null : { source: r.external_source, id: r.external_id },
     attempts: r.attempts,
     notes: r.notes,

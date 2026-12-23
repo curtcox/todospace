@@ -104,6 +104,20 @@ export type ReportOutcome = (typeof REPORT_OUTCOMES)[number];
 export const FAILURE_CLASSES = ["blocked_by_missing_info", "environment", "too_large", "wrong_capability", "bug", "other"] as const;
 export type FailureClass = (typeof FAILURE_CLASSES)[number];
 
+/** The rules by which the system adds a task about another (PLAN §5.8): to split it, find out what it lacks, try something out, check it once done, or find why it keeps failing. */
+export const SYSTEM_RULES = ["decompose", "research", "experiment", "review", "root_cause"] as const;
+export type SystemRule = (typeof SYSTEM_RULES)[number];
+
+/** A task with one of these tags, with or without a # before it, is reviewed once it is done. */
+export const REVIEWED_TAGS = ["prod", "security", "migration", "review" satisfies SystemRule] as const;
+
+/**
+ * An organization's rule policy: after how many failures of the kind each answers a rule adds its
+ * task, the estimate past which a task is split first, and the most tasks rules add in a day. 0 is never.
+ */
+export const RULE_POLICY_DEFAULTS = { decompose_after: 1, research_after: 1, experiment_after: 2, root_cause_after: 5, review: 1, max_task_h: 0, change_retries: 1, a_day: 100 } as const;
+export type RulePolicy = { -readonly [K in keyof typeof RULE_POLICY_DEFAULTS]: number };
+
 /** Evidence is kept by reference (PLAN §3.3): a commit SHA, a URL (a PR, a build), or a 256t CID. */
 export const EVIDENCE_KINDS = ["commit", "url", "cid"] as const;
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
@@ -118,14 +132,15 @@ export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
 export const POLICY_KINDS = ["scoring", "rule", "detector", "wip", "lease"] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
-/** The policies that are settings, each a number, and what holds until an organization sets its own. The other kinds are lists of rules. */
-export const POLICY_DEFAULTS = { scoring: SCORING_POLICY_DEFAULTS, wip: WIP_POLICY_DEFAULTS, lease: LEASE_POLICY_DEFAULTS } as const satisfies Partial<Record<PolicyKind, Readonly<Record<string, number>>>>;
+/** The policies that are settings, each a number, and what holds until an organization sets its own. */
+export const POLICY_DEFAULTS = { scoring: SCORING_POLICY_DEFAULTS, wip: WIP_POLICY_DEFAULTS, lease: LEASE_POLICY_DEFAULTS, rule: RULE_POLICY_DEFAULTS } as const satisfies Partial<Record<PolicyKind, Readonly<Record<string, number>>>>;
 export type SettingsKind = keyof typeof POLICY_DEFAULTS;
 /** Settings of which the first may not be more than the second, defaults included. */
 export const POLICY_ORDER = {
   scoring: [],
   wip: [["per_worker", "per_worker_max"]],
   lease: [["min_s", "max_s"], ["backoff_base_s", "backoff_max_s"]],
+  rule: [],
 } as const satisfies { [K in SettingsKind]: readonly (readonly [keyof (typeof POLICY_DEFAULTS)[K], keyof (typeof POLICY_DEFAULTS)[K]])[] };
 
 /** What the append-only event log records (PLAN §2.1): the source of every view, webhook and export. */

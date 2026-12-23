@@ -17,9 +17,9 @@ describe("toolOf", () => {
 
   it("says in words what each outcome of report_done needs", () => {
     const { description, inputSchema } = toolOf(byName("report_done"));
-    expect(description).toContain("With outcome done: none of parts, keep_first, failure.");
+    expect(description).toContain("With outcome done: none of parts, keep_first, failure, retry.");
     expect(description).toContain("With outcome decomposed: needs parts; may have keep_first.");
-    expect(description).toContain("With outcome failed: needs failure.");
+    expect(description).toContain("With outcome failed: needs failure; may have retry.");
     expect(Object.keys(inputSchema.properties ?? {})).toEqual(expect.arrayContaining(["dry_run", IDEMPOTENCY_ARGUMENT, "parts"]));
   });
 

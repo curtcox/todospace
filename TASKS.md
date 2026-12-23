@@ -419,8 +419,12 @@ From a ninth review on 2026-12-22, after ^ui-settings:
 - [x] A vocabulary of capabilities, with aliases and implications ^capability-names who:claude needs:ts,tests after:capabilities done:2026-12-23
   PLAN §5.5: ts for typescript, and ts implies js. Split from ^capabilities.
   Done: set_capability, remove_capability and list_capabilities (worker/src/org/vocabulary.ts). Another name works both ways and an implication one way, as far as they go (withImplied, checked by spec/vectors/capabilities.json), in what workers offer and members are granted. Tasks keep what they need as it was written, so a name declared later counts for them too, and a worker who is waiting is given what it now can do. On the website, in an owner's settings. Tested in worker/test/org/vocabulary.test.ts, query-plans.test.ts and e2e/tests/settings.spec.ts. Not yet: list_workers counts what was demonstrated by each name apart; an undeclared name is not refused, as an undeclared queue is.
-- [ ] Rules for system-created tasks: decompose, review, investigate, root cause, repeat ^rules who:claude needs:ts,tests after:report,q-system-tasks
+- [x] Rules for system-created tasks: decompose, review, investigate, root cause ^rules who:claude needs:ts,tests after:report,q-system-tasks done:2026-12-23
   PLAN §5.8. With runaway guards and dry-run reports.
+  Owner's decisions: the system may change a failed task to be tried again, and add a task to decompose, research or experiment beside it; and reviewing a task is itself a task, so there is no new state.
+  Done: worker/src/org/rules.ts, with when a failure calls for a task in worker/src/analysis/rules.ts (spec/vectors/rules.json), and a rule policy that sets each. Parts given for a task that was to be split become the parts of the original, whoever holds it; what research, an experiment or a root cause finds is noted on the original; and what waits for a reviewed task waits for its review, by ordinary dependencies. report_done's retry changes a failed task, and the reply says what changed and was added. Tested in worker/test/org/rules.test.ts, with the queries in query-plans.test.ts. Not yet: retry in the website's report form; an owner's own list of tags to review; the task to acquire a capability.
+- [ ] Repeating tasks: the next one when one is done ^repeat who:claude needs:ts,tests after:rules
+  PLAN §5.8. Split from ^rules. Tasklines' every:, with its deadline and start moved on.
 - [ ] Detectors and alerts with dedup, ack and auto-resolve ^detectors who:claude needs:ts,tests after:scoring
   PLAN §5.9 and §5.10. With the MCP resource todospace://org/<org>/alerts (PLAN §8.3; an entry in MCP_RESOURCES).
 

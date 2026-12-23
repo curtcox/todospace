@@ -1,0 +1,15 @@
+{
+  "about": "Which tasks the system adds about one that failed (PLAN §5.8). ends are its attempts that failed, with their class, or whose lease expired (class null). A rule adds a task once as many as its setting says of the ends it answers came after it last added one, unless that one is unfinished; 0 is never. decompose answers too_large; research blocked_by_missing_info; experiment bug, environment and other; root_cause every end; nothing but root_cause answers wrong_capability or an expiry.",
+  "policy": { "decompose_after": 1, "research_after": 1, "experiment_after": 2, "root_cause_after": 5, "review": 1, "max_task_h": 0, "change_retries": 1, "a_day": 100 },
+  "cases": [
+    { "name": "too large is split at once", "ends": [{ "class": "too_large", "at": 1 }], "last": {}, "due": ["decompose"] },
+    { "name": "missing information is looked for at once", "ends": [{ "class": "blocked_by_missing_info", "at": 1 }], "last": {}, "due": ["research"] },
+    { "name": "one bug is only tried again", "ends": [{ "class": "bug", "at": 1 }], "last": {}, "due": [] },
+    { "name": "a bug and then its environment call for an experiment", "ends": [{ "class": "bug", "at": 1 }, { "class": "environment", "at": 2 }], "last": {}, "due": ["experiment"] },
+    { "name": "not while there is one", "ends": [{ "class": "too_large", "at": 5 }], "last": { "decompose": { "at": 1, "unfinished": true } }, "due": [] },
+    { "name": "only what came after the last one counts", "ends": [{ "class": "bug", "at": 1 }, { "class": "bug", "at": 2 }, { "class": "bug", "at": 3 }], "last": { "experiment": { "at": 2, "unfinished": false } }, "due": [] },
+    { "name": "again, once there are enough after it", "ends": [{ "class": "too_large", "at": 1 }, { "class": "too_large", "at": 3 }], "last": { "decompose": { "at": 1, "unfinished": false } }, "due": ["decompose"] },
+    { "name": "the wrong capability needs another worker, not another task", "ends": [{ "class": "wrong_capability", "at": 1 }, { "class": "wrong_capability", "at": 2 }], "last": {}, "due": [] },
+    { "name": "whatever ends it, five times call for the cause", "ends": [{ "class": null, "at": 1 }, { "class": null, "at": 2 }, { "class": "wrong_capability", "at": 3 }, { "class": null, "at": 4 }, { "class": "other", "at": 5 }], "last": {}, "due": ["root_cause"] }
+  ]
+}

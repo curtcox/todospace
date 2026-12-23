@@ -63,7 +63,7 @@ describe("leases", () => {
         const g = issueLease(db, { ...call, now }, t);
         now = Date.parse(g.expires_at);
         expect(expireLeases(db, { ...call, now: now - 1 })).toEqual([]);
-        expect(expireLeases(db, { ...call, now })).toEqual([g.id]);
+        expect(expireLeases(db, { ...call, now }).map((l) => l.id)).toEqual([g.id]);
         const row = taskRow(db, t);
         expect(row?.state).toBe("open");
         delays.push(((row?.not_before ?? 0) - now) / 1000);

@@ -9,6 +9,7 @@ import { satisfiedList } from "./graph.ts";
 import { firstReady, markAll, scoreNow } from "./order.ts";
 import { pausedNow } from "./pause.ts";
 import { policyView, scoringPolicy, writePolicy } from "./policies.ts";
+import { wouldAdd } from "./rules.ts";
 import { taskView } from "./views.ts";
 
 /** How many tasks each answer names. */
@@ -65,7 +66,7 @@ export function setPolicy(db: OrgDb, call: OrgCall, { organization: _org, kind, 
   writePolicy(db, call, kind, settings);
   const view = policyView(db, kind);
   for (const [low, high] of POLICY_ORDER[kind]) requireInOrder([low, view.settings[low] ?? 0], [high, view.settings[high] ?? 0]);
-  if (kind !== "scoring") return { ...view, first: [] };
+  if (kind !== "scoring") return { ...view, first: [], would_add: kind === "rule" ? wouldAdd(db) : [] };
   markAll(db);
-  return { ...view, first: firstReady(db, call.now, SHOWN.first).map((id) => ({ id, title: taskView(db, id, call.now).title, why: scoreNow(db, id, call.now).why })) };
+  return { ...view, would_add: [], first: firstReady(db, call.now, SHOWN.first).map((id) => ({ id, title: taskView(db, id, call.now).title, why: scoreNow(db, id, call.now).why })) };
 }

@@ -139,7 +139,8 @@ scoping (`queue:<org>/<queue>`).
 - `decomposed` is a parent whose work moved into its parts. It finishes when they all finish
   (Tasklines' rollup), and it counts as satisfied for `after:` edges only then.
 - `failed` is a terminal outcome of an **attempt**, not necessarily of the task. A policy decides
-  whether the task reopens (retry with backoff, up to N attempts) or stays failed.
+  whether the task reopens (retry with backoff, up to N attempts) or stays failed. Today it always
+  reopens, and the system may add a task to help it on (§5.8).
 - A task is cancelled or reopened by whoever reported it, or an owner (owner decision 2026-12-22).
   Cancelling one cancels its unfinished parts and takes back their leases, and frees what waited for
   it. Reopening one blocks what waits for it again; a task that was split is reopened by its parts.
@@ -458,21 +459,29 @@ score = cost_of_delay(now) × (1 + per_waiting · waiting) / expected_duration �
 
 ### 5.8 New tasks (system-created)
 
-Rules are data, from a closed set of triggers and actions, applied at intake, on outcome or on a
-timer. Defaults:
+A closed set of rules (`SYSTEM_RULES`), applied at intake, on outcome or on a lease's expiry
+(`worker/src/org/rules.ts`; when a failure calls for one is `worker/src/analysis/rules.ts`, checked
+against `spec/vectors/rules.json`). An organization's **rule** policy sets when each applies, and 0
+turns one off. What a rule adds is an ordinary task, workable at once, beside the one it is about
+(owner decision 2026-12-23), with `origin` its rule and `related_to` that task:
 
 | Trigger | Creates | Edge |
 |---|---|---|
-| Reported or estimated effort above the queue's `max_task_h` | **Decompose** task (`needs: decompose` plus the original's needs) | The original waits `after:` it, and is closed as `decomposed` when the parts arrive. |
-| Risk at or above the threshold (tags like `#prod`, `#security`, `#migration`, an untrusted reporter, a risk-scoring rule) | **Review** task (`needs: review`, excluding the worker who did it) | The original finishes as `done_pending_review`. Its dependents wait for the review. |
-| An attempt `failed` | **Investigate failure** task with the attempt's notes and evidence | The reopened task waits on it, per policy. |
-| N lease expiries, or N failures across tasks of one kind | **Root-cause** task (`#postmortem`) | None. |
+| Reported with an estimate above `max_task_h` (off by default) | **Decompose** task (`needs: decompose` plus the original's needs) | The original waits `after:` it. When it is reported decomposed, its parts become the original's. |
+| Failed as `too_large` | The same | None: the original is open for another try, until the parts take its place. |
+| Failed as `blocked_by_missing_info` | **Research** task (`needs: research`) | None. Its notes are added to the original. |
+| Failed twice for a bug, its environment or another reason | **Experiment** task (`needs: experiment`) | None. Its notes are added to the original. |
+| Done, with a tag such as `#prod`, `#security`, `#migration` or `#review` | **Review** task (`needs: review`, never the worker who did it) | Reviewing is a task (owner decision 2026-12-23), so the original is done and there is no state for it. What waits for the original waits for the review too, and so does the whole it is a part of. What must be put right are the review's parts. |
+| Five attempts failed or expired | **Root-cause** task (tag `postmortem`) | None. Its notes are added to the original. |
 | Unassignable for longer than T | Alert, plus optionally an **acquire capability** task | None. |
-| Repeating task (`every:`) done | The next instance | None. |
+| Repeating task (`every:`) done | The next instance (^repeat) | None. |
 
-Guards against runaway generation: system-created tasks are marked `origin: system:<rule>`; a
-rule never fires on a task its own rule created (depth 1, configurable); per-organization rate
-limits; and every rule has a dry-run report.
+A failed task may also be **changed** before it is tried again: `report_done`'s `retry` adds to its
+details and needs, or gives it another estimate, unless the policy says not to (`change_retries`).
+
+Guards against runaway generation: no rule adds a task about one that a rule added; never two
+unfinished by one rule about one task; at most `a_day` in a day; and a dry run of `set_policy` says
+what the rules would add for the tasks there are.
 
 ### 5.9 Monitoring (detectors)
 

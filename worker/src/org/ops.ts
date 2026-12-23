@@ -12,6 +12,7 @@ import { firstReply, keepReply } from "./replies.ts";
 import { cancelTask, dependOn, dependOnOutside, editTask, reopenTask, stopDepending } from "./upkeep.ts";
 import { satisfyExternal } from "./outside.ts";
 import { addNote, listAttempts, listNotes } from "./notes.ts";
+import { afterBadEnd } from "./rules.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listEvents } from "./events.ts";
 import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
@@ -85,7 +86,8 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
 /** What the object's alarm does: expire leases past their time, as the system. */
 export function onAlarm(db: OrgDb, now: number): void {
   const org = db.one<{ id: string }>("SELECT id FROM organization")?.id ?? "";
-  expireLeases(db, { org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now });
+  const call = { org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now };
+  for (const { task_id } of expireLeases(db, call)) afterBadEnd(db, call, task_id);
 }
 
 /**

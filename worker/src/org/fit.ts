@@ -41,6 +41,14 @@ export function fitFor(db: OrgDb, call: OrgCall): TaskFit {
     const parent = parentOf(db, task);
     return parent !== null && known.has(parent);
   };
+  /** Whether a task is a review of what the worker did, or did a part of. */
+  const reviewsOwn = (task: string): boolean =>
+    db.one(
+      `SELECT 1 AS yes FROM tasks r CROSS JOIN attempts a WHERE r.id = ? AND r.origin = 'review' AND a.outcome = 'done' AND a.worker = ?
+         AND a.task_id IN (SELECT r.related_to UNION ALL SELECT id FROM tasks WHERE parent = r.related_to AND origin IS NULL) LIMIT 1`,
+      task,
+      call.actor,
+    ) !== undefined;
   /** Whether someone else could take a task this worker failed, who has not lately failed it too. */
   const elsewhere = (task: string, needs: string): boolean => {
     const tried = db.all<{ worker: string }>("SELECT worker FROM attempts WHERE task_id = ? AND outcome IN ('failed', 'expired') AND ended_at > ?", task, since).map((a) => a.worker);
@@ -54,7 +62,7 @@ export function fitFor(db: OrgDb, call: OrgCall): TaskFit {
       const alone = onlyThem(needs) ? gain(rare) : 0;
       return {
         most: alone + (known.size === 0 ? 0 : gain(affinity)),
-        of: (task) => ({ bonus: alone + (knows(task) ? gain(affinity) : 0), avoid: failed.has(task) && elsewhere(task, needs) }),
+        of: (task) => ({ bonus: alone + (knows(task) ? gain(affinity) : 0), avoid: (failed.has(task) && elsewhere(task, needs)) || reviewsOwn(task) }),
       };
     },
     why: (task) => {
