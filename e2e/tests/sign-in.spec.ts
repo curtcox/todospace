@@ -106,7 +106,7 @@ test("an owner limits a member to a queue, and the member is told", async ({ pag
   await signIn(page, "ana", org, "/members");
   const row = panel(page, "Members").getByRole("row", { name: /local:dee/ });
   await row.getByLabel("Queues for dee").fill("docs");
-  await row.getByRole("button", { name: "Set" }).click();
+  await row.getByRole("button", { name: "Set" }).first().click();
   await expect(page.getByText("dee works in docs.")).toBeVisible();
 
   const other = await browser.newPage();
@@ -119,8 +119,30 @@ test("an owner limits a member to a queue, and the member is told", async ({ pag
   await other.close();
 
   await row.getByLabel("Queues for dee").fill("");
-  await row.getByRole("button", { name: "Set" }).click();
+  await row.getByRole("button", { name: "Set" }).first().click();
   await expect(page.getByText("dee works in every queue.")).toBeVisible();
+});
+
+test("an owner limits what a member may offer, and the member is told", async ({ page, browser }) => {
+  const org = await newOrg(["dee"]);
+  await signIn(page, "ana", org, "/members");
+  const row = panel(page, "Members").getByRole("row", { name: /local:dee/ });
+  await row.getByLabel("Capabilities of dee").fill("Docs");
+  await row.getByLabel("Capabilities of dee").press("Enter");
+  await expect(page.getByText("dee may offer docs.")).toBeVisible();
+
+  const other = await browser.newPage();
+  await signIn(other, "dee", org);
+  const ask = panel(other, "Give me work");
+  await expect(ask).toContainText("You may offer docs.");
+  await ask.getByLabel("I can do").fill("docs, gpu");
+  await ask.getByRole("button", { name: "Give me work" }).click();
+  await expect(other.getByRole("status")).toContainText("you may not offer gpu here, only docs");
+  await other.close();
+
+  await row.getByLabel("Capabilities of dee").fill("");
+  await row.getByLabel("Capabilities of dee").press("Enter");
+  await expect(page.getByText("dee may offer anything.")).toBeVisible();
 });
 
 test("an owner changes a member's roles, revokes a code, and removes the member", async ({ page }) => {

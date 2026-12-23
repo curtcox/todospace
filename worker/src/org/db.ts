@@ -1,17 +1,16 @@
 // The organization's SQLite, as the code in this folder uses it, and what every call carries.
 import { MINUTE_MS, type EventType } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
-import { allowsQueue, type QueueLimit } from "../analysis/queues.ts";
+import type { WorkLimits } from "../analysis/capabilities.ts";
+import { allowsQueue } from "../analysis/queues.ts";
 
 /** Who is calling and when: the same for everything one call changes. */
-export interface OrgCall {
+export interface OrgCall extends WorkLimits {
   org: string;
   /** The principal id, for events and reported_by. */
   actor: string;
   /** The id of the credential the call came with, for events; null for the system. */
   credential: string | null;
-  /** The queues the caller may work in: ask for, report on and report to. */
-  queues: QueueLimit;
   /** Whether the caller may act on what others reported, where an operation asks; left out, not. */
   others?: boolean;
   now: number;

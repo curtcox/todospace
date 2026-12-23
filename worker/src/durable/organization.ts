@@ -4,6 +4,7 @@
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
 import { environmentDefinition, isRecord, parseJson, type OrgOperationName, type TryAgainReason } from "@todospace/spec";
+import type { WorkLimits } from "../analysis/capabilities.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall } from "../org/db.ts";
 import { isAmong, nextExpiry, revokeLeases, type Workers } from "../org/leases.ts";
 import { answer, ensureOrganization, onAlarm, type OrgReply } from "../org/ops.ts";
@@ -128,11 +129,11 @@ export class OrgDO extends DurableObject<OrgEnv> {
   }
 
   /**
-   * A worker may now work only in the allowed queues (none, when removed or without the role): take
-   * back its other leases, and end the long polls it has open, which were let in before and would
+   * A worker may now work only within the allowed limits (on nothing, when removed or without the
+   * role): take back its other leases, and end the long polls it has open, which were let in before and would
    * otherwise be given a task they no longer may have.
    */
-  async revokeWorker(call: OrgCall, whose: Workers, allowed: readonly string[]): Promise<void> {
+  async revokeWorker(call: OrgCall, whose: Workers, allowed: WorkLimits): Promise<void> {
     for (const p of this.polls) if (isAmong(whose, p.actor)) p.over = true;
     this.transact(() => {
       ensureOrganization(this.db, call);

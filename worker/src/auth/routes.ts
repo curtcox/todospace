@@ -2,6 +2,7 @@
 // DBA, so they are routes rather than operations.
 import type { Hono } from "hono";
 import { DISCOVERY_PATHS, SIGN_IN_PATHS, SIGN_IN_PROBLEM_PARAM, SYSTEM_ACTOR, audienceFile, isRecord, mcpResource, type SignInProblem } from "@todospace/spec";
+import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { BODY_LIMIT, readText } from "../body.ts";
 import { myOrganizations } from "../directory.ts";
 import type { AppEnv, Env } from "../env.ts";
@@ -54,7 +55,7 @@ async function applyRevocation(env: Env, revocation: Revocation, now: number): P
   for (const [principal, member] of workers) {
     if ((await hasCredential(env, principal, now)) || (principal === member && (await hasSession(env, member, now)))) continue;
     const organizations = await myOrganizations(env.DB, member);
-    await Promise.all(organizations.map((o) => revokeWorker(env, { org: o.id, actor: SYSTEM_ACTOR, credential: null, queues: null, now }, { principal })));
+    await Promise.all(organizations.map((o) => revokeWorker(env, { org: o.id, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now }, { principal })));
   }
 }
 

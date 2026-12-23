@@ -1,7 +1,7 @@
 // The directory (worker/src/directory.ts) through the app: organizations, invitations, and the
 // tenant boundary every operation naming an organization passes.
 import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IDEMPOTENCY_HEADER, type ReplyOf } from "@todospace/spec";
 import { accept, createOrganization, invite } from "../src/directory.ts";
 import { keyedWrite, plainWrite, replay } from "../src/idempotency.ts";
@@ -32,7 +32,7 @@ async function join(owner: string, org: string, who: string, roles: string[]): P
 describe("organizations", () => {
   it("are made by create_organization, with the caller as owner, and listed for their members only", async () => {
     const r = await call("ana", "POST", "/v1/organizations", { name: "Acme" });
-    expect(r.body).toEqual({ id: expect.stringMatching(/^org_[0-9A-Z]{26}$/), name: "Acme", roles: ["owner"], queues: null, created_at: expect.any(String) });
+    expect(r.body).toEqual({ id: expect.stringMatching(/^org_[0-9A-Z]{26}$/), name: "Acme", roles: ["owner"], queues: null, capabilities: null, created_at: expect.any(String) });
     const second = await newOrg("ana", "Beta");
     expect((await call("ana", "GET", "/v1/organizations")).body.organizations.map((o: { id: string }) => o.id)).toEqual([r.body.id, second]);
     expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [] });
@@ -68,7 +68,7 @@ describe("invitations", () => {
   it("let one person join with the roles named, once", async () => {
     const org = await newOrg("ana");
     const inv = await call("ana", "POST", `/v1/organizations/${org}/invitations`, { roles: ["worker", "manager"], expires_in_h: 2 });
-    expect(inv.body).toEqual({ id: expect.stringMatching(/^ivt_/), code: expect.stringMatching(/^inv_[0-9A-Z]{32}$/), roles: ["manager", "worker"], queues: null, expires_at: expect.any(String) });
+    expect(inv.body).toEqual({ id: expect.stringMatching(/^ivt_/), code: expect.stringMatching(/^inv_[0-9A-Z]{32}$/), roles: ["manager", "worker"], queues: null, capabilities: null, expires_at: expect.any(String) });
 
     const joined = await call("bo", "POST", "/v1/invitations/accept", { code: inv.body.code });
     expect(joined.body).toMatchObject({ id: org, name: "Acme", roles: ["manager", "worker"] });
@@ -93,7 +93,7 @@ describe("invitations", () => {
     expect((await call("bo", "POST", "/v1/invitations/accept", { code: "inv_00000000000000000000000000000000" })).status).toBe(404);
 
     const now = Date.now();
-    const old = await invite(db, plainWrite(db), org, ["worker"], null, now + 1000, { by: "local:ana", credential: "localdev", now });
+    const old = await invite(db, plainWrite(db), org, { roles: ["worker"], queues: null, capabilities: null }, now + 1000, { by: "local:ana", credential: "localdev", now });
     await expect(accept(db, plainWrite(db), old.code, { id: "local:cy", kind: "human", displayName: "cy" }, { by: "local:cy", credential: "localdev", now: now + 1000 })).rejects.toMatchObject({ code: "not_found" });
   });
 });
@@ -213,6 +213,53 @@ describe("owners", () => {
     expect((await call("ana", "PUT", `${member(org, "local:nobody")}/queues`, {})).body.error).toMatchObject({ code: "not_found", reason: "no_such_member" });
   });
 
+  it("limit what a member may offer: what they are given, not what they report", async () => {
+    const org = await newOrg("ana");
+    const base = `/v1/organizations/${org}`;
+    const inv = await call("ana", "POST", `${base}/invitations`, { roles: ["worker"], capabilities: ["TS", "docs", "ts"] });
+    expect(inv.body.capabilities).toEqual(["docs", "ts"]);
+    expect((await call("ana", "GET", `${base}/invitations`)).body.invitations).toMatchObject([{ capabilities: ["docs", "ts"] }]);
+    expect((await call("bo", "POST", "/v1/invitations/accept", { code: inv.body.code })).body.capabilities).toEqual(["docs", "ts"]);
+    expect((await call("bo", "GET", "/v1/organizations")).body.organizations).toMatchObject([{ id: org, capabilities: ["docs", "ts"] }]);
+
+    const tasks = [{ title: "Train", needs: ["gpu"], importance: 5 }, { title: "Code", needs: ["ts"] }];
+    expect((await call("bo", "POST", `${base}/tasks`, { tasks })).status).toBe(200);
+    const ask = (capabilities: string[], more = {}) => call("bo", "POST", `${base}/work/ask`, { status: { capabilities, max_tasks: 9 }, ...more });
+    const refused = await ask(["Ts", "GPU"]);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toMatchObject({ code: "forbidden", reason: "capability_not_granted", not_granted: ["gpu"], capabilities: ["docs", "ts"] });
+    const held = await ask(["Ts"]);
+    expect(held.body).toMatchObject({ outcome: "task", task: { title: "Code" } });
+
+    // Splitting a task gives its first part without an ask: not when it needs what they were not granted.
+    const parts = [{ title: "Train more", needs: ["gpu"] }];
+    expect((await call("bo", "POST", `${base}/leases/${held.body.lease.id}/report`, { fence: 1, outcome: "decomposed", parts, keep_first: true })).body).toMatchObject({ outcome: "decomposed", lease: null });
+
+    // Granted other things, they lose what they hold that needs what they may no longer offer.
+    const grant = (capabilities?: string[]) => call("ana", "PUT", `${member(org, "local:bo")}/capabilities`, capabilities ? { capabilities } : {});
+    expect((await grant()).body).toMatchObject({ principal: "local:bo", capabilities: null });
+    expect((await ask(["gpu"])).body).toMatchObject({ outcome: "task", task: { title: "Train" } });
+    await call("ana", "POST", `${base}/tasks`, { tasks: [{ title: "Sweep" }] });
+    expect((await ask([])).body).toMatchObject({ outcome: "task", task: { title: "Sweep" } });
+    expect((await grant([])).body.capabilities).toEqual([]);
+    expect((await call("bo", "GET", `${base}/leases`)).body.leases).toMatchObject([{ task: { title: "Sweep" } }]);
+    expect((await ask(["docs"])).body.error).toMatchObject({ reason: "capability_not_granted", capabilities: [] });
+    expect((await call("ana", "PUT", `${member(org, "local:nobody")}/capabilities`, {})).body.error).toMatchObject({ code: "not_found", reason: "no_such_member" });
+  });
+
+  it("end a wait for work that offers what is no longer granted", async () => {
+    const org = await newOrg("ana");
+    const base = `/v1/organizations/${org}`;
+    await join("ana", org, "bo", ["worker"]);
+    const waiting = call("bo", "POST", `${base}/work/ask`, { status: { capabilities: ["gpu"] }, wait_s: 20 });
+    // Wait until the ask is held: a worker is known once it has asked.
+    await vi.waitFor(async () => expect((await call("ana", "GET", `${base}/workers`)).body.workers).toHaveLength(1));
+    await call("ana", "PUT", `${member(org, "local:bo")}/capabilities`, { capabilities: ["ts"] });
+    expect((await waiting).body).toMatchObject({ outcome: "try_again_later" });
+    await call("ana", "POST", `${base}/tasks`, { tasks: [{ title: "Train", needs: ["gpu"] }] });
+    expect((await call("bo", "GET", `${base}/leases`)).body.leases).toEqual([]);
+  });
+
   it("end a removed member's long poll without giving it the task just taken back", async () => {
     const org = await newOrg("ana");
     await join("ana", org, "bo", ["worker"]);
@@ -328,18 +375,20 @@ describe("the record of changes", () => {
     const bo = `/v1/organizations/${org}/members/local:bo`;
     await call("ana", "PUT", `${bo}/roles`, { roles: ["worker", "manager"] });
     await call("ana", "PUT", `${bo}/queues`, {});
+    await call("ana", "PUT", `${bo}/capabilities`, { capabilities: ["TS", "docs"] });
     await call("ana", "DELETE", bo, undefined, "remove");
     await call("ana", "DELETE", bo, undefined, "remove");
 
     const kept = await record(org);
     expect(kept).toEqual([
       ["local:ana", "organization.created", "local:ana", { name: "Acme" }],
-      ["local:ana", "invitation.made", id, { roles: ["worker"], queues: ["docs"], expires_at: expect.any(String) }],
-      ["local:bo", "member.joined", "local:bo", { invitation: id, roles: ["worker"], queues: ["docs"] }],
-      ["local:ana", "invitation.made", unused.id, { roles: ["manager"], queues: null, expires_at: expect.any(String) }],
+      ["local:ana", "invitation.made", id, { roles: ["worker"], queues: ["docs"], capabilities: null, expires_at: expect.any(String) }],
+      ["local:bo", "member.joined", "local:bo", { invitation: id, roles: ["worker"], queues: ["docs"], capabilities: null }],
+      ["local:ana", "invitation.made", unused.id, { roles: ["manager"], queues: null, capabilities: null, expires_at: expect.any(String) }],
       ["local:ana", "invitation.revoked", unused.id, {}],
       ["local:ana", "member.roles_set", "local:bo", { roles: ["manager", "worker"] }],
       ["local:ana", "member.queues_set", "local:bo", { queues: null }],
+      ["local:ana", "member.capabilities_set", "local:bo", { capabilities: ["docs", "ts"] }],
       ["local:ana", "member.removed", "local:bo", {}],
     ]);
     for (const secret of [code, unused.code]) expect(JSON.stringify(kept)).not.toContain(secret);

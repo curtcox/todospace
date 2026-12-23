@@ -174,7 +174,7 @@ describe("edit_task", () => {
   it("moves a task only to a queue the caller may work in", async () => {
     const org = newOrg();
     const [task = ""] = await report(org, "ana", [{ title: "A", queue: "docs" }]);
-    const r = await stubOf(org).run("edit_task", { org, actor: "ana", credential: null, queues: ["docs"], now: Date.now() }, { organization: org, task, queue: "build" }, false);
+    const r = await stubOf(org).run("edit_task", { org, actor: "ana", credential: null, queues: ["docs"], capabilities: null, now: Date.now() }, { organization: org, task, queue: "build" }, false);
     expect(r).toMatchObject({ ok: false, error: { code: "forbidden_queue" } });
   });
 });
@@ -276,7 +276,7 @@ describe("who may", () => {
   it("and only in the queues they may work in", async () => {
     const org = newOrg();
     const [task = ""] = await report(org, "ana", [{ title: "A", queue: "docs" }]);
-    const r = await stubOf(org).run("cancel_task", { org, actor: "ana", credential: null, queues: ["build"], now: Date.now() }, { organization: org, task }, false);
+    const r = await stubOf(org).run("cancel_task", { org, actor: "ana", credential: null, queues: ["build"], capabilities: null, now: Date.now() }, { organization: org, task }, false);
     expect(r).toMatchObject({ ok: false, error: { code: "forbidden_queue" } });
   });
 });

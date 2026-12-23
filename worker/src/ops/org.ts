@@ -2,6 +2,7 @@
 // Object, which runs it in one transaction (worker/src/org/ops.ts). The runner has already
 // authenticated, checked the scope and validated the input.
 import { isRecord, type InputOf, type OrgOperationName, type ReplyOf } from "@todospace/spec";
+import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
@@ -10,7 +11,7 @@ import type { Workers } from "../org/leases.ts";
 import type { Handler, OpCtx } from "./types.ts";
 
 /** Who is calling the organization, and when, as its object is told. */
-const callOf = ({ principal, queues, others, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, others, now });
+const callOf = ({ principal, queues, capabilities, others, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, capabilities, others, now });
 
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
@@ -19,12 +20,12 @@ const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org))
 export const changesIn = (env: Env, org: string, caller: string, since: number, wait_ms: number): Promise<number | null> => objectOf(env, org).changes(caller, since, wait_ms);
 
 /**
- * Take back the leases of those who may no longer work in the organization, or only in some
- * queues: every lease outside those (none, for someone who may not work at all). They are refused
+ * Take back the leases of those who may no longer work in the organization, or only within
+ * some limits: every lease outside those. They are refused
  * from now on already, so a failure here is logged rather than answered: the leases lapse when
  * they expire.
  */
-export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allowed: readonly string[] = []): Promise<void> {
+export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allowed: WorkLimits = NO_WORK): Promise<void> {
   try {
     await objectOf(env, call.org).revokeWorker(call, whose, allowed);
   } catch (e) {
@@ -33,7 +34,7 @@ export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allo
 }
 
 /** The same for a member and all their agents, on behalf of the caller. */
-export const revokeMember = (ctx: OpCtx<Principal>, org: string, member: string, allowed: readonly string[] = []): Promise<void> =>
+export const revokeMember = (ctx: OpCtx<Principal>, org: string, member: string, allowed: WorkLimits = NO_WORK): Promise<void> =>
   revokeWorker(ctx.env, callOf(ctx, org), { member }, allowed);
 
 /** Checked where it is used: each table entry must match its own operation's handler type. */

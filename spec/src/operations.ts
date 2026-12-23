@@ -4,7 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
 import { ASK_REPLY, ATTEMPTS_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
@@ -177,6 +177,7 @@ export const OPERATIONS = [
       organization,
       roles: s.arr(s.enum(ROLES), { minItems: 1, maxItems: ROLES.length, description: "What the invited member may do" }),
       "queues?": memberQueues("Limit them to asking for work in these queues and reporting work to them; default every queue"),
+      "capabilities?": memberCapabilities("Limit them to offering these when they ask for work; none, for tasks that need nothing; default any"),
       "expires_in_h?": s.int({ minimum: 1, maximum: INVITATION_LIMITS.max_h, description: `Hours until the code stops working; default ${String(INVITATION_LIMITS.default_h)}` }),
     }),
     reply: INVITATION_REPLY,
@@ -242,6 +243,16 @@ export const OPERATIONS = [
     summary: "Limit a member to asking for work in these queues and reporting work to them, or lift the limit. The tasks they hold in other queues are open again. They still see every queue",
     scope: "admin:members",
     input: s.obj({ organization, principal: PRINCIPAL_ID, "queues?": memberQueues("Leave out for every queue") }),
+    reply: MEMBER,
+    tags: ["directory"],
+  }),
+  op({
+    name: "set_member_capabilities",
+    method: "PUT",
+    path: "/v1/organizations/{organization}/members/{principal}/capabilities",
+    summary: "Limit what a member may offer when they ask for work to these capabilities, or lift the limit. The tasks they hold that need others are open again",
+    scope: "admin:members",
+    input: s.obj({ organization, principal: PRINCIPAL_ID, "capabilities?": memberCapabilities("Leave out for any; none, for tasks that need nothing") }),
     reply: MEMBER,
     tags: ["directory"],
   }),

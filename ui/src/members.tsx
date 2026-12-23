@@ -2,7 +2,7 @@
 // only: the server refuses everyone else (admin:members), and keeps every organization an owner.
 import { useSignal } from "@preact/signals";
 import { INVITATION_LIMITS, ROLES, list, type Member, type ReplyOf, type Role } from "@todospace/spec";
-import { EVERY_QUEUE, present, queuesText, relative } from "./forms.ts";
+import { ANY_CAPABILITY, EVERY_QUEUE, capabilitiesText, present, queuesText, relative } from "./forms.ts";
 import { typed, useChanges, type Change } from "./parts.tsx";
 import { client, me, org } from "./session.ts";
 
@@ -36,6 +36,7 @@ export function Members() {
                 <th>Invitation</th>
                 <th>Roles</th>
                 <th>Queues</th>
+                <th>Can do</th>
                 <th>Made</th>
                 <th>Expires</th>
                 <th />
@@ -47,6 +48,7 @@ export function Members() {
                   <td class="id">{i.id}</td>
                   <td>{i.roles.join(", ")}</td>
                   <td>{queuesText(i.queues)}</td>
+                  <td>{capabilitiesText(i.capabilities)}</td>
                   <td>{relative(i.created_at, now)}</td>
                   <td>{new Date(i.expires_at).toLocaleString()}</td>
                   <td>
@@ -78,6 +80,7 @@ export function Members() {
               <th>Kind</th>
               <th>Roles</th>
               <th>Queues</th>
+              <th>Can do</th>
               <th>Joined</th>
               <th />
             </tr>
@@ -106,6 +109,14 @@ function MemberRow({ member: m, you, now, change }: { member: Member; you: boole
     void change(async () => {
       const now = await client.value.call("set_member_queues", { organization: org.value, principal: m.principal, ...present({ queues: list(queues.value) }) });
       return `${m.display_name} works in ${queuesText(now.queues)}.`;
+    });
+  };
+  const capabilities = useSignal(m.capabilities?.join(", ") ?? "");
+  const setCapabilities = (e: Event) => {
+    e.preventDefault();
+    void change(async () => {
+      const now = await client.value.call("set_member_capabilities", { organization: org.value, principal: m.principal, ...present({ capabilities: list(capabilities.value) }) });
+      return `${m.display_name} may offer ${capabilitiesText(now.capabilities)}.`;
     });
   };
   const remove = () =>
@@ -140,6 +151,11 @@ function MemberRow({ member: m, you, now, change }: { member: Member; you: boole
           <input aria-label={`Queues for ${m.display_name}`} {...typed(queues)} placeholder={EVERY_QUEUE} /> <button class="quiet">Set</button>
         </form>
       </td>
+      <td>
+        <form class="inline" onSubmit={setCapabilities}>
+          <input aria-label={`Capabilities of ${m.display_name}`} {...typed(capabilities)} placeholder={m.capabilities?.length === 0 ? capabilitiesText([]) : ANY_CAPABILITY} /> <button class="quiet">Set</button>
+        </form>
+      </td>
       <td>{relative(m.joined_at, now)}</td>
       <td>
         {confirming.value ? (
@@ -164,12 +180,13 @@ function MemberRow({ member: m, you, now, change }: { member: Member; you: boole
 function Invite({ change }: { change: Change }) {
   const roles = useSignal<Role[]>(["worker"]);
   const queues = useSignal("");
+  const capabilities = useSignal("");
   const hours = useSignal(String(INVITATION_LIMITS.default_h));
   const made = useSignal<Invitation | null>(null);
   const invite = async (e: Event) => {
     e.preventDefault();
     await change(async () => {
-      made.value = await client.value.call("invite_member", { organization: org.value, roles: roles.value, expires_in_h: Number(hours.value), ...present({ queues: list(queues.value) }) });
+      made.value = await client.value.call("invite_member", { organization: org.value, roles: roles.value, expires_in_h: Number(hours.value), ...present({ queues: list(queues.value), capabilities: list(capabilities.value) }) });
       return "";
     });
   };
@@ -186,13 +203,16 @@ function Invite({ change }: { change: Change }) {
           Only in queues <input {...typed(queues)} placeholder={EVERY_QUEUE} />
         </label>
         <label>
+          Can do only <input {...typed(capabilities)} placeholder={ANY_CAPABILITY} />
+        </label>
+        <label>
           Hours it works <input type="number" min={1} max={INVITATION_LIMITS.max_h} {...typed(hours)} />
         </label>
         <button disabled={roles.value.length === 0}>Make a code</button>
       </div>
       {made.value && (
         <p class="said" role="status">
-          Give this code to the one you invite; it works once, until {new Date(made.value.expires_at).toLocaleString()}, as {made.value.roles.join(", ")} in {queuesText(made.value.queues)}:{" "}
+          Give this code to the one you invite; it works once, until {new Date(made.value.expires_at).toLocaleString()}, as {made.value.roles.join(", ")} in {queuesText(made.value.queues)}, able to do {capabilitiesText(made.value.capabilities)}:{" "}
           <code class="invitation">{made.value.code}</code>
         </p>
       )}

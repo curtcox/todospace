@@ -2,6 +2,7 @@ import type { Infer, KnownOperation, Operation, OperationName } from "@todospace
 import type { Env } from "../env.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { Write } from "../idempotency.ts";
+import type { CapabilityLimit } from "../analysis/capabilities.ts";
 import type { QueueLimit } from "../analysis/queues.ts";
 import type { KeyedRequest } from "../replay.ts";
 
@@ -15,6 +16,8 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   principal: P;
   /** The queues the caller is limited to in the organization the input names. */
   queues: QueueLimit;
+  /** The capabilities they may offer there. */
+  capabilities: CapabilityLimit;
   /** Whether they may act on what others reported there: they hold the operation's forOthers. */
   others: boolean;
   now: number;

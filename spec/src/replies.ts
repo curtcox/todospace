@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ATTEMPT_OUTCOMES, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -269,9 +269,11 @@ export type Outstanding = Infer<typeof OUTSTANDING>;
 const roles = s.arr(s.enum(ROLES), { minItems: 1 });
 /** The queues a member is limited to. */
 const queues = s.nullable(memberQueues("Queues they may ask for work in and report work to; null for every queue"));
+/** The capabilities a member is limited to. */
+const capabilities = s.nullable(memberCapabilities("Capabilities they may offer when they ask for work; null for any"));
 
-/** An organization, as one of its members sees it: with the caller's own roles and queues. */
-export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), roles, queues, created_at: s.time() });
+/** An organization, as one of its members sees it: with the caller's own roles and limits. */
+export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), roles, queues, capabilities, created_at: s.time() });
 export type OrganizationView = Infer<typeof ORGANIZATION_VIEW>;
 
 export const MY_ORGANIZATIONS_REPLY = s.obj({ organizations: s.arr(ORGANIZATION_VIEW) });
@@ -281,11 +283,12 @@ export const INVITATION_REPLY = s.obj({
   code: { ...INVITATION_CODE_SCHEMA, description: "Shown only now: pass it to the one you invite, who accepts it with accept_invitation" },
   roles,
   queues,
+  capabilities,
   expires_at: s.time(),
 });
 
 /** One member of an organization. */
-export const MEMBER = s.obj({ principal: principalId, display_name: s.str(), kind: s.enum(PRINCIPAL_KINDS), roles, queues, joined_at: s.time() });
+export const MEMBER = s.obj({ principal: principalId, display_name: s.str(), kind: s.enum(PRINCIPAL_KINDS), roles, queues, capabilities, joined_at: s.time() });
 export type Member = Infer<typeof MEMBER>;
 
 export const MEMBERS_REPLY = s.obj({ members: s.arr(MEMBER) });
@@ -293,7 +296,7 @@ export const MEMBERS_REPLY = s.obj({ members: s.arr(MEMBER) });
 export const REMOVE_MEMBER_REPLY = s.obj({ removed: principalId });
 
 /** An invitation not yet accepted, as owners see it: never its code. */
-export const INVITATION_VIEW = s.obj({ id: INVITATION_ID, roles, queues, created_by: principalId, created_at: s.time(), expires_at: s.time() });
+export const INVITATION_VIEW = s.obj({ id: INVITATION_ID, roles, queues, capabilities, created_by: principalId, created_at: s.time(), expires_at: s.time() });
 
 export const INVITATIONS_REPLY = s.obj({ invitations: s.arr(INVITATION_VIEW) });
 
@@ -310,6 +313,7 @@ export const MEMBER_CHANGE = s.obj({
   "name?": s.str({ description: "What the organization was called from then on" }),
   "roles?": roles,
   "queues?": queues,
+  "capabilities?": capabilities,
   "invitation?": { ...INVITATION_ID, description: "The invitation they joined with" },
   "expires_at?": s.time({ description: "When the invitation's code stops working" }),
 });

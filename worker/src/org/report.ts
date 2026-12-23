@@ -1,6 +1,7 @@
 // Reports inside the organization (PLAN §3.3, §3.4): a worker reports its leased task done,
 // decomposed or failed; anyone with the scope reports work that needs doing.
 import type { InputOf, ReplyOf, ReportDoneReply } from "@todospace/spec";
+import { allowsTask } from "../analysis/capabilities.ts";
 import { isoOrNull } from "../time.ts";
 import { Kept } from "./answers.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -30,8 +31,9 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
     case "decomposed": {
       const parts = decompose(db, call, lease.task_id, i.parts.map(newTaskFrom));
       const first = parts[0];
-      const keep = i.keep_first === true && first !== undefined && taskView(db, first, call.now).view === "ready";
-      return { outcome: "decomposed", task: lease.task_id, parts, lease: keep ? issueLease(db, call, first) : null };
+      const kept = i.keep_first === true && first !== undefined ? taskView(db, first, call.now) : null;
+      const theirs = kept !== null && kept.view === "ready" && allowsTask(call, kept.queue, kept.needs);
+      return { outcome: "decomposed", task: lease.task_id, parts, lease: theirs ? issueLease(db, call, kept.id) : null };
     }
     case "failed": {
       const notBefore = reopen(db, call, lease.task_id, { backoff: true });

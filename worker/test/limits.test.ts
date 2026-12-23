@@ -67,7 +67,7 @@ describe("quotas", () => {
     await Promise.all(Array.from({ length: 49 }, () => createOrganization(db, plainWrite(db), ana, "x", change)));
     expect((await post("/v1/organizations", { name: "One more" })).body.error).toMatchObject({ code: "conflict", reason: "quota_reached", limit: 50 });
 
-    const open = await Promise.all(Array.from({ length: 200 }, () => invite(db, plainWrite(db), org.id, ["worker"], null, now + 60_000, change)));
+    const open = await Promise.all(Array.from({ length: 200 }, () => invite(db, plainWrite(db), org.id, { roles: ["worker"], queues: null, capabilities: null }, now + 60_000, change)));
     const another = () => post(`/v1/organizations/${org.id}/invitations`, { roles: ["worker"] });
     expect((await another()).body.error).toMatchObject({ reason: "quota_reached", limit: 200 });
     expect((await call({}, `/v1/organizations/${org.id}/invitations/${open[0]!.id}`, { method: "DELETE" })).status).toBe(200);
@@ -117,7 +117,7 @@ describe("one organization", () => {
     if (got.outcome !== "task") throw new Error("expected a task");
     const at = (await stubOf(org).changes("mia", 0, 0)) ?? 0;
     const woken = await runInDurableObject(stubOf(org), async (o: OrgDO) => {
-      const call = { org, actor: "bot", credential: null, queues: null, now: Date.now() };
+      const call = { org, actor: "bot", credential: null, queues: null, capabilities: null, now: Date.now() };
       const looks = vi.spyOn(o as unknown as { latestChange: () => number }, "latestChange");
       const change = o.changes("mia", at, 5000);
       const after = async (what: () => Promise<unknown>) => {

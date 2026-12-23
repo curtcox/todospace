@@ -417,8 +417,10 @@ score = cost_of_delay(now) × (1 + per_waiting · waiting) / expected_duration �
 
 ### 5.5 Capabilities
 
-- **Granted** (by an owner, or inferred from the DBA grant's resources such as `cap:gpu`):
-  what a worker may be given.
+- **Granted** by an owner, in the invitation or later (`set_member_capabilities`): what a worker may
+  be given. With no such limit, anything. An ask that offers something else is refused
+  (`capability_not_granted`), and tasks held that need what is no longer granted are open again.
+  Later, a DBA grant's resources such as `cap:gpu` may narrow it.
 - **Declared** on each ask: what it offers now, within the granted set. An agent without a GPU
   today simply leaves out `gpu`.
 - **Demonstrated:** derived from history, shown to managers and used for tie-breaks. It never
@@ -805,7 +807,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
-| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `remove_member`, `set_capabilities`, `create_queue`, `remove_queue`, `list_queues`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
+| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |

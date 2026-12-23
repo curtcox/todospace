@@ -43,7 +43,7 @@ describe("query plans", () => {
     await runInDurableObject(stubOf("org_plans"), (_o, state) => {
       const db = new RecordingDb(state.storage.sql);
       let now = Date.now();
-      const call = (actor: string): OrgCall => ({ org: "org_plans", actor, credential: null, queues: null, now: (now += 1000) });
+      const call = (actor: string): OrgCall => ({ org: "org_plans", actor, credential: null, queues: null, capabilities: null, now: (now += 1000) });
       ensureOrganization(db, call("ana"));
       const op = <N extends OrgOperationName>(name: N, actor: string, input: Body<N>): Record<string, any> => {
         // Each with its own Idempotency-Key, so the queries that keep replies are recorded too.

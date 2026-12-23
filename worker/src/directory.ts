@@ -2,13 +2,14 @@
 // these tables (eslint: todospace/table-owner). The runner asks it whether a caller belongs to the
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
-import { INVITATION_CODE, MEMBER_CHANGE, ROLES, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DirectoryEventType, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
+import { INVITATION_CODE, MEMBER_CHANGE, ROLES, capabilitiesOf, capabilitySignature, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DirectoryEventType, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
 import { reachIn, reachesAny, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
 import type { Write } from "./idempotency.ts";
 import { newId, randomDigits } from "./ids.ts";
-import { bothAllow, type QueueLimit } from "./analysis/queues.ts";
+import type { WorkLimits } from "./analysis/capabilities.ts";
+import { bothAllow } from "./analysis/queues.ts";
 import { pageOf } from "./page.ts";
 import { stored } from "./stored.ts";
 import { iso } from "./time.ts";
@@ -41,6 +42,20 @@ const splitRoles = (text: string): Role[] => text.split(",").flatMap((r) => ROLE
 const joinQueues = (queues: readonly string[] | null): string | null => (queues === null ? null : [...new Set(queues)].sort().join(","));
 const splitQueues = (text: string | null): string[] | null => (text === null ? null : text.split(","));
 
+/** Capabilities as the tables keep them: their signature, or null for any. */
+const joinCapabilities = (names: readonly string[] | null): string | null => (names === null ? null : capabilitySignature(names));
+const splitCapabilities = (text: string | null): string[] | null => (text === null ? null : capabilitiesOf(text));
+
+/** What a membership gives, and an invitation passes on, as the tables keep it. */
+interface TermsRow {
+  roles: string;
+  queues: string | null;
+  capabilities: string | null;
+}
+export type Terms = Pick<Member, "roles" | "queues" | "capabilities">;
+const toTerms = (r: TermsRow): Terms => ({ roles: splitRoles(r.roles), queues: splitQueues(r.queues), capabilities: splitCapabilities(r.capabilities) });
+const fromTerms = (t: Terms): TermsRow => ({ roles: joinRoles(t.roles), queues: joinQueues(t.queues), capabilities: joinCapabilities(t.capabilities) });
+
 /** The role an organization must always have someone in. */
 const OWNER = "owner" satisfies Role;
 /** SQL: whether a kept roles column includes a role. */
@@ -52,32 +67,32 @@ const INVITERS = ROLES.filter((r) => rolesGive([r], "admin:members"));
 const ANOTHER_OWNER = `EXISTS (SELECT 1 FROM memberships o WHERE o.organization = ? AND o.principal <> ? AND ${holdsOwner("o.roles")})`;
 
 /** What a principal may do in an organization, or null when it is not a member (or there is no such organization). */
-async function membership(db: D1Database, organization: string, principal: string): Promise<{ roles: Role[]; queues: string[] | null } | null> {
-  const row = await db.prepare("SELECT roles, queues FROM memberships WHERE organization = ? AND principal = ?").bind(organization, principal).first<{ roles: string; queues: string | null }>();
-  return row ? { roles: splitRoles(row.roles), queues: splitQueues(row.queues) } : null;
+async function membership(db: D1Database, organization: string, principal: string): Promise<Terms | null> {
+  const row = await db.prepare("SELECT roles, queues, capabilities FROM memberships WHERE organization = ? AND principal = ?").bind(organization, principal).first<TermsRow>();
+  return row && toTerms(row);
 }
 
 /**
  * The tenant boundary (PLAN §1, rule 4): the caller must belong to the organization, and one of its
  * roles, and their credential in this organization, must both give the scope the operation needs
- * (PLAN §7). Answers the queues both allow, which the organization's object applies to what they
- * ask for and report, and whether both also give forOthers, the scope to act on what others reported.
+ * (PLAN §7). Answers what they are limited to, the queues being those both allow, which the
+ * organization's object applies to what they ask for and report, and whether both also give forOthers, the scope to act on what others reported.
  */
-export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<{ queues: QueueLimit; others: boolean }> {
+export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<WorkLimits & { others: boolean }> {
   const member = await membership(db, organization, principal.member);
   if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
-  const { roles, queues } = member;
+  const { roles, queues, capabilities } = member;
   if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });
   }
-  if (scope === null) return { queues, others: false };
+  if (scope === null) return { queues, capabilities, others: false };
   const reach = reachIn(principal, organization, scope);
   const both = reach && bothAllow(queues, reach.queues);
   if (reach === null || both?.length === 0) {
     const where = reach === null ? organization : `any of your queues in ${organization}`;
     throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: principal.grants.get(scope) ?? [] });
   }
-  return { queues: both, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers) !== null };
+  return { queues: both, capabilities, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers) !== null };
 }
 
 /** How many organizations a member has made. */
@@ -87,7 +102,7 @@ export const countMadeBy = async (db: D1Database, member: string): Promise<numbe
 /** Make an organization with its first owner, in one transaction. The id is new unless given (tests). */
 export async function createOrganization(db: D1Database, write: Write, owner: Joiner, name: string, change: Change, id = newId("organization", change.now)): Promise<OrganizationView> {
   const { now } = change;
-  const view: OrganizationView = { id, name, roles: [OWNER], queues: null, created_at: iso(now) };
+  const view: OrganizationView = { id, name, roles: [OWNER], queues: null, capabilities: null, created_at: iso(now) };
   const statements = [
     db.prepare("INSERT INTO organizations (id, name, created_by, created_at) VALUES (?, ?, ?, ?)").bind(id, name, owner.id, now),
     db.prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner.id, joinRoles([OWNER]), owner.displayName, owner.kind, now),
@@ -97,13 +112,13 @@ export async function createOrganization(db: D1Database, write: Write, owner: Jo
   return view;
 }
 
-type OrgRow = { id: string; name: string; roles: string; queues: string | null; created_at: number };
-const toView = (r: OrgRow): OrganizationView => ({ id: r.id, name: r.name, roles: splitRoles(r.roles), queues: splitQueues(r.queues), created_at: iso(r.created_at) });
+type OrgRow = TermsRow & { id: string; name: string; created_at: number };
+const toView = (r: OrgRow): OrganizationView => ({ id: r.id, name: r.name, ...toTerms(r), created_at: iso(r.created_at) });
 
 /** The organizations a principal belongs to, oldest first. */
 export async function myOrganizations(db: D1Database, principal: string): Promise<OrganizationView[]> {
   const { results } = await db
-    .prepare("SELECT o.id, o.name, m.roles, m.queues, o.created_at FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.principal = ? ORDER BY o.created_at, o.id")
+    .prepare("SELECT o.id, o.name, m.roles, m.queues, m.capabilities, o.created_at FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.principal = ? ORDER BY o.created_at, o.id")
     .bind(principal)
     .all<OrgRow>();
   return results.map(toView);
@@ -131,15 +146,16 @@ const IS_OPEN = `i.accepted_by IS NULL AND i.expires_at > ? AND EXISTS (SELECT 1
 /** A new invitation code: 160 random bits. */
 const newCode = (): string => INVITATION_CODE.prefix + randomDigits(INVITATION_CODE.length);
 
-/** A single-use invitation to the organization with these roles, in these queues (null for every one). Only its hash is kept. */
-export async function invite(db: D1Database, write: Write, organization: string, roles: readonly Role[], queues: readonly string[] | null, expiresAt: number, change: Change): Promise<ReplyOf<"invite_member">> {
+/** A single-use invitation to the organization on these terms. Only its hash is kept. */
+export async function invite(db: D1Database, write: Write, organization: string, terms: Terms, expiresAt: number, change: Change): Promise<ReplyOf<"invite_member">> {
   const code = newCode();
   const { by, now } = change;
   const id = newId("invitation", now);
-  const made = { id, code, roles: splitRoles(joinRoles(roles)), queues: splitQueues(joinQueues(queues)), expires_at: iso(expiresAt) };
+  const kept = fromTerms(terms);
+  const made = { id, code, ...toTerms(kept), expires_at: iso(expiresAt) };
   const insert = db
-    .prepare("INSERT INTO invitations (id, code_hash, organization, roles, queues, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, await sha256Hex(code), organization, joinRoles(roles), joinQueues(queues), by, now, expiresAt);
+    .prepare("INSERT INTO invitations (id, code_hash, organization, roles, queues, capabilities, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, await sha256Hex(code), organization, kept.roles, kept.queues, kept.capabilities, by, now, expiresAt);
   const { code: _secret, id: _subject, ...given } = made;
   await write([insert, recorded(db, change, organization, "invitation.made", id, given)], made);
   return made;
@@ -154,7 +170,7 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
   const { now } = change;
   const hash = await sha256Hex(code);
   const offered = await db
-    .prepare(`SELECT o.id, o.name, i.roles, i.queues, o.created_at, i.id AS invitation FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND ${IS_OPEN}`)
+    .prepare(`SELECT o.id, o.name, i.roles, i.queues, i.capabilities, o.created_at, i.id AS invitation FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND ${IS_OPEN}`)
     .bind(hash, now)
     .first<OrgRow & { invitation: string }>();
   if (offered === null) throw unknown();
@@ -166,9 +182,9 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
     db.prepare(`UPDATE invitations AS i SET accepted_by = ?, accepted_at = ? WHERE i.code_hash = ? AND ${IS_OPEN}`).bind(who.id, now, hash, now),
     // Used once: a member only if the statement before this one marked the code used.
     db
-      .prepare("INSERT INTO memberships (organization, principal, roles, queues, display_name, kind, joined_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0")
-      .bind(offered.id, who.id, offered.roles, offered.queues, who.displayName, who.kind, now),
-    recorded(db, change, offered.id, "member.joined", who.id, { invitation: offered.invitation, roles: joined.roles, queues: joined.queues }),
+      .prepare("INSERT INTO memberships (organization, principal, roles, queues, capabilities, display_name, kind, joined_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0")
+      .bind(offered.id, who.id, offered.roles, offered.queues, offered.capabilities, who.displayName, who.kind, now),
+    recorded(db, change, offered.id, "member.joined", who.id, { invitation: offered.invitation, roles: joined.roles, queues: joined.queues, capabilities: joined.capabilities }),
   ];
   if (!(await write(statements, joined))) throw unknown();
   return joined;
@@ -177,10 +193,10 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
 /** Invitations not yet accepted that still work, oldest first. */
 export async function openInvitations(db: D1Database, organization: string, now: number): Promise<ReplyOf<"list_invitations">["invitations"]> {
   const { results } = await db
-    .prepare(`SELECT i.id, i.roles, i.queues, i.created_by, i.created_at, i.expires_at FROM invitations i WHERE i.organization = ? AND ${IS_OPEN} ORDER BY i.created_at, i.id`)
+    .prepare(`SELECT i.id, i.roles, i.queues, i.capabilities, i.created_by, i.created_at, i.expires_at FROM invitations i WHERE i.organization = ? AND ${IS_OPEN} ORDER BY i.created_at, i.id`)
     .bind(organization, now)
-    .all<{ id: string; roles: string; queues: string | null; created_by: string; created_at: number; expires_at: number }>();
-  return results.map((r) => ({ id: r.id, roles: splitRoles(r.roles), queues: splitQueues(r.queues), created_by: r.created_by, created_at: iso(r.created_at), expires_at: iso(r.expires_at) }));
+    .all<TermsRow & { id: string; created_by: string; created_at: number; expires_at: number }>();
+  return results.map((r) => ({ id: r.id, ...toTerms(r), created_by: r.created_by, created_at: iso(r.created_at), expires_at: iso(r.expires_at) }));
 }
 
 /** Revoke an invitation not yet accepted: it expires now. */
@@ -194,9 +210,9 @@ export async function revokeInvitation(db: D1Database, write: Write, organizatio
   return revoked;
 }
 
-type MemberRow = { principal: string; display_name: string; kind: string; roles: string; queues: string | null; joined_at: number };
-const MEMBER_COLUMNS = "principal, display_name, kind, roles, queues, joined_at";
-const toMember = (m: MemberRow): Member => ({ principal: m.principal, display_name: m.display_name, kind: kindOf(m.kind), roles: splitRoles(m.roles), queues: splitQueues(m.queues), joined_at: iso(m.joined_at) });
+type MemberRow = TermsRow & { principal: string; display_name: string; kind: string; joined_at: number };
+const MEMBER_COLUMNS = "principal, display_name, kind, roles, queues, capabilities, joined_at";
+const toMember = (m: MemberRow): Member => ({ principal: m.principal, display_name: m.display_name, kind: kindOf(m.kind), ...toTerms(m), joined_at: iso(m.joined_at) });
 
 /** An organization's members, by when they joined. */
 export async function members(db: D1Database, organization: string): Promise<Member[]> {
@@ -238,6 +254,15 @@ export async function setQueues(db: D1Database, write: Write, organization: stri
   const member: Member = { ...(await requireMemberRow(db, organization, principal)), queues: splitQueues(joinQueues(queues)) };
   const update = db.prepare("UPDATE memberships SET queues = ? WHERE organization = ? AND principal = ?").bind(joinQueues(queues), organization, principal);
   if (!(await write([update, recorded(db, change, organization, "member.queues_set", principal, { queues: member.queues })], member))) throw noSuchMember(organization, principal);
+  return member;
+}
+
+/** Limit a member to offering these capabilities (null: any). */
+export async function setCapabilities(db: D1Database, write: Write, organization: string, principal: string, capabilities: readonly string[] | null, change: Change): Promise<Member> {
+  const kept = joinCapabilities(capabilities);
+  const member: Member = { ...(await requireMemberRow(db, organization, principal)), capabilities: splitCapabilities(kept) };
+  const update = db.prepare("UPDATE memberships SET capabilities = ? WHERE organization = ? AND principal = ?").bind(kept, organization, principal);
+  if (!(await write([update, recorded(db, change, organization, "member.capabilities_set", principal, { capabilities: member.capabilities })], member))) throw noSuchMember(organization, principal);
   return member;
 }
 

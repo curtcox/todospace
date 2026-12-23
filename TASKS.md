@@ -413,8 +413,11 @@ From a ninth review on 2026-12-22, after ^ui-settings:
 - [x] Keep what each worker says when it asks, and its record by capability ^workers who:claude needs:ts after:ask done:2026-12-22
   PLAN §5.5. Split from ^capabilities: an ask's load and note were accepted and dropped.
   Done: the new operation list_workers shows managers everyone who has asked for work: what they said when they last asked (kept when it changes, and once a minute otherwise), how many tasks they hold, and how their attempts ended, in all and by the capabilities the tasks needed (worker/src/org/workers.ts). The counts are kept as attempts end, so no history is read to show them; a migration counts those there were. Tested in worker/test/org/workers.test.ts. Not yet: a page for it on the website, and its use in choosing work (^assignment).
-- [ ] Capabilities an owner grants a member, and a vocabulary with aliases and implications ^capabilities who:claude needs:ts after:workers
+- [x] Capabilities an owner grants a member ^capabilities who:claude needs:ts after:workers done:2026-12-23
   PLAN §5.5. A grant limits what asks may offer, as set_member_queues limits queues. What is declared and demonstrated is in list_workers (^workers).
+  Done: set_member_capabilities, and capabilities on an invitation (worker/src/analysis/capabilities.ts, worker/migrations/0010_member_capabilities.sql). An ask that offers more is refused, naming what; a narrower grant ends asks that are waiting and opens again the tasks held that need more; and the first part of a split task is not kept by someone who may not do it. On the website, for owners on the members page and for the member where they ask. Tested in worker/test/directory.test.ts and e2e/tests/sign-in.spec.ts. Not yet: limits in a DBA grant's resources (cap:gpu).
+- [ ] A vocabulary of capabilities, with aliases and implications ^capability-names who:claude needs:ts,tests after:capabilities
+  PLAN §5.5: ts for typescript, and ts implies js. Split from ^capabilities.
 - [ ] Rules for system-created tasks: decompose, review, investigate, root cause, repeat ^rules who:claude needs:ts,tests after:report,q-system-tasks
   PLAN §5.8. With runaway guards and dry-run reports.
 - [ ] Detectors and alerts with dedup, ack and auto-resolve ^detectors who:claude needs:ts,tests after:scoring

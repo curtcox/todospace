@@ -2,6 +2,7 @@
 // every operation whose input names an organization has a handler here, or this does not compile.
 import type { ErrorCode, InputOf, OrgOperationName, ReplyOf } from "@todospace/spec";
 import { SYSTEM_ACTOR } from "@todospace/spec";
+import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { ApiError } from "../errors.ts";
 import type { KeyedRequest } from "../replay.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -80,7 +81,7 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
 /** What the object's alarm does: expire leases past their time, as the system. */
 export function onAlarm(db: OrgDb, now: number): void {
   const org = db.one<{ id: string }>("SELECT id FROM organization")?.id ?? "";
-  expireLeases(db, { org, actor: SYSTEM_ACTOR, credential: null, queues: null, now });
+  expireLeases(db, { org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now });
 }
 
 /**

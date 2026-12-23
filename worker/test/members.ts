@@ -14,7 +14,7 @@ export async function withMembers(org: string, names: readonly string[], roles: 
   const change = { by: "local:owner", credential: "localdev", now };
   await createOrganization(db, write, { id: "local:owner", kind: "human", displayName: "owner" }, org, change, org);
   for (const name of names) {
-    const { code } = await invite(db, write, org, roles, null, now + 1000, change);
+    const { code } = await invite(db, write, org, { roles: [...roles], queues: null, capabilities: null }, now + 1000, change);
     await accept(db, write, code, { id: `local:${name}`, kind: "agent", displayName: name }, { ...change, by: `local:${name}` });
   }
 }

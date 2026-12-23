@@ -2,10 +2,11 @@
 // every call on a lease checks its fence; heartbeats extend it; expired ones return their task to
 // open after a backoff. Each lease is an attempt, kept after the lease ends. The rules themselves
 // are worker/src/analysis/leases.ts.
-import type { AttemptOutcome, LeaseGrant, LeaseRefusal } from "@todospace/spec";
+import { capabilitiesOf, type AttemptOutcome, type LeaseGrant, type LeaseRefusal } from "@todospace/spec";
 import { expired, leaseTerms, refuseLease, retryDelay_s, type LeaseTerms } from "../analysis/leases.ts";
 import { ApiError } from "../errors.ts";
 import { queueRefused, type OrgCall, type OrgDb } from "./db.ts";
+import { allowsTask, type WorkLimits } from "../analysis/capabilities.ts";
 import { allowsQueue } from "../analysis/queues.ts";
 import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
@@ -13,11 +14,12 @@ import { leasePolicy } from "./policies.ts";
 import { indexNotes } from "./texts.ts";
 import { countAttempt } from "./workers.ts";
 
-/** A row of leases, with its task's queue. A type, not an interface, so OrgDb reads it as a row. */
+/** A row of leases, with its task's queue and needs. A type, not an interface, so OrgDb reads it as a row. */
 export type Lease = {
   id: string;
   task_id: string;
   queue: string;
+  needs: string;
   worker: string;
   fence: number;
   issued_at: number;
@@ -26,7 +28,7 @@ export type Lease = {
 };
 
 const LEASE_COLUMNS = "id, task_id, worker, fence, issued_at, heartbeat_at, expires_at";
-const SELECT_LEASES = `SELECT ${LEASE_COLUMNS}, (SELECT queue FROM tasks WHERE tasks.id = leases.task_id) AS queue FROM leases`;
+const SELECT_LEASES = `SELECT ${LEASE_COLUMNS}, (SELECT queue FROM tasks WHERE tasks.id = leases.task_id) AS queue, (SELECT needs FROM tasks WHERE tasks.id = leases.task_id) AS needs FROM leases`;
 const MESSAGES: Record<LeaseRefusal, string> = {
   no_lease: "this lease has ended",
   stale_fence: "a newer lease on this task exists",
@@ -178,10 +180,10 @@ export function takeBack(db: OrgDb, call: OrgCall, lease: Lease): void {
 /** The live lease on a task. */
 export const leaseOn = (db: OrgDb, taskId: string): Lease | null => db.one<Lease>(`${SELECT_LEASES} WHERE task_id = ?`, taskId) ?? null;
 
-/** Take back the leases workers hold outside the queues they may still work in: their tasks are open again at once. */
-export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: readonly string[]): void {
+/** Take back the leases workers hold on what they may no longer work on: their tasks are open again at once. */
+export function revokeLeases(db: OrgDb, call: OrgCall, whose: Workers, allowed: WorkLimits): void {
   for (const lease of heldAmong(db, whose, call.now)) {
-    if (allowed.includes(lease.queue)) continue;
+    if (allowsTask(allowed, lease.queue, capabilitiesOf(lease.needs))) continue;
     takeBack(db, call, lease);
     reopen(db, call, lease.task_id, { backoff: false });
   }

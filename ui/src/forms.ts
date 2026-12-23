@@ -34,6 +34,11 @@ export const EVERY_QUEUE = "every queue";
 /** The queues someone is limited to, for a person; null is no limit. */
 export const queuesText = (queues: readonly string[] | null): string => queues?.join(", ") ?? EVERY_QUEUE;
 
+/** How a page says there is no limit on what may be offered. */
+export const ANY_CAPABILITY = "anything";
+/** The capabilities someone is limited to, for a person; null is no limit. */
+export const capabilitiesText = (names: readonly string[] | null): string => (names === null ? ANY_CAPABILITY : names.join(", ") || "nothing");
+
 /** What went wrong, in a sentence a person can act on, with the server's code if it refused. */
 export const errorText = (e: unknown): string => (e instanceof TodospaceError ? `${explain(e)} [${e.code}]` : explain(e));
 

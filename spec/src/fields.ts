@@ -15,6 +15,9 @@ export const memberQueues = (description: string): Schema<string[]> => s.arr(que
 /** A capability's name: no comma, which separates names in a signature and in lists typed as text, and no space around it. */
 export const CAPABILITY_NAME = s.str({ maxLength: 64, pattern: "^[^\\s,]([^,]*[^\\s,])?$", description: "A capability" });
 
+/** The capabilities a member may offer: what an owner says they can do. */
+export const memberCapabilities = (description: string): Schema<string[]> => s.arr(CAPABILITY_NAME, { maxItems: 100, description });
+
 /** What a worker says of itself when it asks for work. */
 export const ASK_STATUS = s.obj({
   "capabilities?": s.arr(CAPABILITY_NAME, { maxItems: 100, description: "What you can do now; a task is yours only if you offer everything it needs" }),

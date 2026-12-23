@@ -178,7 +178,7 @@ describe("revoking a credential", () => {
     expect((await inBrowser("POST", `/v1/organizations/${org}/work/ask`, {})).body.outcome).toBe("task");
     // Asked of the organization's object, since Ana may have no way left to ask.
     const held = async () => {
-      const reply = await testEnv.ORG.get(testEnv.ORG.idFromName(org)).run("get_outstanding", { org, actor: "dba:acct_ana", credential: null, queues: null, now: Date.now() }, { organization: org }, false);
+      const reply = await testEnv.ORG.get(testEnv.ORG.idFromName(org)).run("get_outstanding", { org, actor: "dba:acct_ana", credential: null, queues: null, capabilities: null, now: Date.now() }, { organization: org }, false);
       return reply.ok ? (JSON.parse(reply.json) as { leases: unknown[] }).leases.length : null;
     };
     expect(await held()).toBe(1);

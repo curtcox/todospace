@@ -2,6 +2,7 @@
 // Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
 // check of its reply.
 import { LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, problemsText, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
+import { NO_LIMITS } from "./analysis/capabilities.ts";
 import { withoutSecrets } from "./analysis/secrets.ts";
 import { holds, type Principal } from "./auth/principal.ts";
 import { requireMember } from "./directory.ts";
@@ -82,14 +83,14 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   // An operation naming an organization is open only to its members (PLAN §1, rule 4).
   const organization = organizationOf(op, value);
-  const { queues, others } = organization !== null && principal ? await requireMember(o.env.DB, organization, principal, op.scope, op.forOthers) : { queues: null, others: false };
+  const { queues, capabilities, others } = organization !== null && principal ? await requireMember(o.env.DB, organization, principal, op.scope, op.forOthers) : { ...NO_LIMITS, others: false };
   if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization);
 
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.
   if (key !== null && acceptsIdempotencyKey(op)) checkKey(key);
   const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun ? { key, hash: await requestHash(op.name, value) } : null;
-  const ctx = { env: o.env, principal, queues, others, now, dryRun, via: o.via, req: o.req };
+  const ctx = { env: o.env, principal, queues, capabilities, others, now, dryRun, via: o.via, req: o.req };
   // The reply to a keyed write is kept by whoever makes the write, in its transaction: an
   // organization's object, or ctx.write for the Worker's own operations.
   const result =
