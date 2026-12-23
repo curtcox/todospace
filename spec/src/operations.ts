@@ -42,6 +42,9 @@ export const POLICY_SETTINGS = {
     "aging_days?": s.num({ minimum: 1, maximum: 3650, description: "scoring: a score doubles each time a task has waited this many days more" }),
     "per_waiting?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for each task waiting for it" }),
     "default_p50_h?": s.num({ minimum: 0.25, maximum: 1000, description: "scoring: the hours assumed of a task with no estimate" }),
+    "affinity?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for a worker who did another part of the same task" }),
+    "rare?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for a worker when nobody else who asked in the last hour offers what the task needs" }),
+    "avoid_failed_h?": s.num({ minimum: 0, maximum: 8760, description: "scoring: for this many hours a task goes to another worker who could take it, not back to one who failed it or let it expire; alone, they may try again at once" }),
   },
   wip: {
     "per_worker?": s.int({ minimum: 1, maximum: 100, description: "wip: how many tasks a worker holds at once, unless its ask says max_tasks; at most per_worker_max" }),

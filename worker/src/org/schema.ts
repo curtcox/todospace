@@ -230,6 +230,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- The capabilities declared, if any (worker/src/org/vocabulary.ts): their other names, and what they imply, as signatures.
   CREATE TABLE capabilities (name TEXT PRIMARY KEY, also_called TEXT NOT NULL, implies TEXT NOT NULL, declared_by TEXT NOT NULL, declared_at INTEGER NOT NULL) WITHOUT ROWID;
   `,
+  `
+  -- Who asked for work lately, and so could take a task (worker/src/org/fit.ts).
+  CREATE INDEX workers_asked ON workers (asked_at);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

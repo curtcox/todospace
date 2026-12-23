@@ -396,13 +396,15 @@ score = cost_of_delay(now) × (1 + per_waiting · waiting) / expected_duration �
   tasks: the logarithm of the score, less the creation time, is a key that is stored, indexed, and
   worked out again only at those times or when more work comes to wait. The rules are
   `worker/src/analysis/score.ts`, checked against `spec/vectors/score.json`.
-- Later: an adjustment that gives a worker with rare capabilities the tasks only they can do
-  before common ones, and the effort that waits instead of the count.
+- Later: the effort that waits instead of the count.
 - The weights are an organization **scoring policy** (data, versioned, with dry-run: "what would the
   top 20 be under this policy?").
-- Assignment picks, among tasks the worker can do, the best score, subject to WIP (§5.7),
-  affinity (a worker who did the parent or a sibling gets a small bonus) and exclusions (a
-  worker who failed this task is avoided for the next attempt).
+- Assignment picks, among tasks the worker can do, the best score, subject to WIP (§5.7). For that
+  worker a score grows by `affinity` if they split the whole it is a part of or did another part, and
+  by `rare` if nobody else who asked in the last hour offers what it needs.
+- **Retries** (owner decision 2026-12-23): whoever failed a task may try it again. For
+  `avoid_failed_h` it goes first to someone else who could take it, if anyone is about who has not
+  lately failed it too.
 
 ### 5.4 Tracking
 

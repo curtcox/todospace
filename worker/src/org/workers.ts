@@ -5,6 +5,7 @@ import { ApiError } from "../errors.ts";
 import { pageOf } from "../page.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
+import { implications } from "./vocabulary.ts";
 
 /** Keep what an ask says. A write is billed, so one that says nothing new is kept once a minute at most. */
 export function noteAsk(db: OrgDb, call: OrgCall, status: InputOf<"ask_for_work">["status"] = {}): void {
@@ -43,13 +44,28 @@ function historyOf(db: OrgDb, worker: string): Pick<WorkerView, "attempts" | "de
   return { attempts, demonstrated: [...skills].sort(([a], [b]) => (a < b ? -1 : 1)).map(([capability, counts]) => ({ capability, ...counts })) };
 }
 
+/** How many workers are looked at to say who else could take a task: past this there are enough. */
+const ABOUT = 200;
+
+/** The workers who asked for work since then, the latest first, with all that what they offered implies. */
+export function askedSince(db: OrgDb, since: number): { worker: string; offers: string[] }[] {
+  const all = implications(db);
+  return db
+    .all<{ worker: string; status_json: string }>("SELECT worker, status_json FROM workers WHERE asked_at > ? ORDER BY asked_at DESC LIMIT ?", since, ABOUT)
+    .map((r) => ({ worker: r.worker, offers: all(saidIn(r.status_json).capabilities ?? []) }));
+}
+
 type WorkerRow = { worker: string; asked_at: number; status_json: string };
 
+/** What a worker said when it asked. From before the fields of an ask changed it may no longer be such: the next ask replaces it. */
+function saidIn(status_json: string): WorkerView["said"] {
+  const { value, problems } = validate(ASK_STATUS, parseJson(status_json));
+  return problems.length ? {} : value;
+}
+
 function toWorker(db: OrgDb, call: OrgCall, r: WorkerRow): WorkerView {
-  // What it said before the fields of an ask changed may no longer be such: the next ask replaces it.
-  const { value: said, problems } = validate(ASK_STATUS, parseJson(r.status_json));
   const holding = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM leases WHERE worker = ? AND expires_at > ?", r.worker, call.now)?.n ?? 0;
-  return { worker: r.worker, asked_at: iso(r.asked_at), said: problems.length ? {} : said, holding, ...historyOf(db, r.worker) };
+  return { worker: r.worker, asked_at: iso(r.asked_at), said: saidIn(r.status_json), holding, ...historyOf(db, r.worker) };
 }
 
 /** One worker, if it has ever asked for work. */

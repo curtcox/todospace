@@ -12,8 +12,14 @@ const toView = (r: Row): CapabilityView => ({ capability: r.name, also_called: c
 
 const declared = (db: OrgDb): CapabilityView[] => db.all<Row>(`SELECT ${COLUMNS} FROM capabilities ORDER BY name`).map(toView);
 
+/** What works out everything someone who can do some things can do, for many of them. */
+export function implications(db: OrgDb): (names: readonly string[]) => string[] {
+  const known = declared(db);
+  return (names) => withImplied(known, names);
+}
+
 /** Everything someone who can do these can do. */
-export const allOf = (db: OrgDb, names: readonly string[]): string[] => withImplied(declared(db), names);
+export const allOf = (db: OrgDb, names: readonly string[]): string[] => implications(db)(names);
 
 /** The limits with all that what they grant implies. */
 export const allGranted = (db: OrgDb, { queues, capabilities }: WorkLimits): WorkLimits => ({ queues, capabilities: capabilities && allOf(db, capabilities) });

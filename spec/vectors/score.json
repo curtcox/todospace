@@ -1,6 +1,6 @@
 {
   "about": "How ready tasks are ordered (PLAN §5.3). A task costs 2^(importance-1) x its urgency x (1 + per_waiting x the open tasks waiting for it), over the hours it takes (est_p50_h, or default_p50_h; at least 0.25), and that doubles for every aging_days waited. Urgency is 1, but: expedite 16; decay 4 from start_by (or creation); deadline 2, 4 and 8 from 7, 3 and 1 days before the last moment to start (due less the hours it takes) until due; window 1/16 before from and after until, and like a deadline between them. order is the ids, first to last; until is when a task's place must be worked out again, or null for never. Times are ms.",
-  "defaults": { "aging_days": 14, "per_waiting": 0.25, "default_p50_h": 2 },
+  "defaults": { "aging_days": 14, "per_waiting": 0.25, "default_p50_h": 2, "affinity": 0.25, "rare": 0.5, "avoid_failed_h": 1 },
   "now": 8640000000,
   "cases": [
     {

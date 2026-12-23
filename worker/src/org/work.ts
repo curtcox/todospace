@@ -6,6 +6,7 @@ import { notGranted } from "../analysis/capabilities.ts";
 import { allowsQueue } from "../analysis/queues.ts";
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
+import { fitFor } from "./fit.ts";
 import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { readyTasks, scoreNow } from "./order.ts";
 import { pausedNow } from "./pause.ts";
@@ -30,6 +31,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
   noteAsk(db, call, input.status);
   const policy = wipPolicy(db);
   const held = heldBy(db, call.actor, call.now);
+  const { fit, why: suits } = fitFor(db, call);
   const choice = chooseWork(
     {
       now: call.now,
@@ -42,6 +44,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
     },
     held.map((l) => ({ lease: l.id, issued_at: l.issued_at, reachable: allowsQueue(call.queues, l.queue) })),
     readyTasks(db, call.now),
+    fit,
   );
   switch (choice.kind) {
     case "wait":
@@ -52,7 +55,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
       return { outcome: "task", lease: grantFor(db, lease), task: { ...taskView(db, lease.task_id, call.now), why: "you already hold this task, and are at your WIP limit" }, resumed: true };
     }
     case "lease": {
-      const why = `first of the ready tasks you can do: ${scoreNow(db, choice.task, call.now).why}`;
+      const why = `first of the ready tasks you can do: ${scoreNow(db, choice.task, call.now).why}${suits(choice.task)}`;
       return { outcome: "task", lease: issueLease(db, call, choice.task), task: { ...taskView(db, choice.task, call.now), why }, resumed: false };
     }
   }

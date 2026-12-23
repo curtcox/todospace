@@ -29,6 +29,21 @@ export interface ReadyTasks {
   bestFirst: (group: Group) => Iterable<Candidate>;
 }
 
+/** How a task suits the worker asking, beside its score (PLAN §5.3). */
+interface Suits {
+  /** Added to its score_key. */
+  bonus: number;
+  /** Not to be given to them. */
+  avoid: boolean;
+}
+
+/** How the tasks of a group suit them: each one, and the most any could gain. */
+export type Fit = (group: Group) => { most: number; of: (task: string) => Suits };
+const NO_FIT: Fit = () => ({ most: 0, of: () => ({ bonus: 0, avoid: false }) });
+
+/** Once there is a task to give, how many in its group are looked at for one that suits the worker better. */
+const LOOK_AHEAD = 50;
+
 /** A lease the worker already holds. */
 export interface Held {
   lease: string;
@@ -58,7 +73,7 @@ export type Choice =
 
 export const byBest = (a: Candidate, b: Candidate) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1);
 
-export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks): Choice {
+export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks, fit: Fit = NO_FIT): Choice {
   if (ask.available_until !== undefined && ask.available_until <= ask.now) return { kind: "wait", reason: "outside_availability", retry_after_s: ASK_LIMITS.retry_after_s };
   // At the limit, the worker gets back what it holds, longest held first, instead of anything new.
   if (held.length > 0 && held.length >= ask.limit) {
@@ -70,15 +85,25 @@ export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks): 
   const offered = new Set(ask.offered.map((n) => n.trim().toLowerCase()));
   const able = ({ needs }: Group) => capabilitiesOf(needs).every((n) => offered.has(n));
   const fits = (c: Candidate) => ask.max_effort_h === undefined || c.est_p50_h === null || c.est_p50_h <= ask.max_effort_h;
-  /** The best in a group that is ready, and when the first of the others read on the way will be. */
+  /** The best for the worker in a group that is ready, and when the first of the others read on the way will be. */
   const look = (group: Group) => {
+    const { most, of } = fit(group);
     let soonest = Infinity;
+    let best: Candidate | undefined;
+    let seen = 0;
     for (const c of tasks.bestFirst(group)) {
+      // None after this can gain enough to go before it.
+      if (best !== undefined && (c.score_key + most <= best.score_key || ++seen > LOOK_AHEAD)) break;
       if (!fits(c)) continue;
-      if (c.not_before === null || c.not_before <= ask.now) return { ready: [c], soonest };
-      soonest = Math.min(soonest, c.not_before);
+      if (c.not_before !== null && c.not_before > ask.now) {
+        soonest = Math.min(soonest, c.not_before);
+        continue;
+      }
+      const { bonus, avoid } = of(c.id);
+      const theirs = { ...c, score_key: c.score_key + bonus };
+      if (!avoid && (best === undefined || byBest(theirs, best) < 0)) best = theirs;
     }
-    return { ready: [], soonest };
+    return { ready: best === undefined ? [] : [best], soonest };
   };
 
   // A group in another queue is passed over whole, however many tasks it has.

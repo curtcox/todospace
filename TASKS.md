@@ -432,8 +432,10 @@ From a ninth review on 2026-12-22, after ^ui-settings:
   PLAN §4.2.
 - [ ] SubEtha alert topics with escalation and two-way acks ^alerts-subetha who:claude needs:ts after:detectors,provider-registry
 - [ ] cronly jobs for system runs and the daily digest ^cronly who:claude needs:ts after:dba,provider-registry
-- [ ] Assignment quality from history: affinity and exclusion rules ^assignment who:claude needs:ts after:capabilities
+- [x] Assignment quality from history: affinity and exclusion rules ^assignment who:claude needs:ts after:capabilities done:2026-12-23
   PLAN §5.3 and §5.4. Also give a worker with rare capabilities the tasks only they can do first.
+  Owner's decision: a worker who failed a task may try it again.
+  Done: worker/src/org/fit.ts says how a task suits the worker asking, and chooseWork (worker/src/analysis/assign.ts, with vectors) takes it into account. Three more settings of the scoring policy: affinity, rare and avoid_failed_h. A failed or expired task goes for an hour to someone else who asked lately, offers what it needs and has not failed it too; with no such worker, back to whoever failed it. The answer's why says when a task suited them. Tested in worker/test/org/fit.test.ts. Not yet: who else is about is judged by what they offered, not by the queues they may work in, so a task may wait up to the hour for someone who may not have it.
 
 - [x] Whoever reported a task, and owners, may cancel or reopen it ^q-cancel who:curt needs:decide done:2026-12-22
   Asked while working ^cancel-task. Managers still only read.

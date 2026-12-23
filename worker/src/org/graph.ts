@@ -115,12 +115,15 @@ export function addEdge(db: OrgDb, call: OrgCall, id: string, after: string): vo
   markPrerequisites(db, [after]);
 }
 
+/** The task it is a part of. */
+export const parentOf = (db: OrgDb, id: string): string | null => db.one<{ parent: string | null }>("SELECT parent FROM tasks WHERE id = ?", id)?.parent ?? null;
+
 /** A task no longer waits for another, unless a task it is a part of does. */
 export function removeEdge(db: OrgDb, call: OrgCall, id: string, after: string): void {
   const edge = edgeOf(db, id, after);
   if (edge === undefined) throw new ApiError("not_found", `${id} does not wait for ${after}`, { reason: "no_edge" });
   if (edge.via !== null) throw new ApiError("conflict", `${id} waits for ${after} as a part of ${edge.via}: remove it there`, { reason: "inherited", via: edge.via });
-  const parent = db.one<{ parent: string | null }>("SELECT parent FROM tasks WHERE id = ?", id)?.parent ?? null;
+  const parent = parentOf(db, id);
   setEdge(db, call, id, after, parent === null ? undefined : inherited(parent, edgeOf(db, parent, after)));
   db.event(call, "edge.removed", id, { after });
   markPrerequisites(db, [after]);

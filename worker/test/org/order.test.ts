@@ -54,7 +54,7 @@ describe("the stored order", () => {
     await report(org, [{ key: "b", title: "B", after: [whole] }, { title: "C", after: ["b"] }]);
     await reply(org, "bot", "report_done", { lease: asked.lease.id, fence: asked.lease.fence, outcome: "decomposed", parts: [{ title: "First" }, { title: "Second" }] });
     const next = await reply(org, "bot", "ask_for_work", {});
-    expect(next).toMatchObject({ task: { title: "First", why: "first of the ready tasks you can do: importance 3, 2 waiting for it, no estimate" } });
+    expect(next).toMatchObject({ task: { title: "First", why: "first of the ready tasks you can do: importance 3, 2 waiting for it, no estimate, and you worked on the task it is a part of" } });
   });
 
   /** An ask's answer, and the rows it read, with that many tasks ready and all of them scored. */

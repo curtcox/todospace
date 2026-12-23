@@ -75,9 +75,11 @@ export type WipPolicy = { -readonly [K in keyof typeof WIP_POLICY_DEFAULTS]: num
 /**
  * How an organization's scoring policy orders ready tasks (PLAN §5.3): a score doubles for every
  * aging_days waited, grows by per_waiting for each task waiting for it, and is over the estimate,
- * or default_p50_h without one.
+ * or default_p50_h without one. For the worker asking, it grows by affinity if they worked on another
+ * part of the same whole and by rare if nobody else about offers what it needs; and for avoid_failed_h
+ * a task goes to someone else who could take it rather than back to who failed it (PLAN §5.3).
  */
-export const SCORING_POLICY_DEFAULTS = { aging_days: 14, per_waiting: 0.25, default_p50_h: 2 } as const;
+export const SCORING_POLICY_DEFAULTS = { aging_days: 14, per_waiting: 0.25, default_p50_h: 2, affinity: 0.25, rare: 0.5, avoid_failed_h: 1 } as const;
 export type ScoringPolicy = { -readonly [K in keyof typeof SCORING_POLICY_DEFAULTS]: number };
 
 /** What ask_for_work answers (PLAN §3.1): a closed set, so "nothing to do" is an answer, not an error. */
