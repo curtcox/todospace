@@ -21,6 +21,9 @@ describe("workOutNeeds", () => {
     const results = tasks.map((t) => ({ key: t.key, ...workOutNeeds(t, people, tasks.filter((o) => o !== t)) }));
     const unsure = results.filter((r) => !r.sure);
     expect(unsure.length).toBeLessThan(tasks.length / 10);
-    expect(unsure.find((r) => r.key === "sdk-py")).toMatchObject({ doubt: "no_needs", needs: [], candidates: [{ name: "ts" }, { name: "tests" }, { name: "docs" }, { name: "ci" }] });
+    const asked = unsure.find((r) => r.key === "sdk-py");
+    expect(asked).toMatchObject({ doubt: "no_needs", needs: [] });
+    // Likeliest first, which changes with the tasks in the file: the vectors check the order.
+    expect(asked?.candidates.map((c) => c.name).sort()).toEqual(["ci", "docs", "tests", "ts"]);
   });
 });

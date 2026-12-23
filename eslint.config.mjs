@@ -1,13 +1,19 @@
 // AGENTS.md conventions that a linter can check. Runs on workspace TypeScript sources through
 // typescript-eslint's projectService (no build step).
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import tseslint from "typescript-eslint";
 import todospace from "./scripts/eslint/rules.mjs";
+import { tableOwners } from "./scripts/eslint/tables.mjs";
+
+/** @param {string} path */
+const read = (path) => readFileSync(join(import.meta.dirname, path), "utf8");
 
 /** The organization's own tables (worker/src/org/schema.ts): only the code its Durable Object runs, and the schema's test. */
 const ORG_TABLE_OWNERS = ["worker/src/org/", "worker/test/org/"];
 
-/** Each table and the module (or folder) whose SQL may name it (docs/checks.md: ownership). */
+/** Each table in D1 and the module whose SQL may name it. One that worker/migrations makes and is not here stops the lint. */
 const TABLE_OWNERS = {
   idempotency: "worker/src/idempotency.ts",
   organizations: "worker/src/directory.ts",
@@ -22,8 +28,12 @@ const TABLE_OWNERS = {
   dev_recordings: "worker/src/providers/recorder.ts",
   dev_ledger: "worker/src/providers/local.ts",
   dev_reservations: "worker/src/providers/local.ts",
-  ...Object.fromEntries(["organization", "tasks", "edges", "leases", "attempts", "events", "alerts", "policies", "replies", "schema_migrations"].map((t) => [t, ORG_TABLE_OWNERS])),
 };
+const D1_MIGRATIONS = "worker/migrations";
+const OWNERS = tableOwners({
+  group: { sql: read("worker/src/org/schema.ts"), owners: ORG_TABLE_OWNERS },
+  others: { sql: readdirSync(join(import.meta.dirname, D1_MIGRATIONS)).map((f) => read(`${D1_MIGRATIONS}/${f}`)).join("\n"), owners: TABLE_OWNERS },
+});
 /** Where the operation list becomes routes, sign-in's routes, and local mode's dev routes. */
 const ROUTE_FILES = ["worker/src/http.ts", "worker/src/auth/routes.ts", "worker/src/dev.ts"];
 
@@ -72,7 +82,7 @@ export default tseslint.config(
     files: ["worker/src/**/*.ts", "worker/test/**/*.ts"],
     languageOptions: { parser: tseslint.parser },
     plugins: { todospace },
-    rules: { "todospace/table-owner": ["error", TABLE_OWNERS] },
+    rules: { "todospace/table-owner": ["error", OWNERS] },
   },
   {
     files: ["worker/src/**/*.ts"],

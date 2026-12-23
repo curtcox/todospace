@@ -1,8 +1,9 @@
 import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { join } from "node:path";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import todospace from "../eslint/rules.mjs";
+import { tableOwners } from "../eslint/tables.mjs";
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -34,4 +35,15 @@ tester.run("route-owner", todospace.rules["route-owner"], {
     { code: `const r = new Hono();`, filename: at("worker/src/other.ts"), options: [["worker/src/http.ts"]], errors: [{ messageId: "route" }] },
     { code: `app.post("/v1/sneaky", h);`, filename: at("worker/src/other.ts"), options: [["worker/src/http.ts"]], errors: [{ messageId: "route" }] },
   ],
+});
+
+describe("the owners of tables", () => {
+  const group = { sql: "CREATE TABLE tasks (id); CREATE VIRTUAL TABLE found USING fts5(x); CREATE TABLE IF NOT EXISTS versions (n)", owners: ["org/"] };
+  it("are the group's for every table it makes, and as listed for the others", () => {
+    expect(tableOwners({ group, others: { sql: "CREATE TABLE sessions (id)", owners: { sessions: "sessions.ts" } } })).toEqual({ tasks: ["org/"], found: ["org/"], versions: ["org/"], sessions: "sessions.ts" });
+  });
+  it("must be named for each table, and for no other", () => {
+    expect(() => tableOwners({ group, others: { sql: "CREATE TABLE sessions (id)", owners: {} } })).toThrow("owner of sessions");
+    expect(() => tableOwners({ group, others: { sql: "", owners: { sessions: "sessions.ts" } } })).toThrow("makes sessions");
+  });
 });
