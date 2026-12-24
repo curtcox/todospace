@@ -6,11 +6,11 @@ import { requireInOrder } from "../errors.ts";
 import { findings } from "./alerts.ts";
 import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { satisfiedList } from "./graph.ts";
 import { firstReady, markAll, scoreNow } from "./order.ts";
 import { pausedNow } from "./pause.ts";
 import { policyView, scoringPolicy, writePolicy } from "./policies.ts";
 import { wouldAdd } from "./rules.ts";
+import { unsatisfied } from "./sets.ts";
 import { taskView } from "./views.ts";
 
 /** How many tasks each answer names. */
@@ -43,7 +43,7 @@ function because(db: OrgDb, t: TaskView, waiting: { tasks: number; outside: numb
 /** explain_task */
 export function explainTask(db: OrgDb, id: string, now: number): Explanation {
   const t = taskView(db, id, now);
-  const unmet = `FROM edges e JOIN tasks p ON p.id = e.after_id WHERE e.task_id = ? AND p.state NOT IN (${satisfiedList})`;
+  const unmet = `FROM edges e JOIN tasks p ON p.id = e.after_id WHERE e.task_id = ? AND ${unsatisfied("p")}`;
   const outside = "FROM edges e JOIN externals x ON x.id = e.after_id WHERE e.task_id = ? AND x.happened_at IS NULL";
   const count = (from: string) => db.one<{ n: number }>(`SELECT COUNT(*) AS n ${from}`, id)?.n ?? 0;
   const waits_for = db.all<{ id: string; title: string; state: TaskState }>(`SELECT p.id, p.title, p.state ${unmet} ORDER BY e.after_id LIMIT ${String(SHOWN.waits_for)}`, id);

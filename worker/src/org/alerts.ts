@@ -10,6 +10,7 @@ import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { pausedNow } from "./pause.ts";
 import { detectorPolicy } from "./policies.ts";
+import { BAD_ENDS, OUTSTANDING_STATES, READY, WORKABLE_STATES, outcomeIn, startsBy, stateIn } from "./sets.ts";
 import { askedSince } from "./workers.ts";
 
 /** How soon after a change to look, and how often without one, since time passing can be what is wrong. */
@@ -19,7 +20,7 @@ const COUNTS_KEPT = 30 * DAY_MS;
 /** How many failing tasks are alerts of their own, the worst first. */
 const FAILING_SHOWN = 100;
 
-const countOpen = (db: OrgDb): number => db.one<{ n: number }>("SELECT COUNT(*) AS n FROM tasks WHERE state IN ('reported', 'open', 'leased')")?.n ?? 0;
+const countOpen = (db: OrgDb): number => db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE ${stateIn(OUTSTANDING_STATES)}`)?.n ?? 0;
 type Count = { at: number; n: number };
 /** The last count from then or before. */
 const countAt = (db: OrgDb, at: number): Count | undefined => db.one<Count>("SELECT at, n FROM open_counts WHERE at <= ? ORDER BY at DESC LIMIT 1", at);
@@ -27,7 +28,7 @@ const countAt = (db: OrgDb, at: number): Count | undefined => db.one<Count>("SEL
 /** The ready tasks that nothing has happened to since then. */
 const waitingSince = (db: OrgDb, call: OrgCall, since: number): Waiting[] =>
   db.all<Waiting>(
-    "SELECT queue, needs, COUNT(*) AS n FROM tasks WHERE state = 'open' AND unmet = 0 AND updated_at <= ?1 AND (not_before IS NULL OR not_before <= ?1) GROUP BY queue, needs",
+    `SELECT queue, needs, COUNT(*) AS n FROM tasks WHERE ${READY} AND updated_at <= ?1 AND ${startsBy("?1")} GROUP BY queue, needs`,
     Math.min(since, call.now),
   );
 
@@ -36,8 +37,8 @@ export function findings(db: OrgDb, call: OrgCall): Finding[] {
   const policy = detectorPolicy(db);
   const ago = (h: number) => call.now - h * HOUR_MS;
   const failed = policy.failing_after === 0 ? [] : db.all<{ id: string; title: string; n: number }>(
-    `SELECT t.id, t.title, (SELECT COUNT(*) FROM attempts a WHERE a.task_id = t.id AND a.outcome IN ('failed', 'expired')) AS n
-     FROM tasks t WHERE t.state IN ('open', 'leased') AND t.attempts >= ?`,
+    `SELECT t.id, t.title, (SELECT COUNT(*) FROM attempts a WHERE a.task_id = t.id AND ${outcomeIn(BAD_ENDS, "a")}) AS n
+     FROM tasks t WHERE ${stateIn(WORKABLE_STATES, "t")} AND t.attempts >= ?`,
     policy.failing_after,
   );
   return detect(
@@ -56,7 +57,7 @@ type Row = { id: string; detector: Detector; severity: AlertSeverity; subject: s
 const COLUMNS = "id, detector, severity, subject, dedup_key, state, first_seen, last_seen, count, explanation, muted_until";
 const toView = (r: Row): AlertView => ({ id: r.id, detector: r.detector, severity: r.severity, subject: r.subject, explanation: r.explanation, state: r.state, first_seen: iso(r.first_seen), last_seen: iso(r.last_seen), times: r.count, muted_until: isoOrNull(r.muted_until) });
 const RESOLVED = "resolved" satisfies AlertState;
-const LIVE = "state <> 'resolved'";
+const LIVE = `state <> '${RESOLVED}'`;
 
 /** Something found: a new alert, or the one there is, open again if it had resolved or its mute is over. */
 function raise(db: OrgDb, call: OrgCall, f: Finding): string {
@@ -72,7 +73,7 @@ function raise(db: OrgDb, call: OrgCall, f: Finding): string {
   const opens = back || (was.state === "muted" && (was.muted_until ?? 0) <= call.now);
   db.run("UPDATE alerts SET explanation = ?, severity = ?, last_seen = ? WHERE id = ?", f.explanation, f.severity, call.now, was.id);
   if (opens) {
-    db.run("UPDATE alerts SET state = 'open', muted_until = NULL, first_seen = ?, count = ? WHERE id = ?", back ? call.now : was.first_seen, was.count + (back ? 1 : 0), was.id);
+    db.run("UPDATE alerts SET state = ?, muted_until = NULL, first_seen = ?, count = ? WHERE id = ?", "open" satisfies AlertState, back ? call.now : was.first_seen, was.count + (back ? 1 : 0), was.id);
     db.event(call, "alert.opened", was.id, { detector: f.detector, subject: f.subject });
   }
   return was.id;
@@ -96,7 +97,7 @@ function watch(db: OrgDb, call: OrgCall): void {
       live++;
       continue;
     }
-    db.run("UPDATE alerts SET state = 'resolved', muted_until = NULL WHERE id = ?", a.id);
+    db.run("UPDATE alerts SET state = ?, muted_until = NULL WHERE id = ?", RESOLVED, a.id);
     db.event(call, "alert.resolved", a.id, { detector: a.detector, subject: a.subject });
   }
   db.run("UPDATE organization SET watch_at = ?", open + live === 0 ? null : call.now + WATCH.otherwise);

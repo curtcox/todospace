@@ -1,15 +1,15 @@
 // The stored order of ready tasks (PLAN §5.1, §5.3): each one's key from worker/src/analysis/score.ts,
 // and when it must be worked out again (rescore_at: 0 for now, null for never). Whatever changes a
 // key marks its task; an ask first works out those that are marked or due, then reads in order.
-import { DEFAULT_VALUE_CURVE, VALUE_CURVE_KINDS, isRecord, parseJson, type TaskState } from "@todospace/spec";
+import { DEFAULT_VALUE_CURVE, VALUE_CURVE_KINDS, isRecord, parseJson } from "@todospace/spec";
 import { byBest, type Candidate, type Group, type ReadyTasks } from "../analysis/assign.ts";
 import { scoreOf, type Score, type Scored } from "../analysis/score.ts";
 import type { OrgDb } from "./db.ts";
 import { scoringPolicy } from "./policies.ts";
+import { READY, WORKABLE_STATES, stateIn, stateIs } from "./sets.ts";
 
 /** Tasks counted as waiting for one, and tasks marked at once: past this the order is near enough. */
 const REACH = 1000;
-const READY = "state = 'open' AND unmet = 0";
 
 type Row = { id: string; importance: number; value_curve_json: string; est_p50_h: number | null; created_at: number };
 const COLUMNS = "id, importance, value_curve_json, est_p50_h, created_at";
@@ -28,10 +28,9 @@ const waitingFor = (db: OrgDb, id: string): number =>
        UNION SELECT t.parent FROM down CROSS JOIN tasks t ON t.id = down.id WHERE t.parent IS NOT NULL
        LIMIT ${String(REACH)}
      )
-     SELECT COUNT(*) AS n FROM down CROSS JOIN tasks t ON t.id = down.id WHERE t.id <> ? AND t.state = ?`,
+     SELECT COUNT(*) AS n FROM down CROSS JOIN tasks t ON t.id = down.id WHERE t.id <> ? AND ${stateIs("open", "t")}`,
     id,
     id,
-    "open" satisfies TaskState,
   )?.n ?? 0;
 
 const time = (v: unknown): number | undefined => (typeof v === "string" ? Date.parse(v) : undefined);
@@ -70,7 +69,7 @@ export function markPrerequisites(db: OrgDb, changed: readonly string[]): void {
 
 /** Mark every task that may be given out, now or once it is open again: the policy is new. */
 export function markAll(db: OrgDb): void {
-  db.run("UPDATE tasks SET rescore_at = 0 WHERE state IN (?, ?)", "open" satisfies TaskState, "leased" satisfies TaskState);
+  db.run(`UPDATE tasks SET rescore_at = 0 WHERE ${stateIn(WORKABLE_STATES)}`);
 }
 
 /** Work out the keys that are marked or due. */

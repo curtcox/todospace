@@ -10,6 +10,7 @@ import { curveFrom } from "./texts.ts";
 import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
 import { pausedNow } from "./pause.ts";
+import { READY, startsBy, stateIs } from "./sets.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
 export type TaskRow = {
@@ -45,9 +46,9 @@ export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, t
  * states, for filtering and counting in the database. The list tests check the two agree.
  */
 const VIEW_SQL: Record<OpenView, string> = {
-  ready: "state = 'open' AND unmet = 0 AND (not_before IS NULL OR not_before <= :now)",
-  blocked: "state = 'open' AND unmet > 0",
-  later: "state = 'open' AND unmet = 0 AND not_before > :now",
+  ready: `${READY} AND ${startsBy(":now")}`,
+  blocked: `${stateIs("open")} AND unmet > 0`,
+  later: `${READY} AND not_before > :now`,
 };
 /** VIEW_SQL at a time: the time is an integer the code computes, never caller text, so it is written in. */
 const viewSql = (view: OpenView, now: number) => VIEW_SQL[view].replaceAll(":now", String(Math.floor(now)));
@@ -155,9 +156,9 @@ export function leaseViews(db: OrgDb, where = "", ...args: (string | number)[]):
 export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
   const byState = new Map(db.all<{ state: TaskState; n: number }>("SELECT state, COUNT(*) AS n FROM tasks GROUP BY state").map((r) => [r.state, r.n]));
   const counts = OPEN_VIEWS.map((v) => `SUM(CASE WHEN ${viewSql(v, call.now)} THEN 1 ELSE 0 END) AS ${v}`).join(", ");
-  const open = db.one<Record<OpenView, number | null>>(`SELECT ${counts} FROM tasks WHERE state = 'open'`);
+  const open = db.one<Record<OpenView, number | null>>(`SELECT ${counts} FROM tasks WHERE ${stateIs("open")}`);
   const by_queue = db.all<{ queue: string; open: number; ready: number }>(
-    `SELECT queue, COUNT(*) AS open, SUM(CASE WHEN ${viewSql("ready", call.now)} THEN 1 ELSE 0 END) AS ready FROM tasks WHERE state = 'open' GROUP BY queue ORDER BY queue`,
+    `SELECT queue, COUNT(*) AS open, SUM(CASE WHEN ${viewSql("ready", call.now)} THEN 1 ELSE 0 END) AS ready FROM tasks WHERE ${stateIs("open")} GROUP BY queue ORDER BY queue`,
   );
   return {
     by_state: TASK_STATES.map((state) => ({ state, count: byState.get(state) ?? 0 })),

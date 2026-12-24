@@ -10,6 +10,7 @@ import { columnsOf, requireSound, withDefaults } from "./fields.ts";
 import { connect, unknownTask } from "./graph.ts";
 import { requireDeclared } from "./queues.ts";
 import { externalId } from "./outside.ts";
+import { UNFINISHED_STATES, stateIn } from "./sets.ts";
 import { changeState, insertTask } from "./state.ts";
 import { curveFrom, indexTask } from "./texts.ts";
 
@@ -106,7 +107,7 @@ function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
 
 /** An unfinished task from before this one whose title has the same words, if there is one (PLAN §5.9). */
 export const possibleDuplicate = (db: OrgDb, id: string, title: string): string | null =>
-  db.one<{ id: string }>("SELECT id FROM tasks WHERE title_key = ? AND id < ? AND state IN ('reported', 'open', 'leased', 'decomposed') ORDER BY id LIMIT 1", titleKey(title), id)?.id ?? null;
+  db.one<{ id: string }>(`SELECT id FROM tasks WHERE title_key = ? AND id < ? AND ${stateIn(UNFINISHED_STATES)} ORDER BY id LIMIT 1`, titleKey(title), id)?.id ?? null;
 
 /**
  * Insert tasks, all open, in queues the caller may report to, with their edges. One whose external

@@ -5,6 +5,7 @@ import { ApiError } from "../errors.ts";
 import { pageOf } from "../page.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
+import { endedBadly } from "./sets.ts";
 import { implications } from "./vocabulary.ts";
 
 /** Keep what an ask says. A write is billed, so one that says nothing new is kept once a minute at most. */
@@ -26,15 +27,15 @@ export function countAttempt(db: OrgDb, worker: string, task: string, outcome: A
 }
 
 /** Outcomes that count for a capability, and against it. The others say nothing of what a worker can do. */
-const SHOWS: Partial<Record<AttemptOutcome, "done" | "failed">> = { done: "done", failed: "failed", expired: "failed" };
+const shown = (outcome: AttemptOutcome): "done" | "failed" | null => (outcome === "done" ? "done" : endedBadly(outcome) ? "failed" : null);
 
 function historyOf(db: OrgDb, worker: string): Pick<WorkerView, "attempts" | "demonstrated"> {
   const attempts = { done: 0, decomposed: 0, failed: 0, released: 0, expired: 0, revoked: 0 } satisfies Record<AttemptOutcome, number>;
   const skills = new Map<string, { done: number; failed: number }>();
   for (const { needs, outcome, n } of db.all<{ needs: string; outcome: AttemptOutcome; n: number }>("SELECT needs, outcome, n FROM worker_attempts WHERE worker = ?", worker)) {
     attempts[outcome] += n;
-    const shows = SHOWS[outcome];
-    if (shows === undefined) continue;
+    const shows = shown(outcome);
+    if (shows === null) continue;
     for (const name of capabilitiesOf(needs)) {
       const skill = skills.get(name) ?? { done: 0, failed: 0 };
       skill[shows] += n;

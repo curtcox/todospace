@@ -12,6 +12,7 @@ import { addEdge, parentOf } from "./graph.ts";
 import { leaseOn, takeBack, type Lease } from "./leases.ts";
 import { addNote } from "./notes.ts";
 import { rulePolicy } from "./policies.ts";
+import { BAD_ENDS, WORKABLE_STATES, isWorkable, outcomeIn, stateIn, stateIs } from "./sets.ts";
 import { changeState } from "./state.ts";
 import { changeTask, withdraw } from "./upkeep.ts";
 import { taskView } from "./views.ts";
@@ -82,7 +83,7 @@ const classOf = (failure_json: string | null): FailureClass => {
 /** The rules that would add a task about this one as it has gone so far. */
 function due(db: OrgDb, id: string): SystemRule[] {
   const ends = db
-    .all<{ outcome: AttemptOutcome; failure_json: string | null; ended_at: number }>("SELECT outcome, failure_json, ended_at FROM attempts WHERE task_id = ? AND outcome IN ('failed', 'expired') ORDER BY number DESC LIMIT ?", id, LATELY)
+    .all<{ outcome: AttemptOutcome; failure_json: string | null; ended_at: number }>(`SELECT outcome, failure_json, ended_at FROM attempts WHERE task_id = ? AND ${outcomeIn(BAD_ENDS)} ORDER BY number DESC LIMIT ?`, id, LATELY)
     .map((a): BadEnd => ({ class: a.outcome === ("failed" satisfies AttemptOutcome) ? classOf(a.failure_json) : null, at: a.ended_at }));
   const last: Partial<Record<SystemRule, Added>> = {};
   for (const a of db.all<{ origin: SystemRule; state: TaskState; created_at: number }>("SELECT origin, state, created_at FROM tasks WHERE origin IS NOT NULL AND related_to = ?", id)) {
@@ -169,7 +170,7 @@ export function split(db: OrgDb, call: OrgCall, lease: Lease, parts: readonly Pa
   const own = find(db, lease.task_id);
   if (own === undefined) throw new Error(`no task ${lease.task_id} to split`);
   const about = own.related_to === null || own.origin === null ? undefined : find(db, own.related_to);
-  const whole = own.origin === "decompose" && (about?.state === "open" || about?.state === "leased") ? about : own;
+  const whole = own.origin === "decompose" && about !== undefined && isWorkable(about.state) ? about : own;
   if (whole !== own) {
     changeState(db, call, own.id, "done", { data: { lease: lease.id } });
     const held = leaseOn(db, whole.id);
@@ -193,12 +194,12 @@ export function wouldAdd(db: OrgDb): ReplyOf<"set_policy">["would_add"] {
   const show = (rule: SystemRule, tasks: readonly Named[]) => shown.set(rule, [...(shown.get(rule) ?? []), ...tasks].slice(0, TRIED.tasks));
   const failed = db.all<Named>(
     `SELECT DISTINCT t.id, t.title FROM (SELECT task_id, outcome FROM attempts ORDER BY rowid DESC LIMIT ${String(TRIED.attempts)}) a CROSS JOIN tasks t ON t.id = a.task_id
-     WHERE a.outcome IN ('failed', 'expired') AND t.state IN ('open', 'leased') AND t.origin IS NULL`,
+     WHERE ${outcomeIn(BAD_ENDS, "a")} AND ${stateIn(WORKABLE_STATES, "t")} AND t.origin IS NULL`,
   );
   for (const t of failed) for (const rule of due(db, t.id)) show(rule, [t]);
-  if (max_task_h > 0) show("decompose", db.all<Named>("SELECT id, title FROM tasks WHERE state = 'open' AND est_p50_h > ? AND parent IS NULL AND origin IS NULL ORDER BY id LIMIT ?", max_task_h, TRIED.tasks));
+  if (max_task_h > 0) show("decompose", db.all<Named>(`SELECT id, title FROM tasks WHERE ${stateIs("open")} AND est_p50_h > ? AND parent IS NULL AND origin IS NULL ORDER BY id LIMIT ?`, max_task_h, TRIED.tasks));
   if (review === 1) {
-    show("review", db.all<Named>("SELECT DISTINCT t.id, t.title FROM json_each(?) CROSS JOIN task_tags g ON g.tag = value CROSS JOIN tasks t ON t.id = g.task_id WHERE t.state IN ('open', 'leased') AND t.origin IS NULL LIMIT ?", JSON.stringify(REVIEWED), TRIED.tasks));
+    show("review", db.all<Named>(`SELECT DISTINCT t.id, t.title FROM json_each(?) CROSS JOIN task_tags g ON g.tag = value CROSS JOIN tasks t ON t.id = g.task_id WHERE ${stateIn(WORKABLE_STATES, "t")} AND t.origin IS NULL LIMIT ?`, JSON.stringify(REVIEWED), TRIED.tasks));
   }
   return [...shown].flatMap(([rule, tasks]) => [...new Map(tasks.map(({ id, title }) => [id, { id, title, rule }])).values()]);
 }

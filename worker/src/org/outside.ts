@@ -5,7 +5,7 @@ import type { ExternalRef, InputOf, ReplyOf } from "@todospace/spec";
 import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { satisfiedList } from "./graph.ts";
+import { unsatisfied } from "./sets.ts";
 import { changeUnmet } from "./state.ts";
 
 type External = { id: string; happened_at: number | null };
@@ -26,7 +26,7 @@ export const externalId = (db: OrgDb, call: OrgCall, ref: ExternalRef): string =
 export function satisfyExternal(db: OrgDb, call: OrgCall, { external }: InputOf<"satisfy_external">): ReplyOf<"satisfy_external"> {
   const { id, happened_at } = known(db, call, external);
   if (happened_at !== null) return { id, happened_at: iso(happened_at), waited: 0 };
-  const waited = db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM edges e CROSS JOIN tasks t ON t.id = e.task_id WHERE e.after_id = ? AND t.state NOT IN (${satisfiedList})`, id)?.n ?? 0;
+  const waited = db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM edges e CROSS JOIN tasks t ON t.id = e.task_id WHERE e.after_id = ? AND ${unsatisfied("t")}`, id)?.n ?? 0;
   db.run("UPDATE externals SET happened_at = ? WHERE id = ?", call.now, id);
   changeUnmet(db, call, id, -1);
   db.event(call, "external.satisfied", id, { external });

@@ -11,6 +11,7 @@ import { allowsQueue } from "../analysis/queues.ts";
 import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
+import { BAD_ENDS, outcomeIn, stateIs } from "./sets.ts";
 import { changeState } from "./state.ts";
 import { indexNotes } from "./texts.ts";
 import { allGranted } from "./vocabulary.ts";
@@ -88,7 +89,7 @@ const grantOf = (lease: Pick<Lease, "id" | "fence" | "expires_at">, t: LeaseTerm
 
 /** Lease an open task to the calling worker: a fresh fence, and a new attempt. */
 export function issueLease(db: OrgDb, call: OrgCall, taskId: string): LeaseGrant {
-  const task = db.one<{ fence: number; attempts: number }>("SELECT fence, attempts FROM tasks WHERE id = ? AND state = 'open'", taskId);
+  const task = db.one<{ fence: number; attempts: number }>(`SELECT fence, attempts FROM tasks WHERE id = ? AND ${stateIs("open")}`, taskId);
   if (task === undefined) throw new ApiError("conflict", `${taskId} is not open`, { reason: "not_open" });
   const t = terms(db, taskId);
   const lease = { id: newId("lease", call.now), fence: task.fence + 1, expires_at: call.now + t.ttl_s * 1000 };
@@ -145,7 +146,7 @@ export function endLease(db: OrgDb, call: OrgCall, lease: Lease, outcome: Attemp
 export function reopen(db: OrgDb, call: OrgCall, taskId: string, opts: { backoff: boolean }): number | null {
   let notBefore: number | null = null;
   if (opts.backoff) {
-    const n = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM attempts WHERE task_id = ? AND outcome IN ('expired', 'failed')", taskId)?.n ?? 1;
+    const n = db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM attempts WHERE task_id = ? AND ${outcomeIn(BAD_ENDS)}`, taskId)?.n ?? 1;
     notBefore = call.now + retryDelay_s(n, leasePolicy(db)) * 1000;
   }
   changeState(db, call, taskId, "open", { set: { not_before: notBefore } });

@@ -2,19 +2,17 @@
 // Each task's count of what it waits for is kept here as edges change, and by state.ts as tasks do;
 // worker/src/analysis/readiness.ts defines what it must equal, and a test compares the two. Tasks
 // are added by adding.ts.
-import { SATISFIED_STATES, type TaskState } from "@todospace/spec";
+import type { TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { markPrerequisites } from "./order.ts";
+import { satisfied, unsatisfied } from "./sets.ts";
 import { updateTask } from "./state.ts";
-
-/** SATISFIED_STATES in SQL. */
-export const satisfiedList = SATISFIED_STATES.map((state) => `'${state}'`).join(", ");
 
 /** In SQL, whether an id is that of a prerequisite still waited for: an unfinished task, or something outside that has not happened. */
 const unmetSql = (id: string): string =>
-  `(EXISTS (SELECT 1 FROM tasks p WHERE p.id = ${id} AND p.state NOT IN (${satisfiedList})) OR EXISTS (SELECT 1 FROM externals x WHERE x.id = ${id} AND x.happened_at IS NULL))`;
+  `(EXISTS (SELECT 1 FROM tasks p WHERE p.id = ${id} AND ${unsatisfied("p")}) OR EXISTS (SELECT 1 FROM externals x WHERE x.id = ${id} AND x.happened_at IS NULL))`;
 
 /** The graph as the cycle search walks it, read from the tables (edges include inherited ones). */
 function storedWalk(db: OrgDb): GraphWalk {
@@ -120,7 +118,7 @@ export function checkGraph(db: OrgDb, now: number): string[] {
   const rows = db.all<{ id: string; unmet: number; open_parts: number; finished_parts: number; parts: number }>(
     `SELECT t.id, t.unmet, t.open_parts,
             (SELECT COUNT(*) FROM tasks c WHERE c.parent = t.id) AS parts,
-            (SELECT COUNT(*) FROM tasks c WHERE c.parent = t.id AND c.state IN (${satisfiedList})) AS finished_parts
+            (SELECT COUNT(*) FROM tasks c WHERE c.parent = t.id AND ${satisfied("c")}) AS finished_parts
      FROM tasks t`,
   );
   for (const r of rows) {
