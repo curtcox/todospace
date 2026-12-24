@@ -2,7 +2,7 @@
 // these tables (eslint: todospace/table-owner). The runner asks it whether a caller belongs to the
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
-import { INVITATION_CODE, MEMBER_CHANGE, ROLES, capabilitiesOf, capabilitySignature, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DirectoryEventType, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
+import { INVITATION_CODE, MEMBER_CHANGE, ROLES, capabilitiesOf, capabilitySignature, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DirectoryEventType, type Member, type MemberChange, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
 import { reachIn, reachesAny, resourcesHeld, scopesHeld, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
@@ -11,7 +11,7 @@ import { newId, randomDigits } from "./ids.ts";
 import type { WorkLimits } from "./analysis/capabilities.ts";
 import { bothAllow } from "./analysis/queues.ts";
 import { pageOf } from "./page.ts";
-import { stored } from "./stored.ts";
+import { EVENT_COLUMNS, stored } from "./stored.ts";
 import { iso } from "./time.ts";
 
 /** Who joins, as a membership keeps them: their member id, kind and name. */
@@ -304,18 +304,33 @@ export async function removeMember(db: D1Database, write: Write, organization: s
 
 type EventRow = { seq: number; at: number; actor: string; credential: string; type: string; subject: string; data_json: string };
 
+const toChange = ({ data_json, at, ...row }: EventRow): MemberChange => {
+  const data = parseJson(data_json);
+  return stored(MEMBER_CHANGE, { ...(isRecord(data) ? data : {}), ...row, at: iso(at) }, `directory event ${String(row.seq)}`);
+};
+
 /** The record of changes, newest first, a page at a time. */
 export async function memberChanges(db: D1Database, organization: string, limit: number, before: number | null): Promise<ReplyOf<"list_member_changes">> {
   const { results } = await db
-    .prepare("SELECT seq, at, actor, credential, type, subject, data_json FROM directory_events WHERE organization = ? AND seq < ? ORDER BY seq DESC LIMIT ?")
+    .prepare(`SELECT ${EVENT_COLUMNS} FROM directory_events WHERE organization = ? AND seq < ? ORDER BY seq DESC LIMIT ?`)
     .bind(organization, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
     .all<EventRow>();
   const { page, next } = pageOf(results, limit, (e) => e.seq);
-  const changes = page.map(({ data_json, at, ...row }) => {
-    const data = parseJson(data_json);
-    return stored(MEMBER_CHANGE, { ...(isRecord(data) ? data : {}), ...row, at: iso(at) }, `directory event ${String(row.seq)}`);
-  });
-  return { changes, next };
+  return { changes: page.map(toChange), next };
+}
+
+/** The same, oldest first and after a place, for an export. */
+export async function changesAfter(db: D1Database, organization: string, limit: number, after: number): Promise<ReplyOf<"list_member_changes">> {
+  const { results } = await db.prepare(`SELECT ${EVENT_COLUMNS} FROM directory_events WHERE organization = ? AND seq > ? ORDER BY seq LIMIT ?`).bind(organization, after, limit + 1).all<EventRow>();
+  const { page, next } = pageOf(results, limit, (e) => e.seq);
+  return { changes: page.map(toChange), next };
+}
+
+/** What the directory says of an organization itself. */
+export async function aboutOrganization(db: D1Database, organization: string): Promise<NonNullable<ReplyOf<"export_organization">["organization"]>> {
+  const row = await db.prepare("SELECT id, name, created_by, created_at, payer FROM organizations WHERE id = ?").bind(organization).first<{ id: string; name: string; created_by: string; created_at: number; payer: string | null }>();
+  if (row === null) throw new ApiError("not_found", `no organization ${organization}`);
+  return { ...row, created_at: iso(row.created_at) };
 }
 
 /** A kind read back from the table, which its CHECK keeps to the closed set. */

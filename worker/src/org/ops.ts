@@ -17,6 +17,7 @@ import { afterBadEnd } from "./rules.ts";
 import { addRepeats } from "./repeat.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listEvents } from "./events.ts";
+import { exportLists } from "./export.ts";
 import { listTasks, myLeases, taskDetail } from "./views.ts";
 import { getFlow } from "./flow.ts";
 import { outstanding } from "./outstanding.ts";
@@ -64,6 +65,7 @@ const ORG_HANDLERS: OrgHandlers = {
   list_workers: listWorkers,
   get_worker: getWorker,
   list_events: listEvents,
+  export_organization: exportLists,
   list_alerts: listAlerts,
   ack_alert: ackAlert,
   mute_alert: muteAlert,

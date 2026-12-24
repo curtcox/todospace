@@ -115,7 +115,8 @@ export const RELEASE_REPLY = s.obj({ released: s.lit(true) });
 export const MY_LEASES_REPLY = s.obj({ leases: s.arr(s.obj({ lease: LEASE_GRANT, task: TASK_VIEW })) });
 
 /** A task with how much it still waits for: get_task's answer, and each of list_tasks's. */
-export const TASK_DETAIL = s.obj({ ...TASK_FIELDS, unmet: s.int({ minimum: 0, description: "Prerequisites not yet done" }) });
+export const TASK_DETAIL_FIELDS = { ...TASK_FIELDS, unmet: s.int({ minimum: 0, description: "Prerequisites not yet done" }) };
+export const TASK_DETAIL = s.obj(TASK_DETAIL_FIELDS);
 export type TaskDetail = Infer<typeof TASK_DETAIL>;
 
 export const TASK_LIST_REPLY = s.obj({
@@ -124,19 +125,20 @@ export const TASK_LIST_REPLY = s.obj({
 });
 
 /** A note on a task. */
-export const NOTE = s.obj({
+export const NOTE_FIELDS = {
   id: s.int({ minimum: 1 }),
   at: s.time(),
   by: principalId,
   text: s.str(),
   evidence: EVIDENCE,
-});
+};
+export const NOTE = s.obj(NOTE_FIELDS);
 export type NoteView = Infer<typeof NOTE>;
 
 export const NOTES_REPLY = s.obj({ notes: s.arr(NOTE), next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }) });
 
 /** One attempt at a task: a lease, and what its worker reported. */
-export const ATTEMPT = s.obj({
+export const ATTEMPT_FIELDS = {
   number: s.int({ minimum: 1, description: "1 for the first attempt at the task" }),
   worker: principalId,
   started_at: s.time(),
@@ -147,14 +149,15 @@ export const ATTEMPT = s.obj({
   evidence: EVIDENCE,
   failure: s.nullable(FAILURE),
   late_report: s.nullable(s.obj({ at: s.time(), report: s.record(s.json()) }), { description: "What its worker reported after the lease had ended, which changed nothing" }),
-});
+};
+export const ATTEMPT = s.obj(ATTEMPT_FIELDS);
 export type AttemptView = Infer<typeof ATTEMPT>;
 
 export const ATTEMPTS_REPLY = s.obj({ attempts: s.arr(ATTEMPT), next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }) });
 
 const TASK_NAME = { id: taskId, title: s.str() };
 
-const EXTERNAL_ID = idOf("external", "Its id here, which add_edge and remove_edge take");
+export const EXTERNAL_ID = idOf("external", "Its id here, which add_edge and remove_edge take");
 
 /** satisfy_external: what happened, and how much it lets go on. */
 export const SATISFY_EXTERNAL_REPLY = s.obj({
@@ -189,7 +192,7 @@ const POLICY_FIELDS = {
   set_by: s.nullable(principalId),
   set_at: s.nullable(s.time()),
 };
-/** A policy in force. */
+/** One version of a policy. */
 export const POLICY = s.obj(POLICY_FIELDS);
 export type PolicyView = Infer<typeof POLICY>;
 
@@ -296,7 +299,7 @@ export const CAPABILITIES_REPLY = s.obj({ capabilities: s.arr(CAPABILITY_VIEW, {
 export const REMOVE_CAPABILITY_REPLY = s.obj({ removed: CAPABILITY_NAME });
 
 /** Whether the organization gives out work. */
-const PAUSED = s.nullable(s.obj({ at: s.time(), by: principalId, reason: s.nullable(s.str()) }), { description: "Set while it is paused, and gives out no new work" });
+export const PAUSED = s.nullable(s.obj({ at: s.time(), by: principalId, reason: s.nullable(s.str()) }), { description: "Set while it is paused, and gives out no new work" });
 export const PAUSE_REPLY = s.obj({ paused: PAUSED });
 export type PauseReply = Infer<typeof PAUSE_REPLY>;
 
@@ -407,6 +410,8 @@ export const MEMBER_CHANGE = s.obj({
   "expires_at?": s.time({ description: "When the invitation's code stops working" }),
 });
 
+export type MemberChange = Infer<typeof MEMBER_CHANGE>;
+
 export const MEMBER_CHANGES_REPLY = s.obj({
   changes: s.arr(MEMBER_CHANGE),
   next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }),
@@ -415,7 +420,7 @@ export const MEMBER_CHANGES_REPLY = s.obj({
 const microdollars = s.int({ minimum: 0 });
 const budget = s.nullable(microdollars, { description: "The most it may spend in a calendar month (UTC), in micro-dollars; null for no limit" });
 /** Who pays for an organization (PLAN §10): a member with an allowance for todospace in tally. */
-const payer = s.nullable(principalId, { description: "Who pays; null for nobody, so what costs anything is refused" });
+export const payer = s.nullable(principalId, { description: "Who pays; null for nobody, so what costs anything is refused" });
 export const PAYER_REPLY = s.obj({ payer });
 
 /** One limit on spending: the organization's, or a member's. */

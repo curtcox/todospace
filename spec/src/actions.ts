@@ -29,6 +29,7 @@ export const SCOPE_DEFINITIONS = [
   { name: "admin:members", summary: "Manage members, roles and invitations", stepUp: true },
   { name: "admin:tasks", summary: "Cancel, reopen or change tasks that others reported, and say that something outside which tasks wait for has happened" },
   { name: "admin:policies", summary: "Change an organization's name and policies, and pause it", stepUp: true },
+  { name: "export:read", summary: "Read everything an organization holds, to keep a copy: its work, its members, what they did and what they spent" },
   { name: "billing:read", summary: "Read what an organization has spent, on what, and its budgets" },
   { name: "admin:billing", summary: "Manage the payer, budgets and caps", stepUp: true },
   { name: "system:run", summary: "Run an organization's system: ordering, detectors and rules", systemOnly: true },

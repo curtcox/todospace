@@ -6,9 +6,9 @@ import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 
-type QueueRow = { name: string; description: string | null; needs_approval: number; declared_by: string; declared_at: number };
-const QUEUE_COLUMNS = "name, description, needs_approval, declared_by, declared_at";
-const toView = (r: QueueRow): QueueView => ({ queue: r.name, description: r.description, needs_approval: r.needs_approval === 1, declared_by: r.declared_by, declared_at: iso(r.declared_at) });
+export type QueueRow = { name: string; description: string | null; needs_approval: number; declared_by: string; declared_at: number };
+export const QUEUE_COLUMNS = "name, description, needs_approval, declared_by, declared_at";
+export const toQueue = (r: QueueRow): QueueView => ({ queue: r.name, description: r.description, needs_approval: r.needs_approval === 1, declared_by: r.declared_by, declared_at: iso(r.declared_at) });
 
 function declared(db: OrgDb): QueueRow[] {
   return db.all<QueueRow>(`SELECT ${QUEUE_COLUMNS} FROM queues ORDER BY name`);
@@ -32,7 +32,7 @@ export function requireApproval(db: OrgDb, call: OrgCall, queue: string): void {
 }
 
 /** list_queues */
-export const listQueues = (db: OrgDb): ReplyOf<"list_queues"> => ({ queues: declared(db).map(toView) });
+export const listQueues = (db: OrgDb): ReplyOf<"list_queues"> => ({ queues: declared(db).map(toQueue) });
 
 /** create_queue */
 export function createQueue(db: OrgDb, call: OrgCall, { queue, description, needs_approval }: InputOf<"create_queue">): QueueView {
@@ -47,7 +47,7 @@ export function createQueue(db: OrgDb, call: OrgCall, { queue, description, need
   );
   if (row === undefined) throw new Error("a queue was not kept");
   db.event(call, "queue.declared", queue, { ...(description === undefined ? {} : { description }), ...(needs_approval === undefined ? {} : { needs_approval }) });
-  return toView(row);
+  return toQueue(row);
 }
 
 /** remove_queue */

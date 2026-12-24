@@ -1,4 +1,5 @@
 // An owner's settings (ui/src/settings.tsx), and what they change for everyone else.
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { agent, newOrg, panel, said, signIn, uniqueName } from "./helpers.ts";
 
@@ -94,6 +95,18 @@ test("asks an owner who signed in a while ago to do so again, and keeps what the
 
   await queues.getByRole("button", { name: "Declare" }).click();
   await expect(queues.getByRole("row", { name: /deploy/ })).toContainText("finishing needs approval");
+});
+
+test("saves everything the organization holds as a file", async ({ page }) => {
+  const org = await newOrg(["bot"]);
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Keep me" }] });
+  await signIn(page, "ana", org, "/settings");
+  const saving = page.waitForEvent("download");
+  await panel(page, "Export").getByRole("button", { name: "Export" }).click();
+  const file = await saving;
+  expect(file.suggestedFilename()).toMatch(new RegExp(`^${org.id}-\\d{4}-\\d\\d-\\d\\d\\.json$`));
+  expect(JSON.parse(await readFile(await file.path(), "utf8"))).toMatchObject({ format: "todospace-export", organization: { id: org.id }, tasks: [{ title: "Keep me" }], members: [{ principal: "local:ana" }, { principal: "local:bot" }] });
+  await expect(said(page)).toContainText("Saved as");
 });
 
 test("shows what was spent, and holds the organization to a budget", async ({ page }) => {

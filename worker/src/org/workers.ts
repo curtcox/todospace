@@ -56,10 +56,10 @@ export function askedSince(db: OrgDb, since: number): { worker: string; offers: 
     .map((r) => ({ worker: r.worker, offers: all(saidIn(r.status_json).capabilities ?? []) }));
 }
 
-type WorkerRow = { worker: string; asked_at: number; status_json: string };
+export type WorkerRow = { worker: string; asked_at: number; status_json: string };
 
 /** What a worker said when it asked. From before the fields of an ask changed it may no longer be such: the next ask replaces it. */
-function saidIn(status_json: string): WorkerView["said"] {
+export function saidIn(status_json: string): WorkerView["said"] {
   const { value, problems } = validate(ASK_STATUS, parseJson(status_json));
   return problems.length ? {} : value;
 }

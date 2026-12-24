@@ -158,6 +158,7 @@ describe("query plans", () => {
       op("list_workers", "mia", { after: op("list_workers", "mia", { limit: 1 }).next });
       const events = op("list_events", "mia", { limit: 1 });
       op("list_events", "mia", { task: first.task.id, before: events.next });
+      expect(op("export_organization", "ana", {}).tasks.length).toBeGreaterThan(0);
       op("set_policy", "ana", { kind: "wip", per_worker: 2 });
       // Money: a budget, what was spent, a charge taken back, and funds settled.
       op("set_budget", "ana", { principal: "bot", monthly_microdollars: 1_000_000 });

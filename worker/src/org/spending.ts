@@ -41,7 +41,7 @@ const nextMonth = (now: number): number => {
 export const unpaid = (reason: PaymentReason, message: string, detail: Record<string, unknown> = {}): ApiError => new ApiError("payment_required", message, { reason, ...detail });
 
 /** Whose budget the organization's own is, in the table. */
-const EVERYONE = "";
+export const EVERYONE = "";
 
 /** Refuse what would take the organization, or the member, over a budget. */
 function requireBudget(db: OrgDb, member: string, microdollars: number, now: number): void {

@@ -53,16 +53,16 @@ export function findings(db: OrgDb, call: OrgCall): Finding[] {
   );
 }
 
-type Row = { id: string; detector: Detector; severity: AlertSeverity; subject: string | null; dedup_key: string; state: AlertState; first_seen: number; last_seen: number; count: number; explanation: string; muted_until: number | null };
-const COLUMNS = "id, detector, severity, subject, dedup_key, state, first_seen, last_seen, count, explanation, muted_until";
-const toView = (r: Row): AlertView => ({ id: r.id, detector: r.detector, severity: r.severity, subject: r.subject, explanation: r.explanation, state: r.state, first_seen: iso(r.first_seen), last_seen: iso(r.last_seen), times: r.count, muted_until: isoOrNull(r.muted_until) });
+export type AlertRow = { id: string; detector: Detector; severity: AlertSeverity; subject: string | null; dedup_key: string; state: AlertState; first_seen: number; last_seen: number; count: number; explanation: string; muted_until: number | null };
+export const ALERT_COLUMNS = "id, detector, severity, subject, dedup_key, state, first_seen, last_seen, count, explanation, muted_until";
+export const toAlert = (r: AlertRow): AlertView => ({ id: r.id, detector: r.detector, severity: r.severity, subject: r.subject, explanation: r.explanation, state: r.state, first_seen: iso(r.first_seen), last_seen: iso(r.last_seen), times: r.count, muted_until: isoOrNull(r.muted_until) });
 const RESOLVED = "resolved" satisfies AlertState;
 const LIVE = `state <> '${RESOLVED}'`;
 
 /** Something found: a new alert, or the one there is, open again if it had resolved or its mute is over. */
 function raise(db: OrgDb, call: OrgCall, f: Finding): string {
   const key = JSON.stringify([f.detector, f.subject]);
-  const was = db.one<Row>(`SELECT ${COLUMNS} FROM alerts WHERE dedup_key = ?`, key);
+  const was = db.one<AlertRow>(`SELECT ${ALERT_COLUMNS} FROM alerts WHERE dedup_key = ?`, key);
   if (was === undefined) {
     const id = newId("alert", call.now);
     db.run("INSERT INTO alerts (id, detector, severity, subject, dedup_key, state, first_seen, last_seen, explanation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, f.detector, f.severity, f.subject, key, "open" satisfies AlertState, call.now, call.now, f.explanation);
@@ -90,7 +90,7 @@ function watch(db: OrgDb, call: OrgCall): void {
 
   const so = new Set(found.map((f) => raise(db, call, f)));
   let live = so.size;
-  for (const a of db.all<Row>(`SELECT ${COLUMNS} FROM alerts WHERE ${LIVE}`)) {
+  for (const a of db.all<AlertRow>(`SELECT ${ALERT_COLUMNS} FROM alerts WHERE ${LIVE}`)) {
     if (so.has(a.id)) continue;
     // A mute holds for its time, should it come and go meanwhile.
     if (a.state === "muted" && (a.muted_until ?? 0) > call.now) {
@@ -120,20 +120,20 @@ export function watchSoon(db: OrgDb, now: number): void {
 
 /** list_alerts */
 export function listAlerts(db: OrgDb, _call: OrgCall, { state, limit = LIST_LIMITS.default, after = "~" }: InputOf<"list_alerts">): ReplyOf<"list_alerts"> {
-  const rows = db.all<Row>(`SELECT ${COLUMNS} FROM alerts WHERE ${state === undefined ? LIVE : "state IN (?)"} AND id < ? ORDER BY id DESC LIMIT ?`, ...(state === undefined ? [] : [state]), after, limit + 1);
+  const rows = db.all<AlertRow>(`SELECT ${ALERT_COLUMNS} FROM alerts WHERE ${state === undefined ? LIVE : "state IN (?)"} AND id < ? ORDER BY id DESC LIMIT ?`, ...(state === undefined ? [] : [state]), after, limit + 1);
   const { page, next } = pageOf(rows, limit, (r) => r.id);
-  return { alerts: page.map(toView), next };
+  return { alerts: page.map(toAlert), next };
 }
 
 /** The alert a call names, if it still is one. */
 function setState(db: OrgDb, call: OrgCall, id: string, state: "acked" | "muted", until: number | null): AlertView {
-  const was = db.one<Row>(`SELECT ${COLUMNS} FROM alerts WHERE id = ?`, id);
+  const was = db.one<AlertRow>(`SELECT ${ALERT_COLUMNS} FROM alerts WHERE id = ?`, id);
   if (was === undefined) throw new ApiError("not_found", `no alert ${id}`);
   if (was.state === RESOLVED) throw new ApiError("conflict", `${id} is resolved: it is no longer so`, { reason: RESOLVED });
-  if (was.state === state && was.muted_until === until) return toView(was);
+  if (was.state === state && was.muted_until === until) return toAlert(was);
   db.run("UPDATE alerts SET state = ?, muted_until = ? WHERE id = ?", state, until, id);
   db.event(call, `alert.${state}`, id, until === null ? {} : { until });
-  return toView({ ...was, state, muted_until: until });
+  return toAlert({ ...was, state, muted_until: until });
 }
 
 /** ack_alert */

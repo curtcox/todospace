@@ -639,7 +639,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   | `todospace:tasks:read` | managers, workers | `org:<org>/*` |
   | `todospace:events:read` | managers | `org:<org>` |
   | `todospace:alerts:ack` | managers | `org:<org>` |
-  | `todospace:members:read`, `todospace:billing:read` | owners | `org:<org>` |
+  | `todospace:members:read`, `todospace:billing:read`, `todospace:export:read` | owners | `org:<org>` |
   | `todospace:admin:members`, `…:admin:tasks`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
   | `todospace:system:run` | the cronly job credential | `org:<org>` |
   | `todospace:account:read` | the DBA cross-site summary | none |
@@ -772,7 +772,8 @@ and it is checked with real clients (docs/release.md).
   Tasklines, anything else = failed).
 - `todospace mcp`: a stdio MCP bridge for clients that can't do remote MCP.
 - `todospace import [TASKS.md] -- <command>`: reports a Tasklines file's unfinished tasks, the
-  command reviewing the ones in doubt (§8.9). `todospace export` is planned.
+  command reviewing the ones in doubt (§8.9).
+  `todospace export [<file>]` writes a copy of an organization.
 
 ### 8.5 SDKs
 
@@ -817,9 +818,10 @@ and it is checked with real clients (docs/release.md).
 
 ### 8.9 Import, export and Tasklines mapping
 
-- **Export everything** (PRINCIPLES §3.1.1): organization JSON (tasks, edges, attempts, events,
-  policies, alerts) as a documented schema. It can be published to HashBin as a CID for the
-  cross-service export bundle.
+- **Export everything** (PRINCIPLES §3.1.1): `export_organization` answers all an organization holds,
+  members and spending too, as one versioned JSON document, a page at a time (docs/export.md,
+  spec/export.schema.json). For owners, and answered even when nobody can pay. Publishing it to
+  HashBin as a CID for the cross-service export bundle is ^hashbin.
 - **Tasklines mapping.** Status boxes: `[ ]` open, `[/]` leased, `[x]` done, `[-]` cancelled.
   Fields: `^id` (local id), `after:`, `needs:`, `who:` (current lease holder), `est:` (p50), `due:`,
   `!high`/`!low` (from importance), `#tags`, and parts as indentation. **What Tasklines cannot
@@ -856,7 +858,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
-| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
+| Owner | `create_organization`, `update_organization`, `export_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |

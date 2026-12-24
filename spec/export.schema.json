@@ -1,0 +1,1767 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:todospace:schemas:export",
+  "title": "An organization's export from todospace, version 1",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "todospace-export"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "When reading it began"
+    },
+    "paused": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "by": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A principal"
+            },
+            "reason": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "at",
+            "by",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Set while it is paused, and gives out no new work"
+    },
+    "queues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "A queue"
+          },
+          "description": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "needs_approval": {
+            "type": "boolean",
+            "description": "Whether finishing a task here, or moving it out, needs a fresh approval from the person behind the credential"
+          },
+          "declared_by": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "declared_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "queue",
+          "description",
+          "needs_approval",
+          "declared_by",
+          "declared_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The queues declared"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "capability": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[^\\s,]([^,]*[^\\s,])?$",
+            "description": "A capability"
+          },
+          "also_called": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[^\\s,]([^,]*[^\\s,])?$",
+              "description": "A capability"
+            },
+            "description": "Other names for the same"
+          },
+          "implies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[^\\s,]([^,]*[^\\s,])?$",
+              "description": "A capability"
+            },
+            "description": "What whoever can do it can do too"
+          },
+          "declared_by": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "declared_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "capability",
+          "also_called",
+          "implies",
+          "declared_by",
+          "declared_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The capabilities declared"
+    },
+    "policies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scoring",
+              "wip",
+              "lease",
+              "rule",
+              "detector"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 for the defaults, which hold until a policy is set"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "set_by": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "A principal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "set_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "settings",
+          "set_by",
+          "set_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every version of each kind of policy: the highest is in force, and a kind with none has the defaults"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+            "description": "A task"
+          },
+          "queue": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "description": "A queue"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "reported",
+              "open",
+              "leased",
+              "done",
+              "decomposed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "view": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "blocked",
+                  "later"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "importance": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "est": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "p50_h": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "p90_h": {
+                    "oneOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "p50_h",
+                  "p90_h"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value_curve": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "deadline",
+                  "decay",
+                  "expedite",
+                  "window"
+                ]
+              },
+              "due": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "deadline: full value until then"
+              },
+              "start_by": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "decay: value falls after then; default once reported"
+              },
+              "from": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "window: valuable from then"
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "window: valuable until then, which is not before from"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "standard"
+                  },
+                  "due": {
+                    "not": {}
+                  },
+                  "start_by": {
+                    "not": {}
+                  },
+                  "from": {
+                    "not": {}
+                  },
+                  "until": {
+                    "not": {}
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "deadline"
+                  },
+                  "start_by": {
+                    "not": {}
+                  },
+                  "from": {
+                    "not": {}
+                  },
+                  "until": {
+                    "not": {}
+                  }
+                },
+                "required": [
+                  "kind",
+                  "due"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "decay"
+                  },
+                  "due": {
+                    "not": {}
+                  },
+                  "from": {
+                    "not": {}
+                  },
+                  "until": {
+                    "not": {}
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "expedite"
+                  },
+                  "due": {
+                    "not": {}
+                  },
+                  "start_by": {
+                    "not": {}
+                  },
+                  "from": {
+                    "not": {}
+                  },
+                  "until": {
+                    "not": {}
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "window"
+                  },
+                  "due": {
+                    "not": {}
+                  },
+                  "start_by": {
+                    "not": {}
+                  }
+                },
+                "required": [
+                  "kind",
+                  "from",
+                  "until"
+                ]
+              }
+            ],
+            "description": "How the task's value changes with time (PLAN §2.3)"
+          },
+          "not_before": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "due": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "Its deadline, or the end of its window"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "every": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^([1-9]\\d{0,2})?[dwmy]$",
+                "description": "How often it repeats: a number of days (d), weeks (w), months (m) or years (y), such as 2w. Once it is done the next one is reported, its deadline and start moved on past those missed; cancelling it ends that"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+                "description": "A task"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a repeating task that was done, the one reported after it"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+                "description": "A task"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "related_to": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+                "description": "A task"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "decompose",
+                  "research",
+                  "experiment",
+                  "review",
+                  "root_cause"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a task the system added, the rule that did; related_to is the task it is about"
+          },
+          "external": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$",
+                    "description": "Where the task is from, such as a repository and the file that lists it"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$",
+                    "description": "Its id there"
+                  }
+                },
+                "required": [
+                  "source",
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its reference outside todospace, as its reporter gave it"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many times a worker has been given it; list_attempts says how each ended"
+          },
+          "notes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many notes there are on it, in list_notes"
+          },
+          "reported_by": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "unmet": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Prerequisites not yet done"
+          },
+          "starts": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a repeating task, the start it was given; not_before also moves when it is to be tried again"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "id",
+          "queue",
+          "title",
+          "body",
+          "state",
+          "view",
+          "needs",
+          "importance",
+          "tags",
+          "est",
+          "value_curve",
+          "not_before",
+          "due",
+          "every",
+          "next",
+          "parent",
+          "related_to",
+          "origin",
+          "external",
+          "attempts",
+          "notes",
+          "reported_by",
+          "created_at",
+          "unmet",
+          "starts",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every task, finished ones too"
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+            "description": "A task"
+          },
+          "after": {
+            "type": "string",
+            "pattern": "^(tsk_|ext_)[0-9A-Za-z_-]{1,64}$",
+            "description": "The task it waits for, or the id explain_task gives something outside that it waits for"
+          },
+          "via": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+                "description": "A task"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For what a part waits for because the task it is a part of does, that task; null for what it was said to wait for itself"
+          }
+        },
+        "required": [
+          "task",
+          "after",
+          "via"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What each task waits for: a task, or something in externals"
+    },
+    "externals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^ext_[0-9A-Za-z_-]{1,64}$",
+            "description": "Its id here, which add_edge and remove_edge take"
+          },
+          "external": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$",
+                "description": "Where it happens, such as a repository, a service or another organization"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$",
+                "description": "Its id there, such as a pull request's number"
+              }
+            },
+            "required": [
+              "source",
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "happened_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "external",
+          "happened_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What tasks wait for outside the organization"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+            "description": "A task"
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "by": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "text": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "commit",
+                    "url",
+                    "cid"
+                  ]
+                },
+                "ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              },
+              "required": [
+                "kind",
+                "ref"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 50
+          }
+        },
+        "required": [
+          "task",
+          "id",
+          "at",
+          "by",
+          "text",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+            "description": "A task"
+          },
+          "lease": {
+            "type": "string",
+            "pattern": "^ls_[0-9A-Za-z_-]{1,64}$",
+            "description": "The lease it was made on"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "1 for the first attempt at the task"
+          },
+          "worker": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "ended_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while its lease lasts"
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "decomposed",
+                  "failed",
+                  "released",
+                  "expired",
+                  "revoked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effort_h": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its worker said of it, or why they gave it back"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "commit",
+                    "url",
+                    "cid"
+                  ]
+                },
+                "ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              },
+              "required": [
+                "kind",
+                "ref"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 50
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "class": {
+                    "type": "string",
+                    "enum": [
+                      "blocked_by_missing_info",
+                      "environment",
+                      "too_large",
+                      "wrong_capability",
+                      "bug",
+                      "other"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                },
+                "required": [
+                  "class"
+                ],
+                "additionalProperties": false,
+                "description": "Why"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "late_report": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+                  },
+                  "report": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "at",
+                  "report"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its worker reported after the lease had ended, which changed nothing"
+          }
+        },
+        "required": [
+          "task",
+          "lease",
+          "number",
+          "worker",
+          "started_at",
+          "ended_at",
+          "outcome",
+          "effort_h",
+          "notes",
+          "evidence",
+          "failure",
+          "late_report"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every attempt at every task"
+    },
+    "leases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^ls_[0-9A-Za-z_-]{1,64}$",
+            "description": "The lease"
+          },
+          "task": {
+            "type": "string",
+            "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+            "description": "A task"
+          },
+          "title": {
+            "type": "string"
+          },
+          "worker": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "heartbeat_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "title",
+          "worker",
+          "issued_at",
+          "heartbeat_at",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Who holds what now"
+    },
+    "workers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "worker": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "said": {
+            "type": "object",
+            "properties": {
+              "capabilities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[^\\s,]([^,]*[^\\s,])?$",
+                  "description": "A capability"
+                },
+                "maxItems": 100,
+                "description": "What you can do now; a task is yours only if you offer everything it needs"
+              },
+              "available_until": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                "description": "When you stop taking work"
+              },
+              "max_tasks": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Your own WIP limit; the organization's wip policy caps it"
+              },
+              "load": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "A hint: how busy you are, 0 to 1"
+              },
+              "max_effort_h": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Only tasks estimated to take at most this many hours"
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "worker",
+          "asked_at",
+          "said"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Everyone who has asked for work, and what they said of themselves last"
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^alr_[0-9A-Za-z_-]{1,64}$",
+            "description": "An alert"
+          },
+          "detector": {
+            "type": "string",
+            "enum": [
+              "unassignable",
+              "failing",
+              "untaken",
+              "growth"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "subject": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it is about: for unassignable what the tasks need, comma-separated; for failing the task; for untaken the queue; for growth nothing"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "acked",
+              "resolved",
+              "muted"
+            ],
+            "description": "resolved once it is no longer so; open again if it comes back"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+            "description": "When it was last found after not being so"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "times": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many times it has come up"
+          },
+          "muted_until": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "detector",
+          "severity",
+          "subject",
+          "explanation",
+          "state",
+          "first_seen",
+          "last_seen",
+          "times",
+          "muted_until"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Every alert, resolved ones too"
+    },
+    "budgets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "principal": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "A principal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member it is for; null for the organization's"
+          },
+          "monthly_microdollars": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most it may spend in a calendar month (UTC), in micro-dollars; null for no limit"
+          }
+        },
+        "required": [
+          "principal",
+          "monthly_microdollars"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "spending": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "A calendar month (UTC), as 2026-01"
+          },
+          "principal": {
+            "type": "string",
+            "description": "The member whose calls it was for, or system"
+          },
+          "sku": {
+            "type": "string",
+            "description": "What it was for: a name in the price list of its time"
+          },
+          "units": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "microdollars": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "month",
+          "principal",
+          "sku",
+          "units",
+          "microdollars"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What was spent, by calendar month (UTC)"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Who did it; system for what no caller did"
+          },
+          "credential": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of the credential it was done with; null for the system"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "task.reported",
+              "task.done",
+              "task.decomposed",
+              "task.failed",
+              "task.reopened",
+              "task.cancelled",
+              "task.edited",
+              "task.noted",
+              "edge.added",
+              "edge.removed",
+              "external.satisfied",
+              "lease.issued",
+              "lease.extended",
+              "lease.released",
+              "lease.expired",
+              "lease.revoked",
+              "report.late",
+              "policy.set",
+              "alert.opened",
+              "alert.acked",
+              "alert.muted",
+              "alert.resolved",
+              "organization.paused",
+              "organization.resumed",
+              "queue.declared",
+              "queue.removed",
+              "capability.declared",
+              "capability.removed",
+              "budget.set"
+            ]
+          },
+          "subject": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task it happened to, the thing outside that did, the kind of policy set, or the queue or capability declared; null for the organization itself"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "What else is known of it, by type"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "actor",
+          "credential",
+          "type",
+          "subject",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What happened, oldest first"
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "principal": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "human",
+              "agent",
+              "workload"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "manager",
+                "worker"
+              ]
+            },
+            "minItems": 1
+          },
+          "queues": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                  "description": "A queue"
+                },
+                "minItems": 1,
+                "maxItems": 50,
+                "description": "Queues they may ask for work in and report work to; null for every queue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[^\\s,]([^,]*[^\\s,])?$",
+                  "description": "A capability"
+                },
+                "maxItems": 100,
+                "description": "Capabilities they may offer when they ask for work; null for any"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "joined_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "principal",
+          "display_name",
+          "kind",
+          "roles",
+          "queues",
+          "capabilities",
+          "joined_at"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "invitations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^ivt_[0-9A-Za-z_-]{1,64}$",
+            "description": "An invitation"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "manager",
+                "worker"
+              ]
+            },
+            "minItems": 1
+          },
+          "queues": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                  "description": "A queue"
+                },
+                "minItems": 1,
+                "maxItems": 50,
+                "description": "Queues they may ask for work in and report work to; null for every queue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[^\\s,]([^,]*[^\\s,])?$",
+                  "description": "A capability"
+                },
+                "maxItems": 100,
+                "description": "Capabilities they may offer when they ask for work; null for any"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_by": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "id",
+          "roles",
+          "queues",
+          "capabilities",
+          "created_by",
+          "created_at",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Those still open, without their codes"
+    },
+    "member_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "actor": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Who made the change"
+          },
+          "credential": {
+            "type": "string",
+            "description": "The id of the credential it was made with"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "organization.created",
+              "organization.renamed",
+              "invitation.made",
+              "invitation.revoked",
+              "member.joined",
+              "member.roles_set",
+              "member.queues_set",
+              "member.capabilities_set",
+              "member.removed",
+              "payer.set",
+              "payer.cleared"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "description": "The member, invitation or organization changed"
+          },
+          "name": {
+            "type": "string",
+            "description": "What the organization was called from then on"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "manager",
+                "worker"
+              ]
+            },
+            "minItems": 1
+          },
+          "queues": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+                  "description": "A queue"
+                },
+                "minItems": 1,
+                "maxItems": 50,
+                "description": "Queues they may ask for work in and report work to; null for every queue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[^\\s,]([^,]*[^\\s,])?$",
+                  "description": "A capability"
+                },
+                "maxItems": 100,
+                "description": "Capabilities they may offer when they ask for work; null for any"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invitation": {
+            "type": "string",
+            "pattern": "^ivt_[0-9A-Za-z_-]{1,64}$",
+            "description": "The invitation they joined with"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+            "description": "When the invitation's code stops working"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "actor",
+          "credential",
+          "type",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "description": "What was done to the organization, its members and its invitations, oldest first"
+    },
+    "organization": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^org_[0-9A-Za-z_-]{1,64}$",
+          "description": "The organization"
+        },
+        "name": {
+          "type": "string"
+        },
+        "created_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A principal"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "payer": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "description": "A principal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who pays; null for nobody, so what costs anything is refused"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "created_by",
+        "created_at",
+        "payer"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "at",
+    "paused",
+    "queues",
+    "capabilities",
+    "policies",
+    "tasks",
+    "edges",
+    "externals",
+    "notes",
+    "attempts",
+    "leases",
+    "workers",
+    "alerts",
+    "budgets",
+    "spending",
+    "events",
+    "members",
+    "invitations",
+    "member_changes",
+    "organization"
+  ],
+  "additionalProperties": false
+}

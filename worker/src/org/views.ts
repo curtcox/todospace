@@ -4,7 +4,7 @@ import { LIST_LIMITS, capabilitiesOf, type InputOf, type LeaseView, type OpenVie
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { allowsQueue } from "../analysis/queues.ts";
-import { pageOf } from "../page.ts";
+import { pageOf, wrongPlace } from "../page.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
 import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
@@ -109,7 +109,7 @@ export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
 /** Where in the list a page begins, as the last one said: each order has places of its own. */
 function placeOf(after: string, byDue: boolean): { due: number; id: string } {
   const dot = after.indexOf(".");
-  if (byDue !== dot > 0) throw new ApiError("conflict", "after is from a list in another order: pass the last page's next with the filters it was listed by", { reason: "other_list" });
+  if (byDue !== dot > 0) throw wrongPlace("after is from a list in another order: pass the last page's next with the filters it was listed by");
   return { due: Number(after.slice(0, Math.max(0, dot))), id: after.slice(dot + 1) };
 }
 
@@ -146,13 +146,18 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   return { tasks: page.map((r) => toDetail(r, call.now)), next };
 }
 
+export type LeaseRow = { id: string; task: string; title: string; worker: string; issued_at: number; heartbeat_at: number; expires_at: number };
+/** Of leases as l, and their tasks as t. */
+export const LEASE_COLUMNS = "l.id, l.task_id AS task, t.title, l.worker, l.issued_at, l.heartbeat_at, l.expires_at";
+export const toLease = (l: LeaseRow): LeaseView => ({ ...l, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) });
+
 /** Leases as managers see them, longest held first. */
 export function leaseViews(db: OrgDb, where = "", ...args: (string | number)[]): LeaseView[] {
-  const rows = db.all<{ id: string; task: string; title: string; worker: string; issued_at: number; heartbeat_at: number; expires_at: number }>(
-    `SELECT l.id, l.task_id AS task, t.title, l.worker, l.issued_at, l.heartbeat_at, l.expires_at FROM leases l JOIN tasks t ON t.id = l.task_id ${where} ORDER BY l.issued_at`,
+  const rows = db.all<LeaseRow>(
+    `SELECT ${LEASE_COLUMNS} FROM leases l JOIN tasks t ON t.id = l.task_id ${where} ORDER BY l.issued_at`,
     ...args,
   );
-  return rows.map((l) => ({ ...l, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) }));
+  return rows.map(toLease);
 }
 
 /** The last event but for heartbeats: 0 before the first. It reads back past every heartbeat since. */

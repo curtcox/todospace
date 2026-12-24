@@ -5,7 +5,7 @@
 // Modelled on cloudmail's spec/src/instance.ts (MIT, same author).
 import { deployedEnvironment } from "./environments.ts";
 import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
-import { oneOf, problemsText, s, validate, type SchemaProblem } from "./schema.ts";
+import { JSON_SCHEMA_DIALECT, oneOf, problemsText, s, validate, type SchemaProblem } from "./schema.ts";
 
 /** Names that hold secrets: set them with `wrangler secret put`, never in an instance file. */
 export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
@@ -158,5 +158,5 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
 
 /** The instance file schema as a standalone JSON Schema document (spec/instance.schema.json). */
 export function instanceJsonSchema(): Record<string, unknown> {
-  return { $schema: "https://json-schema.org/draft/2020-12/schema", $id: "urn:todospace:schemas:instance", title: "todospace instance file", ...INSTANCE_SCHEMA };
+  return { $schema: JSON_SCHEMA_DIALECT, $id: "urn:todospace:schemas:instance", title: "todospace instance file", ...INSTANCE_SCHEMA };
 }

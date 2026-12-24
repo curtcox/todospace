@@ -1,10 +1,10 @@
 // An owner's settings (PLAN §7): the organization's name, whether it gives out work, the queues and
 // capabilities it declares, and the policies that decide the order of work, limits and leases.
 import { useSignal } from "@preact/signals";
-import { LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, validate, type CapabilityView, type PauseReply, type PolicyView, type QueueView, type Usage } from "@todospace/spec";
+import { JSON_MEDIA_TYPE, LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, readExport, validate, type CapabilityView, type PauseReply, type PolicyView, type QueueView, type Usage } from "@todospace/spec";
 import { Money } from "./billing.tsx";
-import { num, present, relative } from "./forms.ts";
-import { SAVED, typed, useChanges, type Change } from "./parts.tsx";
+import { attempt, num, present, relative } from "./forms.ts";
+import { SAVED, typed, useChanges, useMessage, type Change } from "./parts.tsx";
 import { client, current, loadOrganizations, org } from "./session.ts";
 
 type Shown = { capabilities: CapabilityView[]; queues: QueueView[]; policies: PolicyView[]; paused: PauseReply["paused"] };
@@ -26,6 +26,7 @@ export function Settings() {
       {message}
       <Name change={change} />
       {usage.value && <Money usage={usage.value} change={change} />}
+      <Export />
       {s && (
         <>
           <Pause paused={s.paused} change={change} />
@@ -37,6 +38,41 @@ export function Settings() {
         </>
       )}
     </>
+  );
+}
+
+/** A copy of everything, as a file. Offered whether or not anyone pays. */
+function Export() {
+  const { say, message } = useMessage();
+  const busy = useSignal(false);
+  const save = async () => {
+    busy.value = true;
+    await attempt(say, async () => {
+      const whole = await readExport(client.value, org.value, (items) => {
+        say(`Reading: ${String(items)} items so far.`);
+      });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(whole, null, 2)], { type: JSON_MEDIA_TYPE }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${whole.organization.id}-${whole.at.slice(0, 10)}.json`;
+      link.click();
+      // Later, since a browser may start to read it only after the click.
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 60_000);
+      say(`Saved as ${link.download}.`);
+    });
+    busy.value = false;
+  };
+  return (
+    <section class="panel">
+      <h2>Export</h2>
+      <p>Everything this organization holds, as one JSON file: tasks, attempts, notes, events, settings, spending and members. It has names and private work in it.</p>
+      <button type="button" disabled={busy.value} onClick={() => void save()}>
+        Export
+      </button>
+      {message}
+    </section>
   );
 }
 

@@ -586,7 +586,8 @@ review found".
 - [ ] Python SDK with the work loop ^sdk-py who:claude after:report
 - [ ] HashBin evidence, audit snapshots and exports ^hashbin who:claude needs:ts after:dba,provider-registry
 - [ ] Serve 256t-app.json and answer #r1. pick and report ^ecosystem-citizen who:claude needs:ts after:ui-basic
-- [ ] Organization export in a documented schema ^export who:claude needs:ts after:report
+- [x] Organization export in a documented schema ^export who:claude needs:ts after:report done:2026-12-24
+  Done: export_organization answers everything an organization holds as one versioned JSON document, a page at a time (spec/src/export.ts, worker/src/org/export.ts; members and changes to them from the directory). `todospace export [<file>]` and the website's settings join the pages into a file. docs/export.md describes it, and spec/export.schema.json is its schema. It has a scope of its own, export:read, for owners. A page is charged as a read, and answered though nobody can pay. A test fails when a table or column is neither exported nor listed with why not. It is not of one moment while the organization is in use: the events, read after the other lists of work, tell what changed. Not yet: importing one, and publishing it (^hashbin).
 
 ## Phase 7. Hardening
 

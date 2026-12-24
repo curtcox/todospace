@@ -63,6 +63,9 @@ const typeLiteral = (v: string | number | boolean): JsonSchema["type"] => (typeo
 /** Matches nothing: a field one variant of a tagged object must leave out. */
 const NOTHING: JsonSchema = { not: {} };
 
+/** What a schema published on its own says it is written in. */
+export const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
+
 export const s = {
   str: (o: Opts = {}): Schema<string> => ({ type: "string", ...o }),
   int: (o: Opts = {}): Schema<number> => ({ type: "integer", ...o }),

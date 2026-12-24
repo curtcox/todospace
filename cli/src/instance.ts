@@ -51,6 +51,9 @@ function renderToDir(file: string, env: string, out = defaultOut(env)): string {
 export const instanceSchemaText = () => `${JSON.stringify(instanceJsonSchema(), null, 2)}\n`;
 
 
+/** What asks for a JSON Schema: here a word, and a flag of export. */
+export const SCHEMA = "schema";
+
 const USAGE = [
   "usage: todospace instance check <file>",
   "       todospace instance render <file> --env <name> [--out <dir>]",
@@ -59,7 +62,7 @@ const USAGE = [
 
 export function instanceCommand(argv: string[], io: Io): number {
   const [sub, ...rest] = argv;
-  if (sub === "schema") {
+  if (sub === SCHEMA) {
     if (rest[0] === "--write") {
       writeFileSync(INSTANCE_SCHEMA_PATH, instanceSchemaText());
       io.out(INSTANCE_SCHEMA_PATH);

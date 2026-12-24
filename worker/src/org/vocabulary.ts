@@ -6,11 +6,11 @@ import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 
-type Row = { name: string; also_called: string; implies: string; declared_by: string; declared_at: number };
-const COLUMNS = "name, also_called, implies, declared_by, declared_at";
-const toView = (r: Row): CapabilityView => ({ capability: r.name, also_called: capabilitiesOf(r.also_called), implies: capabilitiesOf(r.implies), declared_by: r.declared_by, declared_at: iso(r.declared_at) });
+export type CapabilityRow = { name: string; also_called: string; implies: string; declared_by: string; declared_at: number };
+export const CAPABILITY_COLUMNS = "name, also_called, implies, declared_by, declared_at";
+export const toCapability = (r: CapabilityRow): CapabilityView => ({ capability: r.name, also_called: capabilitiesOf(r.also_called), implies: capabilitiesOf(r.implies), declared_by: r.declared_by, declared_at: iso(r.declared_at) });
 
-const declared = (db: OrgDb): CapabilityView[] => db.all<Row>(`SELECT ${COLUMNS} FROM capabilities ORDER BY name`).map(toView);
+const declared = (db: OrgDb): CapabilityView[] => db.all<CapabilityRow>(`SELECT ${CAPABILITY_COLUMNS} FROM capabilities ORDER BY name`).map(toCapability);
 
 /** What works out everything someone who can do some things can do, for many of them. */
 export function implications(db: OrgDb): (names: readonly string[]) => string[] {
@@ -35,9 +35,9 @@ export function setCapability(db: OrgDb, call: OrgCall, { capability, also_calle
   const name = nameOf(capability);
   // Itself is no other name for it.
   const others = (names: readonly string[]) => capabilitySignature(names.filter((n) => nameOf(n) !== name));
-  const row = db.one<Row>(
-    `INSERT INTO capabilities (${COLUMNS}) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (name) DO UPDATE SET also_called = excluded.also_called, implies = excluded.implies RETURNING ${COLUMNS}`,
+  const row = db.one<CapabilityRow>(
+    `INSERT INTO capabilities (${CAPABILITY_COLUMNS}) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (name) DO UPDATE SET also_called = excluded.also_called, implies = excluded.implies RETURNING ${CAPABILITY_COLUMNS}`,
     name,
     others(also_called),
     others(implies),
@@ -45,7 +45,7 @@ export function setCapability(db: OrgDb, call: OrgCall, { capability, also_calle
     call.now,
   );
   if (row === undefined) throw new Error("a capability was not kept");
-  const view = toView(row);
+  const view = toCapability(row);
   db.event(call, "capability.declared", name, { also_called: view.also_called, implies: view.implies });
   return view;
 }

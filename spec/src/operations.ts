@@ -6,6 +6,7 @@ import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
 import { ALERT, ALERTS_REPLY, BUDGET_VIEW, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { EXPORT_LIMITS, EXPORT_PAGE } from "./export.ts";
 import { LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Charge, type Operation } from "./operation.ts";
@@ -34,6 +35,8 @@ const READ = { sku: "read_call" } as const satisfies Charge;
 const WRITE = { sku: "write_call" } as const satisfies Charge;
 /** For calls on a lease: work given out is never stopped, nor finished work refused, for want of money. */
 const ON_LEASED = { ...WRITE, evenUnpaid: true } as const satisfies Charge;
+/** Nobody's data is held back for want of money. */
+const EXPORTED = { ...READ, evenUnpaid: true } as const satisfies Charge;
 const organizationName = shownText(LONGEST.organization_name, "What members see it called");
 const EDGE_PATH = "/v1/organizations/{organization}/tasks/{task}/after/{after}";
 /** ask_for_work's lease, for the calls made on it. */
@@ -197,6 +200,23 @@ export const OPERATIONS = [
     reply: ORGANIZATION_VIEW,
     free: FREE.owner,
     tags: ["directory"],
+  }),
+  op({
+    name: "export_organization",
+    method: "GET",
+    path: "/v1/organizations/{organization}/export",
+    summary: "Everything held for the organization, a page at a time, as one JSON document: its tasks, attempts, notes, events, policies, alerts, spending and members. To keep a copy; for one thing, use the operation that lists it. todospace export writes it to a file",
+    scope: "export:read",
+    input: s.obj({
+      organization,
+      "limit?": s.int({ minimum: 1, maximum: EXPORT_LIMITS.max, description: `At most this many items; default ${String(EXPORT_LIMITS.default)}. A page of long texts has fewer` }),
+      "after?": s.str({ minLength: 1, maxLength: 1000, description: "The last page's next: go on from there" }),
+    }),
+    reply: EXPORT_PAGE,
+    runsIn: "organization",
+    charge: EXPORTED,
+    tags: ["directory"],
+    readOnly: true,
   }),
   op({
     name: "list_my_organizations",

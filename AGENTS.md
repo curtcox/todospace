@@ -37,7 +37,7 @@ cli/       todospace CLI: every operation a command (src/call.ts, flags typed by
            (src/import.ts): src/tasklines.ts reads the file with Todo's parser, copied unchanged
            into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
            (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
-           is sent
+           is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md)
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
@@ -46,7 +46,7 @@ scripts/   @todospace/scripts: repository checks (src/, run by check:repo), loca
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      export.md: what an organization's export has; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -78,6 +78,7 @@ pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 de
 pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file would send, and leave out
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
+pnpm --silent todospace export --schema > spec/export.schema.json   # and this after changing what an export has
 ```
 
 Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md`.
@@ -131,6 +132,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   `free` in its entry in the operation list. The organization's object charges for it, by its reply, in the
   transaction that does it (`worker/src/org/spending.ts`), so handlers never do. What the Worker
   itself pays others for on an organization's behalf goes through `charged` (`worker/src/ops/org.ts`).
+- **What an organization keeps is in its export** (docs/export.md): a new table or column is read by
+  `worker/src/org/export.ts`, or listed with why not in `worker/test/org/export.test.ts`, which fails otherwise.
 - **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.
@@ -169,5 +172,5 @@ so it must meet every requirement of §8.3.
 
 ### Deviations
 
-None. (Self-hosting docs and the export are not built yet. They are
-planned work in TASKS.md, not deviations.)
+None. (Self-hosting docs are not written yet. They are
+planned work in TASKS.md, not a deviation.)

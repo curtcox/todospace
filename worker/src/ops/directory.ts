@@ -1,11 +1,12 @@
 // The directory's operations (PLAN §7): organizations and who belongs to them, kept in D1
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
-import { HOUR_MS, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
-import { accept, changeOf, countMadeBy, createOrganization, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, revokeInvitation, setCapabilities, setQueues, setRoles, type Joiner } from "../directory.ts";
+import { EXPORT_LIMITS, EXPORT_PLACES, HOUR_MS, IN_DIRECTORY, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
+import { aboutOrganization, accept, changeOf, changesAfter, countMadeBy, createOrganization, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, revokeInvitation, setCapabilities, setQueues, setRoles, type Joiner } from "../directory.ts";
 import { holds, type Principal } from "../auth/principal.ts";
 import { requireRoom } from "../limits.ts";
-import { revokeMember } from "./org.ts";
+import { placeIn, placeText } from "../page.ts";
+import { orgHandler, revokeMember } from "./org.ts";
 import type { HandlerOf } from "./types.ts";
 
 const joiner = (p: Principal): Joiner => ({ id: p.member, kind: p.kind, displayName: p.displayName });
@@ -60,4 +61,19 @@ export const remove_member: HandlerOf<"remove_member"> = async (ctx, { organizat
   const removed = await removeMember(ctx.env.DB, ctx.write, organization, principal, changeOf(ctx));
   await revokeMember(ctx, organization, principal);
   return removed;
+};
+
+/** The organization's object answers its own lists, and is charged for every page; what the directory keeps is added once those are done. */
+export const export_organization: HandlerOf<"export_organization"> = async (ctx, input) => {
+  const page = await orgHandler("export_organization")(ctx, input);
+  const place = page.next === null ? null : placeIn(EXPORT_PLACES, page.next);
+  if (place?.list !== IN_DIRECTORY) return page;
+  const { organization, limit = EXPORT_LIMITS.default } = input;
+  const { DB } = ctx.env;
+  const [seq] = place.key;
+  const { changes, next } = await changesAfter(DB, organization, limit, Number(seq ?? 0));
+  const more = { ...page, member_changes: changes, next: next === null ? null : placeText(IN_DIRECTORY, [next]) };
+  if (seq !== undefined) return more;
+  const [about, who, open] = await Promise.all([aboutOrganization(DB, organization), members(DB, organization), openInvitations(DB, organization, ctx.now)]);
+  return { ...more, organization: about, members: who, invitations: open };
 };

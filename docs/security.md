@@ -42,6 +42,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 - An approval comes from the account that holds the credential, so an account whose owner approves everything is no safer. Local mode asks nobody.
 - A question to devicebasedauth.org for an organization nobody pays for, or whose payer has no money left, costs the instance's owner when the operation asked about is free. The limit on calls a minute bounds it.
 - An organization nobody pays for keeps what it has, at the instance's cost. It cannot add to it.
+- `export_organization` gives an owner's credential everything at once. It only reads, so it needs no fresh approval: a stolen owner's session could already read the same list by list. A credential can be granted without `export:read`.
 - `create_organization` and `accept_invitation` need a credential but no scope, so a credential limited to little may still make or join an organization for its account. It gains nothing there beyond its own grants.
 - Calls without a valid credential are not counted. They cost a signature check at most, and are left to Cloudflare's own protection.
 - `Strict-Transport-Security` is left to the owner of the domain.
