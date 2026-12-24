@@ -1001,7 +1001,7 @@ fix belongs upstream, **todospace files an issue and does not make the change** 
 |---|---|
 | curtcox/device-based-auth | [discovery, /mcp/all and agent keys](https://github.com/curtcox/device-based-auth/issues/7), [site event types](https://github.com/curtcox/device-based-auth/issues/8), [organizations or attribute claims](https://github.com/curtcox/device-based-auth/issues/9), [frames](https://github.com/curtcox/device-based-auth/issues/10) |
 | curtcox/tally | [team allowances](https://github.com/curtcox/tally/issues/2), [shared price generator](https://github.com/curtcox/tally/issues/3) |
-| curtcox/cronly | [run completion events](https://github.com/curtcox/cronly/issues/4) |
+| curtcox/cronly | [run completion events](https://github.com/curtcox/cronly/issues/4), [job credentials for any audience](https://github.com/curtcox/cronly/issues/5) |
 | curtcox/subetha | [MCP alert setup and hand-off](https://github.com/curtcox/subetha/issues/7) |
 | curtcox/todo | [Tasklines extension fields](https://github.com/curtcox/todo/issues/2) |
 | curtcox/cloudmail | [shared operation-list package](https://github.com/curtcox/cloudmail/issues/1) |

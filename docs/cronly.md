@@ -36,7 +36,7 @@ when; and the credential's access, which then waits for the owner's approval at 
 
 **cronly does not take the first and third yet.** It gives jobs credentials for a fixed list of services
 (its `src/utils/job-templates.js` and `src/services/job-identity.js`, read on 2026-12-24), and no todospace instance
-is on it. Until one can be, use another scheduler.
+is on it. Until one can be ([asked for](https://github.com/curtcox/cronly/issues/5)), use another scheduler.
 
 The access names a spending limit because cronly wants one. todospace does not hold a credential to it: to
 limit what the job spends, set a budget (`set_budget`).

@@ -638,8 +638,8 @@ PLAN §13. Decided 2026-12-21: file an issue in each repository and make no chan
   https://github.com/curtcox/tally/issues/3
 - [x] cronly: signed run completion and failure events #external ^up-cronly-events who:claude needs:docs done:2026-12-21
   https://github.com/curtcox/cronly/issues/4
-- [ ] cronly: job credentials for any registered audience, not only the listed services #external ^up-cronly-audiences who:claude needs:docs
-  docs/cronly.md. src/utils/job-templates.js and src/services/job-identity.js list them. The issue is not filed yet.
+- [x] cronly: job credentials for any registered audience, not only the listed services #external ^up-cronly-audiences who:claude needs:docs done:2026-12-24
+  https://github.com/curtcox/cronly/issues/5
 - [x] SubEtha: MCP alert setup and a hand-off flow for subscribing from another site #external ^up-subetha-headless who:claude needs:docs done:2026-12-21
   https://github.com/curtcox/subetha/issues/7
 - [x] Todo: a Tasklines convention for extension fields #external ^up-tasklines who:claude needs:docs done:2026-12-21
