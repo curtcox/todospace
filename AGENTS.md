@@ -121,6 +121,11 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   along in the call, and code that takes a queue from the caller checks it with `requireQueue`
   (worker/src/org/db.ts). An operation on what its caller reported names the scope that reaches what
   others did in `forOthers`, and its handler asks `call.others`.
+- **An owner's change needs a fresh approval** (PLAN §7, step-up). It is its scope that says so
+  (`stepUp` in `spec/src/actions.ts`), and the runner gets the approval before the handler runs, so
+  an operation that only reads has another scope. Code in an organization that finds a call needs
+  one throws `step_up_required` before it changes anything (`requireApproval`,
+  `worker/src/org/queues.ts`); the Worker gets it and calls again.
 - **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.

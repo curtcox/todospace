@@ -6,6 +6,12 @@ export type ErrorCode = keyof typeof errors;
 export const ERRORS: Record<ErrorCode, { status: number; title: string }> = errors;
 export const ERROR_CODES = keysOf(errors);
 
+/** What a call refused with step_up_required waits for (its reason): an answer from whoever approves the credential's uses, or, in a browser, signing in again. */
+export const STEP_UP_REASONS = ["approval_pending", "sign_in_again"] as const;
+export type StepUpReason = (typeof STEP_UP_REASONS)[number];
+/** How often to ask whether an approval has come, at most: the issuer charges for each look. */
+export const APPROVAL_RETRY_S = 5;
+
 /**
  * The body of every error (REST, MCP tool errors and CLI output), published as is in OpenAPI.
  * Detail goes in `reason` and other named fields, never in `code`.

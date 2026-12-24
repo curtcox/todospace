@@ -257,6 +257,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   ALTER TABLE tasks ADD COLUMN next TEXT;
   CREATE INDEX tasks_repeat ON tasks (id) WHERE every IS NOT NULL AND next IS NULL AND state = 'done';
   `,
+  `
+  -- Whether finishing a task in a queue needs someone's approval (worker/src/org/queues.ts).
+  ALTER TABLE queues ADD COLUMN needs_approval INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

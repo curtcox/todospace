@@ -25,6 +25,7 @@ const TABLE_OWNERS = {
   revocations: "worker/src/auth/credentials.ts",
   dev_issuer: "worker/src/providers/dba-local.ts",
   dev_credentials: "worker/src/providers/dba-local.ts",
+  dev_approvals: "worker/src/providers/dba-local.ts",
   dev_recordings: "worker/src/providers/recorder.ts",
   dev_ledger: "worker/src/providers/local.ts",
   dev_reservations: "worker/src/providers/local.ts",

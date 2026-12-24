@@ -36,6 +36,9 @@ export function parseLocalDev(header: string, headers: Headers): Principal {
     displayName: name,
     grants: everywhere(scopes),
     credentialId: LOCALDEV_SCHEME,
+    online: new Map(),
     recheck: async () => undefined,
+    // A name is all it takes to be anyone here, so there is nobody else to ask.
+    confirm: async () => undefined,
   };
 }

@@ -7,13 +7,13 @@ import { authenticate } from "../src/auth/index.ts";
 import { hasCredential, revoke } from "../src/auth/credentials.ts";
 import { startSession } from "../src/auth/sessions.ts";
 import { eventsOf } from "./org/harness.ts";
-import { BASE, bearer, device, revokeAtIssuer, sendEvent } from "./dba-device.ts";
+import { BASE, bearer, device, ownerDevice, revokeAtIssuer, sendEvent } from "./dba-device.ts";
 
 const testEnv = env as unknown as Env;
 
 /** An organization ana owns, with a task in each of these queues. */
 async function orgWith(queues: readonly string[]) {
-  const ana = await device("ana", { kind: "desktop" });
+  const ana = await ownerDevice("ana");
   const { body } = await ana.call("POST", "/v1/organizations", { name: "Ops" });
   const org: string = body.id;
   await ana.call("POST", `/v1/organizations/${org}/tasks`, { tasks: queues.map((queue) => ({ title: `In ${queue}`, queue })) });
@@ -137,7 +137,7 @@ describe("a DBA credential", () => {
 
 /** An organization ana owns with two tasks, one leased to each of two of bo's agents. */
 async function twoAtWork() {
-  const ana = await device("ana", { kind: "desktop" });
+  const ana = await ownerDevice("ana");
   const org = (await ana.call("POST", "/v1/organizations", { name: "Ops" })).body.id as string;
   const { code } = (await ana.call("POST", `/v1/organizations/${org}/invitations`, { roles: ["worker"] })).body;
   const agents = [await device("bo", { name: "one" }), await device("bo", { name: "two" })] as const;

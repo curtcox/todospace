@@ -49,6 +49,16 @@ describe("a worker", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("reports finished work again until someone approves it, and not as failed", async () => {
+    const waits = new TodospaceError(403, { error: { code: "step_up_required", message: "wait", reason: "approval_pending", retry_after_s: 5 } });
+    const { client, of } = standIn({ ask_for_work: [gives("a")], report_done: [waits, waits, { outcome: "done", task: "tsk_1" }] });
+    const ended = worker({ client, organization, once: true }, done);
+    await vi.advanceTimersByTimeAsync(3 * ASK_LIMITS.retry_after_s * 1000);
+    expect(await ended).toBe(true);
+    expect(of("report_done").map((s) => (s.input as { outcome: string }).outcome)).toEqual(["done", "done", "done"]);
+    expect(new Set(of("report_done").map((s) => s.idempotencyKey)).size).toBe(1);
+  });
+
   it("asks, does the task and reports it with the time it took, until stopped", async () => {
     const stop = new AbortController();
     const { client, sent, of } = standIn({ ask_for_work: [gives("a"), gives("b")], report_done: [{ outcome: "done", task: "tsk_1" }] });

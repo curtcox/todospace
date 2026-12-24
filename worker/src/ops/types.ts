@@ -20,6 +20,10 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   capabilities: CapabilityLimit;
   /** Whether they may act on what others reported there: they hold the operation's forOthers. */
   others: boolean;
+  /** Whether this call has the fresh approval that some take (PLAN §7, step-up), or needs none, changing nothing. */
+  approved: boolean;
+  /** Get one, for a call that turns out to need it, on work in this queue. Throws while there is none. */
+  approve: (queue: string) => Promise<void>;
   now: number;
   dryRun: boolean;
   /** The Idempotency-Key a write carried, for the organization's object, which keeps the reply with the write. */

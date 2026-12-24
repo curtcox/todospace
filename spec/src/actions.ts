@@ -13,6 +13,8 @@ export interface ScopeDefinition {
   systemOnly?: boolean;
   /** May be granted for some queues only, as `queue:<organization>/<name>`; any other is for a whole organization. */
   perQueue?: boolean;
+  /** Each use needs a fresh approval from whoever holds the credential (PLAN §7, step-up). For changes only an owner makes: no operation that only reads has one. */
+  stepUp?: boolean;
 }
 
 /** Every scope, declared once with its properties (PLAN §7, action catalog). */
@@ -23,10 +25,11 @@ export const SCOPE_DEFINITIONS = [
   { name: "tasks:read", summary: "Read tasks, queues, views and forecasts" },
   { name: "events:read", summary: "Read an organization's events, who did what with which credential, and its workers' records" },
   { name: "alerts:ack", summary: "Acknowledge alerts" },
-  { name: "admin:members", summary: "Manage members, roles and invitations" },
+  { name: "members:read", summary: "Read an organization's members, open invitations and the record of changes to them" },
+  { name: "admin:members", summary: "Manage members, roles and invitations", stepUp: true },
   { name: "admin:tasks", summary: "Cancel, reopen or change tasks that others reported, and say that something outside which tasks wait for has happened" },
-  { name: "admin:policies", summary: "Change an organization's name and policies, and pause it" },
-  { name: "admin:billing", summary: "Manage the payer, budgets and caps" },
+  { name: "admin:policies", summary: "Change an organization's name and policies, and pause it", stepUp: true },
+  { name: "admin:billing", summary: "Manage the payer, budgets and caps", stepUp: true },
   { name: "system:run", summary: "Run an organization's system: ordering, detectors and rules", systemOnly: true },
   { name: "account:read", summary: "Read the account summary DBA shows across sites" },
 ] as const satisfies readonly ScopeDefinition[];
@@ -65,6 +68,7 @@ export const SYSTEM_ACTOR = "system";
 export const isPrincipalKind = oneOf(PRINCIPAL_KINDS);
 export const isScope = oneOf(SCOPES);
 export const isSystemOnly = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.systemOnly === true;
+export const isStepUp = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.stepUp === true;
 export const isPerQueue = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.perQueue === true;
 /** The resources a DBA grant may name (PLAN §7): an organization, or a queue in one. Either may end in "*". */
 export const organizationResource = (organization: string): string => `org:${organization}`;

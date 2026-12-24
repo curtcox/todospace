@@ -226,7 +226,7 @@ take an `Idempotency-Key`.
 | Outcome | HTTP | Body |
 |---|---|---|
 | `task`: work to do | 200 | `{outcome:"task", lease:{id, fence, expires, heartbeat_every_s}, task:{…, why}, resumed: bool}`. `resumed: true` means a task the worker already holds (§5.7): an existing lease comes back **before** any new one. `why` explains the choice (§5.3). |
-| `auth_failure` | 401 / 403 | `code` ∈ `unauthenticated`, `credential_revoked`, `not_a_member`, `forbidden_queue`, `step_up_required` (with DBA's challenge), `workload_refused` |
+| `auth_failure` | 401 / 403 | `code` ∈ `unauthenticated`, `credential_revoked`, `not_a_member`, `forbidden_queue`, `step_up_required` (who is to approve, §7), `workload_refused` |
 | `try_again_later` | 200 (`outcome`) | `{outcome:"try_again_later", retry_after_s, reason, wake}`. `reason` ∈ `no_ready_work`, `no_matching_capability`, `wip_limit_reached`, `outside_availability`, `organization_paused`, `rate_limited`. `wake` names a SubEtha topic and filter to subscribe to instead of polling (§8.6). |
 | `payment_required` | 402 | The organization payer's allowance is exhausted. Carries tally's `topup_url`. |
 | `unavailable` | 503 | Fail closed (ledger or dependency down). Carries `retry_after_s`. |
@@ -631,6 +631,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   | `todospace:tasks:read` | managers, workers | `org:<org>/*` |
   | `todospace:events:read` | managers | `org:<org>` |
   | `todospace:alerts:ack` | managers | `org:<org>` |
+  | `todospace:members:read` | owners | `org:<org>` |
   | `todospace:admin:members`, `…:admin:tasks`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
   | `todospace:system:run` | the cronly job credential | `org:<org>` |
   | `todospace:account:read` | the DBA cross-site summary | none |
@@ -657,12 +658,20 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
 - **Agents are members too**, with `kind: agent`. An owner can enroll an agent device with
   `dba enroll --aud <todospace host> --action todospace:work:*`, or issue a fleet enrollment token
   for many agents with fixed grants. Agent-reported tasks can be held for review by policy.
-- **Step-up:** owner-only changes (policies, members, billing) use DBA gates (`require.step_up`).
-  Organizations can mark queues whose completions need a human gate, which DBA supports with the
-  `owner`, `webauthn` and `group` kinds.
+- **Step-up:** each owner-only change (policies, members, billing) needs a fresh approval. A device's
+  or agent's comes through a gate in its grant (`require.step_up`, or `gates`): the catalog tells DBA
+  to require one for those actions, and that no answer is no approval. todospace asks DBA online, bound
+  to the operation and its input, so one approval is good for one call, and answers
+  `step_up_required` with `approve_url` and `retry_after_s` until it is given. In a browser, a sign-in
+  within the last 10 minutes counts; after that, the website asks for another. Reading members has a
+  scope of its own, so that it needs none.
+- **Queues that need approval:** an owner can mark a queue (`create_queue`, `needs_approval`).
+  Reporting a task there done or decomposed, or moving it to another queue, then needs the same from
+  the person behind the credential, with any gate DBA has (`owner`, `webauthn`, `group`). Grant
+  `work:report` on `queue:<org>/<name>` with the gate, and on other queues without.
 - **Revocation:** offline verification with JWKS and status lists (free, at most 60 s stale),
   plus the revocation webhook for immediate lease release. Online `authorize` (18 µ$) is used only
-  where a grant has `limits.uses` or a gate.
+  where a grant has `limits.uses` or a gate, for one decision a request. It needs the secret `DBA_API_KEY`.
 
 ---
 

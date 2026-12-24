@@ -1,7 +1,7 @@
 // A small client for any todospace instance, generated from the operation list: the website, the
 // CLI and SDK users call operations by name and get typed errors. Works in browsers, Workers and
 // Node 22+. Adapted from cloudmail's spec/src/client.ts (MIT).
-import { ERRORS, type ErrorCode } from "./errors.ts";
+import { APPROVAL_RETRY_S, ERRORS, type ErrorCode, type StepUpReason } from "./errors.ts";
 import type { Operation } from "./operation.ts";
 import { OPERATION_BY_NAME, type InputOf, type OperationName, type ReplyOf } from "./operations.ts";
 import { isRecord } from "./schema.ts";
@@ -22,8 +22,26 @@ export class TodospaceError extends Error {
 /** Whether a call was refused because its lease ended or moved on (PLAN §3.3): there is nothing left to report on. */
 export const isLeaseLost = (e: unknown): e is TodospaceError => e instanceof TodospaceError && e.code === ("lease_lost" satisfies ErrorCode);
 
-/** Whether a call failed for want of an answer, or because the instance could not serve it now: the same call may work later. */
-export const isPassing = (e: unknown): boolean => !(e instanceof TodospaceError) || e.status >= 500 || e.status === ERRORS.rate_limited.status;
+const stepUpReason = (e: unknown): unknown => (e instanceof TodospaceError && e.code === ("step_up_required" satisfies ErrorCode) ? e.body.reason : undefined);
+
+/** A call waiting for someone's approval (PLAN §7): when to make it again, and where they may approve it, if not where they usually do. */
+export interface Approval {
+  retry_after_s: number;
+  approve_url: string | null;
+}
+
+/** The approval a refused call waits for; null for any other refusal. */
+export function approvalOf(e: unknown): Approval | null {
+  if (!(e instanceof TodospaceError) || stepUpReason(e) !== ("approval_pending" satisfies StepUpReason)) return null;
+  const { retry_after_s, approve_url } = e.body;
+  return { retry_after_s: typeof retry_after_s === "number" ? retry_after_s : APPROVAL_RETRY_S, approve_url: typeof approve_url === "string" && /^https?:\/\/[\x21-\x7e]+$/.test(approve_url) ? approve_url : null };
+}
+
+/** Whether a call was refused until the person signs in again. */
+export const mustSignInAgain = (e: unknown): boolean => stepUpReason(e) === ("sign_in_again" satisfies StepUpReason);
+
+/** Whether a call failed for want of an answer, or of an approval, or because the instance could not serve it now: the same call may work later. */
+export const isPassing = (e: unknown): boolean => !(e instanceof TodospaceError) || e.status >= 500 || e.status === ERRORS.rate_limited.status || approvalOf(e) !== null;
 
 /** What went wrong, for a person: the message, with the problems the server listed unless it already names them. */
 export function explain(e: unknown): string {
@@ -41,6 +59,10 @@ export interface ClientOptions {
   credentials?: "omit" | "same-origin" | "include";
   /** How long to wait before each retry of a call that got no answer; [] never retries. */
   retryDelays_ms?: readonly number[];
+  /** Make a call that waits for someone's approval again until they have answered, or this long has passed. Left out, it is refused at once. */
+  approvals?: { wait_s: number; /** Told once for each call that waits. */ asked?: (approval: Approval) => void };
+  /** Told of each refusal, before it is thrown. */
+  refused?: (e: TodospaceError) => void;
 }
 
 const RETRY_DELAYS_MS = [250, 1000];
@@ -90,8 +112,26 @@ export function createClient(opts: ClientOptions) {
    * the same Idempotency-Key each time, unless doing it twice is the same as once (repeatable).
    */
   async function send(op: Operation, input: Record<string, unknown>, extra: CallOptions = {}): Promise<unknown> {
-    const req = requestFor(op, input, opts.baseUrl, extra);
     const key = extra.idempotencyKey ?? (acceptsIdempotencyKey(op) && op.repeatable !== true && extra.dryRun !== true ? crypto.randomUUID() : undefined);
+    const until = Date.now() + (opts.approvals?.wait_s ?? 0) * 1000;
+    let told = false;
+    for (;;) {
+      try {
+        return await sendOnce(op, input, extra, key);
+      } catch (e) {
+        const approval = approvalOf(e);
+        if (approval === null || opts.approvals === undefined || Date.now() + approval.retry_after_s * 1000 > until) {
+          if (e instanceof TodospaceError) opts.refused?.(e);
+          throw e;
+        }
+        if (!told) opts.approvals.asked?.(approval);
+        told = true;
+        await new Promise((resolve) => setTimeout(resolve, approval.retry_after_s * 1000));
+      }
+    }
+  }
+  async function sendOnce(op: Operation, input: Record<string, unknown>, extra: CallOptions, key: string | undefined): Promise<unknown> {
+    const req = requestFor(op, input, opts.baseUrl, extra);
     const once = async (): Promise<Answer> => {
       // Asked for each time: a DPoP proof is good for one request.
       const auth = typeof opts.headers === "function" ? await opts.headers(req.method, req.url) : (opts.headers ?? {});

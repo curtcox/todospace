@@ -33,10 +33,28 @@ declare module "@devicebasedauth/verify" {
     authenticateRequest(request: Request): Promise<Refusal | Authenticated>;
     /** Look up what the grants name outside themselves (lists, roles). */
     lookUp(payload: CredentialPayload): Promise<Record<string, unknown>>;
-    decide(payload: CredentialPayload, check: { action: string; resource?: string }, evidence: Evidence & { request: Request; resolved: Record<string, unknown> }): { allow: boolean };
+    decide(payload: CredentialPayload, check: { action: string; resource?: string }, evidence: Evidence & { request: Request; resolved: Record<string, unknown> }): { allow: boolean; /** Nothing stands in the way but what only the issuer can tell. */ online_required: boolean };
+    /**
+     * Ask the issuer to decide, which counts limited uses and waits for approvals. An approval is for this body_sha256 only.
+     * It throws when the issuer can't be reached. An answer without a cost is no decision, but a refusal of the site's own key or question.
+     */
+    verifyOnline(request: Request, check: { action: string; resource?: string; body_sha256?: string }): Promise<OnlineAnswer>;
     /** Throws a VerificationError when it cannot be told. */
     isRevoked(payload: Pick<CredentialPayload, "status">): Promise<boolean>;
     handleEvent(body: string): Promise<Refusal | { ok: true; payload: DbaEvent }>;
+  }
+  export interface OnlineAnswer {
+    allow: boolean;
+    status: number;
+    code?: string;
+    message?: string;
+    reasons?: unknown[];
+    cost_microdollars?: number;
+    /** The approval it waits for, or which was refused. */
+    gate_request?: { id: string; retry_after?: number; approve_url?: string };
+    step_up?: { approve_url?: string };
+    /** How each approval of an allowed use was given. */
+    gates?: { kind: string; by: "answer" | "timeout" }[];
   }
   export interface ReplayCheck {
     check(key: string, now: number): Promise<boolean>;
@@ -51,6 +69,7 @@ declare module "@devicebasedauth/verify" {
     jwksCooldown?: number;
     failureBackoff?: number;
     acceptConnectorTokens: boolean;
+    online?: { apiKey: string };
   }
   export function createVerifier(options: VerifierOptions): Verifier;
   export class VerificationError extends Error {
@@ -91,6 +110,11 @@ declare module "@devicebasedauth/verify" {
   export function signStatusList(list: { uri: string; bytes: Uint8Array; issuer: string }, signer: Signer): Promise<string>;
   export function signJws(header: object, payload: object, key: CryptoKey): Promise<string>;
   export function verifyJws(jws: string, key: JsonWebKey): Promise<{ header: unknown; payload: unknown } | null>;
+  /** The evaluator the issuer's own decisions use. */
+  export function evaluateGrants(
+    grants: unknown,
+    context: { now: number; action: string; resource?: string; online: boolean; policy?: { gates?: { require: boolean; fail_open: boolean } }; /** The kinds of gates by id; owner's is known. */ gate_kinds?: Record<string, string> },
+  ): { allow: boolean; reasons: string[][]; online: { uses?: { count: number }; step_up?: boolean; gates?: unknown[] } };
   export function setBit(bytes: Uint8Array, index: number): Uint8Array;
   export function sha256b64u(value: string): Promise<string>;
   export function jwkThumbprint(jwk: object): Promise<string>;

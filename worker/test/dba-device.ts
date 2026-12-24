@@ -25,6 +25,12 @@ export async function revokeAtIssuer(id: string): Promise<string> {
 
 export const sendEvent = (event: string): Promise<Response> => SELF.fetch(`${BASE}/hooks/dba`, { method: "POST", headers: { "content-type": "application/jwt" }, body: event });
 
+/** Grants for all an owner may do, asking the owner each time for what needs an approval. */
+export const OWNER_GRANTS = [{ actions: ["todospace:*"] }, { actions: ["todospace:admin:*"], require: { step_up: true } }];
+
+/** Answer an approval, where a refusal says to. */
+export const answerApproval = (error: { approve_url: string }, answer = "allow"): Promise<Response> => SELF.fetch(error.approve_url, { method: "POST", body: new URLSearchParams({ answer }) });
+
 const send = async (method: string, path: string, headers: Record<string, string>, body?: unknown) => {
   const res = await SELF.fetch(BASE + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: res.status, headers: res.headers, body: (await res.json()) as any };
@@ -40,6 +46,18 @@ export async function device(account: string, more: Record<string, unknown> = {}
     dpop: await createProof({ privateKey, publicJwk, method, url: BASE + path, credential: issued.credential }),
   });
   return { id: issued.credential_id, headers, call: async (method: string, path: string, body?: unknown) => send(method, path, await headers(method, path), body) };
+}
+
+/** An owner's own device: whatever its calls wait for, the owner approves. */
+export async function ownerDevice(account: string, more: Record<string, unknown> = {}) {
+  const d = await device(account, { kind: "desktop", grants: OWNER_GRANTS, ...more });
+  const call: typeof d.call = async (method, path, body) => {
+    const first = await d.call(method, path, body);
+    if (first.body.error?.code !== "step_up_required") return first;
+    await answerApproval(first.body.error);
+    return d.call(method, path, body);
+  };
+  return { ...d, call };
 }
 
 /** Calls with a bearer token: what an MCP client's connection holds, or a device's short-lived one. */

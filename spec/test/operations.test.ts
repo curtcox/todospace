@@ -44,6 +44,7 @@ describe("the operation list", () => {
       { ...sample, name: "tag_in_path", path: "/v1/t/{kind}", input: s.tagged("kind", {}, { a: { x: s.str() }, b: {} }) },
       { ...sample, name: "write_by_get", readOnly: false },
       { ...sample, name: "public_with_scope", path: "/v1/p", public: true },
+      { ...sample, name: "approved_read", path: "/v1/a/{org}/{task}", scope: "admin:members" },
       { ...sample, name: "reserved", path: "/v1/r", input: s.obj({ dry_run: s.bool() }) },
       { ...sample, name: "list_reply", path: "/v1/l", reply: s.arr(s.str()) },
       { ...sample, name: "org_without_org", path: "/v1/o/{task}", runsIn: "organization" },
@@ -57,6 +58,7 @@ describe("the operation list", () => {
     expect(problems).toContain("tag_in_path: kind says which other fields there are");
     expect(problems).toContain("write_by_get: GET operations are readOnly");
     expect(problems).toContain("public_with_scope: a public operation has no scope");
+    expect(problems).toContain("approved_read: only reads, so it must not need an approval each time, as admin:members does");
     expect(problems).toContain("reserved: dry_run is reserved for every operation");
     expect(problems).toContain("list_reply: the reply is an object schema");
     expect(problems).toContain("org_without_org: an operation its organization serves names the organization in its path");

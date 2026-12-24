@@ -7,7 +7,7 @@ import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
 import { typed } from "./parts.tsx";
 import { PAGES, go, mayUse, page, type Page } from "./route.ts";
-import { current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
+import { askedWho, current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
 import { Settings } from "./settings.tsx";
 import { Work } from "./work.tsx";
 
@@ -43,11 +43,25 @@ export function App() {
           </span>
         )}
       </header>
+      {who && askedWho.value && <WhoAgain />}
       <main>{!who ? <SignIn key={problem.value} problem={problem.value} /> : !here ? <Organizations /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}</main>
       <footer>
         <small>Contract {SPEC_VERSION}</small>
       </footer>
     </>
+  );
+}
+
+/** Signing in again, in a tab of its own: what was typed here stays. */
+function WhoAgain() {
+  return (
+    <p class="said" role="alert">
+      That needs you to show that it is you.{" "}
+      <a class="button" href={signInLink()} target="_blank" rel="noopener" onClick={() => (askedWho.value = false)}>
+        Sign in again
+      </a>{" "}
+      Then come back to this tab and do it again.
+    </p>
   );
 }
 

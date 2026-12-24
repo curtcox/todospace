@@ -4,7 +4,7 @@
 // organization are kept in the browser; the organizations themselves come from the directory
 // (list_my_organizations).
 import { computed, signal } from "@preact/signals";
-import { LOCALDEV_SCHEME, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
+import { LOCALDEV_SCHEME, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, mustSignInAgain, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
 import { errorText } from "./forms.ts";
 import { linkTo, opened, page } from "./route.ts";
 
@@ -35,10 +35,16 @@ export const organizations = signal<OrganizationView[]>([]);
 /** The organization every page works in, once one is chosen and the caller still belongs to it. */
 export const current = computed(() => organizations.value.find((o) => o.id === session.value.organization) ?? null);
 
+/** Whether something was refused until the person signs in again, to show that it is them. */
+export const askedWho = signal(false);
+
 export const client = computed(() =>
   createClient({
     baseUrl: location.origin,
     headers: session.value.name === "" ? { [SESSION_HEADER.name]: SESSION_HEADER.value } : { authorization: `${LOCALDEV_SCHEME} ${session.value.name}` },
+    refused: (e) => {
+      if (mustSignInAgain(e)) askedWho.value = true;
+    },
   }),
 );
 

@@ -6,11 +6,12 @@ import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 
-type QueueRow = { name: string; description: string | null; declared_by: string; declared_at: number };
-const toView = (r: QueueRow): QueueView => ({ queue: r.name, description: r.description, declared_by: r.declared_by, declared_at: iso(r.declared_at) });
+type QueueRow = { name: string; description: string | null; needs_approval: number; declared_by: string; declared_at: number };
+const QUEUE_COLUMNS = "name, description, needs_approval, declared_by, declared_at";
+const toView = (r: QueueRow): QueueView => ({ queue: r.name, description: r.description, needs_approval: r.needs_approval === 1, declared_by: r.declared_by, declared_at: iso(r.declared_at) });
 
 function declared(db: OrgDb): QueueRow[] {
-  return db.all<QueueRow>("SELECT name, description, declared_by, declared_at FROM queues ORDER BY name");
+  return db.all<QueueRow>(`SELECT ${QUEUE_COLUMNS} FROM queues ORDER BY name`);
 }
 
 /** Refuse to put a task in a queue that is not declared, if any are. The default queue always is one, as is the one its work is in already. */
@@ -21,21 +22,31 @@ export function requireDeclared(db: OrgDb, queue: string, already?: string): voi
   throw new ApiError("conflict", `there is no queue ${queue}: this organization has ${[DEFAULT_QUEUE, ...names.filter((n) => n !== DEFAULT_QUEUE)].join(", ")}`, { reason: "undeclared_queue", queue, queues: names });
 }
 
+/**
+ * Refuse a call that would finish a task here, split it, or take it out of the queue, where the queue
+ * needs someone's approval for that and the call has none. The Worker then gets one, and calls again.
+ */
+export function requireApproval(db: OrgDb, call: OrgCall, queue: string): void {
+  if (call.approved === true || db.one("SELECT 1 AS yes FROM queues WHERE name = ? AND needs_approval = 1", queue) === undefined) return;
+  throw new ApiError("step_up_required", `the queue ${queue} needs someone's approval for this`, { reason: "queue_needs_approval", queue });
+}
+
 /** list_queues */
 export const listQueues = (db: OrgDb): ReplyOf<"list_queues"> => ({ queues: declared(db).map(toView) });
 
 /** create_queue */
-export function createQueue(db: OrgDb, call: OrgCall, { queue, description }: InputOf<"create_queue">): QueueView {
+export function createQueue(db: OrgDb, call: OrgCall, { queue, description, needs_approval }: InputOf<"create_queue">): QueueView {
   const row = db.one<QueueRow>(
-    `INSERT INTO queues (name, description, declared_by, declared_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT (name) DO UPDATE SET description = excluded.description RETURNING name, description, declared_by, declared_at`,
+    `INSERT INTO queues (name, description, needs_approval, declared_by, declared_at) VALUES (?1, ?2, COALESCE(?3, 0), ?4, ?5)
+     ON CONFLICT (name) DO UPDATE SET description = excluded.description, needs_approval = COALESCE(?3, needs_approval) RETURNING ${QUEUE_COLUMNS}`,
     queue,
     description ?? null,
+    needs_approval === undefined ? null : Number(needs_approval),
     call.actor,
     call.now,
   );
   if (row === undefined) throw new Error("a queue was not kept");
-  db.event(call, "queue.declared", queue, description === undefined ? {} : { description });
+  db.event(call, "queue.declared", queue, { ...(description === undefined ? {} : { description }), ...(needs_approval === undefined ? {} : { needs_approval }) });
   return toView(row);
 }
 

@@ -2,7 +2,7 @@
 // its owner registers the site with, and the metadata an MCP client finds the authorization server by.
 import { SERVICE_NAME, SERVICE_SUMMARY, DISCOVERY_PATHS, SIGN_IN_PATHS } from "./about.ts";
 import { isHttps } from "./wire.ts";
-import { GRANTABLE_SCOPES, NAMESPACE, ROLE_SCOPES, SCOPE_DEFINITIONS, qualify } from "./actions.ts";
+import { GRANTABLE_SCOPES, NAMESPACE, ROLE_SCOPES, SCOPE_DEFINITIONS, isStepUp, qualify } from "./actions.ts";
 
 /** The issuer of the credentials an instance accepts, unless its DBA_ISSUER says otherwise. */
 export const DBA_ISSUER = "https://devicebasedauth.org";
@@ -10,7 +10,13 @@ export const DBA_ISSUER = "https://devicebasedauth.org";
 /** The name credentials are issued for: the instance's host, as DBA knows the site. */
 export const audienceOf = (publicUrl: string): string => new URL(publicUrl).host;
 
+/** The actions a site's credentials may be granted, as DBA lists them (its action catalog). */
+export const actionCatalog = () => SCOPE_DEFINITIONS.map((d) => ({ action: qualify(d.name), description: `${d.summary}.`, ...(isStepUp(d.name) ? { gates: APPROVED_BY_SOMEONE } : {}) }));
+
 const at = (publicUrl: string, path: string): string => new URL(path, publicUrl).href;
+
+/** DBA's gate policy for an action that needs step-up: a grant must name who approves each use, and no answer is no approval. */
+const APPROVED_BY_SOMEONE = { require: true, fail_open: false } as const;
 
 /**
  * The setup file (`dba-audience/1` in DBA's specification). `accounts` may register the site
@@ -25,7 +31,7 @@ export function audienceFile(publicUrl: string, accounts: readonly string[]): Re
     audience: {
       namespace: NAMESPACE,
       description: `${SERVICE_NAME}: ${SERVICE_SUMMARY}`,
-      catalog: SCOPE_DEFINITIONS.map((d) => ({ action: qualify(d.name), description: `${d.summary}.` })),
+      catalog: actionCatalog(),
       redirect_uris: [at(publicUrl, SIGN_IN_PATHS.callback)],
       ...(isHttps(publicUrl)
         ? {

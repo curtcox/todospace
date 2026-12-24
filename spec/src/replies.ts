@@ -20,6 +20,7 @@ export const ME = s.obj({
   display_name: s.str(),
   scopes: s.arr(s.enum(SCOPES)),
   limits: s.arr(s.obj({ scope: s.enum(SCOPES), resources: s.arr(s.str()) }), { description: "Scopes held only for some organizations or queues, and which: org:<organization>, or queue:<organization>/<name>; a * at the end stands for anything" }),
+  online_scopes: s.arr(s.enum(SCOPES), { description: "Scopes among these that the credential's issuer decides each time they are used: they have a limited number of uses, or need someone's approval" }),
   credential_id: s.str(),
 });
 export type Me = Infer<typeof ME>;
@@ -276,7 +277,7 @@ export const GRAPH_REPLY = s.obj({
 });
 
 /** A queue the organization has declared. */
-export const QUEUE_VIEW = s.obj({ queue: queueName(), description: s.nullable(s.str()), declared_by: principalId, declared_at: s.time() });
+export const QUEUE_VIEW = s.obj({ queue: queueName(), description: s.nullable(s.str()), needs_approval: s.bool({ description: "Whether finishing a task here, or moving it out, needs a fresh approval from the person behind the credential" }), declared_by: principalId, declared_at: s.time() });
 export type QueueView = Infer<typeof QUEUE_VIEW>;
 export const QUEUES_REPLY = s.obj({ queues: s.arr(QUEUE_VIEW, { description: "By name; none while any name will do" }) });
 export const REMOVE_QUEUE_REPLY = s.obj({ removed: queueName() });

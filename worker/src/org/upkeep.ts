@@ -7,7 +7,7 @@ import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, fieldsOf, requireSound, type TaskFields } from "./fields.ts";
 import { addEdge, removeEdge, unknownTask } from "./graph.ts";
 import { isAmong, leaseOn, takeBack } from "./leases.ts";
-import { requireDeclared } from "./queues.ts";
+import { requireApproval, requireDeclared } from "./queues.ts";
 import { externalId } from "./outside.ts";
 import { changeState, changeStates, updateTask } from "./state.ts";
 import { reindexTask } from "./texts.ts";
@@ -113,6 +113,7 @@ export function editTask(db: OrgDb, call: OrgCall, { organization: _org, task: i
   if (given.queue !== undefined) {
     requireQueue(call, given.queue);
     requireDeclared(db, given.queue, from);
+    if (given.queue !== from) requireApproval(db, call, from);
   }
   return changeTask(db, call, id, { ...given, ...(needs === undefined ? {} : { needs }), ...(not_before === undefined ? {} : { not_before }) }, state === "leased");
 }

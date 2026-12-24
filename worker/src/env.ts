@@ -17,6 +17,8 @@ export interface Env extends ProviderVars {
   OWNER_DBA_ACCOUNT?: string;
   /** Whose credentials to accept, instead of devicebasedauth.org (or, in local mode, its stand-in). */
   DBA_ISSUER?: string;
+  /** A secret: the API key of the DBA account that owns this site there, for grants only DBA can decide (PLAN §7). Without it those give nothing. */
+  DBA_API_KEY?: string;
   /** Remembers the DPoP proofs DBA credentials came with, so none works twice (PLAN §6.1). */
   DBA_REPLAY: DurableObjectNamespace;
   /** Calls in a minute, by one caller and in one organization (worker/src/limits.ts). */

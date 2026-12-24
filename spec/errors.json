@@ -3,7 +3,7 @@
   "validation_failed": { "status": 422, "title": "The request is well formed but its content is invalid" },
   "unauthenticated": { "status": 401, "title": "No valid credential was presented" },
   "credential_revoked": { "status": 401, "title": "The credential was revoked by its owner" },
-  "step_up_required": { "status": 401, "title": "This needs a fresh confirmation from the credential's owner" },
+  "step_up_required": { "status": 403, "title": "This needs a fresh approval from whoever holds the credential" },
   "forbidden": { "status": 403, "title": "The credential or role does not allow this" },
   "forbidden_queue": { "status": 403, "title": "The caller may not ask for work in this queue, or report work to it" },
   "not_a_member": { "status": 403, "title": "The caller is not a member of this organization, or there is no such organization" },

@@ -1,10 +1,10 @@
 // The operation runner: the one path every call takes, whatever the surface (REST or MCP).
 // Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
 // check of its reply.
-import { LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, problemsText, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
+import { isStepUp, LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, problemsText, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
 import { NO_LIMITS } from "./analysis/capabilities.ts";
 import { withoutSecrets } from "./analysis/secrets.ts";
-import { holds, type Principal } from "./auth/principal.ts";
+import { holds, resourceAsked, type Principal } from "./auth/principal.ts";
 import { requireMember } from "./directory.ts";
 import type { Env } from "./env.ts";
 import { ApiError, noCredential } from "./errors.ts";
@@ -83,20 +83,36 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   // An operation naming an organization is open only to its members (PLAN §1, rule 4).
   const organization = organizationOf(op, value);
-  const { queues, capabilities, others } = organization !== null && principal ? await requireMember(o.env.DB, organization, principal, op.scope, op.forOthers) : { ...NO_LIMITS, others: false };
+  const { queues, capabilities, others, online } = organization !== null && principal ? await requireMember(o.env.DB, organization, principal, op.scope, op.forOthers) : { ...NO_LIMITS, others: false, online: op.scope !== null && principal?.grants.has(op.scope) === false };
   if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization);
 
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.
   if (key !== null && acceptsIdempotencyKey(op)) checkKey(key);
   const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun ? { key, hash: await requestHash(op.name, value) } : null;
-  const ctx = { env: o.env, principal, queues, capabilities, others, now, dryRun, via: o.via, req: o.req };
+  /** Has whoever answers for the credential stand for this call. */
+  const confirm = async (approved: boolean, queue: string | null = null): Promise<void> => {
+    if (principal === null || op.scope === null) return;
+    const resource = organization === null ? null : resourceAsked(principal, organization, op.scope, queue);
+    if (organization !== null && resource === null) {
+      throw new ApiError("forbidden", `this credential's ${qualify(op.scope)} is for its issuer to decide one queue at a time, and it names several: it needs a grant of its own for each, or one for them all`, { reason: "several_queues", scope: qualify(op.scope) });
+    }
+    await principal.confirm({ scope: op.scope, resource, request: await requestHash(op.name, value), approved });
+  };
+  const stepUp = op.scope !== null && isStepUp(op.scope);
+  // Asking uses the credential, and an approval is for the change itself, not for a look at it.
+  if (online && dryRun) throw new ApiError("forbidden", `this credential's ${op.name} is for its issuer to decide at each use, which a dry run does not ask it to`, { reason: "dry_run_undecided" });
+  const ctx = { approved: stepUp || dryRun, approve: (queue: string) => confirm(true, queue), env: o.env, principal, queues, capabilities, others, now, dryRun, via: o.via, req: o.req };
   // The reply to a keyed write is kept by whoever makes the write, in its transaction: an
   // organization's object, or ctx.write for the Worker's own operations.
+  const handle = async (write: Write): Promise<unknown> => {
+    if (online || (stepUp && !dryRun)) await confirm(stepUp);
+    return handler({ ...ctx, keyed, write }, value);
+  };
   const result =
     keyed === null || principal === null || op.runsIn === "organization"
-      ? await handler({ ...ctx, keyed, write: plainWrite(o.env.DB) }, value)
-      : await runKeyed(op, principal, keyed, o.env.DB, now, (write) => handler({ ...ctx, keyed, write }, value));
+      ? await handle(plainWrite(o.env.DB))
+      : await runKeyed(op, principal, keyed, o.env.DB, now, handle);
   checkReply(op, result);
   return result;
 }

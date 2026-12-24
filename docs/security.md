@@ -10,6 +10,8 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 | Who is calling | `worker/src/auth/`: devicebasedauth.org credentials verified offline (DPoP proofs work once), a browser session, or in local mode a name. Local mode's names, its pretend issuer and `/dev/*` answer only in local and test environments. |
 | Which organization | `requireMember` (`worker/src/directory.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
 | What there | The member's roles, queues and the capabilities they may offer, the first two intersected with the credential's grants: `reachIn` (`worker/src/auth/principal.ts`). |
+| An owner's changes | Each needs a fresh approval (step-up): the scopes marked `stepUp` in `spec/src/actions.ts`, asked for in one place by the operation runner (`worker/src/run.ts`). A device's comes from devicebasedauth.org, for that exact call and once; a grant that names nobody to approve is refused. In a browser, signing in within the last 10 minutes is one. So a stolen session or device key alone cannot change members or policies. |
+| Finishing sensitive work | An owner can mark a queue so that reporting a task there done or decomposed, or moving it out, needs such an approval too (`requireApproval`, `worker/src/org/queues.ts`). |
 | Others' tasks | Cancelling, reopening or changing a task, or what it waits for, is for whoever reported it. The scope `admin:tasks`, from an owner's role and their credential both, reaches the rest, and alone may say that something outside has happened, which frees every task waiting for it (`forOthers` in the operation list; `worker/src/org/upkeep.ts`). |
 | Someone who leaves | Removing a member or revoking a credential takes back its leases and ends its held calls and streams. Invitations stop working when whoever made them may no longer invite. |
 
@@ -32,11 +34,12 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 ## Secrets
 
 - Session tokens and invitation codes are kept as hashes only. The exception is a reply kept for `Idempotency-Key` retries, which holds a new invitation's code for 24 hours.
-- No secret is in the repository or in rendered configuration.
+- No secret is in the repository or in rendered configuration. `DBA_API_KEY`, which asks devicebasedauth.org to decide, is set as a Worker secret; without it, grants only DBA can decide give nothing.
 
 ## Not there yet
 
-- Approval for owner-only changes (`^step-up`).
+- An approval comes from the account that holds the credential, so an account whose owner approves everything is no safer. Local mode asks nobody.
+- Each question to devicebasedauth.org costs the instance's owner, and is not yet charged to whoever caused it (`^tally`). The limit on calls a minute bounds it.
 - `create_organization` and `accept_invitation` need a credential but no scope, so a credential limited to little may still make or join an organization for its account. It gains nothing there beyond its own grants.
 - Calls without a valid credential are not counted. They cost a signature check at most, and are left to Cloudflare's own protection.
 - `Strict-Transport-Security` is left to the owner of the domain.

@@ -73,3 +73,25 @@ test("shows managers who has asked for work, and workers no such list or setting
   await expect(panel(page, "Workers")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
 });
+
+test("asks an owner who signed in a while ago to do so again, and keeps what they typed", async ({ page }) => {
+  const org = await newOrg();
+  await signIn(page, "ana", org, "/settings");
+  const queues = panel(page, "Declared queues");
+  // Local mode's names are never asked, so the server's answer to an old session is put in once.
+  const said = { error: { code: "step_up_required", message: "sign in again to show that it is you, then do this again", reason: "sign_in_again", sign_in: "/auth/signin" } };
+  await page.route("**/queues/deploy", (route) => route.fulfill({ status: 403, json: said }), { times: 1 });
+  await queues.getByLabel("Queue", { exact: true }).fill("deploy");
+  await queues.getByLabel("Finishing a task needs a person's approval").check();
+  await queues.getByRole("button", { name: "Declare" }).click();
+
+  const again = page.getByRole("link", { name: "Sign in again" });
+  await expect(again).toHaveAttribute("href", "/auth/signin?return=%2Fsettings");
+  const opened = page.waitForEvent("popup");
+  await again.click();
+  await expect((await opened).getByRole("heading", { name: "Pretend devicebasedauth.org" })).toBeVisible();
+  await expect(again).toBeHidden();
+
+  await queues.getByRole("button", { name: "Declare" }).click();
+  await expect(queues.getByRole("row", { name: /deploy/ })).toContainText("finishing needs approval");
+});

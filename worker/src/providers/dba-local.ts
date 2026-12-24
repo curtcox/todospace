@@ -1,10 +1,10 @@
 // Local mode's stand-in for devicebasedauth.org (PLAN §6.3), served under /dev/dba: it signs anyone
-// in by the name they type, issues credentials for any key, and revokes them, signing with a key
+// in by the name they type, issues credentials for any key, decides their uses, and revokes them, signing with a key
 // made on first use. So the real verifier and sign-in run in local mode and tests without an
 // account. It answers only in local and test environments (worker/src/dev.ts). This file owns the
-// dev_issuer and dev_credentials tables.
-import { HOUR_MS, CONTENT_TYPE_HEADER, NAMESPACE, audienceOf, isRecord, parseJson, type PrincipalKind } from "@todospace/spec";
-import { ACCESS_TYP, CONNECTOR_TYP, CREDENTIAL_TYP, EVENT_TYP, deviceKeyId, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, sha256b64u, signCredential, signJws, signStatusList, verifyJws, type Signer } from "@devicebasedauth/verify";
+// dev_issuer, dev_credentials and dev_approvals tables.
+import { actionCatalog, HOUR_MS, CONTENT_TYPE_HEADER, NAMESPACE, audienceOf, isRecord, parseJson, type ErrorCode, type PrincipalKind } from "@todospace/spec";
+import { ACCESS_TYP, CONNECTOR_TYP, CREDENTIAL_TYP, EVENT_TYP, deviceKeyId, evaluateGrants, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, sha256b64u, signCredential, signJws, signStatusList, verifyJws, type Signer } from "@devicebasedauth/verify";
 import type { Env } from "../env.ts";
 import { ApiError, noRoute } from "../errors.ts";
 import { randomDigits } from "../ids.ts";
@@ -12,6 +12,10 @@ import { apiJson } from "../respond.ts";
 
 const PREFIX = "/dev/dba";
 const CODE_TYP = "dev-code+jwt";
+/** DBA's code for a use that waits for an approval. */
+export const GATE_PENDING = "gate_pending";
+/** Its code for a use no grant allows. */
+const NOT_ALLOWED = "forbidden" satisfies ErrorCode;
 
 /** The stand-in's address, as an issuer. */
 export const localIssuer = (env: Env): string => new URL(PREFIX, env.PUBLIC_URL).href;
@@ -39,13 +43,16 @@ const accountFor = (name: string): string => `acct_${name.trim().replace(/[^A-Za
 
 const escaped = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${String(c.charCodeAt(0))};`);
 
+const page = (main: string): Response =>
+  new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pretend devicebasedauth.org</title><body style="font:16px system-ui;max-width:30rem;margin:4rem auto;padding:0 1rem"><h1>Pretend devicebasedauth.org</h1>${main}</body></html>`,
+    { headers: { [CONTENT_TYPE_HEADER]: "text/html; charset=utf-8" } },
+  );
+
 /** The page that stands for DBA's: it asks only for a name. */
 function askWho(params: URLSearchParams): Response {
   const hidden = [...params].map(([k, v]) => `<input type="hidden" name="${escaped(k)}" value="${escaped(v)}">`).join("");
-  return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pretend devicebasedauth.org</title><body style="font:16px system-ui;max-width:30rem;margin:4rem auto;padding:0 1rem"><h1>Pretend devicebasedauth.org</h1><p>Local mode's stand-in. Any name signs in.</p><form>${hidden}<label>Account <input name="account" required autofocus></label> <button>Approve</button></form></body></html>`,
-    { headers: { [CONTENT_TYPE_HEADER]: "text/html; charset=utf-8" } },
-  );
+  return page(`<p>Local mode's stand-in. Any name signs in.</p><form>${hidden}<label>Account <input name="account" required autofocus></label> <button>Approve</button></form>`);
 }
 
 async function authorize(env: Env, params: URLSearchParams): Promise<Response> {
@@ -73,7 +80,8 @@ async function token(env: Env, form: URLSearchParams): Promise<Response> {
 const TYPES: Readonly<Record<string, string>> = { device: CREDENTIAL_TYP, access: ACCESS_TYP, connector: CONNECTOR_TYP };
 
 /**
- * Issue a credential: { account, public_jwk, actions?, resources?, name?, kind?, type?, expires_in_s? }.
+ * Issue a credential: { account, public_jwk, actions?, resources?, grants?, name?, kind?, type?, expires_in_s? }.
+ * grants is whole ones, as DBA writes them, in place of actions and resources.
  * type is device (the default), or access or connector for a bearer token, which needs no key.
  */
 async function issue(env: Env, body: unknown): Promise<Response> {
@@ -105,13 +113,58 @@ async function issue(env: Env, body: unknown): Promise<Response> {
     ...(jkt === null ? {} : { dk: deviceKeyId(jkt), ...(type === "device" ? { cnf: { jkt } } : {}) }),
     ...(type === "connector" ? { svc: "connector", client_id: "https://client.example/metadata.json" } : {}),
     device: { name: typeof body.name === "string" ? body.name : "", kind: typeof body.kind === "string" ? body.kind : ("agent" satisfies PrincipalKind), key_protection: "software" },
-    grants: [{ actions: body.actions ?? [`${NAMESPACE}:*`], ...(body.resources === undefined ? {} : { resources: body.resources }) }],
+    grants: body.grants ?? [{ actions: body.actions ?? [`${NAMESPACE}:*`], ...(body.resources === undefined ? {} : { resources: body.resources }) }],
     status: { status_list: { idx: row?.idx ?? 0, uri: `${localIssuer(env)}/status` } },
   };
   const credential = await signCredential(payload, signer, typ).catch((e: unknown) => {
     throw new ApiError("validation_failed", e instanceof Error ? e.message : String(e));
   });
   return apiJson({ credential, credential_id: cid }, 201);
+}
+
+/**
+ * Decide one use, as DBA's POST /api/v1/authorize does for a site: count it, and wait for an answer
+ * where the grant names who approves. One page answers for every kind of gate.
+ */
+async function decide(env: Env, body: unknown): Promise<Response> {
+  if (!isRecord(body) || typeof body.credential !== "string" || typeof body.action !== "string" || !isRecord(body.request)) throw new ApiError("validation_failed", "send credential, action and request");
+  const { signer } = await signerOf(env);
+  const payload = (await verifyJws(body.credential, signer.publicJwk).catch(() => null))?.payload;
+  if (!isRecord(payload) || typeof payload.cid !== "string") return apiJson({ allow: false, code: "invalid_signature", cost_microdollars: 0 });
+  const resource = typeof body.resource === "string" ? body.resource : undefined;
+  const policy = actionCatalog().find((a) => a.action === body.action);
+  const { allow, reasons, online } = evaluateGrants(payload.grants, { now: nowS(), action: body.action, online: true, ...(policy === undefined ? {} : { policy }), ...(resource === undefined ? {} : { resource }) });
+  const refused = (code: string, more: Record<string, unknown> = {}) => apiJson({ allow: false, code, reasons: reasons.flat(), cost_microdollars: 0, ...more });
+  if (!allow) return refused(NOT_ALLOWED);
+  const gated = online.step_up === true || online.gates !== undefined;
+  if (gated) {
+    const use = JSON.stringify([payload.cid, body.action, resource, body.request.body_sha256]);
+    const about = `${String(payload.acct)} asks to use ${body.action}${resource === undefined ? "" : ` on ${resource}`}`;
+    await env.DB.prepare("INSERT OR IGNORE INTO dev_approvals (id, use_key, about) VALUES (?, ?, ?)").bind(`gtr_${randomDigits(16)}`, use, about).run();
+    const waiting = await env.DB.prepare("SELECT id, answer FROM dev_approvals WHERE use_key = ?").bind(use).first<{ id: string; answer: string | null }>();
+    if (!waiting) return refused(NOT_ALLOWED);
+    if (waiting.answer === null) return refused(GATE_PENDING, { gate_request: { id: waiting.id, retry_after: 2, approve_url: `${localIssuer(env)}/approvals/${waiting.id}` } });
+    // An answer is good for one use.
+    await env.DB.prepare("DELETE FROM dev_approvals WHERE id = ?").bind(waiting.id).run();
+    if (waiting.answer !== "allow") return refused("gate_denied", { gate_request: { id: waiting.id } });
+  }
+  if (online.uses !== undefined) {
+    const counted = await env.DB.prepare("UPDATE dev_credentials SET uses = uses + 1 WHERE cid = ? AND uses < ? RETURNING uses").bind(payload.cid, online.uses.count).first();
+    if (counted === null) return refused("uses_exhausted");
+  }
+  return apiJson({ allow: true, code: "ok", cost_microdollars: 0, ...(gated ? { gates: [{ kind: "webauthn", by: "answer" }] } : {}) });
+}
+
+/** The page where a use is approved, and its answer. */
+async function approval(env: Env, id: string, answer: string | null): Promise<Response> {
+  if (answer === "allow" || answer === "deny") await env.DB.prepare("UPDATE dev_approvals SET answer = ? WHERE id = ?").bind(answer, id).run();
+  const row = await env.DB.prepare("SELECT about, answer FROM dev_approvals WHERE id = ?").bind(id).first<{ about: string; answer: string | null }>();
+  if (!row) throw new ApiError("not_found", `nothing waits as ${id}`);
+  return page(
+    row.answer === null
+      ? `<p>${escaped(row.about)}.</p><form method="post"><button name="answer" value="allow">Approve</button> <button name="answer" value="deny">Deny</button></form>`
+      : `<p>Answered. You can close this page.</p>`,
+  );
 }
 
 /** Revoke a credential, answering the event DBA would send to the site's webhook. */
@@ -136,8 +189,9 @@ export async function answerLocally(env: Env, request: Request): Promise<Respons
   const url = new URL(request.url);
   const path = url.pathname.slice(PREFIX.length);
   const issuer = localIssuer(env);
-  const revoking = /^\/credentials\/(\w+)$/.exec(path)?.[1];
-  switch (`${request.method} ${revoking === undefined ? path : "/credentials/{cid}"}`) {
+  // A path that ends in an id, as its kind's.
+  const [, kind, id = ""] = /^\/(credentials|approvals)\/(\w+)$/.exec(path) ?? [];
+  switch (`${request.method} ${kind === undefined ? path : `/${kind}/{id}`}`) {
     case "GET /.well-known/openid-configuration":
       return apiJson({ issuer, authorization_endpoint: `${issuer}/oauth/authorize`, token_endpoint: `${issuer}/oauth/token`, jwks_uri: `${issuer}/.well-known/jwks.json` });
     case "GET /.well-known/jwks.json":
@@ -150,8 +204,14 @@ export async function answerLocally(env: Env, request: Request): Promise<Respons
       return token(env, new URLSearchParams(await request.text()));
     case "POST /credentials":
       return issue(env, await request.json().catch(() => null));
-    case "DELETE /credentials/{cid}":
-      return revoke(env, revoking ?? "");
+    case "DELETE /credentials/{id}":
+      return revoke(env, id);
+    case "POST /api/v1/authorize":
+      return decide(env, await request.json().catch(() => null));
+    case "GET /approvals/{id}":
+      return approval(env, id, null);
+    case "POST /approvals/{id}":
+      return approval(env, id, new URLSearchParams(await request.text()).get("answer"));
     default:
       throw noRoute(`the pretend devicebasedauth.org has no ${request.method} ${path}`);
   }

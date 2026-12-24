@@ -1,6 +1,6 @@
 // The client's retries: a call that gets no answer is sent again, a write with the same key.
 import { describe, expect, it } from "vitest";
-import { IDEMPOTENCY_HEADER, createClient } from "../src/index.ts";
+import { IDEMPOTENCY_HEADER, createClient, isPassing, mustSignInAgain, type Approval, type ClientOptions, type TodospaceError } from "../src/index.ts";
 
 type Answer = "dropped" | "cut short" | number;
 
@@ -62,5 +62,51 @@ describe("the client", () => {
     await c.call("heartbeat", { organization: "org_a", lease: "ls_a", fence: 1 });
     await c.call("report_needed", { organization: "org_a", tasks: [{ title: "T" }] }, { dryRun: true });
     expect(keys).toEqual([null, null, null]);
+  });
+});
+
+describe("a call that needs someone's approval", () => {
+  /** A client whose server refuses so, in turn, and then does what is asked; and the keys it was sent. */
+  function waiting(options: Partial<ClientOptions>, ...refusals: object[]) {
+    const keys: (string | null)[] = [];
+    const c = createClient({
+      baseUrl: "https://todospace.test",
+      fetch: async (_url, init) => {
+        const error = refusals[keys.push(new Headers(init?.headers).get(IDEMPOTENCY_HEADER)) - 1];
+        return Response.json(error === undefined ? { ok: true } : { error: { code: "step_up_required", message: "no", ...error } }, { status: error === undefined ? 200 : 403 });
+      },
+      ...options,
+    });
+    return { keys, call: () => c.call("create_organization", { name: "Acme" }) };
+  }
+  const PENDING = { reason: "approval_pending", retry_after_s: 0 };
+  const refusal = (called: Promise<unknown>) => called.then(() => null, (e: unknown) => e as TodospaceError);
+
+  it("is made again with the same key until it is given, saying once where", async () => {
+    const asked: Approval[] = [];
+    const { keys, call } = waiting({ approvals: { wait_s: 60, asked: (a) => asked.push(a) } }, { ...PENDING, approve_url: "https://dba.test/a" }, PENDING);
+    expect(await call()).toEqual({ ok: true });
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    expect(asked).toEqual([{ retry_after_s: 0, approve_url: "https://dba.test/a" }]);
+  });
+
+  it("is refused at once by a client that does not wait, or not as long, and may be made later", async () => {
+    for (const [options, retry_after_s] of [[{}, 0], [{ approvals: { wait_s: 1 } }, 2]] as const) {
+      const told: string[] = [];
+      const { keys, call } = waiting({ ...options, refused: (e) => told.push(e.code) }, { ...PENDING, retry_after_s });
+      expect(isPassing(await refusal(call()))).toBe(true);
+      expect(keys).toHaveLength(1);
+      expect(told).toEqual(["step_up_required"]);
+    }
+  });
+
+  it("does not wait for a person to sign in again, nor show an address that is not one", async () => {
+    const { keys, call } = waiting({ approvals: { wait_s: 60 } }, { reason: "sign_in_again" });
+    const e = await refusal(call());
+    expect([mustSignInAgain(e), isPassing(e), keys.length]).toEqual([true, false, 1]);
+    const asked: Approval[] = [];
+    await waiting({ approvals: { wait_s: 60, asked: (a) => asked.push(a) } }, { ...PENDING, approve_url: "https://a.test/\u001b[2J" }).call();
+    expect(asked).toEqual([{ retry_after_s: 0, approve_url: null }]);
   });
 });

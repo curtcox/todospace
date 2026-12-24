@@ -1,5 +1,5 @@
 // The organization's members, and invitations for new ones (PLAN §7, owner settings). Owners
-// only: the server refuses everyone else (admin:members), and keeps every organization an owner.
+// only: the server refuses everyone else (members:read, admin:members), and keeps every organization an owner.
 import { useSignal } from "@preact/signals";
 import { INVITATION_LIMITS, ROLES, list, type Member, type ReplyOf, type Role } from "@todospace/spec";
 import { ANY_CAPABILITY, EVERY_QUEUE, capabilitiesText, present, queuesText, relative } from "./forms.ts";

@@ -51,6 +51,24 @@ describe("who the CLI calls as", () => {
   });
 });
 
+describe("a call that needs someone's approval", () => {
+  it("says where, waits, and signs each try anew", async () => {
+    const [out, err, proofs]: [string[], string[], (string | null)[]] = [[], [], []];
+    let signed = 0;
+    const code = await main(["pause-organization", "--organization", "org_1", "--json"], {
+      out: (l) => out.push(l),
+      err: (l) => err.push(l),
+      env: { TODOSPACE_URL: URL_, TODOSPACE_DBA: "work" },
+      fetch: async (_, init) => {
+        const n = proofs.push(new Headers(init?.headers).get("dpop"));
+        return n < 3 ? Response.json({ error: { code: "step_up_required", message: "wait", reason: "approval_pending", retry_after_s: 0, approve_url: "https://dba.test/a" } }, { status: 403 }) : Response.json({ paused: null });
+      },
+      run: async () => ({ code: 0, stdout: `Authorization: DBA abc\nDPoP: ${String(++signed)}\n` }),
+    });
+    expect({ code, out, err, proofs }).toEqual({ code: 0, out: ['{"paused":null}'], err: ["waiting for an approval: https://dba.test/a"], proofs: ["1", "2", "3"] });
+  });
+});
+
 describe("who `todospace work` calls as", () => {
   it("is the dba profile a flag names, for every call", async () => {
     const ran: (readonly string[])[] = [];

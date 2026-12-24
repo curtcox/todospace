@@ -1,6 +1,6 @@
 // Browser sessions (PLAN §7): a random token in a cookie, which only the browser holds; D1 keeps
 // its hash. The only SQL on the sessions table (eslint: todospace/table-owner).
-import { DAY_MS, GRANTABLE_SCOPES, SESSION_HEADER } from "@todospace/spec";
+import { DAY_MS, GRANTABLE_SCOPES, MINUTE_MS, SESSION_HEADER, SIGN_IN_PATHS, type StepUpReason } from "@todospace/spec";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
@@ -37,9 +37,12 @@ export async function startSession(env: Env, who: SignedIn, now: number): Promis
   return setCookie(env, COOKIE, token, LIFETIME_MS);
 }
 
-type Row = { account: string; display_name: string; credential_id: string | null };
+type Row = { account: string; display_name: string; credential_id: string | null; created_at: number };
 const find = (env: Env, hash: string): Promise<Row | null> =>
-  env.DB.prepare("SELECT account, display_name, credential_id FROM sessions WHERE token_hash = ? AND expires_at > ?").bind(hash, Date.now()).first<Row>();
+  env.DB.prepare("SELECT account, display_name, credential_id, created_at FROM sessions WHERE token_hash = ? AND expires_at > ?").bind(hash, Date.now()).first<Row>();
+
+/** How long after signing in a person need not do so again to approve what they do: as long as DBA's own dashboard takes. */
+export const FRESH_MS = 10 * MINUTE_MS;
 
 const over = () => new ApiError("unauthenticated", "this browser session has ended: sign in again", { reason: "session_ended" });
 
@@ -58,9 +61,13 @@ export async function fromSession(env: Env, headers: Headers): Promise<Principal
     kind: "human",
     displayName: row.display_name,
     grants: everywhere(GRANTABLE_SCOPES),
+    online: new Map(),
     credentialId: row.credential_id ?? "browser-session",
     recheck: async () => {
       if ((await find(env, hash)) === null) throw over();
+    },
+    confirm: async ({ approved }) => {
+      if (approved && row.created_at + FRESH_MS <= Date.now()) throw new ApiError("step_up_required", "sign in again to show that it is you, then do this again", { reason: "sign_in_again" satisfies StepUpReason, sign_in: SIGN_IN_PATHS.start });
     },
   };
 }

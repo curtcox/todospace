@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, unlessNull, validate, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, unlessNull, validate, type Approval, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -112,10 +112,14 @@ export function instanceFrom(flags: Map<string, string | true>, io: Io): { url: 
   return { url, headers: async () => headers };
 }
 
-/** A client for the instance the flags or environment name. */
+/** How long a call waits for someone's approval: as long as DBA gives its owner to answer. */
+const APPROVAL_WAIT_S = 600;
+
+/** A client for the instance the flags or environment name, which waits for approvals. */
 export function connect(flags: Map<string, string | true>, io: Io): TodospaceClient {
   const { url, headers } = instanceFrom(flags, io);
-  return createClient({ baseUrl: url, headers, ...(io.fetch ? { fetch: io.fetch } : {}) });
+  const asked = ({ approve_url }: Approval) => io.err(`waiting for an approval${approve_url === null ? ": devicebasedauth.org has asked whoever gives it" : `: ${approve_url}`}`);
+  return createClient({ baseUrl: url, headers, approvals: { wait_s: APPROVAL_WAIT_S, asked }, ...(io.fetch ? { fetch: io.fetch } : {}) });
 }
 
 /** Refuse input its operation's schema does not allow, naming each field as its flag. */

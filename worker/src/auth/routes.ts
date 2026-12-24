@@ -82,6 +82,8 @@ export function registerAuthRoutes(app: Hono<AppEnv>): void {
     if (pending === null) return goTo(problemPage("stale"), [forget]);
     const who = await finishSignIn(c.env, new URL(c.req.url).searchParams, pending);
     if ("problem" in who) return goTo(problemPage(who.problem), [forget]);
+    // The session this one replaces, if they signed in again.
+    await endSession(c.env, c.req.raw.headers);
     return goTo(pageHere(c.env, pending.back), [forget, await startSession(c.env, who, Date.now())]);
   });
 

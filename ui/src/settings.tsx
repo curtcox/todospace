@@ -95,11 +95,13 @@ function Pause({ paused, change }: { paused: Shown["paused"]; change: Change }) 
 function Queues({ queues, change }: { queues: readonly QueueView[]; change: Change }) {
   const queue = useSignal("");
   const description = useSignal("");
+  const guarded = useSignal(false);
   const declare = async (e: Event) => {
     e.preventDefault();
     await change(async () => {
-      const made = await client.value.call("create_queue", { organization: org.value, queue: queue.value.trim(), ...present({ description: description.value.trim() }) });
+      const made = await client.value.call("create_queue", { organization: org.value, queue: queue.value.trim(), needs_approval: guarded.value, ...present({ description: description.value.trim() }) });
       queue.value = description.value = "";
+      guarded.value = false;
       return `Declared ${made.queue}.`;
     });
   };
@@ -120,6 +122,7 @@ function Queues({ queues, change }: { queues: readonly QueueView[]; change: Chan
               <tr key={q.queue}>
                 <td>{q.queue}</td>
                 <td>{q.description}</td>
+                <td>{q.needs_approval && "finishing needs approval"}</td>
                 <td>
                   <button type="button" class="quiet" onClick={() => void remove(q.queue)}>
                     Remove
@@ -136,6 +139,9 @@ function Queues({ queues, change }: { queues: readonly QueueView[]; change: Chan
         </label>
         <label>
           What goes in it <input maxLength={LONGEST.remark} {...typed(description)} />
+        </label>
+        <label class="check">
+          <input type="checkbox" checked={guarded.value} onChange={(e) => (guarded.value = e.currentTarget.checked)} /> Finishing a task needs a person's approval
         </label>
         <button>Declare</button>
       </form>

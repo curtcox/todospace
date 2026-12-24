@@ -3,7 +3,7 @@
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
 import { INVITATION_CODE, MEMBER_CHANGE, ROLES, capabilitiesOf, capabilitySignature, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DirectoryEventType, type Member, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
-import { reachIn, reachesAny, type Principal } from "./auth/principal.ts";
+import { reachIn, reachesAny, resourcesHeld, scopesHeld, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
 import type { Write } from "./idempotency.ts";
@@ -77,22 +77,23 @@ async function membership(db: D1Database, organization: string, principal: strin
  * roles, and their credential in this organization, must both give the scope the operation needs
  * (PLAN §7). Answers what they are limited to, the queues being those both allow, which the
  * organization's object applies to what they ask for and report, and whether both also give forOthers, the scope to act on what others reported.
+ * online says that the credential's issuer is still to decide this use; it decides one a request, so a scope to act on what others reported counts only without.
  */
-export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<WorkLimits & { others: boolean }> {
+export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<WorkLimits & { others: boolean; online: boolean }> {
   const member = await membership(db, organization, principal.member);
   if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
   const { roles, queues, capabilities } = member;
   if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });
   }
-  if (scope === null) return { queues, capabilities, others: false };
+  if (scope === null) return { queues, capabilities, others: false, online: false };
   const reach = reachIn(principal, organization, scope);
   const both = reach && bothAllow(queues, reach.queues);
   if (reach === null || both?.length === 0) {
     const where = reach === null ? organization : `any of your queues in ${organization}`;
-    throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: principal.grants.get(scope) ?? [] });
+    throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: resourcesHeld(principal, scope) });
   }
-  return { queues: both, capabilities, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers) !== null };
+  return { queues: both, capabilities, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers)?.online === false, online: reach.online };
 }
 
 /** How many organizations a member has made. */
@@ -134,7 +135,7 @@ export async function renameOrganization(db: D1Database, write: Write, organizat
 }
 
 /** The organizations a caller may be shown: theirs, less any their credential is limited away from. */
-export const organizationsOf = async (db: D1Database, p: Principal): Promise<OrganizationView[]> => (await myOrganizations(db, p.member)).filter((o) => p.grants.size === 0 || reachesAny(p, o.id));
+export const organizationsOf = async (db: D1Database, p: Principal): Promise<OrganizationView[]> => (await myOrganizations(db, p.member)).filter((o) => scopesHeld(p).all.length === 0 || reachesAny(p, o.id));
 
 /**
  * SQL: whether an invitation (i) is open, binding the time. Whoever made it, as a member or through

@@ -13,6 +13,8 @@ export interface OrgCall extends WorkLimits {
   credential: string | null;
   /** Whether the caller may act on what others reported, where an operation asks; left out, not. */
   others?: boolean;
+  /** Whether someone approved this call just now, where a queue needs it (worker/src/org/queues.ts); left out, not. */
+  approved?: boolean;
   now: number;
 }
 

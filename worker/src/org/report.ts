@@ -8,6 +8,7 @@ import type { OrgCall, OrgDb } from "./db.ts";
 import { newTaskFrom, possibleDuplicate, reportTasks } from "./adding.ts";
 import { checkLease, endLease, issueLease, keepLateReport, reopen } from "./leases.ts";
 import { afterBadEnd, afterReport, changeForRetry, complete, split } from "./rules.ts";
+import { requireApproval } from "./queues.ts";
 import { taskView } from "./views.ts";
 import { allGranted } from "./vocabulary.ts";
 
@@ -22,6 +23,8 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
     throw checked.refused;
   }
   const { lease } = checked;
+  // Failing needs none: the task is still to be done.
+  if (i.outcome !== "failed") requireApproval(db, call, lease.queue);
   const attempt = { ...(i.effort_h !== undefined ? { effort_h: i.effort_h } : {}), ...(i.notes !== undefined ? { notes: i.notes } : {}), ...(i.evidence !== undefined ? { evidence: i.evidence } : {}) };
   endLease(db, call, lease, i.outcome, { ...attempt, ...(i.outcome === "failed" ? { failure: i.failure } : {}) });
 

@@ -94,6 +94,7 @@ export const MCP_INSTRUCTIONS = [
   SERVICE_SUMMARY,
   "Every call but those about your own account names an organization: list_my_organizations gives yours.",
   "To work: ask_for_work, send heartbeat while you do the task, then report_done with the lease and fence you were given; release gives a task back. report_needed reports work someone should do.",
+  "A call refused with step_up_required waits for a person's approval: tell them, with approve_url if there is one, and make the same call again after retry_after_s.",
   UNTRUSTED_TEXT_WARNING,
 ].join(" ");
 

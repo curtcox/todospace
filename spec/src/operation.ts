@@ -1,7 +1,7 @@
 // What an operation is (PLAN §9): the fields each entry of the operation list has, the checks on a
 // list of them, and following one's reply to the calls it makes possible. The list itself is
 // operations.ts.
-import type { Scope } from "./actions.ts";
+import { isStepUp, type Scope } from "./actions.ts";
 import { ORGANIZATION_FIELD } from "./fields.ts";
 import { isRecord, type JsonSchema, type Schema } from "./schema.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
@@ -82,6 +82,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     for (const p of pathParams(o.path)) if (o.input.oneOf?.some((v) => v.properties?.[p]?.const !== undefined)) problems.push(`${o.name}: ${p} says which other fields there are, so it goes with them in the body, not in the path`);
     if (o.public && o.scope !== null) problems.push(`${o.name}: a public operation has no scope`);
     if (o.forOthers !== undefined && (o.scope === null || o.runsIn !== "organization")) problems.push(`${o.name}: forOthers goes with a scope, on an operation its organization serves`);
+    if (o.readOnly && o.scope !== null && isStepUp(o.scope)) problems.push(`${o.name}: only reads, so it must not need an approval each time, as ${o.scope} does`);
     if (o.readOnly && o.destructive) problems.push(`${o.name}: cannot be both readOnly and destructive`);
     if (o.readOnly && o.method !== "GET") problems.push(`${o.name}: readOnly operations use GET`);
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);
