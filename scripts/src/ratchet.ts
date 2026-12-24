@@ -55,6 +55,10 @@ export const MEASURES: Record<string, { what: string; at: (ctx: Context) => stri
     what: "accepted closed-set coincidences in scripts/accepted.json",
     at: ({ accepted }) => Object.entries(accepted.closedSetCoincidences).flatMap(([file, values]) => Object.keys(values).map((v) => `${file}: ${v}`)),
   },
+  limitCoincidences: {
+    what: "accepted limit coincidences in scripts/accepted.json",
+    at: ({ accepted }) => Object.entries(accepted.limitCoincidences).flatMap(([file, values]) => Object.keys(values).map((v) => `${file}: ${v}`)),
+  },
 };
 
 export function compare(counts: Record<string, number>, found: Record<string, string[]>): string[] {

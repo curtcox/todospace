@@ -14,6 +14,8 @@ const ACCEPTED_SCHEMA = s.obj({
   repeats: s.obj({ strings: reasons, regexes: reasons }),
   /** ^tools-closed-set-lint: by file, plain strings that equal a closed-set value by coincidence. */
   closedSetCoincidences: s.record(reasons),
+  /** ^tools-limits: by file, limits as numbers that equal one of spec's by coincidence. */
+  limitCoincidences: s.record(reasons),
 });
 
 export type Accepted = Infer<typeof ACCEPTED_SCHEMA>;

@@ -48,6 +48,78 @@ const tableOwner = {
   },
 };
 
+/** What is put into a template, as the text the next rule reads has it. */
+const PUT_IN = "\u0000";
+
+/** The text before the first of these words, and the parts between its commas, not counting what is in parentheses. @param {string} text @param {RegExp} end */
+function partsUntil(text, end) {
+  const parts = [""];
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] ?? "";
+    if (depth === 0 && (c === ")" || (/\W/.test(text[i - 1] ?? " ") && end.test(text.slice(i))))) break;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (c === "," && depth === 0) parts.push("");
+    else parts[parts.length - 1] += c;
+  }
+  return parts;
+}
+
+/** The columns of a table that some SQL writes; null stands for any that can't be read there. @param {string} text @param {string} table @returns {(string | null)[]} */
+function columnsWritten(text, table) {
+  /** @param {string} rest */
+  const set = (rest) => partsUntil(rest, /^(?:WHERE|FROM|RETURNING)\b/i).map((p) => /^\s*(\w+)\s*=/.exec(p)?.[1]?.toLowerCase() ?? null);
+  const updates = [...text.matchAll(new RegExp(`\\bUPDATE\\s+(?:OR\\s+\\w+\\s+)?${table}\\s+(?:AS\\s+\\w+\\s+)?SET\\b`, "gi"))].flatMap((m) => set(text.slice(m.index + m[0].length)));
+  const inserts = [...text.matchAll(new RegExp(`\\bINTO\\s+${table}\\b`, "gi"))].flatMap((m) => {
+    const rest = text.slice(m.index + m[0].length);
+    const list = /^\s*\(([^)]*)\)/.exec(rest)?.[1];
+    const clash = /\bDO\s+UPDATE\s+SET\b/i.exec(rest);
+    return [...(list === undefined ? [null] : list.split(",").map((c) => /^\s*(\w+)\s*$/.exec(c)?.[1]?.toLowerCase() ?? null)), ...(clash ? set(rest.slice(clash.index + clash[0].length)) : [])];
+  });
+  return [...updates, ...inserts];
+}
+
+/**
+ * Some columns are written by one module alone, so that what goes with a change is never left out.
+ * Options: { table: { columns, owner } }, the owner a file. SQL elsewhere that writes one of them,
+ * or whose list of columns can't be read where it stands, is flagged.
+ * @type {import("eslint").Rule.RuleModule}
+ */
+const columnOwner = {
+  meta: {
+    type: "problem",
+    docs: { description: "SQL that writes an owned column appears only in its owning module" },
+    schema: [{ type: "object", additionalProperties: { type: "object", properties: { columns: { type: "array", items: { type: "string" } }, owner: { type: "string" } }, required: ["columns", "owner"], additionalProperties: false } }],
+    messages: {
+      owned: "{{table}}.{{column}} is written only by {{owner}}: change it through that module",
+      unread: "which columns of {{table}} this writes can't be read here, and some are only {{owner}}'s to write: write them out, or go through that module",
+    },
+  },
+  create(context) {
+    /** @type {Record<string, { columns: string[]; owner: string }>} */
+    const owned = context.options[0] ?? {};
+    const file = repoPath(context);
+    const tables = Object.entries(owned).filter(([, { owner }]) => owner !== file);
+    /** @param {import("eslint").Rule.Node} node @param {string} text */
+    const check = (node, text) => {
+      for (const [table, { columns, owner }] of tables) {
+        const written = new Set(columnsWritten(text, table));
+        for (const column of columns) if (written.has(column)) context.report({ node, messageId: "owned", data: { table, column, owner } });
+        if (written.has(null)) context.report({ node, messageId: "unread", data: { table, owner } });
+      }
+    };
+    return {
+      Literal(node) {
+        if (typeof node.value === "string") check(node, node.value);
+      },
+      TemplateLiteral(node) {
+        check(node, node.quasis.map((q) => q.value.raw).join(PUT_IN));
+      },
+    };
+  },
+};
+
 /** Hono methods that register routes or middleware. */
 const ROUTE_METHODS = /^(?:get|post|put|patch|delete|options|on|all|use|route|mount|basePath)$/;
 
@@ -85,5 +157,5 @@ const routeOwner = {
 
 export default {
   meta: { name: "todospace" },
-  rules: { "table-owner": tableOwner, "route-owner": routeOwner },
+  rules: { "table-owner": tableOwner, "column-owner": columnOwner, "route-owner": routeOwner },
 };

@@ -59,7 +59,7 @@ pnpm test             # spec, CLI, UI, scripts and worker tests (Miniflare: no C
 pnpm dev              # build the UI, then wrangler dev on http://localhost:8787 (local mode;
                       # sign in with any name, or through the pretend DBA at /dev/dba). For UI work, also pnpm --filter @todospace/ui dev
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
-pnpm run check:repo   # dead-refs, dup, closed-sets, contract, ratchet; name some to run only those
+pnpm run check:repo   # dead-refs, dup, closed-sets, sql-sets, limits, contract, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
 pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Playwright options
                       # follow, e.g. -g reload); CI runs it after pnpm check
@@ -133,9 +133,10 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   (PLAN §11).
 - **Status claims describe remote state** (PRINCIPLES §13.3): a prepared artifact is not a
   deployment.
-- **Exceptions are reviewed and only shrink.** A literal repeated across files, or a closed-set
-  value written as a plain string, fails `check:repo`: name it once, or list it in
-  `scripts/accepted.json` with its reason. Type assertions, suppression
+- **Exceptions are reviewed and only shrink.** A literal repeated across files, a closed-set value
+  written as a plain string or quoted in SQL, a list that leaves out some of a set, or a limit written
+  again as a number fails `check:repo`: name it once. A coincidence of plain strings or numbers is
+  listed in `scripts/accepted.json` with its reason. Type assertions, suppression
   comments (each `eslint-disable` needs a reason) and accepted entries are counted in
   `scripts/ratchet.json`: raising a count is a reviewed change, and a lower count must be recorded.
 - **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and

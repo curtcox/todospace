@@ -112,3 +112,26 @@ export function scanLiterals(sources: Sources): Literal[] {
   }
   return found;
 }
+
+/** A whole string or template, with what is put into it as it is written: ${…}. */
+export interface Text {
+  file: string;
+  line: number;
+  text: string;
+}
+
+export function scanTexts(sources: Sources): Text[] {
+  const found: Text[] = [];
+  for (const { program, files } of sources.programs) {
+    program.getTypeChecker(); // makes the tree's parents
+    for (const sf of files) {
+      const visit = (node: ts.Node) => {
+        const text = ts.isStringLiteralLike(node) && isValue(node) ? node.text : ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((s) => `\${${s.expression.getText(sf)}}${s.literal.text}`).join("") : null;
+        if (text !== null) found.push({ file: relative(sources.root, sf.fileName), line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text });
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+  }
+  return found;
+}

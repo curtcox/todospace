@@ -14,7 +14,7 @@ export const UNFINISHED_STATES = [...OUTSTANDING_STATES, "decomposed"] as const 
 /** An attempt that got nowhere: it counts against its worker, and towards a longer wait, alerts and what the rules add. */
 export const BAD_ENDS = ["failed", "expired"] as const satisfies readonly AttemptOutcome[];
 /** An attempt that did its task, or split it: its worker knows the task. */
-export const GOOD_ENDS = ["done", "decomposed"] as const satisfies readonly AttemptOutcome[];
+const GOOD_ENDS = ["done", "decomposed"] as const satisfies readonly AttemptOutcome[];
 
 export const isWorkable = (state: TaskState): boolean => WORKABLE_STATES.some((s) => s === state);
 export const endedBadly = (outcome: AttemptOutcome | null): boolean => BAD_ENDS.some((o) => o === outcome);

@@ -34,6 +34,8 @@ const OWNERS = tableOwners({
   group: { sql: read("worker/src/org/schema.ts"), owners: ORG_TABLE_OWNERS },
   others: { sql: readdirSync(join(import.meta.dirname, D1_MIGRATIONS)).map((f) => read(`${D1_MIGRATIONS}/${f}`)).join("\n"), owners: TABLE_OWNERS },
 });
+/** Columns that one module alone writes, since more must change with them. */
+const COLUMN_OWNERS = { tasks: { columns: ["state", "version", "updated_at"], owner: "worker/src/org/state.ts" } };
 /** Where the operation list becomes routes, sign-in's routes, and local mode's dev routes. */
 const ROUTE_FILES = ["worker/src/http.ts", "worker/src/auth/routes.ts", "worker/src/dev.ts"];
 
@@ -86,7 +88,7 @@ export default tseslint.config(
   },
   {
     files: ["worker/src/**/*.ts"],
-    rules: { "todospace/route-owner": ["error", ROUTE_FILES] },
+    rules: { "todospace/route-owner": ["error", ROUTE_FILES], "todospace/column-owner": ["error", COLUMN_OWNERS] },
   },
   {
     files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "e2e/**/*.ts"],

@@ -5,14 +5,18 @@ import { closedSetLint } from "./closed-sets.ts";
 import { contract } from "./contract.ts";
 import { deadRefs } from "./dead-refs.ts";
 import { dup } from "./dup.ts";
+import { limits } from "./limits.ts";
 import { ratchet } from "./ratchet.ts";
 import { readRepo, type Repo } from "./repo.ts";
+import { sqlSets } from "./sql-sets.ts";
 
 /** Each check returns its problems; none means it passed. */
 const CHECKS: Record<string, (repo: Repo) => string[] | Promise<string[]>> = {
   "dead-refs": deadRefs,
   dup,
   "closed-sets": closedSetLint,
+  "sql-sets": sqlSets,
+  limits,
   contract,
   ratchet,
 };

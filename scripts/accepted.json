@@ -15,5 +15,11 @@
       "commit": "The local ledger's recorded commit action, not an evidence kind.",
       "release": "The local ledger's recorded release action, not the release operation."
     }
+  },
+  "limitCoincidences": {
+    "cli/src/review.ts": {
+      "500": "The longest path or commit id a review may give as evidence, not a remark's length.",
+      "20": "How many tasks a review may say are left, not how many capabilities one needs."
+    }
   }
 }

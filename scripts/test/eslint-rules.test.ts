@@ -26,6 +26,31 @@ tester.run("table-owner", todospace.rules["table-owner"], {
   ],
 });
 
+const STATE = { tasks: { columns: ["state", "version"], owner: "worker/src/org/state.ts" } };
+const sql = (code: string, errors?: { messageId: string; data?: Record<string, string> }[]) => ({ code: `run(${code})`, filename: at("worker/src/org/leases.ts"), options: [STATE], ...(errors ? { errors } : {}) }) as { code: string; errors: { messageId: string }[] };
+tester.run("column-owner", todospace.rules["column-owner"], {
+  valid: [
+    { code: "run(`UPDATE tasks SET state = ?, ${more} WHERE id = ?`)", filename: at("worker/src/org/state.ts"), options: [STATE] },
+    sql(`"UPDATE tasks SET rescore_at = 0 WHERE state = 'open' AND version = 1"`),
+    sql(`"UPDATE leases SET state = 1"`),
+    sql(`"SELECT state FROM tasks WHERE id = ?"`),
+    sql('`UPDATE tasks SET unmet = (SELECT COUNT(*) FROM edges e, x WHERE ${unmet("e")}), attempts = max(a, b) WHERE id = ?`'),
+    sql(`"UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ? RETURNING state"`),
+  ],
+  invalid: [
+    sql(`"UPDATE tasks SET fence = ?, state = 'leased' WHERE id = ?"`, [{ messageId: "owned", data: { table: "tasks", column: "state", owner: "worker/src/org/state.ts" } }]),
+    sql("`UPDATE tasks SET unmet = unmet + ${f(1, 2)} * 2, version = version + 1 WHERE id = ?`", [{ messageId: "owned" }]),
+    sql("`update tasks set\n  Version = 1`", [{ messageId: "owned" }]),
+    sql(`"INSERT INTO tasks (id, state) VALUES (?, ?)"`, [{ messageId: "owned" }]),
+    sql(`"INSERT INTO tasks (id) VALUES (?) ON CONFLICT (id) DO UPDATE SET state = 'open'"`, [{ messageId: "owned" }]),
+    sql("`UPDATE tasks SET ${columns} WHERE id = ?`", [{ messageId: "unread" }]),
+    sql("`UPDATE tasks SET notes = 1, ${columns} WHERE id = ?`", [{ messageId: "unread" }]),
+    sql(`"UPDATE tasks SET " + columns`, [{ messageId: "unread" }]),
+    sql('`INSERT INTO tasks (${names.join(", ")}) VALUES (?)`', [{ messageId: "unread" }]),
+    sql(`"INSERT INTO tasks SELECT * FROM old"`, [{ messageId: "unread" }]),
+  ],
+});
+
 tester.run("route-owner", todospace.rules["route-owner"], {
   valid: [
     { code: `const app = new Hono(); app.get("/x", h);`, filename: at("worker/src/http.ts"), options: [["worker/src/http.ts"]] },

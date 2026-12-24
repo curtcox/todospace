@@ -159,6 +159,9 @@ export function split(db: OrgDb, call: OrgCall, lease: Lease, parts: readonly Pa
 /** How much a dry run of the rules looks at, and shows for each. */
 const TRIED = { attempts: 1000, tasks: 20 } as const;
 
+/** In SQL, whether a task t is one a rule may add another about. */
+const ABOUT_THESE = `${stateIn(WORKABLE_STATES, "t")} AND t.origin IS NULL`;
+
 /** What the rules in force would add about unfinished tasks as they are. */
 export function wouldAdd(db: OrgDb): ReplyOf<"set_policy">["would_add"] {
   const policy = rulePolicy(db);
@@ -167,7 +170,7 @@ export function wouldAdd(db: OrgDb): ReplyOf<"set_policy">["would_add"] {
   const show = (rule: SystemRule, tasks: readonly Named[]) => shown.set(rule, [...(shown.get(rule) ?? []), ...tasks].slice(0, TRIED.tasks));
   const failed = db.all<Named>(
     `SELECT DISTINCT t.id, t.title FROM (SELECT task_id, outcome FROM attempts ORDER BY rowid DESC LIMIT ${String(TRIED.attempts)}) a CROSS JOIN tasks t ON t.id = a.task_id
-     WHERE ${outcomeIn(BAD_ENDS, "a")} AND ${stateIn(WORKABLE_STATES, "t")} AND t.origin IS NULL`,
+     WHERE ${outcomeIn(BAD_ENDS, "a")} AND ${ABOUT_THESE}`,
   );
   for (const t of failed) for (const rule of due(db, t.id)) show(rule, [t]);
   for (const rule of SYSTEM_RULES) {
@@ -176,7 +179,7 @@ export function wouldAdd(db: OrgDb): ReplyOf<"set_policy">["would_add"] {
       show(rule, db.all<Named>(`SELECT id, title FROM tasks WHERE ${stateIs("open")} AND est_p50_h > ? AND parent IS NULL AND origin IS NULL ORDER BY id LIMIT ?`, policy[longer_than], TRIED.tasks));
     }
     if (tagged !== null && policy[tagged.setting] === 1) {
-      show(rule, db.all<Named>(`SELECT DISTINCT t.id, t.title FROM json_each(?) CROSS JOIN task_tags g ON g.tag = value CROSS JOIN tasks t ON t.id = g.task_id WHERE ${stateIn(WORKABLE_STATES, "t")} AND t.origin IS NULL LIMIT ?`, JSON.stringify(tagged.tags), TRIED.tasks));
+      show(rule, db.all<Named>(`SELECT DISTINCT t.id, t.title FROM json_each(?) CROSS JOIN task_tags g ON g.tag = value CROSS JOIN tasks t ON t.id = g.task_id WHERE ${ABOUT_THESE} LIMIT ?`, JSON.stringify(tagged.tags), TRIED.tasks));
     }
   }
   return [...shown].flatMap(([rule, tasks]) => [...new Map(tasks.map(({ id, title }) => [id, { id, title, rule }])).values()]);

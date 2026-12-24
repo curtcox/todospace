@@ -95,10 +95,51 @@ Everything below runs in `pnpm run check:arch`, which CI runs.
 | Query plans (^indexes) | worker/test/org/query-plans.test.ts | Runs every organization operation, with every filter, through a recording database and checks each query's `EXPLAIN QUERY PLAN`: no full table scan unless listed with why it reads every row, and no sort of all matches behind a `LIMIT`. Found the open-view counts reading every task and list_tasks by queue scanning; fixed with a filter and two indexes. Without statistics the planner preferred the new state index to the partial index of ready tasks, so ask_for_work names that index. |
 | Reply schemas (^reply-schemas) | the runner (worker/src/run.ts), Schemathesis | Every reply is checked against its operation's published schema, in every environment, and Schemathesis checks them too, now with a stateful pass along the declared links. Nothing failed: the reply types were already checked at compile time. |
 | Dependency advisories (^dependency-audit) | `pnpm run check:deps`, a CI job of its own and in `release:check` | Two high advisories and four moderate ones in domutils, which only a plugin of the build that is never switched on uses, and a low one in hono. All fixed. GHSA-6cpc-mj5c-m9rq is ignored in package.json: it is about the npm package `cli`, which pnpm takes our folder `cli/` for. It needs the network and can fail with no change here, so it is not part of `pnpm check`. |
+| Quoted values and repeated rules in SQL (^tools-sql-sets) | scripts/src/sql-sets.ts | Any quoted closed-set value in a string or template outside the migrations, and two conditions without a parameter that go together in two places. One found on adoption: which tasks a rule may add about, now `ABOUT_THESE` in rules.ts. |
+| Column ownership (^tools-column-owner) | `todospace/column-owner` in scripts/eslint/rules.mjs, `COLUMN_OWNERS` in eslint.config.mjs | Clean. It reads UPDATE, INSERT and ON CONFLICT, and fails where the columns are put together as it runs. Not in worker/test, where two tests put back old rows. |
+| Limits (^tools-limits) | scripts/src/limits.ts | A number in a `maxLength` attribute; and one equal to a limit in spec/src/limits.ts, in a constant called LONGEST, MOST or MAX or in a schema outside spec. Two coincidences accepted, both in cli/src/review.ts. |
+| Partial lists (^tools-complete-lists) | `partialLists` in scripts/src/closed-sets.ts | A top-level list or optional record in worker/src that leaves out some of a closed set, outside worker/src/org/sets.ts. Clean. A list inside a function or a larger record is not seen. |
 | Ratchet (^tools-ratchet) | scripts/src/ratchet.ts, scripts/ratchet.json | At first 15 type assertions, 10 non-null assertions, 7 suppressions, 1 accepted repeat, 1 accepted coincidence; on 2026-12-21, 9 type assertions and 8 suppressions, and non-null assertions reached zero and became a lint error (`no-non-null-assertion`) instead of a count. A rise or a fall fails until the file says so. |
 
-Exceptions for the two literal checks are in `scripts/accepted.json`, each with its reason; an
+Exceptions for the literal checks are in `scripts/accepted.json`, each with its reason; an
 entry no longer needed fails, as does a count that no longer matches.
+
+## The second survey: inside modules (2026-12-23)
+
+An architecture review at `84692d0` found five problems `pnpm check` passed, all inside
+worker/src/org or in what is not a string: rules kept as copies in SQL, limits copied as numbers, and
+lists kept by hand. For TASKS.md ^tools-survey-2 each candidate ran against that commit, whatever had
+been fixed since, and against head once `^task-state`, `^sql-sets`, `^one-limit`, `^owned-tables` and
+`^rule-record` were done.
+
+| Problem | Flagged by |
+|---|---|
+| `^task-state`: tasks' state, version and updated_at written in six files | column ownership; Semgrep and ast-grep rules, but for two of the nine updates and the insert, whose text has code in it |
+| `^sql-sets`: sets of states and outcomes, and "ready", written in each query | quoted closed-set values; repeated rules ("ready", and what a rule may add about); Semgrep and ast-grep rules |
+| `^one-limit`: the schemas' limits written again as numbers | written limits; a Semgrep or ast-grep rule for the attributes only |
+| `^owned-tables`: ten tables missing from a hand-kept list | none; the owners are now worked out from the migrations, which stop the lint |
+| `^rule-record`: TOWARDS and ABOUT, lists a new rule could be left out of | partial lists; the pattern `[…] as const satisfies readonly T[]` finds them too, but not lists typed otherwise |
+
+| Candidate | At 84692d0 | At head | Time | Decision |
+|---|---|---|---|---|
+| Semgrep 1.190, four rules of ours | 7 column writes of 9, 36 quoted values (9 of them in migrations), 9 partial lists (4 in spec, 1 in the CLI), 8 attributes | the migrations and the named sets | 21 s | Drop: the rules are regular expressions, which our own checks run in a second, with the sets read from spec. A Python tool besides |
+| ast-grep, the same rules | the same, 24 queries without the migrations | the named sets | under 1 s | Drop: fast, but it knows no types, so the sets would be listed by hand again |
+| node-sql-parser over the queries in the sources | parsed 181 of 209: not `CROSS JOIN … ON` nor `ON CONFLICT`, among others, and it can't say what columns put together as it runs are | 172 of 202 | 3 s | Drop: a check that skips what it can't read is how `^owned-tables` happened |
+| sqlfluff, sqlite dialect | none: layout, aliases and capitals, about 160 | the same | 3 s | Drop |
+| dependency-cruiser within worker/src/org | none: it sees imports, not queries. Its metrics put db.ts, views.ts and policies.ts under the most modules, which is right | sets.ts and state.ts join them | 7 s | Keep as it is |
+| ESLint no-magic-numbers | none: 136 others. It passes over attributes and constants, where every copy was | 132 | 7 s | Drop |
+| jscpd at 50 and 25 tokens | none: 1 block, then 46 of signatures and markup | 1, then 49 | 2 s | Stay dropped |
+| sonarjs `no-duplicate-string` at 2, `cognitive-complexity`, identical functions and branches | one update written twice in graph.ts; 34 and 16 in all | 32 and 16 | 7 s | Stay dropped |
+| Closed-set values quoted in SQL (`check:repo sql-sets`) | 40, all copies | 0 | shares the scan | Adopt |
+| Conditions repeated between queries (the same) | 13 pairs, most of them lookups by key; of those without a parameter, 2, both rules | 1, a real one that `^sql-sets` had missed | the same | Adopt, for pairs that take no parameter |
+| Column ownership (`todospace/column-owner`) | all 9 updates and the insert | 0 | in the lint | Adopt; it fails on columns it can't read |
+| Limits written as numbers (`check:repo limits`) | any number equal to one in a schema: 89, most by coincidence. Only those that say they are a limit: 18, of which 2 coincide | 2, both coincidences | shares the scan | Adopt the second |
+| Lists of part of a closed set (`check:repo closed-sets`) | 6 in the Worker: TOWARDS, ABOUT, AFTER_FAILURES, SHOWS, FAILING, FINISHING, all since gone | 0 outside sets.ts | shares the scan | Adopt |
+
+All adopted are exact and fast enough for `pnpm check`. Nothing flags these, so the release review
+asks (docs/release.md step 4): a caller that must remember a second call; one new case that needs
+edits in several places; a rule written in two queries in different words, or once in SQL and once
+in TypeScript.
 
 ## Notes for the release checks
 

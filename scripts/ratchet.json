@@ -2,5 +2,6 @@
   "typeAssertions": 9,
   "suppressions": 8,
   "acceptedRepeats": 3,
-  "closedSetCoincidences": 3
+  "closedSetCoincidences": 3,
+  "limitCoincidences": 2
 }

@@ -2,7 +2,7 @@
 // migrations, so that a new table cannot be left out. Plain JavaScript, as rules.mjs is.
 
 /** The tables some SQL makes, or some source that holds SQL. @param {string} sql */
-export const tablesIn = (sql) => [...sql.matchAll(/CREATE (?:VIRTUAL )?TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1] ?? "");
+const tablesIn = (sql) => [...sql.matchAll(/CREATE (?:VIRTUAL )?TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1] ?? "");
 
 /**
  * The owners of every table: one group's for its tables, and each of the others' as listed. A
