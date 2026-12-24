@@ -4,6 +4,7 @@
 // UNFINISHED_STATES and READY read as the indexes in schema.ts do (worker/test/org/query-plans.test.ts).
 // Which tasks satisfy what waits for them is spec's to say (SATISFIED_STATES).
 import { SATISFIED_STATES, type AttemptOutcome, type TaskState } from "@todospace/spec";
+import type { FlowEvent } from "../analysis/flow.ts";
 
 /** Work someone may be given or has: not in parts, nor finished. */
 export const WORKABLE_STATES = ["open", "leased"] as const satisfies readonly TaskState[];
@@ -15,6 +16,9 @@ export const UNFINISHED_STATES = [...OUTSTANDING_STATES, "decomposed"] as const 
 export const BAD_ENDS = ["failed", "expired"] as const satisfies readonly AttemptOutcome[];
 /** An attempt that did its task, or split it: its worker knows the task. */
 const GOOD_ENDS = ["done", "decomposed"] as const satisfies readonly AttemptOutcome[];
+
+/** What starts and ends the time a task is unfinished (worker/src/org/state.ts). */
+const FLOW_EVENTS = ["task.reported", "task.reopened", "task.done", "task.cancelled"] as const satisfies readonly FlowEvent[];
 
 export const isWorkable = (state: TaskState): boolean => WORKABLE_STATES.some((s) => s === state);
 export const endedBadly = (outcome: AttemptOutcome | null): boolean => BAD_ENDS.some((o) => o === outcome);
@@ -33,6 +37,9 @@ export const unsatisfied = (table = ""): string => `${of(table)}state NOT IN (${
 /** In SQL, whether an attempt ended so. */
 export const outcomeIs = (outcome: AttemptOutcome, table = ""): string => `${of(table)}outcome = ${quoted([outcome])}`;
 export const outcomeIn = (outcomes: readonly AttemptOutcome[], table = ""): string => `${of(table)}outcome IN (${quoted(outcomes)})`;
+
+/** In SQL, whether an event is one of FLOW_EVENTS. */
+export const inFlow = (table: string): string => `${of(table)}type IN (${quoted(FLOW_EVENTS)})`;
 
 /** In SQL, whether a task is open and waits for nothing: ready, once its start time has come. */
 export const READY = `${stateIs("open")} AND unmet = 0`;

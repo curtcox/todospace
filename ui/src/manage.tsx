@@ -1,8 +1,9 @@
 // A basic manager view (PLAN §8.1): what is wrong or outstanding, who holds what, and the tasks, filtered.
-// The full dashboard (flow, forecasts) waits for ^outstanding and the forecast tasks.
+// Forecasts wait for ^forecast.
 import { useSignal } from "@preact/signals";
 import { LONGEST, DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
+import { FlowPanel } from "./flow.tsx";
 import { attempt, effortText, pagesOf, present, relative } from "./forms.ts";
 import { typed, type Change, useChanges, useList, useMessage } from "./parts.tsx";
 import { opened } from "./route.ts";
@@ -223,6 +224,7 @@ function Overview() {
           </section>
         </>
       )}
+      <FlowPanel />
       {rolesGive(current.value?.roles ?? [], "events:read") && <Workers />}
       <Tasks />
     </>

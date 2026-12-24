@@ -328,6 +328,31 @@ export const OUTSTANDING = s.obj({
 });
 export type Outstanding = Infer<typeof OUTSTANDING>;
 
+/** How long tasks took, in hours. */
+const TOOK = s.nullable(s.obj({ p50: hours("Half took at most this"), p85: hours("85% took at most this"), p95: hours("95% took at most this") }), { description: "Null when none was done" });
+
+/** get_flow (PLAN §4.1): work coming in and going out, day by day. */
+export const FLOW = s.obj({
+  from: s.time(),
+  until: s.time(),
+  days: s.arr(
+    s.obj({
+      day: s.str({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "In UTC" }),
+      reported: count,
+      reopened: count,
+      done: count,
+      cancelled: count,
+      unfinished: s.int({ minimum: 0, description: "Tasks not done or cancelled when the day ended, or now; a decomposed task counts beside its parts" }),
+      in_progress: s.int({ minimum: 0, description: "Tasks workers held then" }),
+    }),
+    { description: "The oldest first; the last is today so far" },
+  ),
+  lead_h: { ...TOOK, description: "From report to done, of the tasks workers did in these days (the latest 5000)" },
+  cycle_h: { ...TOOK, description: "From when a worker first took it to done, of the same" },
+  by_needs: s.arr(s.obj({ needs: s.arr(s.str({ minLength: 1 })), done: count }), { description: "What workers did in these days, by all the capabilities a task needs, the most first; at most 50" }),
+});
+export type Flow = Infer<typeof FLOW>;
+
 /** A member's roles in one organization (PLAN §7). */
 const roles = s.arr(s.enum(ROLES), { minItems: 1 });
 /** The queues a member is limited to. */

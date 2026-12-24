@@ -5,9 +5,9 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT, ALERTS_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { LONGEST, MOST } from "./limits.ts";
-import { ALERT_STATES, ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
+import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Operation } from "./operation.ts";
 
 const op = defineOperation;
@@ -618,6 +618,18 @@ export const OPERATIONS = [
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
+  }),
+  op({
+    name: "get_flow",
+    method: "GET",
+    path: "/v1/organizations/{organization}/flow",
+    summary: "Work coming in and going out: tasks reported, done and unfinished each day, how many were in progress, how long they took, and how many were done by what they need",
+    scope: "tasks:read",
+    input: s.obj({ organization, "days?": s.int({ minimum: 1, maximum: FLOW_DAYS.max, description: `This many days, today included; default ${String(FLOW_DAYS.default)}` }), ...WHICH_TASKS }),
+    reply: FLOW,
+    runsIn: "organization",
+    tags: ["manage"],
+    readOnly: true,
   }),
   op({
     name: "explain_task",

@@ -5,7 +5,7 @@
 // here, so an index is added with the query that needs it.
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todospace/spec";
+import { FLOW_DAYS, OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
@@ -124,6 +124,8 @@ describe("query plans", () => {
       // Every read, with every filter.
       op("get_outstanding", "mia", {});
       expect(op("get_outstanding", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana", worker: "sam" }).by_state.length).toBe(TASK_STATES.length);
+      expect(op("get_flow", "mia", {}).days.length).toBe(FLOW_DAYS.default);
+      op("get_flow", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana" });
       op("list_tasks", "mia", {});
       op("list_tasks", "mia", { queue: "docs" });
       for (const s of TASK_STATES) op("list_tasks", "mia", { state: s });

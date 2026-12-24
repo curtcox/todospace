@@ -18,6 +18,7 @@ import { addRepeats } from "./repeat.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listEvents } from "./events.ts";
 import { listTasks, myLeases, taskDetail } from "./views.ts";
+import { getFlow } from "./flow.ts";
 import { outstanding } from "./outstanding.ts";
 import { searchTasks } from "./search.ts";
 import { askForWork } from "./work.ts";
@@ -56,6 +57,7 @@ const ORG_HANDLERS: OrgHandlers = {
   search_tasks: searchTasks,
   get_task: (db, call, i) => taskDetail(db, i.task, call.now),
   get_outstanding: outstanding,
+  get_flow: getFlow,
   explain_task: (db, call, i) => explainTask(db, i.task, call.now),
   get_graph: getGraph,
   list_workers: listWorkers,

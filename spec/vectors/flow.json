@@ -1,0 +1,20 @@
+{
+  "about": "Work coming in and going out, day by day (PLAN §4.1). first and last are days numbered from the epoch. unfinished is how many tasks are neither done nor cancelled now; each task.reported or task.reopened event was one more, each task.done or task.cancelled one fewer. attempts are how many began and ended on those days, ended null for those going on; one is in progress when a day ends if it began by then and ended on a later day. days is, for each day: reported, reopened, done, cancelled, unfinished, in_progress.",
+  "cases": [
+    { "name": "nothing happened", "facts": { "first": 5, "last": 6, "unfinished": 3, "events": [], "attempts": [] }, "days": [[0, 0, 0, 0, 3, 0], [0, 0, 0, 0, 3, 0]] },
+    {
+      "name": "tasks come and go",
+      "facts": {
+        "first": 5, "last": 7, "unfinished": 4,
+        "events": [{ "day": 5, "type": "task.reported", "n": 5 }, { "day": 6, "type": "task.done", "n": 2 }, { "day": 6, "type": "task.cancelled", "n": 1 }, { "day": 7, "type": "task.reopened", "n": 1 }],
+        "attempts": []
+      },
+      "days": [[5, 0, 0, 0, 6, 0], [0, 0, 2, 1, 3, 0], [0, 1, 0, 0, 4, 0]]
+    },
+    {
+      "name": "attempts within a day are not in progress when it ends; those begun before the first day are",
+      "facts": { "first": 5, "last": 7, "unfinished": 1, "events": [], "attempts": [{ "began": 6, "ended": 6, "n": 9 }, { "began": 1, "ended": 6, "n": 2 }, { "began": 6, "ended": null, "n": 1 }] },
+      "days": [[0, 0, 0, 0, 1, 2], [0, 0, 0, 0, 1, 1], [0, 0, 0, 0, 1, 1]]
+    }
+  ]
+}

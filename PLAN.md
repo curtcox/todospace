@@ -303,15 +303,20 @@ came back.
 Managers have read-only operations, which never change tasks. The only writes they make are to
 their own alert acknowledgements and subscriptions.
 
-### 4.1 Outstanding work: `get_outstanding`
+### 4.1 Outstanding work: `get_outstanding` and `get_flow`
 
-- Counts and effort (p50/p90 summed by simulation, not by adding percentiles) by state, queue,
-  capability, importance and age.
+- Counts and effort (p50/p90 summed by simulation, not by adding percentiles;
+  `worker/src/analysis/effort.ts`) by state, queue, capability, importance and age. Tasks with no
+  estimate are counted apart, not guessed at.
 - Ready vs blocked vs unassignable, with the top blockers: the tasks whose completion unblocks
-  the most effort.
-- Trends: arrival vs completion rate (cumulative flow), WIP, cycle time and lead time
-  distributions, and throughput per capability.
-- Filters: queue, tag, subtree (the parent with all its parts), reporter and worker.
+  the most effort. One is named even when it is outside what is asked about, if it holds up
+  something within.
+- Trends, in `get_flow`, for each of up to 90 days: arrival vs completion rate (cumulative flow),
+  WIP, cycle time and lead time distributions, and throughput per capability
+  (`worker/src/analysis/flow.ts`, checked against `spec/vectors/flow.json`). They are read from the
+  events and attempts there are, so nothing more is stored but two indexes.
+- Filters: queue, tag, subtree (the parent with all its parts) and reporter; and, for what is
+  outstanding, the worker holding it.
 
 ### 4.2 Expected completion: `forecast`
 
@@ -847,7 +852,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 | Group | Operations |
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
-| Manager | `get_outstanding`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
+| Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
 | Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |

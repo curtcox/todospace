@@ -94,3 +94,29 @@ test("shows managers what is wrong, to be marked as seen or muted", async ({ pag
   await expect(said(page)).toHaveText("Marked as seen.");
   await expect(alerts.getByRole("button", { name: "Seen" })).toHaveCount(0);
 });
+
+test("shows how work comes in and goes out, as a chart and day by day", async ({ page }) => {
+  const org = await newOrg(["bot", "mia"]);
+  const bot = agent("bot");
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "One" }, { title: "Two" }, { title: "Three" }] });
+  for (const finish of [true, false]) {
+    const asked = await bot.call("ask_for_work", { organization: org.id });
+    if (asked.outcome !== "task") throw new Error("expected a task");
+    if (finish) await bot.call("report_done", { organization: org.id, lease: asked.lease.id, fence: asked.lease.fence, outcome: "done" });
+  }
+  await signIn(page, "mia", org, "/manage");
+  const flow = panel(page, "Flow");
+  await expect(flow).toContainText("Done by workers, by needs");
+  await flow.getByRole("img").focus();
+  await expect(flow.locator(".readout")).toContainText("3 to do so far, 1 done or cancelled so far, 2 unfinished, 1 in progress");
+  await page.keyboard.press("ArrowLeft");
+  await expect(flow.locator(".readout")).toContainText("0 unfinished");
+  await flow.getByRole("img").blur();
+  await expect(flow.locator(".readout")).toContainText("Point at a day");
+  await flow.getByRole("img").hover();
+  await expect(flow.locator(".readout")).toContainText("to do so far, 0 done or cancelled so far");
+  await flow.getByText("Day by day").click();
+  await expect(flow.getByRole("row").nth(1)).toHaveText(/3010\s*21$/);
+  await flow.getByLabel("Over").selectOption("7");
+  await expect(flow.getByRole("row")).toHaveCount(8);
+});

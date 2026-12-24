@@ -18,6 +18,9 @@ export type OpenView = (typeof OPEN_VIEWS)[number];
 /** Ages by which get_outstanding groups open tasks: at least this many days, and less than the next. */
 export const AGES_D = [0, 1, 7, 30] as const;
 
+/** How many days get_flow looks back over. */
+export const FLOW_DAYS = { default: 28, max: 90 } as const;
+
 /** How an attempt (one lease) ended. */
 export const ATTEMPT_OUTCOMES = ["done", "decomposed", "failed", "released", "expired", "revoked"] as const;
 export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];

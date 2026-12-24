@@ -261,6 +261,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- Whether finishing a task in a queue needs someone's approval (worker/src/org/queues.ts).
   ALTER TABLE queues ADD COLUMN needs_approval INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  -- Work coming in and going out (worker/src/org/flow.ts): the events that start and end a task's
+  -- time unfinished, and attempts by when they ended.
+  CREATE INDEX events_flow ON events (at, type, subject) WHERE type IN ('task.reported', 'task.reopened', 'task.done', 'task.cancelled');
+  CREATE INDEX attempts_ended ON attempts (ended_at);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */
