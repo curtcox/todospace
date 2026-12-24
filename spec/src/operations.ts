@@ -467,7 +467,7 @@ export const OPERATIONS = [
     scope: "tasks:report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
-    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" }, get_graph: { task: "/created/0/id" } },
+    links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, finish_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" }, get_graph: { task: "/created/0/id" } },
     runsIn: "organization",
     charge: { ...WRITE, also: { sku: "task_report", for: "/created", unless: "/created/0/existing" } },
     tags: ["work"],

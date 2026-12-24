@@ -43,6 +43,7 @@ export const FAULTS: readonly Fault[] = [
   { what: "a suppression without a reason", by: "lint", file: "worker/src/planted-disable.ts", plant: "// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion\nexport const f = (x: unknown) => x as string;\n", says: "require-description" },
   { what: "the website importing the Worker", by: "check:boundaries", file: "ui/src/planted-import.ts", plant: 'export { newId } from "../../worker/src/ids.ts";\n', says: "ui-only-through-spec" },
   { what: "the contract importing the CLI", by: "check:boundaries", file: "spec/src/planted-import.ts", plant: 'export { runnerOf } from "../../cli/src/io.ts";\n', says: "spec-no-upstream" },
+  { what: "an action importing a package", by: "check:boundaries", file: "actions/src/planted-import.ts", plant: 'export { createClient } from "@todospace/spec";\n', says: "actions-only-the-contract" },
   { what: "the Worker reaching into an organization", by: "check:boundaries", file: "worker/src/planted-reach.ts", plant: 'export { insertTask } from "./org/state.ts";\n', says: "org-only-through-its-object" },
   { what: "analysis that is not pure", by: "check:boundaries", file: "worker/src/analysis/planted-impure.ts", plant: 'export { newId } from "../ids.ts";\n', says: "analysis-is-pure" },
   { what: "modules that import each other", by: "check:boundaries", file: "worker/src/planted-circle.ts", plant: 'export { b } from "./planted-circle-b.ts";\nexport const a = 1;\n', says: "no-circular", of: "worker/src/planted-circle" },

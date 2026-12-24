@@ -40,6 +40,8 @@ cli/       todospace CLI: every operation a command (src/call.ts, flags typed by
            is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md)
 plugin/    the plugin for AI clients: the skill todospace-worker, Claude Code's hooks, and what every client's
            manifest says; `todospace plugin` (cli/src/plugin.ts) makes one for an instance (docs/plugin.md)
+actions/   GitHub Actions todospace-report and todospace-done (docs/actions.md): an action.yml each, run by run.sh from
+           src/, which imports only Node and spec by its path, since a job that uses them installs nothing
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4); plugin.example.json: who publishes its plugin
@@ -48,7 +50,7 @@ scripts/   @todospace/scripts: repository checks (src/, run by check:repo), loca
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; plugin.md: the plugin for AI clients; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      export.md: what an organization's export has; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -58,7 +60,7 @@ PLAN.md    the design; TASKS.md the work, in Tasklines
 ```bash
 pnpm install
 pnpm typecheck
-pnpm test             # spec, CLI, UI, scripts and worker tests (Miniflare: no Cloudflare account needed)
+pnpm test             # spec, CLI, UI, scripts, actions and worker tests (Miniflare: no Cloudflare account needed)
 pnpm dev              # build the UI, then wrangler dev on http://localhost:8787 (local mode;
                       # sign in with any name, or through the pretend DBA at /dev/dba). For UI work, also pnpm --filter @todospace/ui dev
 pnpm run check:arch   # dependency boundaries + eslint + check:repo

@@ -262,6 +262,11 @@ failure.
   task is split, into what must be done by then and what can wait. Whoever splits it marks the parts
   that must with `keeps_urgency`, or `!urgent` where parts are typed as lines.
 - Evidence is kept by reference: commit SHAs, PR URLs, or 256t CIDs published to HashBin (§8.8).
+- `finish_task {task, notes?, evidence?}` is for work done elsewhere, such as a pull request that merged: no lease is
+  needed. It is an attempt that begins and ends at once, marked `elsewhere`, so that the times it took count in no
+  forecast, cycle time or detector. It is refused for a task that waits for something, needs what the caller was not
+  granted, or is in a queue they may not work in. One that a worker on the caller's own account holds is finished as
+  that worker's attempt; one held by another account's is for them or an owner. A queue that needs approval still does.
 
 ### 3.4 Report something that needs doing: `report_needed`
 
@@ -822,7 +827,8 @@ and it is checked with real clients (docs/release.md).
 - **GitHub Actions** (in the style of `dba-actions`): `todospace-report` (report a task from CI,
   e.g. a failing test as a task with the run as evidence) and `todospace-done` (complete a task
   when a PR with `Closes-Task: tsk_…` merges). They use `setup-dba` workload credentials and no
-  stored secret.
+  stored secret (docs/actions.md). A workload's key is made for one run, so it is a new worker each time:
+  a failure that is back after its task was done is a new task related to that one, not the old one reopened.
 - **Tasklines bridge:** `todospace sync TASKS.md`, a two-way mapping (§8.9) so that repositories
   already tracked with Tasklines can be worked from todospace, and the reverse.
 - **cronly recipe:** a cronly job template that turns a schedule into `report_needed` (recurring
@@ -880,7 +886,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 
 | Group | Operations |
 |---|---|
-| Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
+| Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `finish_task`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
 | Owner | `create_organization`, `update_organization`, `export_organization`, `delete_organization`, `restore_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |

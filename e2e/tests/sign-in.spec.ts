@@ -180,7 +180,7 @@ test("an owner limits what a member may offer, and the member is told", async ({
   await expect(ask).toContainText("You may offer docs.");
   await ask.getByLabel("I can do").fill("docs, gpu");
   await ask.getByRole("button", { name: "Give me work" }).click();
-  await expect(other.getByRole("status")).toContainText("you may not offer gpu here, only docs");
+  await expect(other.getByRole("status")).toContainText("you may not do work that needs gpu here, only docs");
   await other.close();
 
   await row.getByLabel("Capabilities of dee").fill("");
