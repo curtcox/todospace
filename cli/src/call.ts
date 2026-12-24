@@ -17,7 +17,7 @@ const GLOBAL_FLAGS = {
   dry_run: "Say what it would do, and do nothing",
   [IDEMPOTENCY_ARGUMENT]: "Retries with the same key get the first reply",
 } as const;
-type GlobalFlag = keyof typeof GLOBAL_FLAGS;
+export type GlobalFlag = keyof typeof GLOBAL_FLAGS;
 const isGlobalFlag = (k: string): k is GlobalFlag => Object.hasOwn(GLOBAL_FLAGS, k);
 
 /** The global flags that say which instance to call, and as whom: instanceFrom reads them. */

@@ -27,6 +27,9 @@ await worker({ client, organization: "org_…", ask: { status: { capabilities: [
 });
 ```
 
+An AI client gets the work loop from a plugin, made for an instance by `pnpm todospace plugin`
+([docs/plugin.md](docs/plugin.md)).
+
 A repository that keeps its work in a Tasklines file can bring its unfinished tasks in, as often as
 it likes: each comes in once. Tasks in progress are left out unless a command, such as an AI run in
 the checkout, says what remains of them (`pnpm todospace help import`):

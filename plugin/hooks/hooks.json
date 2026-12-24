@@ -1,0 +1,9 @@
+{
+  "description": "Remembers the todospace leases this session holds: says when a heartbeat is due, and what is still held or marked TODO before Claude stops",
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}/hooks/session.mjs\"", "timeout": 10 }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}/hooks/session.mjs\"", "timeout": 10 }] }],
+    "PostToolUseFailure": [{ "matcher": "mcp__.*", "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}/hooks/session.mjs\"", "timeout": 10 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}/hooks/session.mjs\"", "timeout": 10 }] }]
+  }
+}

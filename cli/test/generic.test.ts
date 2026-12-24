@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { REPO_ROOT } from "../src/instance.ts";
 
 /** Hosts anyone may name: reserved example names, the hosted instance, and the services todospace uses or cites. */
-const ALLOWED_HOST = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost|todospace\.org|256t\.org|devicebasedauth\.org|subetha\.us|cronly\.org|hashbin\.org|cloudflare\.com|github\.com|github\.io|githubusercontent\.com|json-schema\.org|w3\.org)$/;
+const ALLOWED_HOST = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost|todospace\.org|256t\.org|devicebasedauth\.org|subetha\.us|cronly\.org|hashbin\.org|cloudflare\.com|github\.com|github\.io|githubusercontent\.com|json-schema\.org|agent-plugins\.org|developer\.microsoft\.com|w3\.org)$/;
 /** Where other hosts and ids may appear: examples, tests and conformance vectors, and code copied unchanged. */
 const EXEMPT = /^(examples\/|cli\/vendor\/[^/]+\/src\/|spec\/vectors\/|[^/]+\/test\/|e2e\/)|(\.test\.ts$)/;
 const SKIP = /^pnpm-lock\.yaml$|\.(png|ico|svg|woff2?)$/;

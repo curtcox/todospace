@@ -7,6 +7,9 @@ import { deployedEnvironment } from "./environments.ts";
 import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
 import { JSON_SCHEMA_DIALECT, oneOf, problemsText, s, validate, type SchemaProblem } from "./schema.ts";
 
+/** What an address people are sent to starts with. */
+export const HTTPS_ADDRESS = "^https://";
+
 /** Names that hold secrets: set them with `wrangler secret put`, never in an instance file. */
 export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
 
@@ -25,7 +28,7 @@ export const INSTANCE_ENV_SCHEMA = s.obj({
   worker: name("The Worker's name"),
   production: s.bool({ description: "A production environment; otherwise staging" }),
   host: s.str({ maxLength: 253, pattern: "^[a-z0-9.-]+\\.[a-z]{2,}$", description: "Host name for the site, API and MCP server, served as a custom domain" }),
-  "public_url?": s.str({ maxLength: 300, pattern: "^https://", description: "Where people reach this instance, for links in alerts. Defaults to https://<host>" }),
+  "public_url?": s.str({ maxLength: 300, pattern: HTTPS_ADDRESS, description: "Where people reach this instance, for links in alerts. Defaults to https://<host>" }),
   account_id: s.str({ pattern: "^[0-9a-f]{32}$", description: "Cloudflare account id" }),
   prefix: name("Prefix for the D1 database and other resources, so several instances share an account"),
   d1_id: s.str({ pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", description: "The D1 database id `wrangler d1 create` printed" }),

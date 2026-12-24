@@ -1,1 +1,1 @@
-{"ignore": ["cli/vendor/**", "worker/vendor/**"]}
+{"workspaces": {".": {"entry": ["plugin/hooks/*.mjs"]}}, "ignore": ["cli/vendor/**", "worker/vendor/**"]}

@@ -38,15 +38,17 @@ cli/       todospace CLI: every operation a command (src/call.ts, flags typed by
            into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
            (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
            is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md)
+plugin/    the plugin for AI clients: the skill todospace-worker, Claude Code's hooks, and what every client's
+           manifest says; `todospace plugin` (cli/src/plugin.ts) makes one for an instance (docs/plugin.md)
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
-examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
+examples/  instance.example.json: an instance file for example.com (PLAN §6.4); plugin.example.json: who publishes its plugin
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
            (eslint/), the reviewed exceptions (accepted.json, ratchet.json), the fuzz run
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      export.md: what an organization's export has; plugin.md: the plugin for AI clients; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```

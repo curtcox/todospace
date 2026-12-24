@@ -1,0 +1,14 @@
+{
+  "publisher": "Example",
+  "website": "https://example.com",
+  "privacy_url": "https://example.com/privacy",
+  "terms_url": "https://example.com/terms",
+  "support_url": "https://example.com/support",
+  "microsoft": {
+    "app_id": "00000000-0000-0000-0000-000000000000",
+    "oauth_reference_id": "from-the-teams-developer-portal",
+    "accent_color": "#1F4E79",
+    "color_icon": "color.png",
+    "outline_icon": "outline.png"
+  }
+}

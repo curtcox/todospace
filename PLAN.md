@@ -814,9 +814,11 @@ and it is checked with real clients (docs/release.md).
 ### 8.7 Agent and automation kits
 
 - **Claude Code / AI-client plugin and skill** ("todospace worker"): teaches the loop (ask,
-  heartbeat, report done or decomposed with evidence, report new work found along the way). It
-  includes hooks: report new `TODO`s found in a session as tasks, and heartbeat while a session
-  is active. Built like DBA's `packages/plugin` for Claude, OpenAI, Microsoft and Gemini clients.
+  heartbeat, report done or decomposed with evidence, report new work found along the way). Like DBA's,
+  it is one source for Claude, OpenAI, Microsoft and Gemini clients; `todospace plugin` makes it for
+  an instance, which the repository can't name (docs/plugin.md). In Claude Code it has hooks. A client gives its
+  credential to no hook, so they call nothing: they tell Claude when a heartbeat is due, and before it stops, of leases
+  still held and new `TODO`s, for it to report with the user's agreement.
 - **GitHub Actions** (in the style of `dba-actions`): `todospace-report` (report a task from CI,
   e.g. a failing test as a task with the run as evidence) and `todospace-done` (complete a task
   when a PR with `Closes-Task: tsk_…` merges). They use `setup-dba` workload credentials and no
@@ -1093,7 +1095,7 @@ worker/           Hono app, ops/*, durable/organization.ts, providers/*, analysi
 ui/               Preact website (dashboard, task page, worker console, settings), WebMCP
 cli/              todospace CLI, work loop, stdio MCP bridge, Tasklines sync
 sdk/python/       thin client and work loop
-packages/plugin/  AI-client plugin and skill
+plugin/           AI-client plugin and skill
 actions/          GitHub Actions: todospace-report, todospace-done
 pricing/          cost model, and the prices generated from it (scripts/src/prices.ts)
 docs/             api.md, self-hosting.md, security.md, business/ (loss budget, reserve)

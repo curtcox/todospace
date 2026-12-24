@@ -585,7 +585,8 @@ review found".
 - [ ] Tasklines export, and two-way sync with TASKS.md files ^tasklines-bridge who:claude needs:ts after:tasklines-import
   PLAN §8.9. Import is ^tasklines-import, which only adds; sync also copies later changes, both ways.
 - [ ] GitHub Actions todospace-report and todospace-done using setup-dba ^gh-actions who:claude needs:ci after:dba
-- [ ] AI-client plugin and worker skill ^plugin who:claude needs:ts,docs after:mcp
+- [x] AI-client plugin and worker skill ^plugin who:claude needs:ts,docs after:mcp done:2026-12-24
+  Done: plugin/ holds the skill todospace-worker and Claude Code's hooks, and `todospace plugin` (cli/src/plugin.ts) makes from it a plugin for an instance, for Claude, OpenAI, Google and Microsoft clients (docs/plugin.md). The hooks tell Claude when a heartbeat is due, and before it stops, of leases it still holds and new TODO comments; a client gives them no credential, so they call nothing. Tested in cli/test/plugin.test.ts, and by hand in Claude Code against local mode. Not yet: signing in through devicebasedauth.org from a client, and installing in the others' clients, which need a deployed instance; publishing it.
 - [ ] Python SDK with the work loop ^sdk-py who:claude after:report
 - [ ] HashBin evidence, audit snapshots and exports ^hashbin who:claude needs:ts after:dba,provider-registry
 - [ ] Serve 256t-app.json and answer #r1. pick and report ^ecosystem-citizen who:claude needs:ts after:ui-basic

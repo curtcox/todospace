@@ -1,0 +1,9 @@
+{
+  "name": "todospace",
+  "title": "todospace",
+  "version": "0.1.0",
+  "description": "Take tasks from todospace, do them and report what became of them, and report work found along the way.",
+  "repository": "https://github.com/curtcox/todospace",
+  "license": "MIT",
+  "keywords": ["todospace", "tasks", "queue", "agents", "mcp"]
+}

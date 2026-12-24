@@ -103,6 +103,9 @@ claude mcp list
 
 Remove it afterwards with `claude mcp remove todospace-local`.
 
+Then the plugin ([docs/plugin.md](plugin.md) has how to make and load it for local mode): ask it to take a task, and
+check that it follows the skill, and that stopping while it holds one brings the reminder.
+
 ## 6. Checks that arrive with later tasks
 
 - A staging deployment from the instance file, checked by hand, once instances deploy (PLAN §6.4).
