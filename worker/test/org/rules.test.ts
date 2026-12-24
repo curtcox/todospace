@@ -156,6 +156,22 @@ describe("a task that failed", () => {
 });
 
 describe("a review", () => {
+  it("of a part goes once when the whole is cancelled, though it is a part itself", async () => {
+    const org = newOrg();
+    const [whole = "", after = ""] = await add(org, [{ key: "w", title: "Whole" }, { title: "After", after: ["w"] }]);
+    const done = await reply(org, "bot", "report_done", { ...(await ask(org, "bot"))!.on, outcome: "decomposed", parts: [{ title: "Part", tags: ["prod"] }, { title: "Other" }], keep_first: true });
+    if (done.outcome !== "decomposed" || done.lease === null) throw new Error("not split");
+    const [part = "", other = ""] = done.parts;
+    await reply(org, "bot", "report_done", { lease: done.lease.id, fence: done.lease.fence, outcome: "done" });
+    const review = (await reply(org, "ana", "list_tasks", { reported_by: SYSTEM_ACTOR })).tasks[0]!.id;
+    await reply(org, "ana", "reopen_task", { task: part });
+    const { cancelled } = await reply(org, "ana", "cancel_task", { task: whole });
+    expect(cancelled).toHaveLength(4);
+    expect(new Set(cancelled)).toEqual(new Set([whole, part, review, other]));
+    expect((await get(org, after)).view).toBe("ready");
+    await sound(org);
+  });
+
   it("is a task of its own, for someone else, that what waited for the first one waits for too", async () => {
     const org = newOrg();
     const [t = "", after = ""] = await add(org, [{ key: "t", title: "Deploy", tags: ["#prod"], needs: ["ts"] }, { title: "After", after: ["t"] }]);

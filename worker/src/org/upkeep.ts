@@ -4,11 +4,11 @@ import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, type InputOf,
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, type TaskFields } from "./fields.ts";
-import { addEdge, finishTask, removeEdge, unfinishTask, unknownTask } from "./graph.ts";
+import { addEdge, removeEdge, unknownTask } from "./graph.ts";
 import { isAmong, leaseOn, takeBack } from "./leases.ts";
 import { requireDeclared } from "./queues.ts";
-import { markPrerequisites } from "./order.ts";
 import { externalId } from "./outside.ts";
+import { changeState, changeStates, updateTask } from "./state.ts";
 import { reindexTask } from "./texts.ts";
 import { taskDetail } from "./views.ts";
 
@@ -61,28 +61,34 @@ const unfinished = (tasks: readonly Unfinished[]): string[] => tasks.filter((t) 
 const addedFor = (db: OrgDb, id: string, rules: readonly SystemRule[]): string[] =>
   unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE origin IS NOT NULL AND related_to = ? AND origin IN (SELECT value FROM json_each(?)) ORDER BY id", id, JSON.stringify(rules)));
 
-/** Cancel a task, its unfinished parts and what the system added for it. The task goes first, so that its last part does not finish it. */
-function cancel(db: OrgDb, call: OrgCall, id: string, data: Record<string, unknown>): string[] {
-  const lease = leaseOn(db, id);
-  if (lease !== null) takeBack(db, call, lease);
-  finishTask(db, call, id, "cancelled", data);
-  const also = (ids: readonly string[]) => ids.flatMap((other) => cancel(db, call, other, { ...data, with: id }));
-  const parts = also(unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE parent = ? ORDER BY id", id)));
-  return [id, ...parts, ...also(addedFor(db, id, ABOUT))];
+type Data = Record<string, unknown>;
+/** A task, its unfinished parts and what the system added for it, each with what its event says. The task comes first, so that its last part does not finish it. */
+const withIts = (db: OrgDb, id: string, data: Data): [string, Data][] => [
+  [id, data],
+  ...[...unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE parent = ? ORDER BY id", id)), ...addedFor(db, id, ABOUT)].flatMap((other) => withIts(db, other, { ...data, with: id })),
+];
+
+/** Cancel tasks, taking them back from the workers who hold them. One found twice, as a review of a part is, goes once. */
+function cancel(db: OrgDb, call: OrgCall, tasks: readonly [string, Data][]): string[] {
+  const going = new Map<string, Data>();
+  for (const [id, data] of tasks) if (!going.has(id)) going.set(id, data);
+  for (const id of going.keys()) {
+    const lease = leaseOn(db, id);
+    if (lease !== null) takeBack(db, call, lease);
+  }
+  changeStates(db, call, [...going].map(([id, data]) => ({ id, to: "cancelled", data })));
+  return [...going.keys()];
 }
 
 /** A task's work is done, or is in its parts: cancel what the system added to get it done. */
 export function withdraw(db: OrgDb, call: OrgCall, id: string): void {
-  const cancelled = addedFor(db, id, TOWARDS).flatMap((other) => cancel(db, call, other, { with: id }));
-  if (cancelled.length > 0) markPrerequisites(db, cancelled);
+  cancel(db, call, addedFor(db, id, TOWARDS).flatMap((other) => withIts(db, other, { with: id })));
 }
 
 /** cancel_task */
 export function cancelTask(db: OrgDb, call: OrgCall, { task: id, reason }: InputOf<"cancel_task">): ReplyOf<"cancel_task"> {
   requireUnfinished(db, call, id);
-  const cancelled = cancel(db, call, id, reason === undefined ? {} : { reason });
-  markPrerequisites(db, cancelled);
-  return { cancelled };
+  return { cancelled: cancel(db, call, withIts(db, id, reason === undefined ? {} : { reason })) };
 }
 
 /** The tasks this one is a part of that reopening it opens again: those finished, up to the first that is not. */
@@ -97,9 +103,7 @@ export function reopenTask(db: OrgDb, call: OrgCall, { task: id, reason }: Input
   if (!isSatisfied(task.state)) throw new ApiError("conflict", `${id} is ${task.state}, not finished`, { reason: "not_finished", state: task.state });
   if (db.one("SELECT 1 AS yes FROM tasks WHERE parent = ? LIMIT 1", id) !== undefined) throw new ApiError("conflict", `${id} was split, so its work is in its parts: reopen those that are to be done`, { reason: "has_parts" });
   for (const whole of reopenedWith(db, task)) if (whole.state === "cancelled") requireReporter(db, call, whole);
-  const reopened = unfinishTask(db, call, id, "open", reason === undefined ? {} : { reason });
-  markPrerequisites(db, reopened);
-  return { reopened };
+  return { reopened: changeState(db, call, id, "open", reason === undefined ? {} : { data: { reason } }) };
 }
 
 /** What decides who may be given a task, and when. */
@@ -128,7 +132,7 @@ export function changeTask(db: OrgDb, call: OrgCall, id: string, { needs, not_be
   const held = changed.filter((f) => GIVING.includes(f));
   if (held_now && held.length > 0) throw new ApiError("conflict", `a worker holds ${id}, so its ${held.join(" and ")} can't change until they are done or give it back`, { reason: "task_held", fields: held });
   const columns = columnsOf(now);
-  db.run(`UPDATE tasks SET ${keysOf(columns).map((c) => `${c} = ?`).join(", ")}, updated_at = ?, version = version + 1, rescore_at = 0 WHERE id = ?`, ...Object.values(columns), call.now, id);
+  updateTask(db, call, id, { ...columns, rescore_at: 0 });
   reindexTask(db, id, was, now);
   // What each was, as get_task showed it, but for a body, which can be long.
   db.event(call, "task.edited", id, { changed, was: Object.fromEntries(changed.filter((f) => f !== "body").map((f) => [f, t[f]])) });

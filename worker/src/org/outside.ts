@@ -5,7 +5,8 @@ import type { ExternalRef, InputOf, ReplyOf } from "@todospace/spec";
 import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { changeUnmet, satisfiedList } from "./graph.ts";
+import { satisfiedList } from "./graph.ts";
+import { changeUnmet } from "./state.ts";
 
 type External = { id: string; happened_at: number | null };
 

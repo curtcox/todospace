@@ -46,7 +46,8 @@ describe("work, given a task its command can't be started with", () => {
   // The first would stop a worker, and be open again for the next one to stop too.
   it.each([
     ["a title no environment variable can hold", { title: "a\0b" }],
-    ["more than one can hold", { title: "Long", body: "\u0001".repeat(30_000) }],
+    // Linux takes 128 KiB in one variable, macOS 1 MiB in all; each of these is six bytes of JSON.
+    ["more than one can hold", { title: "Long", body: "\u0001".repeat(200_000) }],
   ])("reports it failed: %s", async (_what, task) => {
     const { url, paths, bodies } = await instance({ ...TASK, task: { ...TASK.task, ...task } });
     const { ended } = todospace(url, ["work", "--once", "--", "true"]);

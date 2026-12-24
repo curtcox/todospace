@@ -9,8 +9,8 @@ import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, withDefaults } from "./fields.ts";
 import { connect, unknownTask } from "./graph.ts";
 import { requireDeclared } from "./queues.ts";
-import { markPrerequisites } from "./order.ts";
 import { externalId } from "./outside.ts";
+import { changeState, insertTask } from "./state.ts";
 import { curveFrom, indexTask } from "./texts.ts";
 
 /** A task to add, as report_needed and decomposition give it (PLAN §3.4). */
@@ -92,20 +92,15 @@ function requireDecomposed(db: OrgDb, parent: string): string {
 
 /** One task's row, open, its unmet count still to be worked out. */
 function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
-  const row = {
-    id,
-    state: "open" satisfies TaskState,
+  insertTask(db, call, id, {
     ...columnsOf(withDefaults(t)),
     parent: t.parent ?? null,
     related_to: t.related_to ?? null,
     origin: t.origin ?? null,
     reported_by: call.actor,
-    created_at: call.now,
-    updated_at: call.now,
     external_source: t.external?.source ?? null,
     external_id: t.external?.id ?? null,
-  };
-  db.run(`INSERT INTO tasks (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`, ...Object.values(row));
+  });
   indexTask(db, id, t);
 }
 
@@ -148,8 +143,6 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   for (const { id, task } of rows) {
     db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}), ...(task.origin !== undefined ? { rule: task.origin, about: task.related_to } : {}) });
   }
-  const ids = rows.map((r) => r.id);
-  if (rows.some((r) => r.task.parent !== undefined) || declared.length) markPrerequisites(db, ids);
   return reported;
 }
 
@@ -175,7 +168,6 @@ export function decompose(db: OrgDb, call: OrgCall, id: string, parts: readonly 
   const curve = curveFrom(from.value_curve_json);
   // A decay that began when the task was reported goes on from then.
   const urgency = { value_curve: curve.kind === "decay" ? { start_by: iso(from.created_at), ...curve } : curve };
-  db.run("UPDATE tasks SET state = 'decomposed', updated_at = ?, version = version + 1 WHERE id = ?", call.now, id);
-  db.event(call, "task.decomposed", id, { parts: parts.length });
+  changeState(db, call, id, "decomposed", { data: { parts: parts.length } });
   return insertTasks(db, call, parts.map(({ keeps_urgency, ...p }) => ({ ...inherited, ...(keeps_urgency ? urgency : {}), ...p, parent: id })), "parts");
 }

@@ -8,10 +8,11 @@ import { REVIEWED, rulesDue, type Added, type BadEnd } from "../analysis/rules.t
 import { ApiError } from "../errors.ts";
 import { decompose, insertTasks, type Part } from "./adding.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { addEdge, finishTask, parentOf } from "./graph.ts";
+import { addEdge, parentOf } from "./graph.ts";
 import { leaseOn, takeBack, type Lease } from "./leases.ts";
 import { addNote } from "./notes.ts";
 import { rulePolicy } from "./policies.ts";
+import { changeState } from "./state.ts";
 import { changeTask, withdraw } from "./upkeep.ts";
 import { taskView } from "./views.ts";
 
@@ -152,7 +153,7 @@ export function complete(db: OrgDb, call: OrgCall, lease: Lease, report: Pick<In
   const task = find(db, lease.task_id);
   if (task === undefined) return;
   if (isReviewed(db, task)) addReview(db, call, task);
-  finishTask(db, call, task.id, "done", { lease: lease.id });
+  changeState(db, call, task.id, "done", { data: { lease: lease.id } });
   withdraw(db, call, task.id);
   // What was found out about a task goes with it.
   if (task.origin === null || task.related_to === null || (report.notes === undefined && report.evidence === undefined)) return;
@@ -170,7 +171,7 @@ export function split(db: OrgDb, call: OrgCall, lease: Lease, parts: readonly Pa
   const about = own.related_to === null || own.origin === null ? undefined : find(db, own.related_to);
   const whole = own.origin === "decompose" && (about?.state === "open" || about?.state === "leased") ? about : own;
   if (whole !== own) {
-    finishTask(db, call, own.id, "done", { lease: lease.id });
+    changeState(db, call, own.id, "done", { data: { lease: lease.id } });
     const held = leaseOn(db, whole.id);
     if (held !== null) takeBack(db, call, held);
   }

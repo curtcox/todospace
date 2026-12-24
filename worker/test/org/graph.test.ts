@@ -4,9 +4,17 @@ import { describe, expect, it } from "vitest";
 import { readiness } from "../../src/analysis/readiness.ts";
 import { ApiError } from "../../src/errors.ts";
 import { decompose, insertTasks } from "../../src/org/adding.ts";
-import { addEdge, checkGraph, finishTask, removeEdge, snapshot, unfinishTask } from "../../src/org/graph.ts";
+import { addEdge, checkGraph, removeEdge, snapshot } from "../../src/org/graph.ts";
+import type { OrgCall, OrgDb } from "../../src/org/db.ts";
 import { externalId, satisfyExternal } from "../../src/org/outside.ts";
+import { changeState } from "../../src/org/state.ts";
 import { inOrg, newOrg } from "./harness.ts";
+
+/** An open task is done: someone had it first. */
+function finish(db: OrgDb, call: OrgCall, id = ""): void {
+  changeState(db, call, id, "leased");
+  changeState(db, call, id, "done");
+}
 
 describe("inserting tasks", () => {
   it("counts unmet prerequisites, by key or id, and keeps them as tasks finish", async () => {
@@ -15,8 +23,8 @@ describe("inserting tasks", () => {
       const [c] = insertTasks(db, call, [{ title: "C", after: [a ?? "", b ?? ""] }]);
       expect(readiness(snapshot(db), call.now).views).toEqual({ [a ?? ""]: "blocked", [b ?? ""]: "ready", [c ?? ""]: "blocked" });
       expect(checkGraph(db, call.now)).toEqual([]);
-      finishTask(db, call, b ?? "", "done");
-      finishTask(db, call, a ?? "", "cancelled");
+      finish(db, call, b);
+      changeState(db, call, a ?? "", "cancelled");
       expect(readiness(snapshot(db), call.now).views).toEqual({ [c ?? ""]: "ready" });
       expect(checkGraph(db, call.now)).toEqual([]);
     });
@@ -51,9 +59,9 @@ describe("decomposition", () => {
       const [p, x] = insertTasks(db, call, [{ key: "p", title: "P" }, { title: "X", after: ["p"] }]);
       const [q, r] = decompose(db, call, p ?? "", [{ key: "q", title: "Q" }, { title: "R", after: ["q"] }]);
       expect(readiness(snapshot(db), call.now).views).toEqual({ [x ?? ""]: "blocked", [q ?? ""]: "ready", [r ?? ""]: "blocked" });
-      finishTask(db, call, q ?? "", "done");
+      finish(db, call, q);
       expect(checkGraph(db, call.now)).toEqual([]);
-      finishTask(db, call, r ?? "", "done");
+      finish(db, call, r);
       expect(snapshot(db).tasks.find((t) => t.id === p)?.state).toBe("done");
       expect(readiness(snapshot(db), call.now).views).toEqual({ [x ?? ""]: "ready" });
       expect(checkGraph(db, call.now)).toEqual([]);
@@ -84,7 +92,7 @@ describe("the full graph check", () => {
         const again = random() < 0.15 ? pick(finished) : undefined;
         const change = random();
         const declared = pick(snapshot(db).edges);
-        if (again !== undefined) unfinishTask(db, call, again, "open");
+        if (again !== undefined) changeState(db, call, again, "open");
         else if (random() < 0.1 && all.length > 0) {
           addEdge(db, call, pick(all) ?? "", externalId(db, call, { source: "test", id: String(step % 9) }));
           counts.outside++;
@@ -109,9 +117,8 @@ describe("the full graph check", () => {
         } else if (roll < 0.55) {
           const id = pick(open) ?? "";
           decompose(db, call, id, [{ key: "a", title: `${step}a` }, { title: `${step}b`, after: random() < 0.5 ? ["a"] : [] }]);
-        } else {
-          finishTask(db, call, pick(open) ?? "", random() < 0.8 ? "done" : "cancelled");
-        }
+        } else if (random() < 0.8) finish(db, call, pick(open));
+        else changeState(db, call, pick(open) ?? "", "cancelled");
         expect(checkGraph(db, call.now), `after step ${step}`).toEqual([]);
       }
       expect(Math.min(...Object.values(counts)), JSON.stringify(counts)).toBeGreaterThan(5);

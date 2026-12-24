@@ -5,6 +5,7 @@ import { pageOf } from "../page.ts";
 import { stored } from "../stored.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
+import { updateTask } from "./state.ts";
 import { indexNotes } from "./texts.ts";
 import { taskView } from "./views.ts";
 
@@ -26,7 +27,7 @@ export function addNote(db: OrgDb, call: OrgCall, { task, text, evidence }: Inpu
     evidence === undefined ? null : JSON.stringify(evidence),
   );
   if (row === undefined) throw new Error("a note was not kept");
-  db.run("UPDATE tasks SET notes = notes + 1, updated_at = ?, version = version + 1 WHERE id = ?", call.now, task);
+  updateTask(db, call, task, {}, { notes: 1 });
   indexNotes(db, task, text);
   db.event(call, "task.noted", task, { note: row.id });
   return toNote(row);

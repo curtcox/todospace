@@ -1,12 +1,13 @@
-// Tasks and their dependencies inside the organization (PLAN §5.2): the edges, refusing cycles, and
-// finishing a task, which updates every task waiting for it and rolls up its parent. Each task's
-// unmet count is kept here; worker/src/analysis/readiness.ts defines what it must equal, and a test
-// compares the two. Tasks are added by adding.ts.
-import { SATISFIED_STATES, isSatisfied, type TaskState } from "@todospace/spec";
+// Tasks and their dependencies inside the organization (PLAN §5.2): the edges, and refusing cycles.
+// Each task's count of what it waits for is kept here as edges change, and by state.ts as tasks do;
+// worker/src/analysis/readiness.ts defines what it must equal, and a test compares the two. Tasks
+// are added by adding.ts.
+import { SATISFIED_STATES, type TaskState } from "@todospace/spec";
 import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { markPrerequisites } from "./order.ts";
+import { updateTask } from "./state.ts";
 
 /** SATISFIED_STATES in SQL. */
 export const satisfiedList = SATISFIED_STATES.map((state) => `'${state}'`).join(", ");
@@ -50,42 +51,8 @@ export function connect(db: OrgDb, added: readonly { id: string; parent: string 
       id,
     );
   }
-}
-
-/** Everything waiting for this has one more unmet prerequisite, or one fewer. */
-export function changeUnmet(db: OrgDb, call: OrgCall, id: string, by: 1 | -1): void {
-  db.run("UPDATE tasks SET unmet = unmet + ?, updated_at = ?, version = version + 1 WHERE id IN (SELECT task_id FROM edges WHERE after_id = ?)", by, call.now, id);
-}
-
-/**
- * A task is finished (done or cancelled): everything waiting for it has one fewer unmet
- * prerequisite, and a decomposed parent whose parts are now all finished rolls up to done.
- */
-export function finishTask(db: OrgDb, call: OrgCall, id: string, state: (typeof SATISFIED_STATES)[number], data: Record<string, unknown> = {}): void {
-  db.run("UPDATE tasks SET state = ?, updated_at = ?, version = version + 1 WHERE id = ?", state, call.now, id);
-  db.event(call, state === "done" ? "task.done" : "task.cancelled", id, data);
-  changeUnmet(db, call, id, -1);
-  const parent = db.one<{ id: string; state: TaskState; open_parts: number }>(
-    "SELECT p.id, p.state, p.open_parts FROM tasks t JOIN tasks p ON p.id = t.parent WHERE t.id = ?",
-    id,
-  );
-  if (parent === undefined) return;
-  db.run("UPDATE tasks SET open_parts = open_parts - 1 WHERE id = ?", parent.id);
-  if (parent.state === "decomposed" && parent.open_parts === 1) finishTask(db, call, parent.id, "done", { rollup: true });
-}
-
-/**
- * A finished task is not, after all: what waits for it has one more unmet prerequisite, and the
- * tasks it is a part of, if they finished, are decomposed again. Answers those that changed.
- */
-export function unfinishTask(db: OrgDb, call: OrgCall, id: string, state: "open" | "decomposed", data: Record<string, unknown> = {}): string[] {
-  db.run("UPDATE tasks SET state = ?, updated_at = ?, version = version + 1 WHERE id = ?", state, call.now, id);
-  db.event(call, "task.reopened", id, data);
-  changeUnmet(db, call, id, 1);
-  const parent = db.one<{ id: string; state: TaskState }>("SELECT p.id, p.state FROM tasks t JOIN tasks p ON p.id = t.parent WHERE t.id = ?", id);
-  if (parent === undefined) return [id];
-  db.run("UPDATE tasks SET open_parts = open_parts + 1 WHERE id = ?", parent.id);
-  return [id, ...(isSatisfied(parent.state) ? unfinishTask(db, call, parent.id, "decomposed", { part: id }) : [])];
+  // More is waiting for what they wait for.
+  if (declared.length > 0 || added.some((t) => t.parent !== undefined)) markPrerequisites(db, added.map((t) => t.id));
 }
 
 type Edge = { via: string | null };
@@ -99,7 +66,8 @@ function setEdge(db: OrgDb, call: OrgCall, id: string, after: string, edge: Edge
   if (edge === undefined) db.run("DELETE FROM edges WHERE task_id = ? AND after_id = ?", id, after);
   else db.run("INSERT INTO edges (task_id, after_id, via) VALUES (?, ?, ?) ON CONFLICT (task_id, after_id) DO UPDATE SET via = excluded.via", id, after, edge.via);
   if (had !== (edge !== undefined)) {
-    db.run(`UPDATE tasks SET unmet = unmet + ${unmetSql("?1")} * ?2, updated_at = ?3, version = version + 1 WHERE id = ?4`, after, had ? -1 : 1, call.now, id);
+    const waits = db.one<{ yes: number }>(`SELECT ${unmetSql("?1")} AS yes`, after)?.yes === 1;
+    updateTask(db, call, id, {}, { unmet: !waits ? 0 : had ? -1 : 1 });
   }
   for (const part of db.all<{ id: string }>("SELECT id FROM tasks WHERE parent = ?", id)) {
     if (edgeOf(db, part.id, after)?.via !== null) setEdge(db, call, part.id, after, inherited(id, edge));

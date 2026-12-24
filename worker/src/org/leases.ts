@@ -11,6 +11,7 @@ import { allowsQueue } from "../analysis/queues.ts";
 import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { leasePolicy } from "./policies.ts";
+import { changeState } from "./state.ts";
 import { indexNotes } from "./texts.ts";
 import { allGranted } from "./vocabulary.ts";
 import { countAttempt } from "./workers.ts";
@@ -91,7 +92,7 @@ export function issueLease(db: OrgDb, call: OrgCall, taskId: string): LeaseGrant
   if (task === undefined) throw new ApiError("conflict", `${taskId} is not open`, { reason: "not_open" });
   const t = terms(db, taskId);
   const lease = { id: newId("lease", call.now), fence: task.fence + 1, expires_at: call.now + t.ttl_s * 1000 };
-  db.run("UPDATE tasks SET state = 'leased', fence = ?, attempts = attempts + 1, updated_at = ?, version = version + 1 WHERE id = ?", lease.fence, call.now, taskId);
+  changeState(db, call, taskId, "leased", { set: { fence: lease.fence, attempts: task.attempts + 1 } });
   db.run(`INSERT INTO leases (${LEASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`, lease.id, taskId, call.actor, lease.fence, call.now, call.now, lease.expires_at);
   db.run(
     "INSERT INTO attempts (lease_id, task_id, worker, number, fence, started_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -147,7 +148,7 @@ export function reopen(db: OrgDb, call: OrgCall, taskId: string, opts: { backoff
     const n = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM attempts WHERE task_id = ? AND outcome IN ('expired', 'failed')", taskId)?.n ?? 1;
     notBefore = call.now + retryDelay_s(n, leasePolicy(db)) * 1000;
   }
-  db.run("UPDATE tasks SET state = 'open', not_before = ?, updated_at = ?, version = version + 1 WHERE id = ?", notBefore, call.now, taskId);
+  changeState(db, call, taskId, "open", { set: { not_before: notBefore } });
   return notBefore;
 }
 
