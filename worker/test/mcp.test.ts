@@ -246,7 +246,8 @@ describe("a held ask_for_work", () => {
       await pause(50);
       await stream.cancel();
       const { created } = await report(org);
-      await pause(600);
+      // Longer than the wait takes to notice it.
+      await pause(1600);
       expect((await ok("get_task", { organization: org, task: created[0].id })).state, String(key)).toBe(state);
     }
   });

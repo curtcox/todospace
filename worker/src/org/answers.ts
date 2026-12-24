@@ -4,8 +4,8 @@ import type { JsonValue } from "@todospace/spec";
 import type { ApiError } from "../errors.ts";
 
 /**
- * An answer that may wait for a better one (a long poll): the object holds the call up to wait_s,
- * running it again after any change it commits, or after recheck_s, whichever comes first.
+ * An answer that may wait for a better one (a long poll): the Worker holds the call up to
+ * wait_s, and has it run again after a change that may have made work ready, or after recheck_s, whichever comes first.
  */
 export class Waiting<T extends JsonValue = JsonValue> {
   readonly value: T;

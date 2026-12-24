@@ -241,7 +241,7 @@ export function createMcp(operations: readonly Operation[], handlers: Readonly<P
           throw e;
         }
       },
-      changes: (organization, since, wait_ms) => changesIn(c.env, organization, c.principal, since, wait_ms),
+      changes: (organization, watch) => changesIn(c.env, organization, c.principal, watch),
     });
     return streamed(c.waitUntil, work);
   }

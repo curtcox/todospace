@@ -97,14 +97,13 @@ describe("waiting asks", () => {
     const held = await reply(org, "first", "ask_for_work", {});
     if (held.outcome !== "task") throw new Error("no task");
     const on = { lease: held.lease.id, fence: held.lease.fence };
-    let looks = 0;
     const waiting = runInDurableObject(stubOf(org), async (o: OrgDO) => {
-      const poll = { actor: "second", over: false, wake: () => (looks += 1) };
-      (o as unknown as { polls: Set<typeof poll> }).polls.add(poll);
+      const look = async () => (await o.look({ id: "w", caller: "second" }))?.ready;
+      /** Whether a waiting ask would ask again after it. */
       const looksAfter = async (f: () => Promise<unknown>) => {
-        const before = looks;
+        const before = await look();
         await f();
-        return looks - before;
+        return (await look()) !== before;
       };
       const call = (actor: string) => ({ org, actor, credential: null, queues: null, capabilities: null, now: Date.now() });
       return {
@@ -116,7 +115,7 @@ describe("waiting asks", () => {
         report: await looksAfter(() => o.run("report_needed", call("ana"), { organization: org, tasks: [{ title: "New" }] }, false)),
       };
     });
-    expect(await waiting).toEqual({ read: 0, heartbeat: 0, dryRun: 0, readAfterDryRun: 0, release: 1, report: 1 });
+    expect(await waiting).toEqual({ read: false, heartbeat: false, dryRun: false, readAfterDryRun: false, release: true, report: true });
   });
 });
 

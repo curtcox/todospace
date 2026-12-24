@@ -3,12 +3,12 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import { OPERATION_BY_NAME, PRICE_UNITS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
+import { OPERATION_BY_NAME, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { payerOf } from "../directory.ts";
 import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
-import type { OrgObject } from "../objects.ts";
+import type { Look, OrgObject, Waiter } from "../objects.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall, type Payment } from "../org/db.ts";
 import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
 import { watchSoon } from "../org/alerts.ts";
@@ -20,19 +20,19 @@ import { ledgerOf } from "../providers/index.ts";
 import type { KeyedRequest } from "../replay.ts";
 import { Funds } from "./funds.ts";
 
-/** Calls and streams one caller may have waiting here at once. */
+/** Asks one caller may have waiting at once, and streams. */
 export const HELD_PER_CALLER = 10;
+/** How long after a wait last looked in it is taken to be over. */
+const LATE_MS = 5000;
 
 /** Refusals for want of money, or of an answer about it. */
 const UNPAID: ReadonlySet<ErrorCode> = new Set(["payment_required", "unavailable"]);
 
-/** A call held until something changes (see Waiting in worker/src/org/ops.ts). */
-interface LongPoll {
+/** A call being run, which may take time to pay for. */
+interface Running {
   actor: string;
-  /** Set when the caller may no longer work here: the call answers with what it has. */
+  /** Set when the caller may no longer work here: the call is refused. */
   over: boolean;
-  /** Ends its current wait. */
-  wake: () => void;
 }
 
 /** Thrown to roll a dry run's transaction back once its result is known. */
@@ -56,50 +56,61 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     void ctx.blockConcurrencyWhile(async () => migrate(ctx.storage));
   }
 
-  private readonly polls = new Set<LongPoll>();
-  /** Calls to changes() waiting for one. */
-  private readonly watchers = new Map<() => void, string>();
+  private readonly running = new Set<Running>();
+  /** The waits looking in, by id, and until when each is taken to be there. */
+  private readonly waiters = new Map<string, { caller: string; until: number }>();
+  /** Of this time in memory: when the object is started again, whoever waits looks again. */
+  private readonly started = crypto.randomUUID();
+  /** How often work may have become ready, or someone lost their place, since. */
+  private readied = 0;
   /** The latest change, once someone has asked for it; null when there may have been one since. */
   private latest: number | null = null;
 
   /**
-   * Run one operation. An answer that may wait is held until a change, its recheck time or its
-   * wait_s, and the operation run again each time, with the time then.
+   * Run one operation. An answer that may wait says what to look for, and the Worker waits
+   * (worker/src/ops/waiting.ts): held here, a call would be billed for as long as it lasts.
    */
-  async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null = null): Promise<OrgReply> {
-    const poll: LongPoll = { actor: call.actor, over: false, wake: () => undefined };
-    const once = (now: number, waited?: number) => this.paid(poll, name, { ...call, now, ...(waited === undefined ? {} : { waited }) }, input, dryRun, keyed);
+  async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null = null, waiter?: { id: string; last: boolean }): Promise<OrgReply> {
+    const running: Running = { actor: call.actor, over: false };
+    // As it was before: whatever changes while this is paid for is looked for again.
+    const ready = this.ready();
     // Listed from the start: drawing funds takes time, and the caller may lose their place meanwhile.
-    this.polls.add(poll);
+    this.running.add(running);
     try {
-      const reply = await once(call.now);
-      // A dry run says what would be answered now: holding costs, and it is not charged.
-      return dryRun ? reply : await this.held(poll, reply, once);
+      const reply = await this.paid(running, name, call, input, dryRun, keyed);
+      if (waiter === undefined) return reply;
+      if (waiter.last || !reply.ok || reply.wait === undefined || reply.wait.wait_s === 0) {
+        this.waiters.delete(waiter.id);
+        return reply;
+      }
+      if (this.joins({ id: waiter.id, caller: call.actor })) return { ...reply, wait: { ...reply.wait, ready } };
+      // One more than a caller may have waiting is answered now, and told to slow down.
+      return { ok: true, json: tooMany(reply.json) };
     } finally {
-      this.polls.delete(poll);
+      this.running.delete(running);
       await this.schedule();
     }
   }
 
-  private async held(poll: LongPoll, first: OrgReply, once: (now: number, waited: number) => Promise<OrgReply>): Promise<OrgReply> {
-    let reply = first;
-    const since = Date.now();
-    let charged = 0;
-    const until = since + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
-    // One more than a caller may have waiting is answered now, and told to slow down.
-    if (reply.ok && Date.now() < until && [...this.polls].filter((p) => p.actor === poll.actor).length > HELD_PER_CALLER) return { ...reply, json: tooMany(reply.json) };
-    while (reply.ok && reply.wait !== undefined && Date.now() < until) {
-      await changeOrTimeout(poll, Math.min(until - Date.now(), reply.wait.recheck_s * 1000));
-      if (poll.over) break;
-      const waited = waitedUnits(Date.now() - since);
-      reply = await once(Date.now(), waited - charged);
-      charged = waited;
-    }
-    return reply;
+  async look(waiter: Waiter): Promise<Look | null> {
+    return this.joins(waiter) ? { ready: this.ready(), change: this.latestChange() } : null;
+  }
+
+  private ready(): string {
+    return `${this.started} ${String(this.readied)}`;
+  }
+
+  /** Count a wait among its caller's, unless they have too many. */
+  private joins({ id, caller }: Waiter): boolean {
+    const now = Date.now();
+    for (const [other, { until }] of this.waiters) if (until <= now) this.waiters.delete(other);
+    if (!this.waiters.has(id) && [...this.waiters.values()].filter((w) => w.caller === caller).length >= HELD_PER_CALLER) return false;
+    this.waiters.set(id, { caller, until: now + LATE_MS });
+    return true;
   }
 
   /** Run it, drawing funds from the payer when it costs more than there are here. */
-  private async paid(poll: LongPoll, name: OrgOperationName, call: OrgCall, input: unknown, asDryRun: boolean, keyed: KeyedRequest | null): Promise<OrgReply> {
+  private async paid(running: Running, name: OrgOperationName, call: OrgCall, input: unknown, asDryRun: boolean, keyed: KeyedRequest | null): Promise<OrgReply> {
     const { charge, readOnly } = OPERATION_BY_NAME.get(name) ?? {};
     // A read is the same dry or not, and costs the same.
     const dryRun = asDryRun && readOnly !== true;
@@ -108,10 +119,10 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     if (dryRun) return this.runOnce(name, free, input, dryRun, keyed);
     if (payment === undefined || charge === undefined) return this.runOnce(name, call, input, dryRun, keyed);
     const refused = await this.drawing(() => {
-      if (poll.over) return refusal(new ApiError("conflict", "what you may do here changed while this call was being paid for: make it again", { reason: "access_changed" }));
+      if (running.over) return refusal(new ApiError("conflict", "what you may do here changed while this call was being paid for: make it again", { reason: "access_changed" }));
       return this.runOnce(name, call, input, dryRun, keyed);
     });
-    return !refused.ok && charge.evenUnpaid === true && UNPAID.has(refused.error.code) && !poll.over ? this.runOnce(name, free, input, dryRun, keyed) : refused;
+    return !refused.ok && charge.evenUnpaid === true && UNPAID.has(refused.error.code) && !running.over ? this.runOnce(name, free, input, dryRun, keyed) : refused;
   }
 
   /** Do what charges, drawing funds and doing it again if there are too few. Answers why not if the payer cannot pay. */
@@ -165,8 +176,8 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       return result;
     } finally {
       const { changed, readied } = this.db.settle(kept);
-      if (readied) this.wakePolls();
-      if (changed) this.wakeWatchers();
+      if (readied) this.readied += 1;
+      if (changed) this.latest = null;
     }
   }
 
@@ -186,65 +197,23 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
   }
 
   /**
-   * The organization's latest change (its last event but for heartbeats, which come and go all
-   * day), once it is after `since` or wait_ms has passed. Null for a caller with too many waiting, or
-   * when the wait cannot be paid for.
-   */
-  async changes(caller: string, since: number, wait_ms: number, payment: Payment): Promise<number | null> {
-    const from = Date.now();
-    const at = await this.changed(caller, since, wait_ms);
-    const waited = waitedUnits(Date.now() - from);
-    return waited > 0 && (await this.charge(payment, "waiting", waited)) !== null ? null : at;
-  }
-
-  private async changed(caller: string, since: number, wait_ms: number): Promise<number | null> {
-    if ([...this.watchers.values()].filter((w) => w === caller).length >= HELD_PER_CALLER) return null;
-    const until = Date.now() + wait_ms;
-    for (;;) {
-      const at = this.latestChange();
-      const left = until - Date.now();
-      if (at > since || left <= 0) return at;
-      await new Promise<void>((resolve) => {
-        const done = () => {
-          clearTimeout(timer);
-          this.watchers.delete(done);
-          resolve();
-        };
-        const timer = setTimeout(done, left);
-        this.watchers.set(done, caller);
-      });
-    }
-  }
-
-  /**
    * A worker may now work only within the allowed limits (on nothing, when removed or without the
-   * role): take back its other leases, and end the long polls it has open, which were let in before and would
+   * role): take back its other leases, and end its calls still being paid for, which were let in before and would
    * otherwise be given a task they no longer may have.
    */
   async revokeWorker(call: OrgCall, whose: Workers, allowed: WorkLimits): Promise<void> {
-    for (const p of this.polls) if (isAmong(whose, p.actor)) p.over = true;
+    for (const r of this.running) if (isAmong(whose, r.actor)) r.over = true;
     this.transact(() => {
       ensureOrganization(this.db, call);
       revokeLeases(this.db, call, whose, allowed);
     });
-    // Every poll, since the worker's own must end though nothing became ready.
-    this.wakePolls();
+    // Whoever waits is checked again when they look, so the worker's own waits end though nothing became ready.
+    this.readied += 1;
     await this.schedule();
   }
 
   private latestChange(): number {
     return (this.latest ??= lastChange(this.db));
-  }
-
-  /** There is a change for watchers to look for. */
-  private wakeWatchers(): void {
-    this.latest = null;
-    for (const wake of this.watchers.keys()) wake();
-  }
-
-  /** Waiting asks look again. */
-  private wakePolls(): void {
-    for (const p of this.polls) p.wake();
   }
 
   /** Lease expiry, settling funds, and looking for what is wrong (PLAN §5.0: both run on the object's alarm). */
@@ -285,18 +254,3 @@ const tooMany = (json: string): string => {
   const reply = parseJson(json);
   return JSON.stringify(isRecord(reply) ? { ...reply, reason: "rate_limited" satisfies TryAgainReason } : reply);
 };
-
-/** Units of waiting in so long. */
-const waitedUnits = (ms: number): number => Math.ceil(ms / (PRICE_UNITS.waiting_s * 1000));
-
-/** Hold a poll until it is woken or the time passes. */
-function changeOrTimeout(poll: LongPoll, ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    poll.wake = done;
-  });
-}

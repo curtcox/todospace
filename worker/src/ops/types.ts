@@ -25,6 +25,8 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   approved: boolean;
   /** Get one, for a call that turns out to need it, on work in this queue. Throws while there is none. */
   approve: (queue: string) => Promise<void>;
+  /** For a call that waits: whom to charge now, if the caller may still do what they could when it began; null if anything about that has changed. */
+  standing: () => Promise<Pick<OpCtx, "payment"> | null>;
   /** Whom to charge for the call; undefined where it names no organization. */
   payment: Payment | undefined;
   now: number;

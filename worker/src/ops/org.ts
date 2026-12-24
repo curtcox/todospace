@@ -11,6 +11,7 @@ import type { OrgCall, Payment } from "../org/db.ts";
 import type { Workers } from "../org/leases.ts";
 import type { OrgRefusal } from "../org/ops.ts";
 import type { Handler, OpCtx } from "./types.ts";
+import { nextChange, runWaiting, type Watch } from "./waiting.ts";
 
 /** Who is calling the organization, and when, as its object is told. */
 const callOf = ({ principal, queues, capabilities, others, approved, payment, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, capabilities, others, approved, ...(payment === undefined ? {} : { payment }), now });
@@ -18,9 +19,9 @@ const callOf = ({ principal, queues, capabilities, others, approved, payment, no
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
 
-/** An organization's latest change, waiting up to wait_ms for one after `since`; null when the caller has too many calls waiting. For callers whose membership has been checked. */
-export const changesIn = (env: Env, org: string, { id, member }: Pick<Principal, "id" | "member">, since: number, wait_ms: number): Promise<number | null> =>
-  payerOf(env.DB, org).then((payer) => objectOf(env, org).changes(id, since, wait_ms, { payer, member }));
+/** An organization's latest change, once there is one to tell of (nextChange). For callers whose membership has been checked. */
+export const changesIn = (env: Env, org: string, { id, member }: Pick<Principal, "id" | "member">, watch: Watch): Promise<number | null> =>
+  payerOf(env.DB, org).then((payer) => nextChange(objectOf(env, org), id, { payer, member }, watch));
 
 /**
  * Take back the leases of those who may no longer work in the organization, or only within
@@ -65,7 +66,11 @@ export async function charged<T>(env: Env, org: string, payment: Payment, sku: S
 export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf<N> & { organization: string }, OpCtx<Principal>, ReplyOf<N>> {
   return async (ctx, input) => {
     const org = input.organization;
-    const run = (approved: boolean) => objectOf(ctx.env, org).run(name, callOf({ ...ctx, approved }, org), input, ctx.dryRun, ctx.keyed);
+    const run = (approved: boolean) =>
+      runWaiting(objectOf(ctx.env, org), { name, call: callOf({ ...ctx, approved }, org), input, dryRun: ctx.dryRun, keyed: ctx.keyed }, async () => {
+        const now = await ctx.standing();
+        return now && callOf({ ...ctx, ...now, approved, now: Date.now() }, org);
+      });
     let reply = await run(ctx.approved);
     // Only the organization knows which queues need an approval. It has changed nothing yet.
     if (!reply.ok && !ctx.approved && reply.error.code === "step_up_required") {

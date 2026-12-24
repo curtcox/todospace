@@ -84,14 +84,26 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   // An operation naming an organization is open only to its members (PLAN §1, rule 4).
   const organization = organizationOf(op, value);
-  const { queues, capabilities, others, online, payer } = organization !== null && principal ? await requireMember(o.env.DB, organization, principal, op.scope, op.forOthers) : { ...NO_LIMITS, others: false, online: op.scope !== null && principal?.grants.has(op.scope) === false, payer: null };
+  const asMember = () => (organization !== null && principal ? requireMember(o.env.DB, organization, principal, op.scope, op.forOthers) : null);
+  const { queues, capabilities, others, online, payer } = (await asMember()) ?? { ...NO_LIMITS, others: false, online: op.scope !== null && principal?.grants.has(op.scope) === false, payer: null };
   if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization);
 
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.
   if (key !== null && acceptsIdempotencyKey(op)) checkKey(key);
   const keyed = key !== null && acceptsIdempotencyKey(op) && !dryRun ? { key, hash: await requestHash(op.name, value) } : null;
-  const payment = organization !== null && principal ? { payer, member: principal.member } : undefined;
+  const paidBy = (by: string | null) => (organization !== null && principal ? { payer: by, member: principal.member } : undefined);
+  const payment = paidBy(payer);
+  const standing = async () => {
+    try {
+      await principal?.recheck();
+      const { payer: by, ...now } = (await asMember()) ?? { payer: null };
+      return JSON.stringify(now) === JSON.stringify({ queues, capabilities, others, online }) ? { payment: paidBy(by) } : null;
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500) return null;
+      throw e;
+    }
+  };
   /** Has whoever answers for the credential stand for this call. */
   const confirm = async (approved: boolean, queue: string | null = null): Promise<void> => {
     if (principal === null || op.scope === null) return;
@@ -104,7 +116,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   const stepUp = op.scope !== null && isStepUp(op.scope);
   // Asking uses the credential, and an approval is for the change itself, not for a look at it.
   if (online && dryRun) throw new ApiError("forbidden", `this credential's ${op.name} is for its issuer to decide at each use, which a dry run does not ask it to`, { reason: "dry_run_undecided" });
-  const ctx = { approved: stepUp || dryRun, approve: (queue: string) => confirm(true, queue), env: o.env, principal, queues, capabilities, others, payment, now, dryRun, via: o.via, req: o.req };
+  const ctx = { approved: stepUp || dryRun, approve: (queue: string) => confirm(true, queue), env: o.env, principal, queues, capabilities, others, standing, payment, now, dryRun, via: o.via, req: o.req };
   // The reply to a keyed write is kept by whoever makes the write, in its transaction: an
   // organization's object, or ctx.write for the Worker's own operations.
   const handle = async (write: Write): Promise<unknown> => {

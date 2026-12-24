@@ -25,7 +25,7 @@ changing its tags or needs, and the first ask after many tasks are reported, whi
 
 | Cost | How it is paid for |
 |---|---|
-| A held call or stream keeps the organization's object in memory | `waiting`, for each 5 seconds or part of them |
+| A waiting call or stream looks in on the organization once a second, and asks again at the end | `waiting`, for each 25 seconds or part of them |
 | Money set aside with tally | `funds`, at most every five minutes, while the organization is used |
 | Data kept | `storage_month`, by the megabyte, worked out weekly; at least one megabyte |
 | Looking for what is wrong, hourly | as a read, with the rows it uses, when funds are next drawn |
@@ -45,5 +45,5 @@ The limits on calls a minute (`worker/wrangler.jsonc`) bound the first three.
 ## What is not known yet
 
 Rows are measured. CPU time and how long the object works for a call are estimates, and no invoice has been
-compared with the model. Holding a call is priced as if it were the only one held; an object holding
-several costs no more than one.
+compared with the model. That the organization's object
+is not billed between two looks is what Cloudflare's documentation says (read 2026-12-24), not something an invoice has shown.

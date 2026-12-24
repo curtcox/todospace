@@ -1,13 +1,14 @@
 // How much one caller or organization may do (worker/src/limits.ts and the organization's object).
-import { createExecutionContext, env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { createExecutionContext, env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
 import { ENVIRONMENTS } from "@todospace/spec";
-import { HELD_PER_CALLER, type OrgDO } from "../src/durable/organization.ts";
+import { HELD_PER_CALLER } from "../src/durable/organization.ts";
 import { createOrganization, invite } from "../src/directory.ts";
 import type { Env } from "../src/env.ts";
 import { plainWrite } from "../src/idempotency.ts";
 import { app } from "../src/index.ts";
 import { TASKS_A_MINUTE } from "../src/org/db.ts";
+import { newWaiter, nextChange, runWaiting } from "../src/ops/waiting.ts";
 import { newOrg, reply, run, stubOf } from "./org/harness.ts";
 
 const testEnv = env as unknown as Env;
@@ -105,37 +106,51 @@ describe("one organization", () => {
     expect(await ask("other")).toMatchObject({ reason: "no_ready_work" });
     for (const r of await Promise.all(held)) expect(r).toMatchObject({ reason: "no_ready_work" });
 
-    const at = (await stubOf(org).changes("bot", 0, 0, PAYS)) ?? 0;
-    const watching = Array.from({ length: HELD_PER_CALLER }, () => stubOf(org).changes("bot", at, 1000, PAYS));
-    expect(await stubOf(org).changes("bot", at, 1000, PAYS)).toBeNull();
-    expect(await stubOf(org).changes("other", at, 0, PAYS)).toBe(at);
-    expect(await Promise.all(watching)).not.toContain(null);
+    // Streams are counted apart from asks, and end when they are over.
+    const change = (who: string, since: number, wait_ms: number) => nextChange(stubOf(org), who, PAYS, { waiter: newWaiter(), since, wait_ms, apart_ms: 100, gone: new AbortController().signal });
+    const at = (await change("bot", 0, 0)) ?? 0;
+    const watching = Array.from({ length: HELD_PER_CALLER - 1 }, () => change("bot", at, 1000));
+    expect(await change("bot", at, 1000)).toBeNull();
+    expect(await change("other", at, 0)).toBe(at);
+    expect(await Promise.all(watching)).toEqual(watching.map(() => at));
   });
 
-  it("wakes those watching for a change only for one", async () => {
+  it("tells those watching of a change only when there is one", async () => {
     const org = newOrg();
     await reply(org, "ana", "report_needed", { tasks: [{ title: "T" }] });
     const got = await reply(org, "bot", "ask_for_work", {});
     if (got.outcome !== "task") throw new Error("expected a task");
-    const at = (await stubOf(org).changes("mia", 0, 0, PAYS)) ?? 0;
-    const woken = await runInDurableObject(stubOf(org), async (o: OrgDO) => {
-      const call = { org, actor: "bot", credential: null, queues: null, capabilities: null, now: Date.now() };
-      const looks = vi.spyOn(o as unknown as { latestChange: () => number }, "latestChange");
-      const change = o.changes("mia", at, 5000, PAYS);
-      const after = async (what: () => Promise<unknown>) => {
-        looks.mockClear();
-        await what();
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        return looks.mock.calls.length;
-      };
-      const lease = { organization: org, lease: got.lease.id, fence: got.lease.fence };
-      const heartbeat = await after(() => o.run("heartbeat", call, lease, false));
-      const read = await after(() => o.run("list_tasks", call, { organization: org }, false));
-      const dryRun = await after(() => o.run("report_needed", call, { organization: org, tasks: [{ title: "U" }] }, true));
-      const real = await after(() => o.run("release", call, lease, false));
-      return { heartbeat, read, dryRun, real, at: await change };
+    const lease = { lease: got.lease.id, fence: got.lease.fence };
+    const change = async () => (await stubOf(org).look({ id: "w", caller: "mia" }))?.change ?? 0;
+    const at = await change();
+    await reply(org, "bot", "heartbeat", lease);
+    await reply(org, "bot", "list_tasks", {});
+    await run(org, "bot", "report_needed", { tasks: [{ title: "U" }] }, { dryRun: true });
+    expect(await change()).toBe(at);
+    const told = nextChange(stubOf(org), "mia", PAYS, { waiter: newWaiter(), since: at, wait_ms: 5000, apart_ms: 50, gone: new AbortController().signal });
+    await reply(org, "bot", "release", lease);
+    expect(await told).toBeGreaterThan(at);
+  });
+
+  it("is looked in on by those who wait, and keeps no timer or call that would bill it for their time", async () => {
+    const org = newOrg();
+    const asked: string[] = [];
+    const object = new Proxy(stubOf(org), {
+      get: (stub, name: "run" | "look") => async (...args: never[]) => {
+        const started = Date.now();
+        const answer = await (stub[name] as (...a: never[]) => Promise<unknown>)(...args);
+        asked.push(name);
+        expect(Date.now() - started, name).toBeLessThan(900);
+        return answer;
+      },
     });
-    expect(woken).toMatchObject({ heartbeat: 0, read: 0, dryRun: 0, real: 1 });
-    expect(woken.at).toBeGreaterThan(at);
+    const call = { org, actor: "bot", credential: null, queues: null, capabilities: null, now: Date.now() };
+    const ask = { name: "ask_for_work", call, input: { organization: org, wait_s: 3 }, dryRun: false, keyed: null } as const;
+    expect(await runWaiting(object, ask, async () => call)).toMatchObject({ ok: true });
+    expect(asked).toEqual(["run", "look", "look", "run"]);
+    // Someone who has lost their place gets the answer there was, and is not asked for again.
+    asked.length = 0;
+    expect(await runWaiting(object, { ...ask, input: { organization: org, wait_s: 1 } }, async () => null)).toMatchObject({ ok: true });
+    expect(asked).toEqual(["run"]);
   });
 });

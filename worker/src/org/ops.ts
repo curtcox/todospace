@@ -86,7 +86,7 @@ const ORG_HANDLERS: OrgHandlers = {
  * message; values cross as JSON text, which is what the Worker sends on anyway.
  */
 export type OrgReply =
-  | { ok: true; json: string; wait?: { wait_s: number; recheck_s: number } }
+  | { ok: true; json: string; wait?: { wait_s: number; recheck_s: number; ready?: string } }
   | { ok: false; error: { code: ErrorCode; message: string; detail_json: string }; kept?: true };
 
 /** The organization's own row, written by its first call. */

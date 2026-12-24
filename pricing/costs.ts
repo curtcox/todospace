@@ -51,7 +51,12 @@ const CHANGE: Use = { row_written: 6 };
 const LINE: Use = { row_written: 1 };
 
 /** How much of each is one unit. */
-export const UNITS = { waiting_s: 5, more_read: 5000, more_written: 10 } as const;
+export const UNITS = { waiting_s: 25, more_read: 5000, more_written: 10 } as const;
+
+/** A look each second while something waits (worker/src/ops/waiting.ts). The object keeps no timer, so it is billed for the look and not for the time between. */
+const LOOKS: Use = { object_request: UNITS.waiting_s, object_second: UNITS.waiting_s * 0.002, worker_cpu_ms: UNITS.waiting_s * 0.2 };
+/** Asking again at the end and after changes, some three times: checking the caller, and charging the funds. */
+const AGAIN: Use = { object_request: 3, object_second: 0.03, worker_cpu_ms: 10, row_read: 300, row_written: 1 };
 
 export interface Cost {
   each: string;
@@ -67,7 +72,7 @@ export const COSTS = {
   write_call: { each: "call that changes something, a heartbeat and a report on a lease included", uses: [CALL, CHANGE], rows: { read: 100, written: 10 } },
   task_report: { each: "task reported, and part of one split up, beside the call", uses: [LINE], rows: { read: 100, written: 25 } },
   work_lease: { each: "task given out, beside the call", uses: [LINE, CHANGE], rows: { read: 300, written: 20 } },
-  waiting: { each: `${UNITS.waiting_s} seconds, or part of them, that an ask or a stream is held for something to change`, uses: [LINE, { object_second: UNITS.waiting_s }] },
+  waiting: { each: `${UNITS.waiting_s} seconds, or part of them, that an ask or a stream waits for something to change`, uses: [LINE, LOOKS, AGAIN] },
   more_read: { each: `${UNITS.more_read} rows, or part of them, read beyond those a call covers: in organizations with thousands of open tasks`, uses: [LINE, { row_read: UNITS.more_read, object_second: 0.05 }] },
   more_written: { each: `${UNITS.more_written} rows, or part of them, written beyond those a call covers`, uses: [LINE, { row_written: UNITS.more_written }] },
   dba_decision: { each: "time devicebasedauth.org is asked to decide a use of a credential, each look while an approval is waited for included", uses: [{ dba_decision: 1, object_request: 2, row_written: 2, row_read: 10 }] },

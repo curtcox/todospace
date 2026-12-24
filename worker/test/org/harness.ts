@@ -7,6 +7,7 @@ import type { OrgDO } from "../../src/durable/organization.ts";
 import type { Env } from "../../src/env.ts";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { ensureOrganization, type OrgReply } from "../../src/org/ops.ts";
+import { runWaiting } from "../../src/ops/waiting.ts";
 import type { KeyedRequest } from "../../src/replay.ts";
 
 const orgs = (env as unknown as Env).ORG;
@@ -29,9 +30,12 @@ export const eventsOf = (org: string) => inOrg(org, (db) => db.all<{ type: strin
 /** An operation's input without the organization, kept per variant of a tagged input. */
 export type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends unknown ? Omit<I, "organization"> : never) : never;
 
-/** An operation's answer from the object, refusals included. */
+/** An operation's answer as the Worker gets it, refusals included: a call that waits does. */
 export const run = <N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number; keyed?: KeyedRequest } = {}): Promise<OrgReply> =>
-  stubOf(org).run(name, { org, actor, credential: null, queues: null, capabilities: null, now: opts.now ?? Date.now() }, { organization: org, ...body }, opts.dryRun ?? false, opts.keyed ?? null);
+{
+  const call = (now: number): OrgCall => ({ org, actor, credential: null, queues: null, capabilities: null, now });
+  return runWaiting(stubOf(org), { name, call: call(opts.now ?? Date.now()), input: { organization: org, ...body }, dryRun: opts.dryRun ?? false, keyed: opts.keyed ?? null }, async () => call(Date.now()));
+};
 
 /** An operation's reply from the object, failing the test on a refusal. */
 export async function reply<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>): Promise<ReplyOf<N>> {

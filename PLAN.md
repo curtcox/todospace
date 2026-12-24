@@ -577,9 +577,11 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
   fleets of hundreds.
 - **When an organization outgrows one DO** (gap, phase 7): shard by queue (`OrgDO` becomes a
   coordinator plus `QueueDO`s), with cross-queue edges as external edges.
-- Long-polling: `ask_for_work` with `wait_s` parks on the DO, which wakes waiters on each new ready
-  task. A waiting call keeps the DO in memory, which costs about $4 a month if it never ends, so
-  waiting is charged for by the 5 seconds (§10). MCP
+- Long-polling: for `ask_for_work` with `wait_s` the Worker sleeps, looks in on the DO once a second,
+  and asks again after a change that may have made work ready, once it has checked that the caller may still. A
+  look reads memory only. A call held in the DO, or a timer there, would be billed for all its time (about $4
+  a month if it never ends); a Worker is billed for CPU, and the DO not at all between looks. So
+  work is noticed up to a second late, and waiting costs little (§10). MCP
   clients wait the same way, on a stream (§8.3).
 - Reads for managers come from the DO's indexes for small views, and from **snapshots** (written
   by the DO after each analysis pass, kept in the DO and R2) for large dashboards and forecasts.

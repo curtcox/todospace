@@ -8,10 +8,25 @@ import type { OrgRefusal, OrgReply } from "./org/ops.ts";
 import type { Reservation } from "./providers/types.ts";
 import type { KeyedRequest } from "./replay.ts";
 
+/** One wait, among those its caller has. */
+export interface Waiter {
+  id: string;
+  caller: string;
+}
+
+/** What a look in on an organization finds: it reads nothing, or next to it. */
+export interface Look {
+  /** Differs once work may have become ready, or someone may have lost their place. */
+  ready: string;
+  /** Its latest change: the last event but for heartbeats, which come and go all day. */
+  change: number;
+}
+
 /** An organization (PLAN §6.1), named by its id. */
 export interface OrgObject extends Rpc.DurableObjectBranded {
-  run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed?: KeyedRequest | null): Promise<OrgReply>;
-  changes(caller: string, since: number, wait_ms: number, payment: Payment): Promise<number | null>;
+  run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed?: KeyedRequest | null, waiter?: { id: string; last: boolean }): Promise<OrgReply>;
+  /** Look whether anything has changed, for a wait (worker/src/ops/waiting.ts). Null for a caller with too many. */
+  look(waiter: Waiter): Promise<Look | null>;
   revokeWorker(call: OrgCall, whose: Workers, allowed: WorkLimits): Promise<void>;
   /** Charge for something the Worker does for the organization, one unit if not told; answers the refusal if it cannot be paid for. */
   charge(payment: Payment, sku: Sku, units?: number): Promise<OrgRefusal | null>;
