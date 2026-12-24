@@ -1,25 +1,56 @@
 {
-  "about": "What the system alerts managers to (PLAN §5.9). offers is what each worker about offers, with all it implies. waited holds the ready tasks nothing has happened to for unassignable_h and for untaken_h, by queue and needs. unassignable: some of the first need what no one worker offers whole, once for each such needs. failing: an unfinished task has at least failing_after attempts that failed or expired. untaken: some of the second that a worker about could do, or that need nothing, once for each queue, unless the organization is paused. growth: now is at least growth_ratio times before and growth_min more. A setting of 0 turns its detector off. finds is each detector and its subject.",
-  "policy": { "active_h": 24, "unassignable_h": 1, "failing_after": 3, "untaken_h": 24, "growth_ratio": 1.5, "growth_min": 50, "growth_h": 24 },
-  "nothing": { "paused": false, "offers": [], "waited": { "unassignable": [], "untaken": [] }, "failed": [], "open": { "now": 0, "before": null } },
+  "about": "What the system alerts managers to (PLAN §5.9). offers is what each worker about offers, with all it implies. waited holds the ready tasks nothing has happened to for unassignable_h and for untaken_h, by queue and needs. unassignable: some of the first need what no one worker offers whole, once for each such needs. failing: an unfinished task has at least failing_after attempts that failed or expired. untaken: some of the second that a worker about could do, or that need nothing, once for each queue, unless the organization is paused. growth: now is at least growth_ratio times before and growth_min more. A setting of 0 turns its detector off. finds is each detector and its subject. starved: ready work nothing has happened to for starved_h, while others with the same queue and needs, reported since, were taken; by queue. held: a task held held_ratio times its est_h or longer. slowdown: under slow_ratio of the slow_min or more done before, with work to do. late: a deadline that is past, or that is missed with a chance over late_chance. after_cancelled: one task for all it waited for that was cancelled. oversplit: the topmost of tasks in parts that go over split_levels deep. failing_worker and failing_queue: of at least bad_min attempts, bad_ratio or more failed. reopened: reopened_after times or more. steering: each task whose text does (markers.json). burst: burst_an_hour or more reported. too_fast: bad_min or more done within too_fast_s. before_revoked: any.",
+  "policy": { "active_h": 24, "recent_h": 168, "unassignable_h": 1, "failing_after": 3, "untaken_h": 24, "growth_ratio": 1.5, "growth_min": 50, "growth_h": 24, "starved_h": 168, "held_ratio": 4, "slow_ratio": 0.5, "slow_min": 20, "late_chance": 0.15, "after_cancelled": 1, "split_levels": 4, "bad_ratio": 0.5, "bad_min": 10, "reopened_after": 3, "steering": 1, "burst_an_hour": 200, "too_fast_s": 5, "before_revoked_h": 1 },
+  "nothing": { "paused": false, "offers": [], "waited": { "unassignable": [], "untaken": [], "starved": [] }, "taken": [], "failed": [], "open": { "now": 0, "before": null }, "held": [], "done": { "now": 0, "before": 0 }, "due": [], "after_cancelled": [], "split": [], "ended": [], "reopened": [], "steering": [], "reported": [], "before_revoked": [] },
   "cases": [
     { "name": "nothing wrong", "facts": {}, "finds": [] },
     {
       "name": "work no one worker offers everything for, once for all that need the same",
-      "facts": { "offers": [["gpu"], ["ts"]], "waited": { "unassignable": [{ "queue": "a", "needs": "gpu,ts", "n": 2 }, { "queue": "b", "needs": "gpu,ts", "n": 1 }, { "queue": "a", "needs": "ts", "n": 4 }, { "queue": "a", "needs": "", "n": 4 }], "untaken": [] } },
+      "facts": { "offers": [["gpu"], ["ts"]], "waited": { "unassignable": [{ "queue": "a", "needs": "gpu,ts", "n": 2 }, { "queue": "b", "needs": "gpu,ts", "n": 1 }, { "queue": "a", "needs": "ts", "n": 4 }, { "queue": "a", "needs": "", "n": 4 }], "untaken": [], "starved": [] } },
       "finds": [["unassignable", "gpu,ts"]]
     },
     {
       "name": "work nobody takes, by queue, but for what nobody can",
-      "facts": { "offers": [["ts"]], "waited": { "unassignable": [], "untaken": [{ "queue": "a", "needs": "ts", "n": 1 }, { "queue": "a", "needs": "", "n": 2 }, { "queue": "b", "needs": "gpu", "n": 1 }] } },
+      "facts": { "offers": [["ts"]], "waited": { "unassignable": [], "untaken": [{ "queue": "a", "needs": "ts", "n": 1 }, { "queue": "a", "needs": "", "n": 2 }, { "queue": "b", "needs": "gpu", "n": 1 }], "starved": [] } },
       "finds": [["untaken", "a"]]
     },
-    { "name": "while paused, nobody can take work", "facts": { "paused": true, "waited": { "unassignable": [], "untaken": [{ "queue": "a", "needs": "", "n": 2 }] } }, "finds": [] },
+    { "name": "while paused, nobody can take work", "facts": { "paused": true, "waited": { "unassignable": [], "untaken": [{ "queue": "a", "needs": "", "n": 2 }], "starved": [] } }, "finds": [] },
     { "name": "a task that keeps failing", "facts": { "failed": [{ "id": "tsk_a", "title": "A", "n": 3 }, { "id": "tsk_b", "title": "B", "n": 2 }] }, "finds": [["failing", "tsk_a"]] },
     { "name": "open tasks half as many again, and 50 more", "facts": { "open": { "now": 150, "before": 100 } }, "finds": [["growth", null]] },
     { "name": "from nothing to 50", "facts": { "open": { "now": 50, "before": 0 } }, "finds": [["growth", null]] },
     { "name": "many more, but not in proportion", "facts": { "open": { "now": 1100, "before": 1000 } }, "finds": [] },
     { "name": "in proportion, but few", "facts": { "open": { "now": 49, "before": 1 } }, "finds": [] },
-    { "name": "growth from what is not known", "facts": { "open": { "now": 1000, "before": null } }, "finds": [] }
+    { "name": "growth from what is not known", "facts": { "open": { "now": 1000, "before": null } }, "finds": [] },
+    { "name": "work passed over for newer work like it", "facts": { "waited": { "unassignable": [], "untaken": [], "starved": [{ "queue": "a", "needs": "", "n": 2 }, { "queue": "b", "needs": "", "n": 1 }] }, "taken": [{ "queue": "a", "needs": "", "n": 5 }, { "queue": "b", "needs": "ts", "n": 5 }] }, "finds": [["starved", "a"]] },
+    { "name": "passed over since nobody about can do it, or while paused", "facts": { "paused": true, "waited": { "unassignable": [], "untaken": [], "starved": [{ "queue": "a", "needs": "", "n": 2 }] }, "taken": [{ "queue": "a", "needs": "", "n": 5 }] }, "finds": [] },
+    { "name": "held four times as long as it was to take", "facts": { "held": [{ "id": "tsk_a", "title": "A", "worker": "bot", "held_h": 8, "est_h": 2 }, { "id": "tsk_b", "title": "B", "worker": "bot", "held_h": 7.9, "est_h": 2 }] }, "finds": [["held", "tsk_a"]] },
+    { "name": "less than half as many done as before", "facts": { "open": { "now": 5, "before": 5 }, "done": { "now": 9, "before": 20 } }, "finds": [["slowdown", null]] },
+    { "name": "half as many done as before", "facts": { "open": { "now": 5, "before": 5 }, "done": { "now": 10, "before": 20 } }, "finds": [] },
+    { "name": "fewer done, with nothing to do", "facts": { "done": { "now": 0, "before": 20 } }, "finds": [] },
+    { "name": "fewer done, from few", "facts": { "open": { "now": 5, "before": 5 }, "done": { "now": 0, "before": 19 } }, "finds": [] },
+    {
+      "name": "deadlines missed, and likely to be: the time by which 85% of runs were done is after it",
+      "facts": { "due": [{ "id": "tsk_a", "title": "A", "due": "2030-01-01T00:00:00.000Z", "over": true, "chance": 1 }, { "id": "tsk_b", "title": "B", "due": "2030-02-01T00:00:00.000Z", "over": false, "chance": 0.16 }, { "id": "tsk_c", "title": "C", "due": "2030-02-01T00:00:00.000Z", "over": false, "chance": 0.15 }] },
+      "finds": [["late", "tsk_a"], ["late", "tsk_b"]]
+    },
+    { "name": "work that waited for what was cancelled, once for all of it", "facts": { "after_cancelled": [{ "id": "tsk_a", "title": "A", "cancelled": "X" }, { "id": "tsk_a", "title": "A", "cancelled": "Y" }] }, "finds": [["after_cancelled", "tsk_a"]] },
+    {
+      "name": "parts split five levels deep, told of the first",
+      "facts": { "split": [{ "id": "tsk_e", "title": "E", "parent": "tsk_d" }, { "id": "tsk_a", "title": "A", "parent": "tsk_done" }, { "id": "tsk_b", "title": "B", "parent": "tsk_a" }, { "id": "tsk_c", "title": "C", "parent": "tsk_b" }, { "id": "tsk_d", "title": "D", "parent": "tsk_c" }, { "id": "tsk_f", "title": "F", "parent": null }] },
+      "finds": [["oversplit", "tsk_a"]]
+    },
+    { "name": "parts split four levels deep", "facts": { "split": [{ "id": "tsk_a", "title": "A", "parent": null }, { "id": "tsk_b", "title": "B", "parent": "tsk_a" }, { "id": "tsk_c", "title": "C", "parent": "tsk_b" }, { "id": "tsk_d", "title": "D", "parent": "tsk_c" }] }, "finds": [] },
+    {
+      "name": "a worker who mostly fails, in queues that others do well in",
+      "facts": { "ended": [{ "worker": "bot", "queue": "a", "n": 6, "bad": 3, "fast": 0 }, { "worker": "bot", "queue": "b", "n": 4, "bad": 2, "fast": 0 }, { "worker": "eve", "queue": "a", "n": 9, "bad": 0, "fast": 0 }, { "worker": "eve", "queue": "b", "n": 9, "bad": 0, "fast": 0 }] },
+      "finds": [["failing_worker", "bot"]]
+    },
+    { "name": "a queue where work mostly fails, whoever takes it", "facts": { "ended": [{ "worker": "bot", "queue": "a", "n": 5, "bad": 5, "fast": 0 }, { "worker": "eve", "queue": "a", "n": 5, "bad": 1, "fast": 0 }] }, "finds": [["failing_queue", "a"]] },
+    { "name": "too few to judge by", "facts": { "ended": [{ "worker": "bot", "queue": "a", "n": 9, "bad": 9, "fast": 0 }] }, "finds": [] },
+    { "name": "reopened again and again", "facts": { "reopened": [{ "id": "tsk_a", "title": "A", "n": 3 }, { "id": "tsk_b", "title": "B", "n": 2 }] }, "finds": [["reopened", "tsk_a"]] },
+    { "name": "text that tries to steer its reader", "facts": { "steering": [{ "id": "tsk_a", "title": "A", "how": "has hidden characters" }] }, "finds": [["steering", "tsk_a"]] },
+    { "name": "a burst of reports", "facts": { "reported": [{ "worker": "ana", "n": 199 }, { "worker": "bot", "n": 200 }] }, "finds": [["burst", "bot"]] },
+    { "name": "work done faster than it can be", "facts": { "ended": [{ "worker": "bot", "queue": "a", "n": 9, "bad": 0, "fast": 5 }, { "worker": "bot", "queue": "b", "n": 9, "bad": 0, "fast": 5 }, { "worker": "eve", "queue": "a", "n": 99, "bad": 0, "fast": 9 }] }, "finds": [["too_fast", "bot"]] },
+    { "name": "what a credential did before it was revoked", "facts": { "before_revoked": [{ "worker": "bot", "n": 2 }, { "worker": "eve", "n": 0 }] }, "finds": [["before_revoked", "bot"]] }
   ]
 }

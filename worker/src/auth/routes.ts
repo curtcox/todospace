@@ -6,7 +6,7 @@ import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { BODY_LIMIT, readText } from "../body.ts";
 import { myOrganizations } from "../directory.ts";
 import type { AppEnv, Env } from "../env.ts";
-import { revokeWorker } from "../ops/org.ts";
+import { noteRevoked, revokeWorker } from "../ops/org.ts";
 import { beginSignIn, finishSignIn, issuerOf, readEvent, type OidcState, type Revocation } from "../providers/dba.ts";
 import { NOT_CACHED, apiJson } from "../respond.ts";
 import { clearCookie, readCookie, setCookie } from "./cookies.ts";
@@ -52,10 +52,15 @@ async function applyRevocation(env: Env, revocation: Revocation, now: number): P
   const signedOut = await endSessionsOf(env, revocation.credentialId, now);
   const workers = new Map(signedOut.map((member) => [member, member]));
   if (caller !== null) workers.set(caller.principal, caller.member);
+  const systemIn = (org: string) => ({ org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now });
   for (const [principal, member] of workers) {
     if ((await hasCredential(env, principal, now)) || (principal === member && (await hasSession(env, member, now)))) continue;
     const organizations = await myOrganizations(env.DB, member);
-    await Promise.all(organizations.map((o) => revokeWorker(env, { org: o.id, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now }, { principal })));
+    await Promise.all(organizations.map((o) => revokeWorker(env, systemIn(o.id), { principal })));
+  }
+  // What it did just before is looked at, whatever way in its worker still has.
+  for (const [principal, member] of workers) {
+    await Promise.all((await myOrganizations(env.DB, member)).map((o) => noteRevoked(env, systemIn(o.id), revocation.credentialId, principal)));
   }
 }
 

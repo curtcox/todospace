@@ -112,8 +112,8 @@ export const organizationId = (db: OrgDb): string => db.one<{ id: string }>("SEL
 export function onAlarm(db: OrgDb, now: number): void {
   const call = { org: organizationId(db), actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now };
   for (const { task_id } of expireLeases(db, call)) afterBadEnd(db, call, task_id);
-  watchIfDue(db, call);
-  oweForAlarm(db);
+  const foretold = watchIfDue(db, call);
+  oweForAlarm(db, foretold ? [["forecast", 1]] : []);
 }
 
 /**

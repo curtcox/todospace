@@ -141,12 +141,42 @@ export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 export const ALERT_STATES = ["open", "acked", "resolved", "muted"] as const;
 export type AlertState = (typeof ALERT_STATES)[number];
 
-/** What the system watches an organization for (PLAN §5.9): ready work that needs what no worker offers, a task that keeps failing, ready work nobody takes, and open tasks growing much faster than they are done. */
-export const DETECTORS = ["unassignable", "failing", "untaken", "growth"] as const;
+/**
+ * What the system watches an organization for (PLAN §5.9).
+ * Flow: ready work that needs what no worker offers; ready work nobody takes, or that others are taken before; a
+ * task held far longer than it was to take; open tasks growing much faster than they are done, and far fewer done than before.
+ * Structure: a deadline likely to be missed; work that waited for what was then cancelled; a task split over and over.
+ * Quality: a task that keeps failing or being reopened, and a worker or a queue whose work mostly fails.
+ * Suspicious: text that tries to steer whoever is given it; a burst of reports; work done faster than it can be;
+ * and what a credential did just before it was revoked.
+ */
+export const DETECTORS = [
+  "unassignable", "failing", "untaken", "growth",
+  "starved", "held", "slowdown",
+  "late", "after_cancelled", "oversplit",
+  "failing_worker", "failing_queue", "reopened",
+  "steering", "burst", "too_fast", "before_revoked",
+] as const;
 export type Detector = (typeof DETECTORS)[number];
 
-/** An organization's detector policy: how far each goes before it is an alert. 0 turns a detector off, but for active_h and growth_min. */
-export const DETECTOR_POLICY_DEFAULTS = { active_h: 24, unassignable_h: 1, failing_after: 3, untaken_h: 24, growth_ratio: 1.5, growth_min: 50, growth_h: 24 } as const;
+/** What an alert's subject is, by its detector; null for the organization as a whole. */
+export const DETECTOR_SUBJECTS = {
+  unassignable: "needs", failing: "task", untaken: "queue", growth: null,
+  starved: "queue", held: "task", slowdown: null,
+  late: "task", after_cancelled: "task", oversplit: "task",
+  failing_worker: "worker", failing_queue: "queue", reopened: "task",
+  steering: "task", burst: "worker", too_fast: "worker", before_revoked: "worker",
+} as const satisfies Record<Detector, "task" | "queue" | "worker" | "needs" | null>;
+
+/** An organization's detector policy: how far each goes before it is an alert. 0 turns a detector off, for the settings that allow it. */
+export const DETECTOR_POLICY_DEFAULTS = {
+  active_h: 24, recent_h: 168,
+  unassignable_h: 1, failing_after: 3, untaken_h: 24, growth_ratio: 1.5, growth_min: 50, growth_h: 24,
+  starved_h: 168, held_ratio: 4, slow_ratio: 0.5, slow_min: 20,
+  late_chance: 0.15, after_cancelled: 1, split_levels: 4,
+  bad_ratio: 0.5, bad_min: 10, reopened_after: 3,
+  steering: 1, burst_an_hour: 200, too_fast_s: 5, before_revoked_h: 1,
+} as const;
 export type DetectorPolicy = { -readonly [K in keyof typeof DETECTOR_POLICY_DEFAULTS]: number };
 
 export const ALERT_SEVERITIES = ["info", "warning", "critical"] as const;

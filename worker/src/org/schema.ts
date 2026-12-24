@@ -314,6 +314,14 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- When to ask the directory whether this organization is deleted, and then erase it (worker/src/org/erase.ts).
   ALTER TABLE organization ADD COLUMN erase_at INTEGER;
   `,
+  `
+  -- For the detectors (worker/src/org/facts.ts): what a task's text does to steer its reader, null on
+  -- those from before this; unfinished tasks by deadline; and credentials that did something here and were revoked.
+  ALTER TABLE tasks ADD COLUMN steering TEXT;
+  CREATE INDEX tasks_steering ON tasks (state, id) WHERE steering IS NOT NULL;
+  CREATE INDEX tasks_state_due ON tasks (state, due) WHERE due IS NOT NULL;
+  CREATE TABLE ended_credentials (credential TEXT PRIMARY KEY, worker TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

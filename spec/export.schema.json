@@ -1152,7 +1152,20 @@
               "unassignable",
               "failing",
               "untaken",
-              "growth"
+              "growth",
+              "starved",
+              "held",
+              "slowdown",
+              "late",
+              "after_cancelled",
+              "oversplit",
+              "failing_worker",
+              "failing_queue",
+              "reopened",
+              "steering",
+              "burst",
+              "too_fast",
+              "before_revoked"
             ]
           },
           "severity": {
@@ -1172,7 +1185,7 @@
                 "type": "null"
               }
             ],
-            "description": "What it is about: for unassignable what the tasks need, comma-separated; for failing the task; for untaken the queue; for growth nothing"
+            "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
           },
           "explanation": {
             "type": "string"

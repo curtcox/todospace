@@ -10,6 +10,7 @@ import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
 import type { Look, OrgObject, Waiter } from "../objects.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall, type Payment } from "../org/db.ts";
+import { noteRevoked } from "../org/facts.ts";
 import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
 import { eraseAt, nextErasure } from "../org/erase.ts";
 import { watchSoon } from "../org/alerts.ts";
@@ -210,6 +211,15 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     });
     // Whoever waits is checked again when they look, so the worker's own waits end though nothing became ready.
     this.readied += 1;
+    await this.schedule();
+  }
+
+  async noteRevoked(call: OrgCall, credential: string, worker: string): Promise<void> {
+    this.transact(() => {
+      ensureOrganization(this.db, call);
+      noteRevoked(this.db, call, credential, worker);
+      watchSoon(this.db, Date.now());
+    });
     await this.schedule();
   }
 

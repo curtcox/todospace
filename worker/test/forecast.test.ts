@@ -7,8 +7,8 @@ import { forecast, waitingFor, type ForecastFacts, type ForecastTask } from "../
 const NOW = Date.UTC(2030, 0, 1);
 const at = (h: number) => NOW + h * HOUR_MS;
 
-interface Task { id: string; h?: number; p50?: number; p90?: number; key?: number; keys?: number[][]; other?: boolean; as?: string; needs?: string; parent?: string; not_before?: number; held?: (string | number)[] }
-interface Case { name: string; tasks: Task[]; waits: string[][]; workers: { id: string; can: string[] }[]; past?: (string | number | boolean | null)[][]; done_by: number[][] | null; chain: string[]; left_out?: number[] }
+interface Task { id: string; h?: number; p50?: number; p90?: number; key?: number; keys?: number[][]; other?: boolean; as?: string; needs?: string; parent?: string; not_before?: number; due?: number; held?: (string | number)[] }
+interface Case { name: string; tasks: Task[]; waits: string[][]; workers: { id: string; can: string[] }[]; past?: (string | number | boolean | null)[][]; done_by: number[][] | null; chain: string[]; left_out?: number[]; missed?: Record<string, number[]> }
 
 const taskOf = (t: Task): ForecastTask => ({
   id: t.id,
@@ -18,6 +18,7 @@ const taskOf = (t: Task): ForecastTask => ({
   queue: "default",
   needs: t.needs ?? "",
   not_before: t.not_before === undefined ? null : at(t.not_before),
+  due: t.due === undefined ? null : at(t.due),
   keys: (t.keys ?? [[0, t.key ?? 0]]).map(([from = 0, key = 0]) => ({ from: at(from), key })),
   p50: t.h ?? t.p50 ?? null,
   p90: t.h ?? t.p90 ?? null,
@@ -45,6 +46,12 @@ describe("forecast vectors", () => {
       });
       expect(f.chain.map((l) => l.id)).toEqual(c.chain);
       expect([f.left_out.outside, f.left_out.unable.reduce((n, u) => n + u.tasks, 0)]).toEqual(c.left_out ?? [0, 0]);
+      expect(f.missed.map((m) => m.id)).toEqual(Object.keys(c.missed ?? {}));
+      for (const { id, chance } of f.missed) {
+        const [least = 0, most = 0] = c.missed?.[id] ?? [];
+        expect(chance, id).toBeGreaterThanOrEqual(least);
+        expect(chance, id).toBeLessThanOrEqual(most);
+      }
       expect(forecast(factsOf(c))).toEqual(f);
     });
 });

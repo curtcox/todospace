@@ -510,29 +510,41 @@ what the rules would add for the tasks there are.
 
 Detectors are a pure function over what is counted in the organization
 (`worker/src/analysis/detect.ts`, checked against `spec/vectors/detectors.json`), and what they find
-feeds alerts. The first four (owner decision 2026-12-23), on by default, with an organization's
-**detector** policy for how far each goes:
+feeds alerts. All are on by default. An organization's **detector** policy says how far each goes, and
+turns it off with 0. "Lately" is the policy's `recent_h`, a week.
 
-- `unassignable`: ready tasks that need what no worker about offers, once for all that need the same.
-- `failing`: a task that has failed or been dropped `failing_after` times.
-- `untaken`: ready work in a queue that nobody has taken for `untaken_h`.
-- `growth`: excess growth of open tasks, at least `growth_ratio` times as many as `growth_h` ago and
-  `growth_min` more.
+- **Flow**
+  - `unassignable`: ready tasks that need what no worker about offers, once for all that need the same.
+  - `untaken`: ready work in a queue that nobody has taken for `untaken_h`.
+  - `starved`: ready work passed over for `starved_h` while newer work with the same queue and needs was taken.
+  - `held`: a task held `held_ratio` times as long as its estimate's p90, heartbeats and all.
+  - `growth`: at least `growth_ratio` times as many open tasks as `growth_h` ago, and `growth_min` more.
+  - `slowdown`: under `slow_ratio` as many tasks done lately as in as long before, though there is work.
+- **Structure**
+  - `late`: a deadline that is past, or that a forecast (§4.2) gives over `late_chance` of missing. At 0.15
+    that is a P85 after `due`. What cannot be forecast is told of once it is late.
+  - `after_cancelled`: a task that waited for one cancelled lately, and so may go ahead without what it needed.
+  - `oversplit`: a task split into parts that are split, over `split_levels` deep.
+- **Quality**
+  - `failing`: a task that has failed or been dropped `failing_after` times.
+  - `failing_worker`, `failing_queue`: of at least `bad_min` attempts lately, `bad_ratio` failed or expired.
+  - `reopened`: a task reopened `reopened_after` times lately.
+- **Suspicious**
+  - `steering`: a title or body that tries to steer whoever is given it (`worker/src/analysis/markers.ts`,
+    `spec/vectors/markers.json`). Flagged when it is reported or edited, never changed.
+  - `burst`: `burst_an_hour` tasks from one worker within an hour.
+  - `too_fast`: a worker who did `bad_min` tasks lately within `too_fast_s` seconds each.
+  - `before_revoked`: what a credential reported or finished in the `before_revoked_h` before it was revoked.
 
 The object's alarm runs them 10 minutes after a change and otherwise hourly, while there is work or an
-alert. Later:
+alert. A look that takes a forecast, since a deadline is to come, pays for one (§10).
 
-- **Flow:** stale leases (no heartbeat), work stuck in `open` too long, starvation (age vs
-  score), WIP over limits, throughput drop, arrivals much faster than completions.
-- **Structure:** cycles attempted, orphaned parts, edges to cancelled tasks, unassignable tasks,
-  deadlines that the forecast says will be missed (P85 after `due`).
-- **Quality:** high failure or expiry rate per worker or queue, decomposition loops (a task split
-  more than K levels deep), tasks reopened repeatedly, done without evidence in queues that
-  require it.
-- **Suspicious:** text that looks like secrets (credential patterns; refused or redacted before
-  storage), prompt-injection markers in task bodies given to agents (flagged, never "cleaned"),
-  bursts of reports from one worker, a worker completing tasks implausibly fast, reports from a
-  credential just before it was revoked.
+What needs no detector, since it is refused or cannot happen: cycles; text that looks like a secret; more
+leases than the limit; a lease without heartbeats, which expires; and parts without their whole, which are cancelled with it.
+
+Later:
+
+- **Done without evidence**, in queues that require it: no queue can require it yet.
 - **Money:** the payer's allowance running low (from tally), and spend rate against the
   organization budget.
 

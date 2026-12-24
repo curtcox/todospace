@@ -28,7 +28,7 @@ changing its tags or needs, and the first ask after many tasks are reported, whi
 | A waiting call or stream looks in on the organization once a second, and asks again at the end | `waiting`, for each 25 seconds or part of them |
 | Money set aside with tally | `funds`, at most every five minutes, while the organization is used |
 | Data kept | `storage_month`, by the megabyte, worked out weekly; at least one megabyte |
-| Looking for what is wrong, hourly | as a read, with the rows it uses, when funds are next drawn |
+| Looking for what is wrong, hourly | as a read, with the rows it uses, and a `forecast` while a deadline is to come, when funds are next drawn |
 
 What nobody called for (the last three) is charged to the member `system`. It counts towards the organization's
 budget, but a budget does not stop it.

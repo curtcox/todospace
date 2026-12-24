@@ -56,6 +56,7 @@ const DAYS_S = 86_400;
 const seconds = (minimum: number, maximum: number, description: string) => s.int({ minimum, maximum, description });
 const times = (what: string) => s.int({ minimum: 0, maximum: 100, description: `rule: once this many times ${what}; 0 for never` });
 const hours = (what: string) => s.num({ minimum: 0, maximum: 8760, description: `detector: alert once ${what}; 0 for never` });
+const once = (when: string) => s.int({ minimum: 0, maximum: 1, description: `detector: 1 to alert when ${when}; 0 for never` });
 export const POLICY_SETTINGS = {
   scoring: {
     "aging_days?": s.num({ minimum: 1, maximum: 3650, description: "scoring: a score doubles each time a task has waited this many days more" }),
@@ -95,6 +96,21 @@ export const POLICY_SETTINGS = {
     "growth_ratio?": s.num({ minimum: 0, maximum: 1000, description: "detector: alert when there are this many times as many open tasks as growth_h ago; 0 for never" }),
     "growth_min?": s.int({ minimum: 1, maximum: 1_000_000, description: "detector: and at least this many more" }),
     "growth_h?": s.num({ minimum: 1, maximum: 720, description: "detector: the hours growth is measured over" }),
+    "recent_h?": s.num({ minimum: 1, maximum: 720, description: "detector: the hours that count as lately, for slow_ratio, after_cancelled, bad_ratio, reopened_after, too_fast_s and before_revoked_h" }),
+    "starved_h?": hours("ready tasks have waited this many hours while newer ones like them were taken"),
+    "held_ratio?": s.num({ minimum: 0, maximum: 1000, description: "detector: alert when a task has been held this many times as long as its estimate's p90; 0 for never" }),
+    "slow_ratio?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when fewer than this share of the tasks done in the recent_h before were done in the last recent_h, though there is work; 0 for never" }),
+    "slow_min?": s.int({ minimum: 1, maximum: 1_000_000, description: "detector: if at least this many were done before" }),
+    "late_chance?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when the chance that a task misses its deadline, by forecast, is over this, or it has; 0 for never" }),
+    "after_cancelled?": once("a task waited for one that was cancelled lately, and so may go ahead without what it needed"),
+    "split_levels?": s.int({ minimum: 0, maximum: 100, description: "detector: alert when a task is split into parts that are split, over this many levels deep; 0 for never" }),
+    "bad_ratio?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when at least this share of what a worker took lately, or was taken in a queue, failed or expired; 0 for never" }),
+    "bad_min?": s.int({ minimum: 1, maximum: 10_000, description: "detector: the attempts lately that it takes to judge a worker or a queue by, for bad_ratio and too_fast_s" }),
+    "reopened_after?": s.int({ minimum: 0, maximum: 100, description: "detector: alert once a task was reopened this many times lately; 0 for never" }),
+    "steering?": once("a task's text tries to steer whoever is given it, as by telling them to ignore other instructions"),
+    "burst_an_hour?": s.int({ minimum: 0, maximum: 1_000_000, description: "detector: alert when someone has reported this many tasks in an hour; 0 for never" }),
+    "too_fast_s?": s.num({ minimum: 0, maximum: 3600, description: "detector: alert when a worker did bad_min tasks lately in under this many seconds each; 0 for never" }),
+    "before_revoked_h?": s.num({ minimum: 0, maximum: 720, description: "detector: alert to what a credential reported or finished in this many hours before it was revoked; 0 for never" }),
   },
 } satisfies { [K in SettingsKind]: { [F in `${keyof (typeof POLICY_DEFAULTS)[K] & string}?`]: Schema<number> } };
 

@@ -2,7 +2,7 @@
 // order they would be given out, of who is about, and of how attempts went lately.
 import { capabilitiesOf, HOUR_MS, type ForecastNote, type ForecastReply, type InputOf, type TaskState } from "@todospace/spec";
 import { offeredBy } from "../analysis/capabilities.ts";
-import { ENOUGH, forecast, waitingFor, type ForecastTask, type PastAttempt } from "../analysis/forecast.ts";
+import { ENOUGH, forecast, waitingFor, type ForecastFacts, type ForecastTask, type PastAttempt } from "../analysis/forecast.ts";
 import { scoreOf } from "../analysis/score.ts";
 import { ApiError } from "../errors.ts";
 import { iso, isoOrNull } from "../time.ts";
@@ -11,7 +11,7 @@ import { edgesWaited } from "./graph.ts";
 import { ORDER_COLUMNS, REACH, scoredAs, type OrderRow } from "./order.ts";
 import { pausedNow } from "./pause.ts";
 import { detectorPolicy, scoringPolicy, wipPolicy } from "./policies.ts";
-import { scopeSql } from "./scope.ts";
+import { scopeSql, type InScope } from "./scope.ts";
 import { BAD_ENDS, UNFINISHED_STATES, outcomeIn, stateIn } from "./sets.ts";
 import { taskNamed } from "./views.ts";
 import { askedSince } from "./workers.ts";
@@ -25,20 +25,19 @@ const MOVES = 6;
 /** How many kinds of needs that nobody offers are told apart. */
 const NEEDS_TOLD = 10;
 
-type Row = OrderRow & { state: TaskState; parent: string | null; queue: string; needs: string; not_before: number | null; est_p90_h: number | null; asked: number; worker: string | null; since: number | null };
+type Row = OrderRow & { state: TaskState; parent: string | null; queue: string; needs: string; not_before: number | null; est_p90_h: number | null; due: number | null; asked: number; worker: string | null; since: number | null };
 
 const tenth = (h: number): number => Math.round(h * 10) / 10;
 const tasksText = (n: number): string => `${String(n)} task${n === 1 ? "" : "s"}`;
 
-export function getForecast(db: OrgDb, call: OrgCall, input: InputOf<"forecast">): ForecastReply {
-  const { now } = call;
-  const scope = scopeSql(db, input);
+/** What a forecast goes by, for the unfinished tasks that asked, in SQL, picks out; null if there are too many. */
+function factsFor(db: OrgDb, now: number, asked: InScope): ForecastFacts | null {
   // Those alike in all else are taken in the order they were reported in.
   const found = db.all<Row>(
-    `SELECT ${ORDER_COLUMNS}, state, parent, queue, needs, not_before, est_p90_h, ${scope.sql} AS asked, worker, since FROM tasks LEFT JOIN (SELECT task_id, worker, issued_at AS since FROM leases) l ON l.task_id = tasks.id WHERE ${stateIn(UNFINISHED_STATES)} LIMIT ${String(MOST_TASKS + 1)}`,
-    ...scope.args,
+    `SELECT ${ORDER_COLUMNS}, state, parent, queue, needs, not_before, est_p90_h, due, ${asked.sql} AS asked, worker, since FROM tasks LEFT JOIN (SELECT task_id, worker, issued_at AS since FROM leases) l ON l.task_id = tasks.id WHERE ${stateIn(UNFINISHED_STATES)} LIMIT ${String(MOST_TASKS + 1)}`,
+    ...asked.args,
   );
-  if (found.length > MOST_TASKS) throw new ApiError("conflict", `there are over ${String(MOST_TASKS)} unfinished tasks, too many to forecast`, { reason: "too_many_tasks" });
+  if (found.length > MOST_TASKS) return null;
   const rows = found.sort((a, b) => (a.id < b.id ? -1 : 1));
   const waits = edgesWaited(db);
   const policy = scoringPolicy(db);
@@ -61,6 +60,7 @@ export function getForecast(db: OrgDb, call: OrgCall, input: InputOf<"forecast">
     queue: r.queue,
     needs: r.needs,
     not_before: r.not_before,
+    due: r.due,
     p50: r.est_p50_h,
     p90: r.est_p90_h,
     keys: keysOf(r, waiting[i] ?? 0),
@@ -83,7 +83,22 @@ export function getForecast(db: OrgDb, call: OrgCall, input: InputOf<"forecast">
     )
     .map((a) => ({ ...a, done: a.done === 1 }));
 
-  const f = forecast({ now, tasks, waits, workers, past, default_p50_h: policy.default_p50_h });
+  return { now, tasks, waits, workers, past, default_p50_h: policy.default_p50_h };
+}
+
+/** The chance that each unfinished task with a deadline misses it. Those nobody can say anything of are not in it, and there is none of too many tasks. */
+export function chancesMissed(db: OrgDb, now: number): ReadonlyMap<string, number> | null {
+  const facts = factsFor(db, now, { sql: "due IS NOT NULL", args: [] });
+  return facts && new Map(forecast(facts).missed.map((m) => [m.id, m.chance]));
+}
+
+export function getForecast(db: OrgDb, call: OrgCall, input: InputOf<"forecast">): ForecastReply {
+  const { now } = call;
+  const facts = factsFor(db, now, scopeSql(db, input));
+  if (facts === null) throw new ApiError("conflict", `there are over ${String(MOST_TASKS)} unfinished tasks, too many to forecast`, { reason: "too_many_tasks" });
+  const { workers, default_p50_h } = facts;
+  const { active_h } = detectorPolicy(db);
+  const f = forecast(facts);
 
   const { outside, unable } = f.left_out;
   const notes: ForecastNote[] = [];
@@ -96,7 +111,7 @@ export function getForecast(db: OrgDb, call: OrgCall, input: InputOf<"forecast">
   else for (const { needs, tasks: n } of unable.slice(0, NEEDS_TOLD)) note(n, "no_worker", `${tasksText(n)} left out: no worker about offers ${capabilitiesOf(needs).join(" and ")}`);
   note(outside, "waits", `${tasksText(outside)} left out: ${outside === 1 ? "it waits" : "they wait"} for something outside the organization, or for a task that is left out`);
   note(f.by.estimate, "estimates", `${tasksText(f.by.estimate)} ${f.by.estimate === 1 ? "goes" : "go"} by estimate alone: fewer than ${String(ENOUGH)} with estimates were done lately to check them against`);
-  note(f.by.guess, "guesses", `${tasksText(f.by.guess)} ${f.by.guess === 1 ? "has" : "have"} no estimate, and too few were done lately: taken to last about ${String(policy.default_p50_h)} h`);
+  note(f.by.guess, "guesses", `${tasksText(f.by.guess)} ${f.by.guess === 1 ? "has" : "have"} no estimate, and too few were done lately: taken to last about ${String(default_p50_h)} h`);
 
   const chain = f.chain.map(({ id, share, waits_h, takes_h }) => ({ ...taskNamed(db, id), share: Math.round(share * 100) / 100, waits_h: tenth(waits_h), takes_h: tenth(takes_h) }));
   return {

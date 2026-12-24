@@ -7,7 +7,7 @@ import { SKUS } from "./prices.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
-import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome, FORECAST_NOTES, FORECAST_TIMES } from "./tasks.ts";
+import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, DETECTOR_SUBJECTS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome, FORECAST_NOTES, FORECAST_TIMES } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -198,11 +198,17 @@ export type PolicyView = Infer<typeof POLICY>;
 
 export const POLICIES_REPLY = s.obj({ policies: s.arr(POLICY) });
 
+/** Which detectors are about what. */
+const subjectsText = (): string => {
+  const about = (what: "task" | "queue" | "worker"): string => DETECTORS.filter((d) => DETECTOR_SUBJECTS[d] === what).join(", ");
+  return `What it is about: a task for ${about("task")}; a queue for ${about("queue")}; a worker for ${about("worker")}; what the tasks need, comma-separated, for unassignable. Null for the others`;
+};
+
 /** What a detector finds wrong. */
 const FINDING = {
   detector: s.enum(DETECTORS),
   severity: s.enum(ALERT_SEVERITIES),
-  subject: s.nullable(s.str(), { description: "What it is about: for unassignable what the tasks need, comma-separated; for failing the task; for untaken the queue; for growth nothing" }),
+  subject: s.nullable(s.str(), { description: subjectsText() }),
   explanation: s.str(),
 };
 const FINDING_VIEW = s.obj(FINDING);

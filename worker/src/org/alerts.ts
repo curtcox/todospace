@@ -2,57 +2,18 @@
 // detectors (worker/src/analysis/detect.ts) look at, and keeps an alert for each thing they find,
 // open until someone has seen it or it is no longer so.
 import { DAY_MS, HOUR_MS, LIST_LIMITS, MINUTE_MS, type AlertSeverity, type AlertState, type AlertView, type Detector, type Finding, type InputOf, type ReplyOf } from "@todospace/spec";
-import { detect, type Waiting } from "../analysis/detect.ts";
 import { ApiError } from "../errors.ts";
 import { newId } from "../ids.ts";
 import { pageOf } from "../page.ts";
 import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { pausedNow } from "./pause.ts";
+import { countAt, countOpen, findings, forgetRevoked } from "./facts.ts";
 import { detectorPolicy } from "./policies.ts";
-import { BAD_ENDS, OUTSTANDING_STATES, READY, WORKABLE_STATES, outcomeIn, startsBy, stateIn } from "./sets.ts";
-import { askedSince } from "./workers.ts";
 
 /** How soon after a change to look, and how often without one, since time passing can be what is wrong. */
 const WATCH = { after_change: 10 * MINUTE_MS, otherwise: HOUR_MS } as const;
-/** How long counts of open tasks are kept: as long as growth may be measured over. */
-const COUNTS_KEPT = 30 * DAY_MS;
-/** How many failing tasks are alerts of their own, the worst first. */
-const FAILING_SHOWN = 100;
-
-const countOpen = (db: OrgDb): number => db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE ${stateIn(OUTSTANDING_STATES)}`)?.n ?? 0;
-type Count = { at: number; n: number };
-/** The last count from then or before. */
-const countAt = (db: OrgDb, at: number): Count | undefined => db.one<Count>("SELECT at, n FROM open_counts WHERE at <= ? ORDER BY at DESC LIMIT 1", at);
-
-/** The ready tasks that nothing has happened to since then. */
-const waitingSince = (db: OrgDb, call: OrgCall, since: number): Waiting[] =>
-  db.all<Waiting>(
-    `SELECT queue, needs, COUNT(*) AS n FROM tasks WHERE ${READY} AND updated_at <= ?1 AND ${startsBy("?1")} GROUP BY queue, needs`,
-    Math.min(since, call.now),
-  );
-
-/** What the detectors find wrong now, by the policy in force. */
-export function findings(db: OrgDb, call: OrgCall): Finding[] {
-  const policy = detectorPolicy(db);
-  const ago = (h: number) => call.now - h * HOUR_MS;
-  const failed = policy.failing_after === 0 ? [] : db.all<{ id: string; title: string; n: number }>(
-    `SELECT t.id, t.title, (SELECT COUNT(*) FROM attempts a WHERE a.task_id = t.id AND ${outcomeIn(BAD_ENDS, "a")}) AS n
-     FROM tasks t WHERE ${stateIn(WORKABLE_STATES, "t")} AND t.attempts >= ?`,
-    policy.failing_after,
-  );
-  return detect(
-    {
-      paused: pausedNow(db) !== null,
-      offers: askedSince(db, ago(policy.active_h)).map((w) => w.offers),
-      waited: { unassignable: waitingSince(db, call, ago(policy.unassignable_h)), untaken: waitingSince(db, call, ago(policy.untaken_h)) },
-      failed: failed.sort((a, b) => b.n - a.n || (a.id < b.id ? -1 : 1)).slice(0, FAILING_SHOWN),
-      open: { now: countOpen(db), before: countAt(db, ago(policy.growth_h))?.n ?? null },
-    },
-    policy,
-  );
-}
-
+/** How long counts of open tasks and revoked credentials are kept: as long as a policy may look back. */
+const KEPT = 30 * DAY_MS;
 export type AlertRow = { id: string; detector: Detector; severity: AlertSeverity; subject: string | null; dedup_key: string; state: AlertState; first_seen: number; last_seen: number; count: number; explanation: string; muted_until: number | null };
 export const ALERT_COLUMNS = "id, detector, severity, subject, dedup_key, state, first_seen, last_seen, count, explanation, muted_until";
 export const toAlert = (r: AlertRow): AlertView => ({ id: r.id, detector: r.detector, severity: r.severity, subject: r.subject, explanation: r.explanation, state: r.state, first_seen: iso(r.first_seen), last_seen: iso(r.last_seen), times: r.count, muted_until: isoOrNull(r.muted_until) });
@@ -79,14 +40,15 @@ function raise(db: OrgDb, call: OrgCall, f: Finding): string {
   return was.id;
 }
 
-/** Look for what is wrong, and set when to look again. */
-function watch(db: OrgDb, call: OrgCall): void {
-  const found = findings(db, call);
+/** Look for what is wrong, and set when to look again. Answers whether it took a forecast. */
+function watch(db: OrgDb, call: OrgCall): boolean {
+  const { found, foretold } = findings(db, call);
   const open = countOpen(db);
   db.run("INSERT OR REPLACE INTO open_counts (at, n) VALUES (?, ?)", call.now, open);
   // The last count before the time growth is measured from is kept, however old.
   const from = countAt(db, call.now - detectorPolicy(db).growth_h * HOUR_MS)?.at ?? 0;
-  db.run("DELETE FROM open_counts WHERE at < ?", Math.min(from, call.now - COUNTS_KEPT));
+  db.run("DELETE FROM open_counts WHERE at < ?", Math.min(from, call.now - KEPT));
+  forgetRevoked(db, call.now - KEPT);
 
   const so = new Set(found.map((f) => raise(db, call, f)));
   let live = so.size;
@@ -101,15 +63,16 @@ function watch(db: OrgDb, call: OrgCall): void {
     db.event(call, "alert.resolved", a.id, { detector: a.detector, subject: a.subject });
   }
   db.run("UPDATE organization SET watch_at = ?", open + live === 0 ? null : call.now + WATCH.otherwise);
+  return foretold;
 }
 
 /** When to look next; null with nothing to look for until something changes. */
 export const nextWatch = (db: OrgDb): number | null => db.one<{ watch_at: number | null }>("SELECT watch_at FROM organization")?.watch_at ?? null;
 
-/** Look, if it is time to. */
-export function watchIfDue(db: OrgDb, call: OrgCall): void {
+/** Look, if it is time to. Answers whether it took a forecast. */
+export function watchIfDue(db: OrgDb, call: OrgCall): boolean {
   const at = nextWatch(db);
-  if (at !== null && at <= call.now) watch(db, call);
+  return at !== null && at <= call.now && watch(db, call);
 }
 
 /** Something changed: look soon. A change that comes when that is set already writes nothing. */

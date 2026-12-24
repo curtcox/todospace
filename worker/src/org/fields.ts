@@ -1,6 +1,7 @@
 // The fields of a task that its reporter gives and may change later, and the columns that hold
 // them: written the same way when a task is reported (adding.ts) and when it is edited (upkeep.ts).
 import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, capabilitySignature, type NewTaskInput, type TaskDetail, type ValueCurve } from "@todospace/spec";
+import { markerIn } from "../analysis/markers.ts";
 import { titleKey } from "../analysis/words.ts";
 import { requireInOrder } from "../errors.ts";
 import { dueOf } from "./texts.ts";
@@ -53,6 +54,7 @@ export const columnsOf = (f: TaskFields) => ({
   title: f.title,
   title_key: titleKey(f.title),
   body: f.body,
+  steering: markerIn(`${f.title}\n${f.body}`),
   queue: f.queue,
   needs: capabilitySignature(f.needs),
   importance: f.importance,

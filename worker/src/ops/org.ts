@@ -41,6 +41,9 @@ export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allo
 export const revokeMember = (ctx: OpCtx<Principal>, org: string, member: string, allowed: WorkLimits = NO_WORK): Promise<void> =>
   revokeWorker(ctx.env, callOf(ctx, org), { member }, allowed);
 
+/** Tell an organization that a worker's credential was revoked. Told of again until it is kept, as the issuer sends its event again. */
+export const noteRevoked = (env: Env, call: OrgCall, credential: string, worker: string): Promise<void> => objectOf(env, call.org).noteRevoked(call, credential, worker);
+
 /** Have an organization's object see to erasing it then, if it is deleted by that time. */
 export const eraseLater = (ctx: OpCtx<Principal>, org: string, at: number): Promise<void> => objectOf(ctx.env, org).eraseLater(callOf(ctx, org), at);
 

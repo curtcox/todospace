@@ -1,54 +1,158 @@
 // What is wrong in an organization (PLAN §5.9), as a pure function over what is counted in it,
 // checked against spec/vectors/detectors.json. An alert is what a detector finds about one subject,
 // so each says as much as it can in one: every task that needs the same, or is in the same queue.
-import { capabilitiesOf, type DetectorPolicy, type Finding } from "@todospace/spec";
+import { capabilitiesOf, type AlertSeverity, type Detector, type DetectorPolicy, type Finding } from "@todospace/spec";
 import { offeredBy } from "./capabilities.ts";
 
-/** Ready tasks alike in queue and needs, and how many. A type, not an interface, so OrgDb reads it as a row. */
+// These are types, not interfaces, so OrgDb reads them as rows.
+/** Tasks alike in queue and needs, and how many. */
 export type Waiting = { queue: string; needs: string; n: number };
+type Named = { id: string; title: string };
 
 export interface Facts {
   /** Whether the organization is, so that nobody can take anything. */
   paused: boolean;
   /** What each worker about offers, and all it implies. */
   offers: readonly (readonly string[])[];
-  /** The ready tasks nothing has happened to for unassignable_h, and for untaken_h. */
-  waited: { unassignable: readonly Waiting[]; untaken: readonly Waiting[] };
+  /** The ready tasks nothing has happened to for unassignable_h, for untaken_h and for starved_h. */
+  waited: { unassignable: readonly Waiting[]; untaken: readonly Waiting[]; starved: readonly Waiting[] };
+  /** The tasks reported in the last starved_h that were worked on. */
+  taken: readonly Waiting[];
   /** Unfinished tasks, and how many of their attempts failed or expired. */
-  failed: readonly { id: string; title: string; n: number }[];
+  failed: readonly (Named & { n: number })[];
   /** How many tasks are to be done now, and were growth_h ago; null if that is not known. */
   open: { now: number; before: number | null };
+  /** Tasks being worked on, for how long, and the hours they were rarely to take over. */
+  held: readonly (Named & { worker: string; held_h: number; est_h: number })[];
+  /** How many tasks were done in the last recent_h, and in as long before it. */
+  done: { now: number; before: number };
+  /** Unfinished tasks with a deadline: whether it is past, and if not the chance of missing it. */
+  due: readonly (Named & { due: string; over: boolean; chance: number })[];
+  /** Tasks not finished that were said to wait for one cancelled lately. */
+  after_cancelled: readonly (Named & { cancelled: string })[];
+  /** The tasks now in parts, and the one each is a part of. */
+  split: readonly (Named & { parent: string | null })[];
+  /** How attempts ended lately, by worker and queue: how many did their task or failed, how many of them failed, and how many did it within too_fast_s. */
+  ended: readonly { worker: string; queue: string; n: number; bad: number; fast: number }[];
+  /** Unfinished tasks, and how often each was reopened lately. */
+  reopened: readonly (Named & { n: number })[];
+  /** Unfinished tasks whose text tries to steer its reader, and how (markers.ts). */
+  steering: readonly (Named & { how: string })[];
+  /** How many tasks each reported in the last hour. */
+  reported: readonly { worker: string; n: number }[];
+  /** Workers with a credential revoked lately, and how many tasks it reported or finished in the before_revoked_h before. */
+  before_revoked: readonly { worker: string; n: number }[];
 }
 
-const tasks = (n: number, what: string): string => `${String(n)} ${what}task${n === 1 ? "" : "s"}`;
+const tasks = (n: number, what = ""): string => `${String(n)} ${what}task${n === 1 ? "" : "s"}`;
 const hours = (h: number): string => `${String(h)} hour${h === 1 ? "" : "s"}`;
+const percent = (share: number): string => `${String(Math.round(share * 100))}%`;
+const rounded = (h: number): number => (h < 10 ? Math.round(h * 10) / 10 : Math.round(h));
 
-/** How many are waiting under each name. */
-function totals(waiting: readonly Waiting[], by: "queue" | "needs"): [string, number][] {
-  const n = new Map<string, number>();
-  for (const w of waiting) n.set(w[by], (n.get(w[by]) ?? 0) + w.n);
-  return [...n].sort(([a], [b]) => (a < b ? -1 : 1));
+/** Those alike by a name, added up, in its order. */
+function totals<K extends string, N extends string>(rows: readonly (Record<K, string> & Record<N, number>)[], by: K, of: N): Map<string, number> {
+  const sums = new Map<string, number>();
+  for (const r of rows) sums.set(r[by], (sums.get(r[by]) ?? 0) + r[of]);
+  return new Map([...sums].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-export function detect({ paused, offers, waited, failed, open }: Facts, policy: DetectorPolicy): Finding[] {
+/** Each task that is split and is not a part of one that is, and how many levels of parts it has. */
+function splitLevels(split: Facts["split"]): (Named & { levels: number })[] {
+  const parents = new Map(split.map((t) => [t.id, t.parent]));
+  const levels = new Map<string, number>();
+  for (const { id } of split) {
+    let top = id;
+    let n = 1;
+    for (let up = parents.get(top); up != null && parents.has(up); up = parents.get(up)) {
+      top = up;
+      n++;
+    }
+    levels.set(top, Math.max(levels.get(top) ?? 0, n));
+  }
+  return split.flatMap(({ id, title }) => (levels.has(id) ? [{ id, title, levels: levels.get(id) ?? 0 }] : []));
+}
+
+export function detect(facts: Facts, policy: DetectorPolicy): Finding[] {
+  const { paused, offers, waited } = facts;
   const found: Finding[] = [];
-  const offered = (needs: string) => offeredBy(offers, needs);
+  const find = (detector: Detector, severity: AlertSeverity, subject: string | null, explanation: string) => {
+    found.push({ detector, severity, subject, explanation });
+  };
+  const offered = ({ needs }: Waiting) => offeredBy(offers, needs);
+  const lately = `in the last ${hours(policy.recent_h)}`;
+
   if (policy.unassignable_h > 0) {
-    for (const [needs, n] of totals(waited.unassignable.filter((w) => !offered(w.needs)), "needs")) {
-      found.push({ detector: "unassignable", severity: "warning", subject: needs, explanation: `${tasks(n, "ready ")} waiting over ${hours(policy.unassignable_h)} for ${capabilitiesOf(needs).join(" and ")}, which no worker who asked in the last ${hours(policy.active_h)} offers` });
+    for (const [needs, n] of totals(waited.unassignable.filter((w) => !offered(w)), "needs", "n")) {
+      find("unassignable", "warning", needs, `${tasks(n, "ready ")} waiting over ${hours(policy.unassignable_h)} for ${capabilitiesOf(needs).join(" and ")}, which no worker who asked in the last ${hours(policy.active_h)} offers`);
     }
   }
   if (policy.failing_after > 0) {
-    for (const t of failed) if (t.n >= policy.failing_after) found.push({ detector: "failing", severity: "warning", subject: t.id, explanation: `“${t.title}” has failed or been dropped ${String(t.n)} times` });
+    for (const t of facts.failed) if (t.n >= policy.failing_after) find("failing", "warning", t.id, `“${t.title}” has failed or been dropped ${String(t.n)} times`);
   }
   if (policy.untaken_h > 0 && !paused) {
-    for (const [queue, n] of totals(waited.untaken.filter((w) => offered(w.needs)), "queue")) {
-      found.push({ detector: "untaken", severity: "info", subject: queue, explanation: `${tasks(n, "ready ")} in the queue ${queue} that nobody has taken for over ${hours(policy.untaken_h)}` });
+    for (const [queue, n] of totals(waited.untaken.filter(offered), "queue", "n")) find("untaken", "info", queue, `${tasks(n, "ready ")} in the queue ${queue} that nobody has taken for over ${hours(policy.untaken_h)}`);
+  }
+  if (policy.starved_h > 0 && !paused) {
+    // Only what the same worker could have taken instead was taken before it.
+    const alike = (w: Waiting) => facts.taken.find((t) => t.queue === w.queue && t.needs === w.needs)?.n ?? 0;
+    const starved = waited.starved.map((w) => ({ ...w, before: alike(w) })).filter((w) => w.before > 0 && offered(w));
+    const before = totals(starved, "queue", "before");
+    for (const [queue, n] of totals(starved, "queue", "n")) find("starved", "warning", queue, `${tasks(n, "ready ")} in the queue ${queue} passed over for ${hours(policy.starved_h)}, while ${tasks(before.get(queue) ?? 0)} like them, reported since, ${before.get(queue) === 1 ? "was" : "were"} taken`);
+  }
+  if (policy.held_ratio > 0) {
+    for (const t of facts.held) {
+      if (t.held_h >= t.est_h * policy.held_ratio) find("held", "warning", t.id, `${t.worker} has held “${t.title}” for ${hours(rounded(t.held_h))}, though it was to take ${hours(rounded(t.est_h))} at most`);
     }
   }
-  const { now, before } = open;
+  const { now, before } = facts.open;
   if (policy.growth_ratio > 0 && before !== null && now - before >= policy.growth_min && now >= before * policy.growth_ratio) {
-    found.push({ detector: "growth", severity: "warning", subject: null, explanation: `${tasks(now, "open ")}, up from ${String(before)} ${hours(policy.growth_h)} ago: work is being added much faster than it is done` });
+    find("growth", "warning", null, `${tasks(now, "open ")}, up from ${String(before)} ${hours(policy.growth_h)} ago: work is being added much faster than it is done`);
+  }
+  if (policy.slow_ratio > 0 && !paused && now > 0 && facts.done.before >= policy.slow_min && facts.done.now < facts.done.before * policy.slow_ratio) {
+    find("slowdown", "warning", null, `${tasks(facts.done.now)} done ${lately}, down from ${String(facts.done.before)} in as long before, though there is work to do`);
+  }
+
+  if (policy.late_chance > 0) {
+    for (const t of facts.due) {
+      if (t.over) find("late", "critical", t.id, `“${t.title}” was due ${t.due} and is not done`);
+      else if (t.chance > policy.late_chance) find("late", "warning", t.id, `“${t.title}” is due ${t.due}, and has a ${percent(t.chance)} chance of being late`);
+    }
+  }
+  if (policy.after_cancelled > 0) {
+    const gone = new Map<string, Named & { cancelled: string[] }>();
+    for (const { cancelled, ...t } of facts.after_cancelled) gone.set(t.id, { ...t, cancelled: [...(gone.get(t.id)?.cancelled ?? []), cancelled] });
+    for (const t of gone.values()) find("after_cancelled", "info", t.id, `“${t.title}” waited for ${t.cancelled.map((c) => `“${c}”`).join(" and ")}, which ${t.cancelled.length === 1 ? "was" : "were"} cancelled: it no longer waits, and may lack what it needs`);
+  }
+  if (policy.split_levels > 0) {
+    for (const t of splitLevels(facts.split)) if (t.levels > policy.split_levels) find("oversplit", "warning", t.id, `“${t.title}” is split into parts that are split again, ${String(t.levels)} levels deep`);
+  }
+
+  if (policy.bad_ratio > 0) {
+    const judge = (by: "worker" | "queue", detector: Detector) => {
+      const bad = totals(facts.ended, by, "bad");
+      for (const [who, n] of totals(facts.ended, by, "n")) {
+        const failed = bad.get(who) ?? 0;
+        if (n >= policy.bad_min && failed >= n * policy.bad_ratio) find(detector, "warning", who, `${String(failed)} of ${tasks(n)} ${by === "queue" ? `taken in the queue ${who}` : `${who} took`} ${lately} failed or ran out of time`);
+      }
+    };
+    judge("worker", "failing_worker");
+    judge("queue", "failing_queue");
+  }
+  if (policy.reopened_after > 0) {
+    for (const t of facts.reopened) if (t.n >= policy.reopened_after) find("reopened", "warning", t.id, `“${t.title}” was reopened ${String(t.n)} times ${lately}`);
+  }
+
+  if (policy.steering > 0) {
+    for (const t of facts.steering) find("steering", "critical", t.id, `The text of “${t.title}” ${t.how}. Read it before a worker does, and find out who wrote it`);
+  }
+  if (policy.burst_an_hour > 0) {
+    for (const { worker, n } of facts.reported) if (n >= policy.burst_an_hour) find("burst", "warning", worker, `${worker} reported ${tasks(n)} within an hour`);
+  }
+  if (policy.too_fast_s > 0) {
+    for (const [worker, n] of totals(facts.ended, "worker", "fast")) if (n >= policy.bad_min) find("too_fast", "warning", worker, `${worker} said ${tasks(n)} ${lately} to be done within ${String(policy.too_fast_s)} seconds of being given ${n === 1 ? "it" : "them"}`);
+  }
+  if (policy.before_revoked_h > 0) {
+    for (const [worker, n] of totals(facts.before_revoked, "worker", "n")) if (n > 0) find("before_revoked", "critical", worker, `A credential of ${worker} was revoked, and ${tasks(n)} ${n === 1 ? "was" : "were"} reported or finished with it in the ${hours(policy.before_revoked_h)} before: see that it was they who did`);
   }
   return found;
 }

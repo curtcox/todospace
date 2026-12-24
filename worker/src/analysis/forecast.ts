@@ -21,6 +21,8 @@ export interface ForecastTask extends Estimate {
   /** Its capability signature, and the names in it. */
   needs: string;
   not_before?: number | null;
+  /** Its deadline, to be told the chance of missing it. */
+  due?: number | null;
   /** Its place in the order, higher first, from each of these times on. The first holds now. */
   keys: readonly { from: number; key: number }[];
   /** Who has been at it, and since when, if it is leased. */
@@ -70,6 +72,8 @@ export interface Forecast {
   done_by: { p50: number | null; p85: number | null; p95: number | null } | null;
   /** From the first to the last, the tasks that each waited for the one before it, and most often drove the end. */
   chain: Link[];
+  /** For those asked about that have a deadline and can be foretold: in how much of the runs it was missed, from 0 to 1. */
+  missed: { id: string; chance: number }[];
   /** Those asked about that nobody can say anything of. */
   left_out: { outside: number; unable: { needs: string; tasks: number }[] };
   /** How many of the tasks go by what like them took, by their estimates, or by the default. */
@@ -326,6 +330,8 @@ export function forecast(facts: ForecastFacts): Forecast {
   const one = (values: ArrayLike<number>): number => values[Math.floor(random() * values.length)] ?? 0;
 
   // ---- What is counted over the runs, by task.
+  const dues = tasks.map((t) => (t.due == null ? null : inHours(t.due)));
+  const inTime = new Int32Array(tasks.length);
   const ends = new Float64Array(runs);
   const sums = { done: new Int32Array(tasks.length), waited: new Float64Array(tasks.length), worked: new Float64Array(tasks.length), last: new Int32Array(tasks.length), drove: new Int32Array(tasks.length) };
   /** For each task, how often each other was what it waited for last; NOBODY for none. */
@@ -371,6 +377,7 @@ export function forecast(facts: ForecastFacts): Forecast {
       for (const i of done) {
         finished[i] = 1;
         sums.done[i] = (sums.done[i] ?? 0) + 1;
+        if (t <= (dues[i] ?? -Infinity)) inTime[i] = (inTime[i] ?? 0) + 1;
         if (tasks[i]?.asked === true && --remaining === 0) last = i;
         for (const next of after[i] ?? []) {
           left[next] = (left[next] ?? 0) - 1;
@@ -501,6 +508,7 @@ export function forecast(facts: ForecastFacts): Forecast {
     tasks: count,
     done_by: asked.length === 0 ? null : { p50: doneBy(0.5), p85: doneBy(0.85), p95: doneBy(0.95) },
     chain,
+    missed: asked.flatMap((i) => (dues[i] == null ? [] : [{ id: tasks[i]?.id ?? "", chance: 1 - (inTime[i] ?? 0) / runs }])),
     left_out: { outside: lost(never).length - lost(unable).length, unable: [...cannot].map(([needs, n]) => ({ needs, tasks: n })).sort((a, b) => b.tasks - a.tasks || (a.needs < b.needs ? -1 : 1)) },
     by,
     learned: past.length,

@@ -128,7 +128,7 @@ describe("the migration that adds the search", () => {
       const { sql } = state.storage;
       // Back to before that migration: its tables and columns gone, with tasks and notes kept.
       for (const table of ["task_search", "task_texts", "task_tags"]) sql.exec(`DROP TABLE ${table}`);
-      for (const index of ["tasks_due", "tasks_reporter", "tasks_title"]) sql.exec(`DROP INDEX ${index}`);
+      for (const index of ["tasks_due", "tasks_state_due", "tasks_reporter", "tasks_title"]) sql.exec(`DROP INDEX ${index}`);
       for (const column of ["due", "title_key"]) sql.exec(`ALTER TABLE tasks DROP COLUMN ${column}`);
       const old = (id: string, title: string, curve: object, tags: string[]) =>
         sql.exec("INSERT INTO tasks (id, queue, title, body, state, value_curve_json, tags_json, reported_by, created_at, updated_at) VALUES (?, 'default', ?, 'words of the body', 'open', ?, ?, 'ana', ?, ?)", id, title, JSON.stringify(curve), JSON.stringify(tags), call.now, call.now);

@@ -26,6 +26,8 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM owed WHERE units >= 1": "what is owed has a row for each of a few kinds",
   "WHERE state = 'open' AND unmet = 0 AND updated_at <= ?1": "watching for what is wrong counts every ready task, along the index of them, once an hour or after a change",
   "FROM tasks INDEXED BY tasks_repeat": "that index has only the repeating tasks that are done and have no next, which each change leaves few or none of",
+  "FROM ended_credentials WHERE at": "the credentials revoked in 30 days are few",
+  "FROM ended_credentials c WHERE": "the credentials revoked in 30 days are few",
   "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
   "FROM queues ORDER BY name": "an organization declares few queues, and they are listed whole",
   "FROM capabilities ORDER BY name": "an organization declares few capabilities, and what one implies may take in any of them",
@@ -108,7 +110,7 @@ describe("query plans", () => {
       expect(wrong.state).toBe("open");
       op("mute_alert", "mia", { alert: wrong.id, until: new Date(now).toISOString() });
       op("ack_alert", "mia", { alert: wrong.id });
-      op("set_policy", "ana", { kind: "detector", failing_after: 0, unassignable_h: 0, untaken_h: 0 });
+      op("set_policy", "ana", { kind: "detector", failing_after: 0, unassignable_h: 0, untaken_h: 0, too_fast_s: 0, late_chance: 0 });
       now += 2 * 3_600_000;
       onAlarm(db, now);
       expect(op("list_alerts", "mia", { state: "resolved" }).alerts.length).toBeGreaterThan(0);

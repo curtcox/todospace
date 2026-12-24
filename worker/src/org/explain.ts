@@ -3,7 +3,7 @@
 import type { Explanation, InputOf, ReplyOf, TaskState, TaskView } from "@todospace/spec";
 import { DAY_MS, POLICY_ORDER } from "@todospace/spec";
 import { requireInOrder } from "../errors.ts";
-import { findings } from "./alerts.ts";
+import { findings } from "./facts.ts";
 import { iso, isoOrNull } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { firstReady, markAll, scoreNow } from "./order.ts";
@@ -67,7 +67,7 @@ export function setPolicy(db: OrgDb, call: OrgCall, { organization: _org, kind, 
   writePolicy(db, call, kind, settings);
   const view = policyView(db, kind);
   for (const [low, high] of POLICY_ORDER[kind]) requireInOrder([low, view.settings[low] ?? 0], [high, view.settings[high] ?? 0]);
-  if (kind !== "scoring") return { ...view, first: [], would_add: kind === "rule" ? wouldAdd(db) : [], would_alert: kind === "detector" ? findings(db, call) : [] };
+  if (kind !== "scoring") return { ...view, first: [], would_add: kind === "rule" ? wouldAdd(db) : [], would_alert: kind === "detector" ? findings(db, call).found : [] };
   markAll(db);
   return { ...view, would_add: [], would_alert: [], first: firstReady(db, call.now, SHOWN.first).map((id) => ({ id, title: taskView(db, id, call.now).title, why: scoreNow(db, id, call.now).why })) };
 }

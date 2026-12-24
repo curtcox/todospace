@@ -110,12 +110,14 @@ describe("what calls use", () => {
       const kept = op("ask_for_work", "bot", OFFERS).reply;
       op("report_done", "bot", { lease: kept.lease.id, fence: kept.lease.fence, outcome: "done", notes: TASK.body, evidence: [] });
       op("set_policy", "ana", { kind: "scoring", aging_days: 3 });
-      // What the alarm does then is owed.
+      // What the alarm does then is owed, a forecast included when there is a deadline to meet.
+      op("report_needed", "ana", { tasks: [{ title: "By then", value_curve: { kind: "deadline", due: new Date(now() + 9 * DAY_MS).toISOString() } }] });
       db.begin();
       onAlarm(db, now() + DAY_MS);
       const { read } = db.used;
       db.settle(true);
       expect(read).toBeGreaterThan(PRICES.read_call.read);
+      expect(dueAtOnce(db).lines).toContainEqual(["forecast", 1]);
       const due = dueAtOnce(db).lines.reduce((n, [sku, units]) => n + pays(sku, units).read, 0);
       expect(due).toBeGreaterThanOrEqual(read);
     });

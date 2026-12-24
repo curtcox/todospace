@@ -150,7 +150,9 @@ test("shows managers what is wrong, to be marked as seen or muted", async ({ pag
   const org = await newOrg([]);
   // The system looks some minutes after a change, so what it would find is given here.
   const alert = { id: "alr_1", detector: "growth", severity: "warning", subject: null, explanation: "150 open tasks, up from 80", state: "open", first_seen: new Date().toISOString(), last_seen: new Date().toISOString(), times: 1, muted_until: null as string | null };
-  await page.route(`**/v1/organizations/${org.id}/alerts`, (route) => route.fulfill({ json: { alerts: [alert], next: null } }));
+  const [late] = (await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Ship" }] })).created;
+  const other = { ...alert, id: "alr_2", detector: "late", subject: late?.id ?? "", explanation: "“Ship” is late", state: "acked" };
+  await page.route(`**/v1/organizations/${org.id}/alerts`, (route) => route.fulfill({ json: { alerts: [alert, other], next: null } }));
   await page.route("**/alerts/alr_1/*", async (route) => {
     const muted = route.request().url().endsWith("/mute");
     Object.assign(alert, muted ? { state: "muted", muted_until: new Date(Date.now() + 86_400_000).toISOString() } : { state: "acked", muted_until: null });
@@ -159,11 +161,14 @@ test("shows managers what is wrong, to be marked as seen or muted", async ({ pag
   await signIn(page, "ana", org, "/manage");
   const alerts = panel(page, "Alerts");
   await expect(alerts).toContainText("150 open tasks, up from 80");
-  await alerts.getByRole("button", { name: "Mute for a day" }).click();
+  await alerts.getByRole("button", { name: "Mute for a day" }).first().click();
   await expect(alerts).toContainText("muted, open again");
   await alerts.getByRole("button", { name: "Seen" }).click();
   await expect(said(page)).toHaveText("Marked as seen.");
   await expect(alerts.getByRole("button", { name: "Seen" })).toHaveCount(0);
+  // One about a task leads to it.
+  await alerts.getByRole("link", { name: "Open it" }).click();
+  await expect(page.getByRole("heading", { name: "Ship" })).toBeVisible();
 });
 
 test("shows how work comes in and goes out, as a chart and day by day", async ({ page }) => {

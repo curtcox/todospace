@@ -182,12 +182,20 @@ describe("revoking a credential", () => {
       return reply.ok ? (JSON.parse(reply.json) as { leases: unknown[] }).leases.length : null;
     };
     expect(await held()).toBe(1);
-    return { ana, inBrowser, held };
+    /** What its managers would be alerted to now. */
+    const wrong = async () => {
+      const reply = await testEnv.ORG.get(testEnv.ORG.idFromName(org)).run("set_policy", { org, actor: "dba:acct_ana", credential: null, queues: null, capabilities: null, now: Date.now() }, { organization: org, kind: "detector" }, true);
+      return reply.ok ? (JSON.parse(reply.json) as { would_alert: { detector: string; subject: string | null }[] }).would_alert.map((a) => [a.detector, a.subject]) : null;
+    };
+    return { ana, inBrowser, held, wrong };
   }
 
   it("leaves a person's work alone while they are signed in another way", async () => {
-    const { ana, inBrowser, held } = await atWorkTwice("crd_browser");
+    const { ana, inBrowser, held, wrong } = await atWorkTwice("crd_browser");
+    expect(await wrong()).toEqual([]);
     await sendEvent(await revokeAtIssuer(ana.id));
+    // But her managers are told of what was reported with it.
+    expect(await wrong()).toEqual([["before_revoked", "dba:acct_ana"]]);
     expect((await ana.call("GET", "/v1/me")).body.error.code).toBe("credential_revoked");
     expect((await inBrowser("GET", "/v1/me")).status).toBe(200);
     expect(await held()).toBe(1);

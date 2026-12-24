@@ -1,6 +1,6 @@
 // A basic manager view (PLAN §8.1): what is wrong or outstanding, who holds what, and the tasks, filtered.
 import { useComputed, useSignal, type ReadonlySignal } from "@preact/signals";
-import { LONGEST, DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { LONGEST, DAY_MS, DETECTOR_SUBJECTS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect, useRef } from "preact/hooks";
 import { FlowPanel, type FlowOf } from "./flow.tsx";
 import { ForecastPanel } from "./forecast.tsx";
@@ -43,7 +43,7 @@ function Alerts({ alerts, now, change }: { alerts: readonly AlertView[]; now: nu
             <tr key={a.id}>
               <td>
                 {a.explanation}
-                {a.detector === "failing" && a.subject !== null && (
+                {DETECTOR_SUBJECTS[a.detector] === "task" && a.subject !== null && (
                   <>
                     {" "}
                     <TaskLink id={a.subject} title="Open it" />

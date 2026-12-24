@@ -118,12 +118,12 @@ function owe(db: OrgDb, lines: readonly Line[]): void {
 /** Whole units owed. */
 const owedNow = (db: OrgDb): Line[] => db.all<{ sku: string; units: number }>("SELECT sku, CAST(units AS INTEGER) AS units FROM owed WHERE units >= 1").flatMap(({ sku, units }) => (isSku(sku) ? [[sku, units] as const] : []));
 
-/** Owe for what the alarm has just done, if it did anything and there is someone who pays. */
-export function oweForAlarm(db: OrgDb): void {
+/** Owe for what the alarm has just done, and what else that took, if it did anything and there is someone who pays. */
+export function oweForAlarm(db: OrgDb, also: readonly Line[]): void {
   const { used } = db;
   if (used.written === 0 || rentFrom(db) === null) return;
-  const look: Line = ["read_call", 1];
-  owe(db, [look, ...moreThan([look], used)]);
+  const lines: Line[] = [["read_call", 1], ...also];
+  owe(db, [...lines, ...moreThan(lines, used)]);
 }
 
 /** When what is kept is next to be charged for; null while nobody pays. */
