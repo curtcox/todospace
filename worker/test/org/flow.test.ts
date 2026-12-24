@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { DAY_MS, HOUR_MS, type OrgOperationName, type ReplyOf } from "@todospace/spec";
 import { newOrg, parseReply, run, type Body } from "./harness.ts";
 
-/** The start of a day far enough back that nothing is in the future. */
-const START = Math.floor(Date.now() / DAY_MS) * DAY_MS - 5 * DAY_MS;
+/** The start of a day to come: leases dated in the past would be ended by the object's own alarm, which goes by the real time. */
+const START = Math.floor(Date.now() / DAY_MS) * DAY_MS + 2 * DAY_MS;
 
 describe("get_flow", () => {
   it("counts what came and went each day, and how long it took", async () => {
