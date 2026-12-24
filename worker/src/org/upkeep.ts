@@ -46,10 +46,21 @@ function requireTheirs(db: OrgDb, call: OrgCall, id: string): Reported {
   return task;
 }
 
+/** Refuse what is only for a task that is still to be done. */
+export function requireNotFinished({ id, state }: { id: string; state: TaskState }): void {
+  if (isSatisfied(state)) throw new ApiError("conflict", `${id} is ${state} already`, { reason: "finished", state });
+}
+
+/** Refused, for a task whose work is in its parts. */
+export const wasSplit = (id: string, instead: string): ApiError => new ApiError("conflict", `${id} was split, so its work is in its parts: ${instead}`, { reason: "has_parts" });
+
+/** Refused, while a worker holds the task. */
+export const isHeld = (id: string, why: string, detail: Record<string, unknown>): ApiError => new ApiError("conflict", `a worker holds ${id}, so ${why}`, { reason: "task_held", ...detail });
+
 /** The task a call names, if the caller may change it and it is still to be done. */
 function requireUnfinished(db: OrgDb, call: OrgCall, id: string): Reported {
   const task = requireTheirs(db, call, id);
-  if (isSatisfied(task.state)) throw new ApiError("conflict", `${id} is ${task.state} already`, { reason: "finished", state: task.state });
+  requireNotFinished(task);
   return task;
 }
 
@@ -99,7 +110,7 @@ function reopenedWith(db: OrgDb, { parent }: Reported): Reported[] {
 export function reopenTask(db: OrgDb, call: OrgCall, { task: id, reason }: InputOf<"reopen_task">): ReplyOf<"reopen_task"> {
   const task = requireTheirs(db, call, id);
   if (!isSatisfied(task.state)) throw new ApiError("conflict", `${id} is ${task.state}, not finished`, { reason: "not_finished", state: task.state });
-  if (db.one("SELECT 1 AS yes FROM tasks WHERE parent = ? LIMIT 1", id) !== undefined) throw new ApiError("conflict", `${id} was split, so its work is in its parts: reopen those that are to be done`, { reason: "has_parts" });
+  if (db.one("SELECT 1 AS yes FROM tasks WHERE parent = ? LIMIT 1", id) !== undefined) throw wasSplit(id, "reopen those that are to be done");
   for (const whole of reopenedWith(db, task)) if (whole.state === "cancelled") requireReporter(db, call, whole);
   return { reopened: changeState(db, call, id, "open", reason === undefined ? {} : { data: { reason } }) };
 }
@@ -128,7 +139,7 @@ export function changeTask(db: OrgDb, call: OrgCall, id: string, { needs, not_be
   const changed = keysOf(now).filter((f) => JSON.stringify(now[f]) !== JSON.stringify(was[f]));
   if (changed.length === 0) return t;
   const held = changed.filter((f) => GIVING.includes(f));
-  if (held_now && held.length > 0) throw new ApiError("conflict", `a worker holds ${id}, so its ${held.join(" and ")} can't change until they are done or give it back`, { reason: "task_held", fields: held });
+  if (held_now && held.length > 0) throw isHeld(id, `its ${held.join(" and ")} can't change until they are done or give it back`, { fields: held });
   const columns = columnsOf(now);
   updateTask(db, call, id, { ...columns, ...(not_before === undefined ? {} : { starts: now.not_before }), rescore_at: 0 });
   reindexTask(db, id, was, now);

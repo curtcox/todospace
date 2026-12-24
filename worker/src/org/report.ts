@@ -2,15 +2,18 @@
 // decomposed or failed; anyone with the scope reports work that needs doing.
 import type { InputOf, ReplyOf, ReportDoneReply } from "@todospace/spec";
 import { allowsTask } from "../analysis/capabilities.ts";
+import { ApiError } from "../errors.ts";
 import { isoOrNull } from "../time.ts";
 import { Kept } from "./answers.ts";
-import type { OrgCall, OrgDb } from "./db.ts";
+import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { newTaskFrom, possibleDuplicate, reportTasks } from "./adding.ts";
-import { checkLease, endLease, issueLease, keepLateReport, reopen } from "./leases.ts";
+import { checkLease, endLease, findLease, isAmong, issueLease, keepLateReport, leaseOn, reopen } from "./leases.ts";
 import { afterBadEnd, afterReport, changeForRetry, complete, split } from "./rules.ts";
 import { requireApproval } from "./queues.ts";
+import { isWorkable } from "./sets.ts";
+import { isHeld, requireNotFinished, wasSplit } from "./upkeep.ts";
 import { taskView } from "./views.ts";
-import { allGranted } from "./vocabulary.ts";
+import { allGranted, requireGranted } from "./vocabulary.ts";
 
 type DoneInput = InputOf<"report_done">;
 
@@ -46,6 +49,29 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
       return { outcome: "failed", task: lease.task_id, not_before: isoOrNull(notBefore), changed, added: afterBadEnd(db, call, lease.task_id) };
     }
   }
+}
+
+/**
+ * finish_task: a task's work was done by someone who was not given it. Whoever could be given it may say
+ * so. It is an attempt like any other, begun and ended at once, unless a worker on the same account
+ * holds the task, whose attempt it then ends: a pull request often merges while its author still does.
+ */
+export function finishTask(db: OrgDb, call: OrgCall, { task: id, notes, evidence }: InputOf<"finish_task">): ReplyOf<"finish_task"> {
+  const { state, view, queue, needs } = taskView(db, id, call.now);
+  requireQueue(call, queue);
+  requireGranted(db, call, needs);
+  requireNotFinished({ id, state });
+  if (!isWorkable(state)) throw wasSplit(id, "it is done once they are");
+  if (view === "blocked") throw new ApiError("conflict", `${id} still waits for something: explain_task says what`, { reason: "task_waits" });
+  const held = leaseOn(db, id);
+  if (held !== null && call.others !== true && !isAmong({ member: call.member ?? call.actor }, held.worker)) throw isHeld(id, "it is for them or an owner to finish", { worker: held.worker });
+  requireApproval(db, call, queue);
+  const lease = held ?? findLease(db, issueLease(db, call, id, true).id);
+  if (lease === null) throw new Error(`no lease on ${id}`);
+  const report = { ...(notes === undefined ? {} : { notes }), ...(evidence === undefined ? {} : { evidence }) };
+  endLease(db, call, lease, "done", report);
+  complete(db, call, lease, report);
+  return { finished: id };
 }
 
 export function reportNeeded(db: OrgDb, call: OrgCall, i: InputOf<"report_needed">): ReplyOf<"report_needed"> {

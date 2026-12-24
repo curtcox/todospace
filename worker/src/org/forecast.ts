@@ -79,7 +79,7 @@ function factsFor(db: OrgDb, now: number, asked: InScope): ForecastFacts | null 
     .all<Omit<PastAttempt, "done"> & { done: number }>(
       `SELECT a.worker, t.queue, t.needs, t.est_p50_h AS p50, t.created_at AS reported, a.started_at AS began, a.ended_at AS ended, ${outcomeIn(["done"], "a")} AS done
        FROM attempts a INDEXED BY attempts_ended CROSS JOIN tasks t ON t.id = a.task_id
-       WHERE a.ended_at IS NOT NULL AND ${outcomeIn(["done", "released", ...BAD_ENDS], "a")} ORDER BY a.ended_at DESC LIMIT ${String(PAST)}`,
+       WHERE a.ended_at IS NOT NULL AND NOT a.elsewhere AND ${outcomeIn(["done", "released", ...BAD_ENDS], "a")} ORDER BY a.ended_at DESC LIMIT ${String(PAST)}`,
     )
     .map((a) => ({ ...a, done: a.done === 1 }));
 

@@ -87,8 +87,8 @@ const grantOf = (lease: Pick<Lease, "id" | "fence" | "expires_at">, t: LeaseTerm
   heartbeat_every_s: t.heartbeat_every_s,
 });
 
-/** Lease an open task to the calling worker: a fresh fence, and a new attempt. */
-export function issueLease(db: OrgDb, call: OrgCall, taskId: string): LeaseGrant {
+/** Lease an open task to the calling worker: a fresh fence, and a new attempt; or one at work that was done elsewhere. */
+export function issueLease(db: OrgDb, call: OrgCall, taskId: string, elsewhere = false): LeaseGrant {
   const task = db.one<{ fence: number; attempts: number }>(`SELECT fence, attempts FROM tasks WHERE id = ? AND ${stateIs("open")}`, taskId);
   if (task === undefined) throw new ApiError("conflict", `${taskId} is not open`, { reason: "not_open" });
   const t = terms(db, taskId);
@@ -96,13 +96,14 @@ export function issueLease(db: OrgDb, call: OrgCall, taskId: string): LeaseGrant
   changeState(db, call, taskId, "leased", { set: { fence: lease.fence, attempts: task.attempts + 1 } });
   db.run(`INSERT INTO leases (${LEASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`, lease.id, taskId, call.actor, lease.fence, call.now, call.now, lease.expires_at);
   db.run(
-    "INSERT INTO attempts (lease_id, task_id, worker, number, fence, started_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO attempts (lease_id, task_id, worker, number, fence, started_at, elsewhere) VALUES (?, ?, ?, ?, ?, ?, ?)",
     lease.id,
     taskId,
     call.actor,
     task.attempts + 1,
     lease.fence,
     call.now,
+    elsewhere ? 1 : 0,
   );
   db.event(call, "lease.issued", taskId, { lease: lease.id, fence: lease.fence, expires_at: lease.expires_at });
   return grantOf(lease, t);

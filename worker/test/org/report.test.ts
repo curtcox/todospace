@@ -7,12 +7,13 @@ import { withMembers } from "../members.ts";
 import { checkGraph } from "../../src/org/graph.ts";
 import { onAlarm } from "../../src/org/ops.ts";
 import { REPLAY_TTL_MS } from "../../src/replay.ts";
+import type { OrgCall } from "../../src/org/db.ts";
 import { inOrg, newOrg, parseReply, run, type Body } from "./harness.ts";
 
 type Reply = { ok: boolean; value: Record<string, any>; code?: string; kept?: boolean };
 
 /** Call an operation on the organization's object as the given worker. */
-async function call<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number } = {}): Promise<Reply> {
+async function call<N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number; as?: Partial<OrgCall> } = {}): Promise<Reply> {
   const r = await run(org, actor, name, body, opts);
   if (!r.ok) return { ok: false, value: JSON.parse(r.error.detail_json) as Record<string, any>, code: r.error.code, kept: r.kept === true };
   return { ok: true, value: parseReply(name, r.json) as Record<string, any> };
@@ -286,5 +287,60 @@ describe("reports through the app", () => {
     const late = await post(path, { fence: asked.lease.fence, outcome: "done" });
     expect(late.status).toBe(409);
     expect(await late.json()).toMatchObject({ error: { code: "lease_lost", reason: "no_lease" } });
+  });
+});
+
+describe("finish_task", () => {
+  const evidence = [{ kind: "commit" as const, ref: "0f1e2d" }];
+  const attempts = async (org: string, task: string) => (await call(org, "ana", "list_attempts", { task })).value.attempts as Record<string, unknown>[];
+
+  it("does a ready task that nobody holds, as an attempt with its evidence, and frees what waited for it", async () => {
+    const org = newOrg();
+    const { value } = await call(org, "ana", "report_needed", { tasks: [{ key: "a", title: "A" }, { title: "B", after: ["a"] }] });
+    const [a, b] = (value.created as { id: string }[]).map((c) => c.id) as [string, string];
+    expect(await call(org, "ci", "finish_task", { task: b })).toMatchObject({ code: "conflict", value: { reason: "task_waits" } });
+    expect((await call(org, "ci", "finish_task", { task: a }, { dryRun: true })).ok).toBe(true);
+    expect(await stateOf(org, a)).toBe("open");
+    expect((await call(org, "ci", "finish_task", { task: a, notes: "merged", evidence })).value).toEqual({ finished: a });
+    expect(await stateOf(org, a)).toBe("done");
+    expect(await attempts(org, a)).toEqual([expect.objectContaining({ worker: "ci", outcome: "done", notes: "merged", evidence, elsewhere: true })]);
+    expect((await lease(org, "bot")).task).toBe(b);
+    expect(await call(org, "ci", "finish_task", { task: a })).toMatchObject({ code: "conflict", value: { reason: "finished", state: "done" } });
+    expect(await call(org, "ci", "finish_task", { task: "tsk_01JFM3Z8Q4T5V6W7X8Y9ZABCDE" })).toMatchObject({ code: "not_found" });
+  });
+
+  it("ends the attempt of a worker on the same account, and leaves another's to them or an owner", async () => {
+    const org = newOrg();
+    const [a = "", b = ""] = await report(org, [{ title: "A" }, { title: "B" }]);
+    const held = await lease(org, "dba:x/agent");
+    await lease(org, "dba:x/agent");
+    expect(await call(org, "dba:y/ci", "finish_task", { task: a }, { as: { member: "dba:y" } })).toMatchObject({ code: "conflict", value: { reason: "task_held", worker: "dba:x/agent" } });
+    expect((await call(org, "dba:x/ci", "finish_task", { task: a, evidence }, { as: { member: "dba:x" } })).ok).toBe(true);
+    expect(await attempts(org, a)).toEqual([expect.objectContaining({ worker: "dba:x/agent", outcome: "done", evidence, elsewhere: false })]);
+    expect((await call(org, "dba:x/agent", "heartbeat", { lease: held.id, fence: held.fence })).code).toBe("lease_lost");
+    expect((await call(org, "olga", "finish_task", { task: b }, { as: { others: true } })).ok).toBe(true);
+  });
+
+  it("keeps to what the caller may work on, and to a queue's approval", async () => {
+    const org = newOrg();
+    const [a = "", b = ""] = await report(org, [{ title: "A", queue: "docs", needs: ["go"] }, { title: "B", queue: "prod" }]);
+    expect(await call(org, "ci", "finish_task", { task: a }, { as: { queues: ["web"] } })).toMatchObject({ code: "forbidden_queue" });
+    expect(await call(org, "ci", "finish_task", { task: a }, { as: { capabilities: ["ts"] } })).toMatchObject({ code: "forbidden", value: { reason: "capability_not_granted" } });
+    await call(org, "ana", "create_queue", { queue: "prod", needs_approval: true });
+    expect(await call(org, "ci", "finish_task", { task: b })).toMatchObject({ code: "step_up_required" });
+    expect(await stateOf(org, b)).toBe("open");
+    expect((await call(org, "ci", "finish_task", { task: b }, { as: { approved: true } })).ok).toBe(true);
+  });
+
+  it("is not for a task that was split, and says nothing of how long work takes", async () => {
+    const org = newOrg();
+    const [a = "", b = ""] = await report(org, [{ title: "A", importance: 5 }, { title: "B", importance: 1 }]);
+    const held = await lease(org, "bot");
+    await call(org, "bot", "report_done", { lease: held.id, fence: held.fence, outcome: "decomposed", parts: [{ title: "A1" }] });
+    expect(await call(org, "ci", "finish_task", { task: a })).toMatchObject({ code: "conflict", value: { reason: "has_parts" } });
+    await call(org, "ci", "finish_task", { task: b });
+    const flow = (await call(org, "ana", "get_flow", {})).value;
+    expect(flow.lead_h).not.toBeNull();
+    expect(flow.cycle_h).toBeNull();
   });
 });

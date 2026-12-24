@@ -322,6 +322,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX tasks_state_due ON tasks (state, due) WHERE due IS NOT NULL;
   CREATE TABLE ended_credentials (credential TEXT PRIMARY KEY, worker TEXT NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
   `,
+  `
+  -- 1 when the work was done before anyone was given the task (finish_task): its times say nothing of how long work takes.
+  ALTER TABLE attempts ADD COLUMN elsewhere INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

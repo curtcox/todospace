@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, unlessNull, validate, type Approval, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, type Approval, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -83,10 +83,7 @@ const signedBy = (profile: string, io: Io): Signer => async (method, url) => {
     throw new Error(`could not run the dba CLI (npm install -g @devicebasedauth/cli): ${e instanceof Error ? e.message : String(e)}`);
   });
   if (code !== 0) throw new Error(`the dba CLI did not sign the call (exit ${String(code)}): is the profile ${profile} enrolled for ${new URL(url).host}?`);
-  return Object.fromEntries(stdout.split("\n").flatMap((line) => {
-    const colon = line.indexOf(": ");
-    return colon > 0 ? [[line.slice(0, colon).toLowerCase(), line.slice(colon + 2).trim()]] : [];
-  }));
+  return signedHeaders(stdout);
 };
 
 /** The environment's variables that are set. */

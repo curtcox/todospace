@@ -15,7 +15,7 @@ import { satisfyExternal } from "./outside.ts";
 import { addNote, listAttempts, listNotes } from "./notes.ts";
 import { afterBadEnd } from "./rules.ts";
 import { addRepeats } from "./repeat.ts";
-import { reportDone, reportNeeded } from "./report.ts";
+import { finishTask, reportDone, reportNeeded } from "./report.ts";
 import { nextErasure } from "./erase.ts";
 import { listEvents } from "./events.ts";
 import { exportLists } from "./export.ts";
@@ -45,6 +45,7 @@ const ORG_HANDLERS: OrgHandlers = {
   heartbeat: (db, call, i) => heartbeat(db, call, i.lease, i.fence, { ...(i.progress !== undefined ? { progress: i.progress } : {}), ...(i.note !== undefined ? { note: i.note } : {}) }),
   release: (db, call, i) => releaseLease(db, call, i.lease, i.fence, i.reason),
   report_done: reportDone,
+  finish_task: finishTask,
   report_needed: reportNeeded,
   cancel_task: cancelTask,
   reopen_task: reopenTask,

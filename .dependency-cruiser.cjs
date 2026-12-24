@@ -23,6 +23,13 @@ module.exports = {
       to: { path: "^(worker|ui)/" },
     },
     {
+      name: "actions-only-the-contract",
+      comment: "PLAN §8.7: a job that uses an action has no node_modules, so an action imports only Node and the contract, by its path.",
+      severity: "error",
+      from: { path: "^actions/src" },
+      to: { pathNot: "^(actions|spec)/src/", dependencyTypesNot: ["core"] },
+    },
+    {
       name: "worker-no-ui-or-cli",
       comment: "AGENTS.md (Map): the Worker imports the contract, never the UI or CLI.",
       severity: "error",

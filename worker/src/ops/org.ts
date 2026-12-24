@@ -14,7 +14,7 @@ import type { Handler, OpCtx } from "./types.ts";
 import { nextChange, runWaiting, type Watch } from "./waiting.ts";
 
 /** Who is calling the organization, and when, as its object is told. */
-const callOf = ({ principal, queues, capabilities, others, approved, payment, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, capabilities, others, approved, ...(payment === undefined ? {} : { payment }), now });
+const callOf = ({ principal, queues, capabilities, others, approved, payment, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, approved, ...(payment === undefined ? {} : { payment }), now });
 
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));

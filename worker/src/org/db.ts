@@ -15,6 +15,8 @@ export interface OrgCall extends WorkLimits {
   org: string;
   /** The principal id, for events and reported_by. */
   actor: string;
+  /** The member the caller is, or works for; left out, the actor is one. */
+  member?: string;
   /** The id of the credential the call came with, for events; null for the system. */
   credential: string | null;
   /** Whether the caller may act on what others reported, where an operation asks; left out, not. */

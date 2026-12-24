@@ -120,6 +120,9 @@ describe("query plans", () => {
       const { parts } = op("report_done", "sam", { lease: whole.lease.id, fence: whole.lease.fence, outcome: "decomposed", parts: [{ title: "S1" }], keep_first: true });
       expect(op("cancel_task", "ana", { task: split }).cancelled).toEqual([split, ...parts]);
       expect(op("reopen_task", "ana", { task: parts[0] }).reopened).toEqual([...parts, split]);
+      // Done elsewhere.
+      const elsewhere = op("report_needed", "ana", { tasks: [{ title: "E" }] }).created[0].id;
+      expect(op("finish_task", "sam", { task: elsewhere, notes: "Merged" }).finished).toBe(elsewhere);
       // Changed, and waiting for something else.
       expect(op("edit_task", "ana", { task: split, title: "Split", tags: ["x"], needs: ["go"] })).toMatchObject({ title: "Split", needs: ["go"] });
       expect(op("add_edge", "ana", { task: split, after: first.task.id }).id).toBe(split);

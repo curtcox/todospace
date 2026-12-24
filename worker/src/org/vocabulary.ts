@@ -1,7 +1,7 @@
 // The capability names an organization declares (PLAN §5.5): what else each is called, and what
 // comes with it. It need declare none, and a name not declared means only itself.
 import { capabilitiesOf, capabilitySignature, type CapabilityView, type InputOf, type ReplyOf } from "@todospace/spec";
-import { withImplied, type WorkLimits } from "../analysis/capabilities.ts";
+import { notGranted, withImplied, type WorkLimits } from "../analysis/capabilities.ts";
 import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -56,4 +56,12 @@ export function removeCapability(db: OrgDb, call: OrgCall, { capability }: Input
   if (db.one("DELETE FROM capabilities WHERE name = ? RETURNING name", name) === undefined) throw new ApiError("not_found", `the capability ${name} is not declared`, { reason: "undeclared_capability" });
   db.event(call, "capability.removed", name);
   return { removed: name };
+}
+
+/** Refuse work that needs, or an offer of, what the caller has not been granted (PLAN §5.5). An offer is refused rather than passed over: a worker that thinks it offers it would wait for nothing. */
+export function requireGranted(db: OrgDb, { queues, capabilities }: OrgCall, needs: readonly string[]): void {
+  const beyond = notGranted(allGranted(db, { queues, capabilities }).capabilities, needs);
+  if (beyond.length === 0) return;
+  const may = capabilities?.length ? `, only ${capabilities.join(", ")}` : ", nor anything else";
+  throw new ApiError("forbidden", `you may not do work that needs ${beyond.join(", ")} here${may}`, { reason: "capability_not_granted", not_granted: beyond, capabilities });
 }

@@ -2,7 +2,7 @@
 // kind of client. The repository names no instance, so what is made does: whoever runs one publishes it.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { DISCOVERY_PATHS, HTTPS_ADDRESS, LOCALDEV_SCHEME, LONGEST, isHttps, parseJsonc, problemsText, s, validate, type Infer } from "@todospace/spec";
+import { DISCOVERY_PATHS, HTTPS_ADDRESS, LOCALDEV_SCHEME, LONGEST, isLoopback, isPrivate, parseJsonc, problemsText, s, validate, type Infer } from "@todospace/spec";
 import { ENV, type GlobalFlag } from "./call.ts";
 import { BadFlags, flagName, parseFlags, textFlag } from "./flags.ts";
 import { REPO_ROOT } from "./instance.ts";
@@ -168,10 +168,9 @@ function readPublisher(file: string): Publisher {
 /** Plain HTTP and a name for a credential are for local mode, on this computer. */
 function addressOf(url: string, as: string | undefined): string {
   if (!URL.canParse(url)) throw new BadFlags(`--url is not an address: ${url}`);
-  const { hostname, href } = new URL(url);
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
-  if (!isHttps(href) && !(local && href.startsWith("http://"))) throw new BadFlags("--url must be https, but for local mode on this computer");
-  if (as !== undefined && !local) throw new BadFlags("--as is for local mode, on this computer");
+  const { href } = new URL(url);
+  if (!isPrivate(href)) throw new BadFlags("--url must be https, but for local mode on this computer");
+  if (as !== undefined && !isLoopback(href)) throw new BadFlags("--as is for local mode, on this computer");
   return new URL(DISCOVERY_PATHS.mcp.slice(1), href.endsWith("/") ? href : `${href}/`).href;
 }
 

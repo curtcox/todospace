@@ -34,8 +34,8 @@ export function getFlow(db: OrgDb, call: OrgCall, { days = FLOW_DAYS.default, ..
       ...args,
     ),
   };
-  const times = db.all<{ lead: number; cycle: number }>(
-    `SELECT a.ended_at - tasks.created_at AS lead, a.ended_at - (SELECT MIN(started_at) FROM attempts f WHERE f.task_id = a.task_id) AS cycle ${done} ORDER BY a.ended_at DESC LIMIT ${String(SHOWN.done)}`,
+  const times = db.all<{ lead: number; cycle: number | null }>(
+    `SELECT a.ended_at - tasks.created_at AS lead, a.ended_at - (SELECT MIN(started_at) FROM attempts f WHERE f.task_id = a.task_id AND NOT f.elsewhere) AS cycle ${done} ORDER BY a.ended_at DESC LIMIT ${String(SHOWN.done)}`,
     from,
     ...args,
   );
@@ -44,7 +44,7 @@ export function getFlow(db: OrgDb, call: OrgCall, { days = FLOW_DAYS.default, ..
     until: iso(call.now),
     days: flowByDay(facts).map(({ day, ...counts }) => ({ day: iso(day * DAY_MS).slice(0, 10), ...counts })),
     lead_h: took(times.map((t) => t.lead)),
-    cycle_h: took(times.map((t) => t.cycle)),
+    cycle_h: took(times.map((t) => t.cycle).filter((ms) => ms !== null)),
     by_needs: db
       .all<{ needs: string; done: number }>(`SELECT tasks.needs, COUNT(*) AS done ${done} GROUP BY 1`, from, ...args)
       .sort((a, b) => b.done - a.done || (a.needs < b.needs ? -1 : 1))

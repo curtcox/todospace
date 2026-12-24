@@ -5,7 +5,7 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT, ALERTS_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { EXPORT_LIMITS, EXPORT_PAGE } from "./export.ts";
 import { DELETED_KEPT_DAYS, LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
@@ -473,6 +473,21 @@ export const OPERATIONS = [
     tags: ["work"],
     dryRun: true,
     webmcp: true,
+  }),
+  op({
+    name: "finish_task",
+    method: "POST",
+    path: "/v1/organizations/{organization}/tasks/{task}/done",
+    summary: "Say that a task is done whose work was done elsewhere, such as in a pull request that has merged, without being given it. For a task you hold, use report_done. One that a worker on another account holds is for them or an owner to finish, and one that still waits for something can't be",
+    scope: "work:report",
+    forOthers: "admin:tasks",
+    input: s.obj({ organization, task, "notes?": s.str({ maxLength: LONGEST.notes }), "evidence?": EVIDENCE }),
+    reply: FINISH_REPLY,
+    links: { list_attempts: {} },
+    runsIn: "organization",
+    charge: ON_LEASED,
+    tags: ["work"],
+    dryRun: true,
   }),
   op({
     name: "cancel_task",

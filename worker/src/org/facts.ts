@@ -101,7 +101,7 @@ export function findings(db: OrgDb, call: OrgCall): { found: Finding[]; foretold
     ),
     split: when(policy.split_levels, () => db.all<Facts["split"][number]>(`SELECT id, title, parent FROM tasks WHERE ${stateIs("decomposed")}`)),
     ended: policy.bad_ratio === 0 && policy.too_fast_s === 0 ? [] : db.all<Facts["ended"][number]>(
-      `SELECT a.worker, t.queue, COUNT(*) AS n, SUM(${outcomeIn(BAD_ENDS, "a")}) AS bad, SUM(${outcomeIs("done", "a")} AND a.ended_at - a.started_at < ?) AS fast
+      `SELECT a.worker, t.queue, COUNT(*) AS n, SUM(${outcomeIn(BAD_ENDS, "a")}) AS bad, SUM(${outcomeIs("done", "a")} AND NOT a.elsewhere AND a.ended_at - a.started_at < ?) AS fast
        FROM attempts a INDEXED BY attempts_ended CROSS JOIN tasks t ON t.id = a.task_id WHERE a.ended_at >= ? AND ${outcomeIn(["done", "decomposed", ...BAD_ENDS], "a")} GROUP BY a.worker, t.queue`,
       policy.too_fast_s * 1000,
       recent,

@@ -110,6 +110,8 @@ export const REPORT_NEEDED_REPLY = s.obj({
 export const CANCEL_REPLY = s.obj({ cancelled: s.arr(taskId, { description: "The task, then its parts and what the system added for it that were cancelled with it" }) });
 export const REOPEN_REPLY = s.obj({ reopened: s.arr(taskId, { description: "The task, then the tasks it is a part of that wait for it again" }) });
 
+export const FINISH_REPLY = s.obj({ finished: taskId });
+
 export const RELEASE_REPLY = s.obj({ released: s.lit(true) });
 
 export const MY_LEASES_REPLY = s.obj({ leases: s.arr(s.obj({ lease: LEASE_GRANT, task: TASK_VIEW })) });
@@ -149,6 +151,7 @@ export const ATTEMPT_FIELDS = {
   evidence: EVIDENCE,
   failure: s.nullable(FAILURE),
   late_report: s.nullable(s.obj({ at: s.time(), report: s.record(s.json()) }), { description: "What its worker reported after the lease had ended, which changed nothing" }),
+  elsewhere: s.bool({ description: "Whether the work was done before this worker was given the task: finish_task said so" }),
 };
 export const ATTEMPT = s.obj(ATTEMPT_FIELDS);
 export type AttemptView = Infer<typeof ATTEMPT>;
@@ -363,7 +366,7 @@ export const FLOW = s.obj({
     { description: "The oldest first; the last is today so far" },
   ),
   lead_h: { ...TOOK, description: "From report to done, of the tasks workers did in these days (the latest 5000)" },
-  cycle_h: { ...TOOK, description: "From when a worker first took it to done, of the same" },
+  cycle_h: { ...TOOK, description: "From when a worker first took it to done, of those that one was given" },
   by_needs: s.arr(s.obj({ needs: s.arr(s.str({ minLength: 1 })), done: count }), { description: "What workers did in these days, by all the capabilities a task needs, the most first; at most 50" }),
 });
 export type Flow = Infer<typeof FLOW>;

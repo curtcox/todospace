@@ -121,3 +121,9 @@ export const IDEMPOTENCY_KEY_SCHEMA = s.str({ minLength: 1, maxLength: 200, patt
 export const SESSION_HEADER = { name: "x-todospace-session", value: "1" } as const;
 
 export const isHttps = (url: string): boolean => new URL(url).protocol === "https:";
+
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+/** Whether an address is on this computer, as local mode's is. */
+export const isLoopback = (url: string): boolean => LOOPBACK.includes(new URL(url).hostname);
+/** Whether an address may be sent a credential: over HTTPS, or over HTTP on this computer. */
+export const isPrivate = (url: string): boolean => isHttps(url) || (isLoopback(url) && new URL(url).protocol === "http:");

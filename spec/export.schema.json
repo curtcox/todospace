@@ -996,6 +996,10 @@
               }
             ],
             "description": "What its worker reported after the lease had ended, which changed nothing"
+          },
+          "elsewhere": {
+            "type": "boolean",
+            "description": "Whether the work was done before this worker was given the task: finish_task said so"
           }
         },
         "required": [
@@ -1010,7 +1014,8 @@
           "notes",
           "evidence",
           "failure",
-          "late_report"
+          "late_report",
+          "elsewhere"
         ],
         "additionalProperties": false
       },

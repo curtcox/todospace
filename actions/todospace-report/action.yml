@@ -1,0 +1,73 @@
+name: Report a task to todospace
+description: >-
+  Report something that needs doing, such as a job that failed, as a task, with the run and the commit
+  as evidence. Reported again, it adds a note to the same task. Run setup-dba first: no stored secret.
+author: todospace
+branding:
+  icon: plus-square
+  color: orange
+
+inputs:
+  url:
+    description: The todospace instance, such as https://tasks.example.com.
+    required: true
+  organization:
+    description: The organization to report to (org_…).
+    required: true
+  title:
+    description: The task's title. Defaults to saying which job of which workflow failed.
+    default: ''
+  details:
+    description: What the task says. Whoever does it has the runs too, in the task's notes.
+    default: ''
+  id:
+    description: >-
+      What names this problem in the repository, such as a test's name. While its task is
+      unfinished, reporting the same id adds a note to it. Defaults to the workflow and the job.
+    default: ''
+  queue:
+    description: The queue it goes in. Empty for the default one.
+    default: ''
+  needs:
+    description: Capabilities a worker needs for it, separated by commas.
+    default: ''
+  importance:
+    description: 1 (least) to 5 (most). Empty for the default.
+    default: ''
+  tags:
+    description: Tags, separated by commas.
+    default: ''
+  token:
+    description: A bearer token to call with, such as setup-dba's token output. Empty to sign with the dba CLI that setup-dba installs.
+    default: ''
+  dry-run:
+    description: '"true" to have it checked and nothing kept.'
+    default: 'false'
+
+outputs:
+  task:
+    description: The task's id (empty on a dry run that would add one).
+    value: ${{ steps.report.outputs.task }}
+  created:
+    description: '"true" if this added the task, "false" if there was one for it already.'
+    value: ${{ steps.report.outputs.created }}
+
+runs:
+  using: composite
+  steps:
+    - name: todospace-report
+      id: report
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_ORGANIZATION: ${{ inputs.organization }}
+        INPUT_TITLE: ${{ inputs.title }}
+        INPUT_DETAILS: ${{ inputs.details }}
+        INPUT_ID: ${{ inputs.id }}
+        INPUT_QUEUE: ${{ inputs.queue }}
+        INPUT_NEEDS: ${{ inputs.needs }}
+        INPUT_IMPORTANCE: ${{ inputs.importance }}
+        INPUT_TAGS: ${{ inputs.tags }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+      run: bash "$GITHUB_ACTION_PATH/../run.sh" report

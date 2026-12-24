@@ -31,9 +31,9 @@ export const eventsOf = (org: string) => inOrg(org, (db) => db.all<{ type: strin
 export type Body<N extends OrgOperationName> = InputOf<N> extends infer I ? (I extends unknown ? Omit<I, "organization"> : never) : never;
 
 /** An operation's answer as the Worker gets it, refusals included: a call that waits does. */
-export const run = <N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number; keyed?: KeyedRequest } = {}): Promise<OrgReply> =>
+export const run = <N extends OrgOperationName>(org: string, actor: string, name: N, body: Body<N>, opts: { dryRun?: boolean; now?: number; keyed?: KeyedRequest; as?: Partial<OrgCall> } = {}): Promise<OrgReply> =>
 {
-  const call = (now: number): OrgCall => ({ org, actor, credential: null, queues: null, capabilities: null, now });
+  const call = (now: number): OrgCall => ({ org, actor, credential: null, queues: null, capabilities: null, now, ...opts.as });
   return runWaiting(stubOf(org), { name, call: call(opts.now ?? Date.now()), input: { organization: org, ...body }, dryRun: opts.dryRun ?? false, keyed: opts.keyed ?? null }, async () => call(Date.now()));
 };
 

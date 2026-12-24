@@ -90,6 +90,7 @@ describe("what calls use", () => {
       for (const [name, input] of Object.entries({ list_tasks: {}, get_task: { task }, explain_task: { task }, search_tasks: { text: "plain" }, get_outstanding: {}, get_flow: {}, get_graph: { task }, list_workers: {}, list_events: {}, list_alerts: {}, list_policies: {}, list_queues: {}, list_my_leases: {} })) {
         only(name, op(name as "list_tasks", "bot", input as Body<"list_tasks">).charged, { read_call: 1 });
       }
+      only("finish_task", op("finish_task", "ci", { task, notes: "Merged", evidence: [{ kind: "commit", ref: "0f1e2d" }] }).charged, { write_call: 1, more_written: 1 });
       only("forecast", op("forecast", "bot", {}).charged, { read_call: 1, forecast: 1 });
       only("a forecast of nothing", op("forecast", "bot", { queue: "none" }).charged, { read_call: 1 });
     });

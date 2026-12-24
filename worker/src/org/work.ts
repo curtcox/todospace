@@ -2,9 +2,7 @@
 // handed to the pure choice (worker/src/analysis/assign.ts), then a lease issued or resumed.
 import type { AskReply, InputOf } from "@todospace/spec";
 import { chooseWork } from "../analysis/assign.ts";
-import { notGranted } from "../analysis/capabilities.ts";
 import { allowsQueue } from "../analysis/queues.ts";
-import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { fitFor } from "./fit.ts";
 import { grantFor, heldBy, issueLease } from "./leases.ts";
@@ -12,16 +10,8 @@ import { readyTasks, scoreNow } from "./order.ts";
 import { pausedNow } from "./pause.ts";
 import { wipPolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
-import { allGranted, allOf } from "./vocabulary.ts";
+import { allOf, requireGranted } from "./vocabulary.ts";
 import { noteAsk } from "./workers.ts";
-
-/** Refuse an offer of what the caller has not been granted (PLAN §5.5), rather than pass over it: a worker that thinks it offers it would wait for nothing. */
-function requireGranted(db: OrgDb, { queues, capabilities }: OrgCall, offered: readonly string[]): void {
-  const beyond = notGranted(allGranted(db, { queues, capabilities }).capabilities, offered);
-  if (beyond.length === 0) return;
-  const may = capabilities?.length ? `, only ${capabilities.join(", ")}` : ", nor anything else";
-  throw new ApiError("forbidden", `you may not offer ${beyond.join(", ")} here${may}`, { reason: "capability_not_granted", not_granted: beyond, capabilities });
-}
 
 export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_work">): AskReply {
   const status = input.status ?? {};

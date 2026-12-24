@@ -1,0 +1,41 @@
+name: Finish tasks in todospace
+description: >-
+  When a pull request merges, finish the tasks its description names in lines such as
+  "Closes-Task: tsk_…", with the pull request and the merge as evidence. Run setup-dba first: no
+  stored secret.
+author: todospace
+branding:
+  icon: check-square
+  color: green
+
+inputs:
+  url:
+    description: The todospace instance, such as https://tasks.example.com.
+    required: true
+  organization:
+    description: The organization the tasks are in (org_…).
+    required: true
+  token:
+    description: A bearer token to call with, such as setup-dba's token output. Empty to sign with the dba CLI that setup-dba installs.
+    default: ''
+  dry-run:
+    description: '"true" to have it checked and nothing changed.'
+    default: 'false'
+
+outputs:
+  finished:
+    description: The ids of the tasks this finished, separated by spaces. One that was done already is not among them.
+    value: ${{ steps.done.outputs.finished }}
+
+runs:
+  using: composite
+  steps:
+    - name: todospace-done
+      id: done
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_ORGANIZATION: ${{ inputs.organization }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+      run: bash "$GITHUB_ACTION_PATH/../run.sh" done

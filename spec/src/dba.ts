@@ -13,6 +13,13 @@ export const audienceOf = (publicUrl: string): string => new URL(publicUrl).host
 /** The actions a site's credentials may be granted, as DBA lists them (its action catalog). */
 export const actionCatalog = () => SCOPE_DEFINITIONS.map((d) => ({ action: qualify(d.name), description: `${d.summary}.`, ...(isStepUp(d.name) ? { gates: APPROVED_BY_SOMEONE } : {}) }));
 
+/** The headers for one request, as `dba headers` prints them: a name, a colon and a value on each line. */
+export const signedHeaders = (printed: string): Record<string, string> =>
+  Object.fromEntries(printed.split("\n").flatMap((line) => {
+    const colon = line.indexOf(": ");
+    return colon > 0 ? [[line.slice(0, colon).toLowerCase(), line.slice(colon + 2).trim()]] : [];
+  }));
+
 const at = (publicUrl: string, path: string): string => new URL(path, publicUrl).href;
 
 /** DBA's gate policy for an action that needs step-up: a grant must name who approves each use, and no answer is no approval. */

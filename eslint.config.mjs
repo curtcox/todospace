@@ -80,7 +80,7 @@ export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "worker/public/**", "build/**", "**/test-results/**", "**/playwright-report/**"] },
   // A disable comment must say why, and one that no longer suppresses anything fails.
   { linterOptions: { reportUnusedDisableDirectives: "error" } },
-  { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "pricing/**/*.ts", "e2e/**/*.ts"] },
+  { ...comments.recommended, files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "actions/src/**/*.ts", "pricing/**/*.ts", "e2e/**/*.ts"] },
   {
     files: ["worker/src/**/*.ts", "worker/test/**/*.ts"],
     languageOptions: { parser: tseslint.parser },
@@ -92,7 +92,7 @@ export default tseslint.config(
     rules: { "todospace/route-owner": ["error", ROUTE_FILES], "todospace/column-owner": ["error", COLUMN_OWNERS] },
   },
   {
-    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "pricing/**/*.ts", "e2e/**/*.ts"],
+    files: ["spec/src/**/*.ts", "worker/src/**/*.ts", "ui/src/**/*.{ts,tsx}", "cli/src/**/*.ts", "scripts/src/**/*.ts", "actions/src/**/*.ts", "pricing/**/*.ts", "e2e/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
@@ -117,7 +117,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["spec/src/**/*.ts", "worker/src/env.ts", "cli/src/**/*.ts", "scripts/src/**/*.ts"],
+    files: ["spec/src/**/*.ts", "worker/src/env.ts", "cli/src/**/*.ts", "scripts/src/**/*.ts", "actions/src/**/*.ts"],
     rules: { "no-restricted-syntax": ["error", ...inheritedNames] },
   },
   {
