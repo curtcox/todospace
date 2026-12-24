@@ -75,6 +75,8 @@ describe("quotas", () => {
   });
 });
 
+const PAYS = { payer: "local:ana", member: "local:ana" };
+
 describe("one organization", () => {
   it("takes only so many new tasks a minute", async () => {
     const org = newOrg();
@@ -103,10 +105,10 @@ describe("one organization", () => {
     expect(await ask("other")).toMatchObject({ reason: "no_ready_work" });
     for (const r of await Promise.all(held)) expect(r).toMatchObject({ reason: "no_ready_work" });
 
-    const at = (await stubOf(org).changes("bot", 0, 0)) ?? 0;
-    const watching = Array.from({ length: HELD_PER_CALLER }, () => stubOf(org).changes("bot", at, 1000));
-    expect(await stubOf(org).changes("bot", at, 1000)).toBeNull();
-    expect(await stubOf(org).changes("other", at, 0)).toBe(at);
+    const at = (await stubOf(org).changes("bot", 0, 0, PAYS)) ?? 0;
+    const watching = Array.from({ length: HELD_PER_CALLER }, () => stubOf(org).changes("bot", at, 1000, PAYS));
+    expect(await stubOf(org).changes("bot", at, 1000, PAYS)).toBeNull();
+    expect(await stubOf(org).changes("other", at, 0, PAYS)).toBe(at);
     expect(await Promise.all(watching)).not.toContain(null);
   });
 
@@ -115,11 +117,11 @@ describe("one organization", () => {
     await reply(org, "ana", "report_needed", { tasks: [{ title: "T" }] });
     const got = await reply(org, "bot", "ask_for_work", {});
     if (got.outcome !== "task") throw new Error("expected a task");
-    const at = (await stubOf(org).changes("mia", 0, 0)) ?? 0;
+    const at = (await stubOf(org).changes("mia", 0, 0, PAYS)) ?? 0;
     const woken = await runInDurableObject(stubOf(org), async (o: OrgDO) => {
       const call = { org, actor: "bot", credential: null, queues: null, capabilities: null, now: Date.now() };
       const looks = vi.spyOn(o as unknown as { latestChange: () => number }, "latestChange");
-      const change = o.changes("mia", at, 5000);
+      const change = o.changes("mia", at, 5000, PAYS);
       const after = async (what: () => Promise<unknown>) => {
         looks.mockClear();
         await what();

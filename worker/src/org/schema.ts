@@ -292,10 +292,28 @@ export const ORG_MIGRATIONS: readonly string[] = [
     monthly INTEGER NOT NULL
   );
   `,
+  `
+  -- What was spent, kept in its key: one row written for a charge, not two, since every call pays for them.
+  ALTER TABLE spending RENAME TO spending_before;
+  CREATE TABLE spending (
+    month TEXT NOT NULL,
+    member TEXT NOT NULL,
+    sku TEXT NOT NULL,
+    units INTEGER NOT NULL,
+    microdollars INTEGER NOT NULL,
+    PRIMARY KEY (month, member, sku)
+  ) WITHOUT ROWID;
+  INSERT INTO spending SELECT month, member, sku, units, microdollars FROM spending_before;
+  DROP TABLE spending_before;
+  -- What the organization owes for what nobody called for: what its alarm did, and what it keeps. Whole units are charged when funds are next drawn.
+  CREATE TABLE owed (sku TEXT PRIMARY KEY, units REAL NOT NULL) WITHOUT ROWID;
+  -- From when what it keeps is yet to be charged; null while nobody pays.
+  ALTER TABLE organization ADD COLUMN rent_from INTEGER;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */
-export const ORG_TABLES: readonly string[] = ORG_MIGRATIONS.flatMap((m) => [...m.matchAll(/CREATE (?:VIRTUAL )?TABLE (\w+)/g)].map((x) => x[1] ?? ""));
+export const ORG_TABLES: readonly string[] = [...new Set(ORG_MIGRATIONS.flatMap((m) => [...m.matchAll(/CREATE (?:VIRTUAL )?TABLE (\w+)/g)].map((x) => x[1] ?? "")))];
 
 /** Apply the migrations this object has not run yet, each in its own transaction. */
 export function migrate(storage: DurableObjectStorage): void {

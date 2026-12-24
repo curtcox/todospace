@@ -248,6 +248,10 @@ async function refuseChange(db: D1Database, organization: string, principal: str
 const payerLeaves = (db: D1Database, organization: string, principal: string): D1PreparedStatement =>
   db.prepare(`UPDATE organizations SET payer = NULL WHERE id = ? AND payer = ? AND ${ANOTHER_OWNER}`).bind(organization, principal, organization, principal);
 
+/** Who pays for an organization now, if anyone. */
+export const payerOf = async (db: D1Database, organization: string): Promise<string | null> =>
+  (await db.prepare("SELECT payer FROM organizations WHERE id = ?").bind(organization).first<{ payer: string | null }>())?.payer ?? null;
+
 /** Have an owner pay for the organization, or nobody. In one statement, so that one losing the role meanwhile does not end up paying. */
 export async function setPayer(db: D1Database, write: Write, organization: string, payer: string | null, change: Change): Promise<ReplyOf<"start_paying">> {
   const update =

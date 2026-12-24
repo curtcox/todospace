@@ -4,6 +4,7 @@
 import { DEFAULT_QUEUE, isRecord, parseJson, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
 import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
+import { payerOf } from "../directory.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, Payment } from "../org/db.ts";
@@ -18,7 +19,8 @@ const callOf = ({ principal, queues, capabilities, others, approved, payment, no
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
 
 /** An organization's latest change, waiting up to wait_ms for one after `since`; null when the caller has too many calls waiting. For callers whose membership has been checked. */
-export const changesIn = (env: Env, org: string, caller: string, since: number, wait_ms: number): Promise<number | null> => objectOf(env, org).changes(caller, since, wait_ms);
+export const changesIn = (env: Env, org: string, { id, member }: Pick<Principal, "id" | "member">, since: number, wait_ms: number): Promise<number | null> =>
+  payerOf(env.DB, org).then((payer) => objectOf(env, org).changes(id, since, wait_ms, { payer, member }));
 
 /**
  * Take back the leases of those who may no longer work in the organization, or only within

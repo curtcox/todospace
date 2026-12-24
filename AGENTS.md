@@ -169,5 +169,5 @@ so it must meet every requirement of §8.3.
 
 ### Deviations
 
-None. (The cost model behind the prices, self-hosting docs and the export are not built yet. They are
+None. (Self-hosting docs and the export are not built yet. They are
 planned work in TASKS.md, not deviations.)

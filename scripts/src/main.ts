@@ -6,6 +6,7 @@ import { contract } from "./contract.ts";
 import { deadRefs } from "./dead-refs.ts";
 import { dup } from "./dup.ts";
 import { limits } from "./limits.ts";
+import { prices } from "./prices.ts";
 import { ratchet } from "./ratchet.ts";
 import { readRepo, type Repo } from "./repo.ts";
 import { sqlSets } from "./sql-sets.ts";
@@ -18,6 +19,7 @@ const CHECKS: Record<string, (repo: Repo) => string[] | Promise<string[]>> = {
   "sql-sets": sqlSets,
   limits,
   contract,
+  prices,
   ratchet,
 };
 

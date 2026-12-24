@@ -5,7 +5,7 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, BUDGET_VIEW, PAYER_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT, ALERTS_REPLY, BUDGET_VIEW, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Charge, type Operation } from "./operation.ts";
@@ -27,12 +27,13 @@ const PAUSE_PATH = "/v1/organizations/{organization}/pause";
 const PAYER_PATH = "/v1/organizations/{organization}/payer";
 /** Why some operations on an organization cost nothing. */
 const FREE = {
-  lease: "Paid for with the lease",
   owner: "An owner can always see and change who belongs, and stop work",
   money: "Money can always be put right",
 } as const;
 const READ = { sku: "read_call" } as const satisfies Charge;
 const WRITE = { sku: "write_call" } as const satisfies Charge;
+/** For calls on a lease: work given out is never stopped, nor finished work refused, for want of money. */
+const ON_LEASED = { ...WRITE, evenUnpaid: true } as const satisfies Charge;
 const organizationName = shownText(LONGEST.organization_name, "What members see it called");
 const EDGE_PATH = "/v1/organizations/{organization}/tasks/{task}/after/{after}";
 /** ask_for_work's lease, for the calls made on it. */
@@ -351,7 +352,7 @@ export const OPERATIONS = [
     links: { heartbeat: ON_LEASE, release: ON_LEASE, report_done: ON_LEASE },
     undo: { calls: { release: ON_LEASE }, unless: "/resumed" },
     runsIn: "organization",
-    charge: { sku: "work_lease", for: "/lease", unless: "/resumed" },
+    charge: { ...READ, also: { sku: "work_lease", for: "/lease", unless: "/resumed" } },
     tags: ["work"],
   }),
   op({
@@ -389,7 +390,7 @@ export const OPERATIONS = [
     ),
     reply: REPORT_DONE_REPLY,
     runsIn: "organization",
-    charge: { sku: "task_report", for: "/parts", evenUnpaid: true },
+    charge: { ...ON_LEASED, also: { sku: "task_report", for: "/parts" } },
     tags: ["work"],
     dryRun: true,
   }),
@@ -403,7 +404,7 @@ export const OPERATIONS = [
     reply: REPORT_NEEDED_REPLY,
     links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" }, get_graph: { task: "/created/0/id" } },
     runsIn: "organization",
-    charge: { sku: "task_report", for: "/created", unless: "/created/0/existing" },
+    charge: { ...WRITE, also: { sku: "task_report", for: "/created", unless: "/created/0/existing" } },
     tags: ["work"],
     dryRun: true,
     webmcp: true,
@@ -561,7 +562,7 @@ export const OPERATIONS = [
     input: s.obj({ organization }),
     reply: MY_LEASES_REPLY,
     runsIn: "organization",
-    free: FREE.lease,
+    charge: { ...READ, evenUnpaid: true },
     tags: ["work"],
     readOnly: true,
   }),
@@ -575,7 +576,7 @@ export const OPERATIONS = [
     reply: LEASE_GRANT,
     repeatable: true,
     runsIn: "organization",
-    free: FREE.lease,
+    charge: ON_LEASED,
     tags: ["work"],
   }),
   op({
@@ -587,7 +588,7 @@ export const OPERATIONS = [
     input: s.obj({ ...lease, "reason?": s.str({ maxLength: LONGEST.reason }) }),
     reply: RELEASE_REPLY,
     runsIn: "organization",
-    free: FREE.lease,
+    charge: ON_LEASED,
     tags: ["work"],
   }),
 
@@ -936,6 +937,18 @@ export const OPERATIONS = [
   }),
 
   // ---- Money (PLAN §10)
+  op({
+    name: "get_prices",
+    method: "GET",
+    path: "/v1/prices",
+    summary: "What calls cost on this instance, with what each price covers, the most it costs to provide and the margin left",
+    scope: null,
+    public: true,
+    input: s.obj({}),
+    reply: PRICES_REPLY,
+    tags: ["billing"],
+    readOnly: true,
+  }),
   op({
     name: "get_usage",
     method: "GET",

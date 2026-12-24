@@ -11,10 +11,10 @@ import type { KeyedRequest } from "./replay.ts";
 /** An organization (PLAN §6.1), named by its id. */
 export interface OrgObject extends Rpc.DurableObjectBranded {
   run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed?: KeyedRequest | null): Promise<OrgReply>;
-  changes(caller: string, since: number, wait_ms: number): Promise<number | null>;
+  changes(caller: string, since: number, wait_ms: number, payment: Payment): Promise<number | null>;
   revokeWorker(call: OrgCall, whose: Workers, allowed: WorkLimits): Promise<void>;
-  /** Charge for one of something the Worker does for the organization; answers the refusal if it cannot be paid for. */
-  charge(payment: Payment, sku: Sku): Promise<OrgRefusal | null>;
+  /** Charge for something the Worker does for the organization, one unit if not told; answers the refusal if it cannot be paid for. */
+  charge(payment: Payment, sku: Sku, units?: number): Promise<OrgRefusal | null>;
   /** Take the charge back: it came to nothing. */
   refund(payment: Payment, sku: Sku): Promise<void>;
 }

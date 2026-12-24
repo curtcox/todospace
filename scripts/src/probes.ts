@@ -57,6 +57,7 @@ export const FAULTS: readonly Fault[] = [
   { what: "a limit written in an attribute", by: "check:repo", file: "ui/src/planted-limit.tsx", plant: "export const a = <input maxLength={7} />;\n", says: "is a limit written as a number" },
   { what: "one more type assertion than is counted", by: "check:repo", file: "worker/src/planted-count.ts", plant: "export const f = (x: unknown) => x as string;\n", says: "" },
   { what: "a comment that names a file there is not", by: "check:repo", file: "worker/src/planted-comment.ts", plant: "// See worker/src/planted-nowhere.ts.\nexport const a = 1;\n", says: "planted-nowhere.ts" },
+  { what: "a cost changed without its prices", by: "check:repo", file: "pricing/costs.ts", plant: { find: "  row_written: 1,", put: "  row_written: 2," }, says: "does not follow from pricing/costs.ts", of: "spec/src/price-list.ts" },
   { what: "a rule of the system without its record", by: "typecheck", file: "spec/src/tasks.ts", plant: { find: 'export const SYSTEM_RULES = [', put: 'export const SYSTEM_RULES = ["planted", ' }, says: "planted", of: "src/analysis/rules.ts" },
   { what: "a task state no transition is declared for", by: "typecheck", file: "spec/src/tasks.ts", plant: { find: "export const TASK_STATES = [", put: 'export const TASK_STATES = ["planted", ' }, says: "planted", of: "src/analysis/states.ts" },
 ];

@@ -1,17 +1,20 @@
 // Money (PLAN §10): what calls cost and whom, budgets, and what still works when nobody can pay.
 import { SELF, env, runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OPERATIONS, PRICES, unitsOf, type Charge } from "@todospace/spec";
+import { OPERATIONS, PRICES, unitsOf, type ChargeFor } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { ledgerOf } from "../src/providers/index.ts";
 import { localLedgerAdmin } from "../src/providers/local.ts";
 import { answerApproval, device, ownerDevice, OWNER_GRANTS } from "./dba-device.ts";
-import { fundsOf, settled, stubOfOrg as stub } from "./org/funds.ts";
+import { daysKept, fundsOf, owedBy, settled, stubOfOrg as stub } from "./org/funds.ts";
 import { TALLY_KEY, fakeTally } from "./tally.ts";
 
 const testEnv = env as unknown as Env;
 const money = localLedgerAdmin(testEnv.DB);
-const { task_report, work_lease, read_call, write_call, dba_decision } = PRICES;
+const { read_call, write_call, dba_decision, funds, waiting } = PRICES;
+/** What one task costs to report, and to be given. */
+const REPORTED = write_call.microdollars + PRICES.task_report.microdollars;
+const GIVEN = read_call.microdollars + PRICES.work_lease.microdollars;
 
 const as = (name: string) => async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
   const res = await SELF.fetch(`https://todospace.test${path}`, { method, headers: { authorization: `LocalDev ${name}`, ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -39,14 +42,13 @@ afterEach(() => {
 
 describe("what a call costs", () => {
   it("is the units its reply has", () => {
-    const of = (name: string) => OPERATIONS.find((o) => o.name === name)?.charge as Charge;
+    const of = (name: string) => OPERATIONS.find((o) => o.name === name)?.charge?.also as ChargeFor;
     expect(unitsOf(of("report_needed"), { created: [{ existing: false }, { existing: true }, { existing: false }] })).toBe(2);
     expect(unitsOf(of("ask_for_work"), { outcome: "task", lease: {}, resumed: false })).toBe(1);
     expect(unitsOf(of("ask_for_work"), { outcome: "task", lease: {}, resumed: true })).toBe(0);
     expect(unitsOf(of("ask_for_work"), { outcome: "try_again_later" })).toBe(0);
     expect(unitsOf(of("report_done"), { outcome: "done" })).toBe(0);
     expect(unitsOf(of("report_done"), { outcome: "decomposed", parts: ["a", "b"] })).toBe(2);
-    expect(unitsOf(of("list_tasks"), { tasks: [] })).toBe(1);
   });
 
   it("is charged to the payer by member and kind, and settled for what was spent", async () => {
@@ -58,17 +60,19 @@ describe("what a call costs", () => {
     await bo("POST", at(`leases/${lease.id}/report`), { fence: lease.fence, outcome: "done" });
     await bo("POST", at("work/ask"), {});
     await bo("GET", at("tasks"));
-    const spent = task_report.microdollars + work_lease.microdollars + read_call.microdollars;
+    const bots = GIVEN + 2 * write_call.microdollars + 2 * read_call.microdollars;
+    const spent = funds.microdollars + REPORTED + bots;
     const seen = await usage();
     expect(seen).toMatchObject({
       payer: "local:ana",
       spent_microdollars: spent,
       monthly_microdollars: null,
       members: [
-        { principal: "local:bo", spent_microdollars: work_lease.microdollars + read_call.microdollars },
-        { principal: "local:ana", spent_microdollars: task_report.microdollars },
+        { principal: "local:bo", spent_microdollars: bots },
+        { principal: "local:ana", spent_microdollars: REPORTED },
+        { principal: "system", spent_microdollars: funds.microdollars },
       ],
-      by_sku: [{ sku: "work_lease", units: 1 }, { sku: "task_report", units: 1 }, { sku: "read_call", units: 1 }],
+      by_sku: [{ sku: "write_call", units: 3 }, { sku: "work_lease", units: 1 }, { sku: "task_report", units: 1 }, { sku: "read_call", units: 3 }, { sku: "funds", units: 1 }],
     });
     expect(seen.month).toMatch(/^\d{4}-\d\d$/);
     await settled(org);
@@ -86,26 +90,88 @@ describe("what a call costs", () => {
     expect((await task("Once", key)).body).toEqual(first.body);
     await ana("POST", `${at("tasks")}?dry_run=true`, { tasks: [{ title: "Dry" }] });
     expect((await ana("GET", at("tasks/tsk_00000000000000000000000000"))).status).toBe(404);
-    expect((await usage()).spent_microdollars).toBe(task_report.microdollars);
+    expect((await usage()).spent_microdollars).toBe(funds.microdollars + REPORTED);
     await ana("GET", `${at("tasks")}?dry_run=true`);
-    expect((await usage()).spent_microdollars).toBe(task_report.microdollars + read_call.microdollars);
+    expect((await usage()).spent_microdollars).toBe(funds.microdollars + REPORTED + read_call.microdollars);
+  });
+
+  it("counts the time an ask is held, whatever it answers", async () => {
+    const { at, usage, task } = await paidBy();
+    const units = async () => Object.fromEntries((await usage()).by_sku.map((s: { sku: string; units: number }) => [s.sku, s.units]));
+    await ana("POST", at("work/ask"), { wait_s: 1 });
+    expect(await units()).toMatchObject({ read_call: 1, waiting: 1 });
+    const asked = ana("POST", at("work/ask"), { wait_s: 20 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await task();
+    expect((await asked).body.outcome).toBe("task");
+    // Woken at once, it pays for the time it had waited and the lease, and for one call.
+    expect(await units()).toMatchObject({ read_call: 2, waiting: 2, work_lease: 1 });
+    // A dry run is answered now.
+    const started = Date.now();
+    await ana("POST", `${at("work/ask")}?dry_run=true`, { wait_s: 20 });
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(waiting.microdollars).toBeGreaterThan(0);
+  });
+
+  it("is published", async () => {
+    const res = await SELF.fetch("https://todospace.test/v1/prices");
+    const { prices, currency } = (await res.json()) as any;
+    expect([res.status, currency]).toEqual([200, "USD"]);
+    expect(prices.map((p: { sku: string }) => p.sku)).toEqual(Object.keys(PRICES));
+    for (const p of prices) expect(p.microdollars).toBeGreaterThan(p.cost_microdollars);
   });
 
   it("is right when many come at once, drawing the funds once", async () => {
     const { org, usage, task } = await paidBy(100_000);
     await Promise.all(Array.from({ length: 20 }, (_, i) => task(`t${String(i)}`)));
-    expect((await usage()).spent_microdollars).toBe(20 * task_report.microdollars);
-    expect(await fundsOf(org)).toEqual([{ held: 10_000, spent: 20 * task_report.microdollars }]);
+    expect((await usage()).spent_microdollars).toBe(funds.microdollars + 20 * REPORTED);
+    expect(await fundsOf(org)).toEqual([{ held: 10_000, spent: funds.microdollars + 20 * REPORTED }]);
+  });
+});
+
+describe("what is kept", () => {
+  it("is charged for by the megabyte, while someone pays", async () => {
+    const { org, at, usage, task } = await paidBy();
+    await task();
+    const months = async () => ((await usage()).by_sku as { sku: string; units: number }[]).find((s) => s.sku === "storage_month")?.units ?? 0;
+    // A megabyte is the least. Half a month of it is not yet one; the rest makes it so.
+    await daysKept(org, 15);
+    expect(await months()).toBe(0);
+    await daysKept(org, 16);
+    expect(await months()).toBe(1);
+    expect((await usage()).members).toContainEqual(expect.objectContaining({ principal: "system" }));
+    await ana("DELETE", at("payer"));
+    await daysKept(org, 90);
+    expect(await owedBy(org)).toEqual([]);
+    // Someone pays again: from then on, not for the time between.
+    await ana("PUT", at("payer"));
+    await settled(org);
+    await task();
+    await daysKept(org, 31);
+    expect(await months()).toBe(2);
+  });
+
+  it("is owed until its payer can pay, and charged with the next call that is", async () => {
+    const { org, usage, task } = await paidBy();
+    await task();
+    await settled(org);
+    await money.setBalance("local:ana", 0);
+    await daysKept(org, 61);
+    expect((await owedBy(org)).find((o) => o.sku === "storage_month")?.units).toBeGreaterThanOrEqual(2);
+    expect((await task()).status).toBe(402);
+    await money.setBalance("local:ana", 100_000);
+    expect((await task()).status).toBe(200);
+    expect((await usage()).by_sku).toContainEqual(expect.objectContaining({ sku: "storage_month", units: 2 }));
   });
 });
 
 describe("when there is no money", () => {
   it("refuses what costs, and lets work under way be finished", async () => {
     // Enough for one task, its lease, and nothing more.
-    const { at, task } = await paidBy(task_report.microdollars + work_lease.microdollars);
+    const { at, task } = await paidBy(funds.microdollars + REPORTED + GIVEN);
     await task();
     const { lease } = (await ana("POST", at("work/ask"), {})).body;
-    expect(await task()).toMatchObject({ status: 402, body: { error: { code: "payment_required", reason: "allowance_exhausted", required_microdollars: task_report.microdollars, topup_url: null } } });
+    expect(await task()).toMatchObject({ status: 402, body: { error: { code: "payment_required", reason: "allowance_exhausted", required_microdollars: funds.microdollars + REPORTED, topup_url: null } } });
     expect((await ana("GET", at("tasks"))).status).toBe(402);
     expect((await ana("POST", at(`leases/${lease.id}/heartbeat`), { fence: lease.fence })).status).toBe(200);
     expect((await ana("POST", at(`leases/${lease.id}/report`), { fence: lease.fence, outcome: "decomposed", parts: [{ title: "a" }] })).body).toMatchObject({ outcome: "decomposed" });
@@ -118,7 +184,7 @@ describe("when there is no money", () => {
   });
 
   it("leaves no task given out that was not paid for", async () => {
-    const { at, task } = await paidBy(task_report.microdollars);
+    const { at, task } = await paidBy(funds.microdollars + REPORTED);
     await task();
     expect((await ana("POST", at("work/ask"), {})).body.error).toMatchObject({ reason: "allowance_exhausted" });
     await money.setBalance("local:ana", 1000);
@@ -135,9 +201,9 @@ describe("budgets", () => {
     expect((await bo("GET", at("tasks"))).status).toBe(200);
     expect((await bo("GET", at("tasks"))).body.error).toMatchObject({ code: "payment_required", reason: "member_budget_reached", spent_microdollars: read_call.microdollars, resets_at: expect.stringMatching(/-01T00:00:00.000Z$/) });
     expect((await task()).status).toBe(200);
-    await set({ monthly_microdollars: read_call.microdollars + task_report.microdollars });
+    await set({ monthly_microdollars: funds.microdollars + read_call.microdollars + REPORTED });
     expect((await task()).body.error).toMatchObject({ reason: "budget_reached" });
-    expect(await usage()).toMatchObject({ monthly_microdollars: 55, members: [{ principal: "local:ana", monthly_microdollars: null }, { principal: "local:bo", monthly_microdollars: 5 }] });
+    expect(await usage()).toMatchObject({ monthly_microdollars: funds.microdollars + read_call.microdollars + REPORTED, members: [{ principal: "local:ana", monthly_microdollars: null }, { principal: "system" }, { principal: "local:bo", monthly_microdollars: read_call.microdollars }] });
     await set({});
     expect((await task()).status).toBe(200);
     expect((await set({ principal: "local:nobody", monthly_microdollars: 5 })).status).toBe(404);
@@ -165,7 +231,7 @@ describe("who pays", () => {
     expect((await bo("PUT", at("payer"))).body).toEqual({ payer: "local:bo" });
     await task();
     await settled(org);
-    expect(await money.balance("local:ana")).toBe(10_000 - task_report.microdollars);
+    expect(await money.balance("local:ana")).toBe(10_000 - funds.microdollars - REPORTED);
     expect((await ana("PUT", at("members/local:bo/roles"), { roles: ["worker"] })).status).toBe(200);
     expect((await task()).body.error).toMatchObject({ code: "payment_required", reason: "no_payer" });
     await ana("PUT", at("payer"));
@@ -189,7 +255,7 @@ describe("asking devicebasedauth.org", () => {
     const asking = await device("ana", { kind: "desktop", grants: OWNER_GRANTS });
     await answerApproval((await asking.call("PUT", at("pause"), {})).body.error);
     expect((await asking.call("PUT", at("pause"), {})).status).toBe(200);
-    expect((await owner.call("GET", at("usage"))).body).toMatchObject({ spent_microdollars: 2 * dba_decision.microdollars, by_sku: [{ sku: "dba_decision", units: 2 }] });
+    expect((await owner.call("GET", at("usage"))).body).toMatchObject({ spent_microdollars: funds.microdollars + 2 * dba_decision.microdollars, by_sku: [{ sku: "dba_decision", units: 2 }, { sku: "funds", units: 1 }] });
   });
 
   it("is refused for what costs when it cannot be paid for, but not for putting money right", async () => {
@@ -207,8 +273,8 @@ describe("asking devicebasedauth.org", () => {
     const payment = { payer: "local:ana", member: "local:ana" };
     expect(await stub(org).charge(payment, "dba_decision")).toBeNull();
     await stub(org).refund(payment, "dba_decision");
-    expect(await fundsOf(org)).toEqual([{ held: 10_000, spent: 0 }]);
-    expect((await usage()).by_sku).toEqual([{ sku: "dba_decision", units: 0, spent_microdollars: 0 }]);
+    expect(await fundsOf(org)).toEqual([{ held: 10_000, spent: funds.microdollars }]);
+    expect((await usage()).by_sku).toContainEqual({ sku: "dba_decision", units: 0, spent_microdollars: 0 });
   });
 });
 

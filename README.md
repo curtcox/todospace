@@ -12,7 +12,7 @@ orders, leases, tracks and monitors the work and alerts managers. Built on Cloud
 Hosted instance (planned): todospace.org. Status: not deployed yet. In local
 mode the core queue works: signing in with devicebasedauth.org (against a stand-in), organizations and members, asking for and reporting work, the website,
 the REST API, the MCP server and the CLI. [AGENTS.md](AGENTS.md) has the commands (`pnpm install`, then `pnpm dev`);
-it meters use against a stand-in for tally. Real prices, forecasts and alerts by message are still to come.
+it meters use against a stand-in for tally, at [prices](pricing/prices.md) worked out from what it costs to run. Forecasts and alerts by message are still to come.
 
 A worker in TypeScript is a function that does a task; `worker()` asks, keeps the lease alive and
 reports (`@todospace/spec` is the SDK; it is not on npm yet):

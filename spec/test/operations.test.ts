@@ -46,7 +46,7 @@ describe("the operation list", () => {
       { ...sample, name: "public_with_scope", path: "/v1/p", public: true },
       { ...sample, name: "approved_read", path: "/v1/a/{org}/{task}", scope: "admin:members" },
       { ...sample, name: "unpriced", path: "/v1/organizations/{organization}/u", input: s.obj({ organization: s.str() }) },
-      { ...sample, name: "bad_charge", path: "/v1/c", charge: { sku: "read_call", for: "/nope" } },
+      { ...sample, name: "bad_charge", path: "/v1/c", charge: { sku: "read_call", also: { sku: "task_report", for: "/nope" } } },
       { ...sample, name: "reserved", path: "/v1/r", input: s.obj({ dry_run: s.bool() }) },
       { ...sample, name: "list_reply", path: "/v1/l", reply: s.arr(s.str()) },
       { ...sample, name: "org_without_org", path: "/v1/o/{task}", runsIn: "organization" },

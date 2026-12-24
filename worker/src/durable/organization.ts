@@ -3,17 +3,18 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import { OPERATION_BY_NAME, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
+import { OPERATION_BY_NAME, PRICE_UNITS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
+import { payerOf } from "../directory.ts";
 import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
 import type { OrgObject } from "../objects.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall, type Payment } from "../org/db.ts";
 import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
 import { watchSoon } from "../org/alerts.ts";
-import { answer, ensureOrganization, nextAlarm, onAlarm, refusal, type OrgRefusal, type OrgReply } from "../org/ops.ts";
+import { answer, ensureOrganization, nextAlarm, onAlarm, organizationId, refusal, type OrgRefusal, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
-import { FundsShort, chargeFor, refund } from "../org/spending.ts";
+import { FundsShort, chargeFor, forgetRent, nextRent, oweRent, refund } from "../org/spending.ts";
 import { lastChange } from "../org/views.ts";
 import { ledgerOf } from "../providers/index.ts";
 import type { KeyedRequest } from "../replay.ts";
@@ -49,7 +50,9 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = new OrgDb(ctx.storage.sql, environmentDefinition(env.ENVIRONMENT).limits ? TASKS_A_MINUTE : Infinity);
-    this.funds = new Funds(this.db, () => ledgerOf(env));
+    this.funds = new Funds(this.db, () => ledgerOf(env), (what) => {
+      ctx.storage.transactionSync(what);
+    });
     void ctx.blockConcurrencyWhile(async () => migrate(ctx.storage));
   }
 
@@ -65,26 +68,32 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
    */
   async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null = null): Promise<OrgReply> {
     const poll: LongPoll = { actor: call.actor, over: false, wake: () => undefined };
-    const once = (now: number) => this.paid(poll, name, { ...call, now }, input, dryRun, keyed);
+    const once = (now: number, waited?: number) => this.paid(poll, name, { ...call, now, ...(waited === undefined ? {} : { waited }) }, input, dryRun, keyed);
     // Listed from the start: drawing funds takes time, and the caller may lose their place meanwhile.
     this.polls.add(poll);
     try {
-      return await this.runHeld(poll, once, call.now);
+      const reply = await once(call.now);
+      // A dry run says what would be answered now: holding costs, and it is not charged.
+      return dryRun ? reply : await this.held(poll, reply, once);
     } finally {
       this.polls.delete(poll);
       await this.schedule();
     }
   }
 
-  private async runHeld(poll: LongPoll, once: (now: number) => Promise<OrgReply>, now: number): Promise<OrgReply> {
-    let reply = await once(now);
-    const until = Date.now() + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
+  private async held(poll: LongPoll, first: OrgReply, once: (now: number, waited: number) => Promise<OrgReply>): Promise<OrgReply> {
+    let reply = first;
+    const since = Date.now();
+    let charged = 0;
+    const until = since + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
     // One more than a caller may have waiting is answered now, and told to slow down.
     if (reply.ok && Date.now() < until && [...this.polls].filter((p) => p.actor === poll.actor).length > HELD_PER_CALLER) return { ...reply, json: tooMany(reply.json) };
     while (reply.ok && reply.wait !== undefined && Date.now() < until) {
       await changeOrTimeout(poll, Math.min(until - Date.now(), reply.wait.recheck_s * 1000));
       if (poll.over) break;
-      reply = await once(Date.now());
+      const waited = waitedUnits(Date.now() - since);
+      reply = await once(Date.now(), waited - charged);
+      charged = waited;
     }
     return reply;
   }
@@ -118,12 +127,12 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     }
   }
 
-  async charge(payment: Payment, sku: Sku): Promise<OrgRefusal | null> {
+  async charge(payment: Payment, sku: Sku, units = 1): Promise<OrgRefusal | null> {
     try {
       return await this.drawing(() => {
         try {
           this.ctx.storage.transactionSync(() => {
-            chargeFor(this.db, payment, sku, 1, Date.now());
+            chargeFor(this.db, payment, [[sku, units]], Date.now());
           });
           return null;
         } catch (e) {
@@ -147,6 +156,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     let kept = false;
     try {
       const result = this.ctx.storage.transactionSync(() => {
+        this.db.begin();
         const answered = change();
         if (this.db.changing) watchSoon(this.db, Date.now());
         return answered;
@@ -177,9 +187,17 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
 
   /**
    * The organization's latest change (its last event but for heartbeats, which come and go all
-   * day), once it is after `since` or wait_ms has passed. Null for a caller with too many waiting.
+   * day), once it is after `since` or wait_ms has passed. Null for a caller with too many waiting, or
+   * when the wait cannot be paid for.
    */
-  async changes(caller: string, since: number, wait_ms: number): Promise<number | null> {
+  async changes(caller: string, since: number, wait_ms: number, payment: Payment): Promise<number | null> {
+    const from = Date.now();
+    const at = await this.changed(caller, since, wait_ms);
+    const waited = waitedUnits(Date.now() - from);
+    return waited > 0 && (await this.charge(payment, "waiting", waited)) !== null ? null : at;
+  }
+
+  private async changed(caller: string, since: number, wait_ms: number): Promise<number | null> {
     if ([...this.watchers.values()].filter((w) => w === caller).length >= HELD_PER_CALLER) return null;
     const until = Date.now() + wait_ms;
     for (;;) {
@@ -233,7 +251,21 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
   override async alarm(): Promise<void> {
     this.transact(() => onAlarm(this.db, Date.now()));
     await this.funds.settle();
+    if ((nextRent(this.db) ?? Infinity) <= Date.now()) await this.collectRent();
     await this.schedule();
+  }
+
+  /** Charge for what was kept, and what the alarm has done. What the payer cannot pay stays owed, and is charged when funds are next drawn. */
+  private async collectRent(): Promise<void> {
+    const payer = await payerOf(this.env.DB, organizationId(this.db));
+    const due = this.ctx.storage.transactionSync(() => {
+      if (payer !== null) return oweRent(this.db, Date.now());
+      forgetRent(this.db);
+      return false;
+    });
+    if (payer === null || !due) return;
+    const refused = await this.funds.collect(payer).catch(toApiError);
+    if (refused !== null) console.warn(`what is owed was not charged: ${refused.message}`);
   }
 
   /**
@@ -253,6 +285,9 @@ const tooMany = (json: string): string => {
   const reply = parseJson(json);
   return JSON.stringify(isRecord(reply) ? { ...reply, reason: "rate_limited" satisfies TryAgainReason } : reply);
 };
+
+/** Units of waiting in so long. */
+const waitedUnits = (ms: number): number => Math.ceil(ms / (PRICE_UNITS.waiting_s * 1000));
 
 /** Hold a poll until it is woken or the time passes. */
 function changeOrTimeout(poll: LongPoll, ms: number): Promise<void> {

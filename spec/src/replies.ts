@@ -421,6 +421,25 @@ export const PAYER_REPLY = s.obj({ payer });
 /** One limit on spending: the organization's, or a member's. */
 export const BUDGET_VIEW = s.obj({ principal: s.nullable(principalId, { description: "The member it is for; null for the organization's" }), monthly_microdollars: budget });
 
+/** get_prices (PRINCIPLES §4.2.4). */
+export const PRICES_REPLY = s.obj({
+  operator: s.str({ description: "Whose prices they are: this instance's address" }),
+  platform: s.str({ description: "What it runs on, whose own prices these are worked out from" }),
+  currency: s.enum(["USD"]),
+  unit: s.enum(["microdollars"]),
+  prices: s.arr(
+    s.obj({
+      sku: s.enum(SKUS),
+      each: s.str({ description: "What one is charged for" }),
+      microdollars,
+      rows_read: s.int({ minimum: 0, description: "Rows of the organization's tables one covers reading; more are charged as more_read" }),
+      rows_written: s.int({ minimum: 0, description: "Rows one covers writing; more are charged as more_written" }),
+      cost_microdollars: s.num({ minimum: 0, description: "The most it is reckoned to cost to provide" }),
+      margin: s.num({ description: "What is left, as a part of what is kept of the price after refunds" }),
+    }),
+  ),
+});
+
 /** get_usage: what a month's calls came to. */
 export const USAGE_REPLY = s.obj({
   payer,

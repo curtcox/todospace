@@ -29,7 +29,7 @@ import { pauseOrganization, resumeOrganization } from "./pause.ts";
 import { createQueue, listQueues, removeQueue } from "./queues.ts";
 import { listCapabilities, removeCapability, setCapability } from "./vocabulary.ts";
 import { policies } from "./policies.ts";
-import { chargeCall, nextSettling, setBudget, usage } from "./spending.ts";
+import { chargeCall, nextRent, nextSettling, oweForAlarm, setBudget, usage } from "./spending.ts";
 
 /** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
 type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => ReplyOf<N> | Waiting<ReplyOf<N>> | Kept };
@@ -91,21 +91,24 @@ export type OrgReply =
 
 /** The organization's own row, written by its first call. */
 export function ensureOrganization(db: OrgDb, call: OrgCall): void {
-  db.run("INSERT OR IGNORE INTO organization (id, created_at) VALUES (?, ?)", call.org, call.now);
+  db.run("INSERT OR IGNORE INTO organization (id, created_at, rent_from) VALUES (?, ?, ?)", call.org, call.now, call.payment?.payer == null ? null : call.now);
 }
 
-/** When the object's alarm is next to run: when a lease expires, funds are to be settled, or it is time to look for what is wrong. */
+/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, or it is time to look for what is wrong. */
 export function nextAlarm(db: OrgDb): number | null {
-  const times = [nextExpiry(db), nextWatch(db), nextSettling(db)].filter((t) => t !== null);
+  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db)].filter((t) => t !== null);
   return times.length === 0 ? null : Math.min(...times);
 }
 
+/** Its id, once a call has given it. */
+export const organizationId = (db: OrgDb): string => db.one<{ id: string }>("SELECT id FROM organization")?.id ?? "";
+
 /** What the object's alarm does, as the system: expire leases past their time, and look for what is wrong. */
 export function onAlarm(db: OrgDb, now: number): void {
-  const org = db.one<{ id: string }>("SELECT id FROM organization")?.id ?? "";
-  const call = { org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now };
+  const call = { org: organizationId(db), actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now };
   for (const { task_id } of expireLeases(db, call)) afterBadEnd(db, call, task_id);
   watchIfDue(db, call);
+  oweForAlarm(db);
 }
 
 /**
@@ -134,9 +137,9 @@ export function answer(db: OrgDb, name: OrgOperationName, call: OrgCall, input: 
     if (first !== null) return { ok: true, json: first };
     const a = dispatch(db, name, call, input);
     if (a instanceof Kept) return { ...refusal(a.error), kept: true };
+    if (!(a instanceof Waiting) && db.changing) addRepeats(db, call);
     chargeCall(db, call, OPERATION_BY_NAME.get(name)?.charge, a instanceof Waiting ? a.value : a);
     if (a instanceof Waiting) return { ok: true, json: JSON.stringify(a.value), wait: { wait_s: a.wait_s, recheck_s: a.recheck_s } };
-    if (db.changing) addRepeats(db, call);
     const json = JSON.stringify(a);
     if (keyed) keepReply(db, call, name, keyed, json);
     return { ok: true, json };

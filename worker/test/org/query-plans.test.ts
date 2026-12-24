@@ -9,7 +9,7 @@ import { FLOW_DAYS, OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todo
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
-import { FundsShort, chargeFor, covers, expectFunds, fundsSettled, fundsToSettle, nextSettling, openFunds, refund, settleLater } from "../../src/org/spending.ts";
+import { FundsShort, chargeFor, covers, dueAtOnce, expectFunds, forgetRent, fundsSettled, fundsToSettle, nextRent, nextSettling, openFunds, oweRent, refund, settleLater } from "../../src/org/spending.ts";
 import { stubOf, type Body } from "./harness.ts";
 
 /** Queries that read every row of a table, and why that is what they are for. */
@@ -18,6 +18,9 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM organization WHERE paused_at IS NOT NULL": "the organization table has one row",
   "SELECT watch_at FROM organization": "the organization table has one row",
   "UPDATE organization SET watch_at": "the organization table has one row",
+  "SELECT rent_from AS at FROM organization": "the organization table has one row",
+  "UPDATE organization SET rent_from": "the organization table has one row",
+  "FROM owed WHERE units >= 1": "what is owed has a row for each of a few kinds",
   "WHERE state = 'open' AND unmet = 0 AND updated_at <= ?1": "watching for what is wrong counts every ready task, along the index of them, once an hour or after a change",
   "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
   "FROM queues ORDER BY name": "an organization declares few queues, and they are listed whole",
@@ -56,7 +59,7 @@ describe("query plans", () => {
       const call = (actor: string): OrgCall => ({ org: "org_plans", actor, credential: null, queues: null, capabilities: null, payment: { payer: "ana", member: actor }, now: (now += 1000) });
       ensureOrganization(db, call("ana"));
       expectFunds(db, "funds_plans", "ana", now);
-      openFunds(db, "funds_plans", 1_000_000, now);
+      openFunds(db, "funds_plans", 1_000_000, dueAtOnce(db).lines, now);
       const op = <N extends OrgOperationName>(name: N, actor: string, input: Body<N>): Record<string, any> => {
         // Each with its own Idempotency-Key, so the queries that keep replies are recorded too.
         const a = answer(db, name, call(actor), { organization: "org_plans", ...input }, { key: `k${String(now)}`, hash: "" });
@@ -160,7 +163,11 @@ describe("query plans", () => {
       op("set_budget", "ana", {});
       expect(op("get_usage", "ana", {}).spent_microdollars).toBeGreaterThan(0);
       const payment = { payer: "ana", member: "ana" };
-      chargeFor(db, payment, "dba_decision", 1, now);
+      chargeFor(db, payment, [["dba_decision", 1]], now);
+      oweRent(db, now + 60 * 86_400_000);
+      expect(nextRent(db)).toBeGreaterThan(now);
+      expect(dueAtOnce(db).lines.map(([sku]) => sku)).toContain("storage_month");
+      forgetRent(db);
       refund(db, payment, "dba_decision", now);
       expect(covers(db, new FundsShort("ana", 5))).toBe(true);
       // What the system adds: a review, a task to split one, whose parts go to it, and what a failure calls for.

@@ -1,8 +1,9 @@
 // What the organization spends (PLAN §10). A call is charged in the transaction that does it, so it
 // is paid for exactly when it is done, and a retry with the same key is not charged again. It is paid
 // from funds drawn ahead from the payer (worker/src/durable/funds.ts), so that a call seldom waits for
-// them; what each member spent is kept by month, for budgets and get_usage.
-import { MINUTE_MS, PRICES, SKUS, keysOf, oneOf, unitsOf, type Charge, type InputOf, type PaymentReason, type ReplyOf, type Sku, type Usage } from "@todospace/spec";
+// them; what each member spent is kept by month, for budgets and get_usage. A call that uses more rows
+// than its price covers pays for them too, so none costs more than it is charged.
+import { DAY_MS, MINUTE_MS, PRICE_UNITS, PRICES, SKUS, SYSTEM_ACTOR, keysOf, oneOf, unitsOf, type Charge, type InputOf, type PaymentReason, type ReplyOf, type Sku, type Usage } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb, Payment } from "./db.ts";
@@ -11,6 +12,13 @@ import type { OrgCall, OrgDb, Payment } from "./db.ts";
 const FUNDS_MS = 5 * MINUTE_MS;
 /** How long until funds that could not be given back are tried again. */
 const RETRY_MS = MINUTE_MS;
+
+/** How often what is kept is charged for, and what a month of it is. */
+const RENT_MS = 7 * DAY_MS;
+const MONTH_MS = 30 * DAY_MS;
+const MEGABYTE = 1_000_000;
+/** What drawing funds is charged as. */
+const DRAWN: Sku = "funds";
 
 /** Thrown to undo a call that costs more than the funds here: draw more, and run it again. */
 export class FundsShort {
@@ -49,27 +57,100 @@ function requireBudget(db: OrgDb, member: string, microdollars: number, now: num
 
 const spentIn = (db: OrgDb, month: string): number => db.one<{ n: number }>("SELECT COALESCE(SUM(microdollars), 0) AS n FROM spending WHERE month = ?", month)?.n ?? 0;
 
-/** Charge so many units to the organization's payer, for a member. Throws payment_required, or FundsShort when there may be more to draw. */
-export function chargeFor(db: OrgDb, { payer, member }: Payment, sku: Sku, units: number, now: number): void {
-  if (units === 0) return;
-  const microdollars = PRICES[sku].microdollars * units;
+/** So many units of a kind. */
+type Line = readonly [Sku, number];
+
+const priceOf = (lines: readonly Line[]): number => lines.reduce((sum, [sku, units]) => sum + PRICES[sku].microdollars * units, 0);
+
+/** What was used beyond what these cover. */
+function moreThan(lines: readonly Line[], used: OrgDb["used"]): Line[] {
+  // A look again by a held call is charged for nothing else; what a look covers is still no more.
+  const covered = (rows: "read" | "written") => Math.max(PRICES.read_call[rows], lines.reduce((sum, [sku, units]) => sum + PRICES[sku][rows] * units, 0));
+  return [
+    ["more_read", Math.ceil(Math.max(0, used.read - covered("read")) / PRICE_UNITS.more_read)],
+    ["more_written", Math.ceil(Math.max(0, used.written - covered("written")) / PRICE_UNITS.more_written)],
+  ];
+}
+
+/** Keep what was spent, for budgets and get_usage. */
+function record(db: OrgDb, member: string, lines: readonly Line[], now: number): void {
+  for (const [sku, units] of lines) {
+    if (units > 0) db.run(
+      "INSERT INTO spending (month, member, sku, units, microdollars) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET units = units + excluded.units, microdollars = microdollars + excluded.microdollars",
+      monthOf(now),
+      member,
+      sku,
+      units,
+      priceOf([[sku, units]]),
+    );
+  }
+}
+
+/** Charge the organization's payer, for a member. Throws payment_required, or FundsShort when there may be more to draw. */
+export function chargeFor(db: OrgDb, { payer, member }: Payment, lines: readonly Line[], now: number): void {
+  const microdollars = priceOf(lines);
+  if (microdollars === 0) return;
   if (payer === null) throw unpaid("no_payer", "nobody pays for this organization: an owner can, with start_paying");
   requireBudget(db, member, microdollars, now);
   const paid = db.one("UPDATE funds SET spent = spent + ?1 WHERE open = 1 AND payer = ?2 AND spent + ?1 <= held RETURNING id", microdollars, payer);
   if (paid === undefined) throw new FundsShort(payer, microdollars);
-  db.run(
-    "INSERT INTO spending (month, member, sku, units, microdollars) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET units = units + excluded.units, microdollars = microdollars + excluded.microdollars",
-    monthOf(now),
-    member,
-    sku,
-    units,
-    microdollars,
-  );
+  record(db, member, lines, now);
 }
 
-/** Charge for a call by its reply. One whose caller nobody pays for (the system's own, or finished work there is no money for) is free. */
+/** Charge for a call by its reply and what it used. One whose caller nobody pays for (the system's own, or finished work there is no money for) is free. */
 export function chargeCall(db: OrgDb, call: OrgCall, charge: Charge | undefined, reply: unknown): void {
-  if (charge !== undefined && call.payment !== undefined) chargeFor(db, call.payment, charge.sku, unitsOf(charge, reply), call.now);
+  if (charge === undefined || call.payment === undefined) return;
+  const { sku, also } = charge;
+  const lines: Line[] = [call.waited === undefined ? [sku, 1] : ["waiting", call.waited]];
+  if (also !== undefined) lines.push([also.sku, unitsOf(also, reply)]);
+  chargeFor(db, call.payment, [...lines, ...moreThan(lines, db.used)], call.now);
+}
+
+// ---- What nobody called for: the alarm's work, and what is kept. Drawing funds for each would cost
+// more than it, so it is owed until there are some. A budget counts it, but does not stop it.
+
+const rentFrom = (db: OrgDb): number | null => db.one<{ at: number | null }>("SELECT rent_from AS at FROM organization")?.at ?? null;
+
+function owe(db: OrgDb, lines: readonly Line[]): void {
+  for (const [sku, units] of lines) if (units > 0) db.run("INSERT INTO owed (sku, units) VALUES (?, ?) ON CONFLICT DO UPDATE SET units = units + excluded.units", sku, units);
+}
+
+/** Whole units owed. */
+const owedNow = (db: OrgDb): Line[] => db.all<{ sku: string; units: number }>("SELECT sku, CAST(units AS INTEGER) AS units FROM owed WHERE units >= 1").flatMap(({ sku, units }) => (isSku(sku) ? [[sku, units] as const] : []));
+
+/** Owe for what the alarm has just done, if it did anything and there is someone who pays. */
+export function oweForAlarm(db: OrgDb): void {
+  const { used } = db;
+  if (used.written === 0 || rentFrom(db) === null) return;
+  const look: Line = ["read_call", 1];
+  owe(db, [look, ...moreThan([look], used)]);
+}
+
+/** When what is kept is next to be charged for; null while nobody pays. */
+export const nextRent = (db: OrgDb): number | null => {
+  const from = rentFrom(db);
+  return from === null ? null : from + RENT_MS;
+};
+
+/** Owe for what was kept since last time, by its size now. Answers whether it comes to a whole unit: drawing funds for less would cost more than it. */
+export function oweRent(db: OrgDb, now: number): boolean {
+  const from = rentFrom(db);
+  if (from === null) return false;
+  owe(db, [["storage_month", (Math.ceil(db.size / MEGABYTE) * (now - from)) / MONTH_MS]]);
+  db.run("UPDATE organization SET rent_from = ?", now);
+  return owedNow(db).some(([sku]) => sku === "storage_month");
+}
+
+/** Nobody pays any more: nothing is owed, nor will be until someone does. */
+export function forgetRent(db: OrgDb): void {
+  db.run("DELETE FROM owed");
+  db.run("UPDATE organization SET rent_from = NULL");
+}
+
+/** What new funds are charged at once: for drawing them, and what is owed. */
+export function dueAtOnce(db: OrgDb): { lines: readonly Line[]; microdollars: number } {
+  const lines: Line[] = [[DRAWN, 1], ...owedNow(db)];
+  return { lines, microdollars: priceOf(lines) };
 }
 
 /** Take back a charge for one unit that came to nothing. Funds since given back keep it: what they came to is settled. */
@@ -89,9 +170,13 @@ export const covers = (db: OrgDb, { payer, microdollars }: FundsShort): boolean 
 export function expectFunds(db: OrgDb, id: string, payer: string, now: number): void {
   db.run("INSERT INTO funds (id, payer, held, spent, open, close_at) VALUES (?, ?, 0, 0, 0, ?)", id, payer, now + RETRY_MS);
 }
-export const openFunds = (db: OrgDb, id: string, held: number, now: number): void => {
-  db.run("UPDATE funds SET held = ?, open = 1, close_at = ? WHERE id = ?", held, now + FUNDS_MS, id);
-};
+/** Have calls charged to a reservation that was made, once it has paid what was due when it was asked for (dueAtOnce): more may be owed by now. */
+export function openFunds(db: OrgDb, id: string, held: number, lines: readonly Line[], now: number): void {
+  db.run("UPDATE funds SET held = ?, spent = ?, open = 1, close_at = ? WHERE id = ?", held, priceOf(lines), now + FUNDS_MS, id);
+  record(db, SYSTEM_ACTOR, lines, now);
+  for (const [sku, units] of lines) if (sku !== DRAWN) db.run("UPDATE owed SET units = units - ? WHERE sku = ?", units, sku);
+  db.run("UPDATE organization SET rent_from = ? WHERE rent_from IS NULL", now);
+}
 
 /** Take no more from the open funds, and answer all that are to be settled: every one, or only those whose time has come. */
 export function fundsToSettle(db: OrgDb, now: number, every: boolean): { id: string; payer: string; spent: number }[] {
@@ -129,7 +214,7 @@ export function usage(db: OrgDb, call: OrgCall, { month = monthOf(call.now) }: I
       .all<{ sku: string; units: number; spent_microdollars: number }>("SELECT sku, SUM(units) AS units, SUM(microdollars) AS spent_microdollars FROM spending WHERE month = ? GROUP BY sku ORDER BY 3 DESC, 1", month)
       // One no longer sold is still in the total.
       .flatMap(({ sku, ...row }) => (isSku(sku) ? [{ sku, ...row }] : [])),
-    prices: keysOf(PRICES).map((sku) => ({ sku, ...PRICES[sku] })),
+    prices: keysOf(PRICES).map((sku) => ({ sku, microdollars: PRICES[sku].microdollars, each: PRICES[sku].each })),
   };
 }
 

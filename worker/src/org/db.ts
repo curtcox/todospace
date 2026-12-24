@@ -23,6 +23,8 @@ export interface OrgCall extends WorkLimits {
   approved?: boolean;
   /** Left out, the call is not charged for: the system's own. */
   payment?: Payment;
+  /** For a held call, looking again: how many more units of waiting to charge for. The call itself was charged when it began. */
+  waited?: number;
   now: number;
 }
 
@@ -83,6 +85,8 @@ type Row = Record<string, SqlStorageValue>;
 
 export class OrgDb {
   private readonly sql: SqlStorage;
+  /** The queries of the transaction under way: each counts the rows it has read and written so far. */
+  private queries: SqlStorageCursor<Row>[] = [];
   /** What the transaction under way has done, which counts only once it is kept. */
   private pending = { changed: false, readied: false, tasks: 0 };
   private burst = { minute: 0, tasks: 0 };
@@ -111,11 +115,28 @@ export class OrgDb {
 
   /** Rows one at a time, for a reader that may stop early. Write nothing until it has. */
   each<T extends Row>(query: string, ...args: SqlStorageValue[]): Iterable<T> {
-    return this.sql.exec<T>(query, ...args);
+    const rows = this.sql.exec<T>(query, ...args);
+    this.queries.push(rows);
+    return rows;
+  }
+
+  /** A transaction begins. */
+  begin(): void {
+    this.queries = [];
+  }
+
+  /** The rows read and written since the transaction began, which is what the organization costs (pricing/costs.ts). */
+  get used(): { read: number; written: number } {
+    return this.queries.reduce((sum, q) => ({ read: sum.read + q.rowsRead, written: sum.written + q.rowsWritten }), { read: 0, written: 0 });
+  }
+
+  /** How much is kept, in bytes. */
+  get size(): number {
+    return this.sql.databaseSize;
   }
 
   all<T extends Row>(query: string, ...args: SqlStorageValue[]): T[] {
-    return this.sql.exec<T>(query, ...args).toArray();
+    return [...this.each<T>(query, ...args)];
   }
 
   one<T extends Row>(query: string, ...args: SqlStorageValue[]): T | undefined {
@@ -123,7 +144,7 @@ export class OrgDb {
   }
 
   run(query: string, ...args: SqlStorageValue[]): void {
-    this.sql.exec(query, ...args);
+    this.queries.push(this.sql.exec(query, ...args));
   }
 
   /** Append to the event log (PLAN §2.1). */

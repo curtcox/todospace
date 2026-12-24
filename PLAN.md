@@ -578,7 +578,8 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
 - **When an organization outgrows one DO** (gap, phase 7): shard by queue (`OrgDO` becomes a
   coordinator plus `QueueDO`s), with cross-queue edges as external edges.
 - Long-polling: `ask_for_work` with `wait_s` parks on the DO, which wakes waiters on each new ready
-  task (a WebSocket hibernation-style waiter list), so waiting costs nothing in compute. MCP
+  task. A waiting call keeps the DO in memory, which costs about $4 a month if it never ends, so
+  waiting is charged for by the 5 seconds (§10). MCP
   clients wait the same way, on a stream (§8.3).
 - Reads for managers come from the DO's indexes for small views, and from **snapshots** (written
   by the DO after each analysis pass, kept in the DO and R2) for large dashboards and forecasts.
@@ -877,21 +878,25 @@ organization. Edits to tasks come from reporters, owners and the system.
   calls: the OrgDO draws about a hundred calls' worth, charges each call to them in the transaction
   that does it, and after five minutes settles for what was spent. So a call is charged exactly when
   it is done, a retry with the same key is not charged again, and few calls wait for the ledger.
-- **What is free:** refusals, dry runs of changes, heartbeats, releases, an ask that finds nothing, the
-  directory (members, invitations), pausing, and money itself, so that an owner without money can
-  still see, stop and repair things. Finished work is taken even if it cannot be paid for.
+- **What is free:** refusals, dry runs of changes, the directory (members, invitations), pausing, and
+  money itself, so that an owner without money can still see, stop and repair things. Calls on a
+  lease are charged for, but taken even if they cannot be paid for.
 - **Asking DBA to decide** (§7) costs the instance each time, so each question is charged
   (`dba_decision`), whatever the answer, and given back when there is none.
 - **Budgets** are by calendar month (UTC), for the organization and for a member with all their
   agents. todospace keeps them, since tally has no team allowances (§13).
 - An operation's price is in its entry in the operation list (`charge`, or `free` with the reason);
-  the prices are in `spec/src/prices.ts`. They are placeholders until the cost model (`^prices`).
-- Candidate SKUs, priced from a checked-in cost model with the cronly-style generator and CI
-  margin checks (floor 15%, ceiling-warning 50%, including tally's 0.21% settlement share):
-  - `task_report` (per task created), `work_lease` (per lease issued, covering ask, heartbeats and the
-    report), `read_call` and `write_call` (per other read or change; batched reads are cheap);
-  - `task_month` (rent per stored open task per month; finished tasks move to cheaper archived
-    rent, PRINCIPLES §4.1.4);
+  the prices are generated from the cost model, `pricing/costs.ts` (docs/business/pricing.md).
+- **Prices** leave a third over the worst cost, tally's 0.21% share included. `pnpm check` fails under 15%,
+  and over 50% without a reason. Rows written are most of the cost, and grow with the
+  organization, so each price covers a number of rows and a call that uses more pays for them.
+  - `read_call` and `write_call` for each call; beside it `task_report` (per task created) and `work_lease`
+    (per lease issued); `more_read`, `more_written`; `waiting`; `funds`; `dba_decision`.
+  - `storage_month`: rent for what an organization keeps, by the megabyte, finished tasks too
+    (PRINCIPLES §4.1.4). It took the place of a price per open task, since that would not
+    pay for history. The object's alarm works it out weekly, and what it owes is charged when
+    funds are next drawn.
+- Still to be priced, with the features that need them:
   - `public_org_month` (rent for a public organization's cached public views);
   - `forecast` (per fresh simulation, scaled by graph size);
   - `alert_publish` (pass-through of SubEtha's publish price; delivery is paid by the topic
@@ -1059,7 +1064,7 @@ cli/              todospace CLI, work loop, stdio MCP bridge, Tasklines sync
 sdk/python/       thin client and work loop
 packages/plugin/  AI-client plugin and skill
 actions/          GitHub Actions: todospace-report, todospace-done
-pricing/          cost model, generator, prices.json
+pricing/          cost model, and the prices generated from it (scripts/src/prices.ts)
 docs/             api.md, self-hosting.md, security.md, business/ (loss budget, reserve)
 e2e/              Playwright against wrangler dev
 AGENTS.md, PLAN.md, TASKS.md, CHANGELOG.md, LICENSE (MIT)

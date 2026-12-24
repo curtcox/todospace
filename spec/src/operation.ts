@@ -23,13 +23,21 @@ export interface Undo {
   unless?: string;
 }
 
+/** What a call is charged for by its reply. */
+export interface ChargeFor {
+  sku: Sku;
+  /** Where the reply has it, one for each if it is a list, as a JSON pointer; there may be none. */
+  for: string;
+  /** Where the reply says that it was there before, so is not charged for: for a list, in its first item, for each to say so of itself. */
+  unless?: string;
+}
+
 /** What a call costs the organization's payer. */
 export interface Charge {
+  /** For the call, whatever it answers. */
   sku: Sku;
-  /** Where the reply has what is charged for, one for each if it is a list, as a JSON pointer; a reply without it is free. Left out, the call is. */
-  for?: string;
-  /** Where the reply says that it was there before, so is free: for a list, in its first item, for each to say so of itself. */
-  unless?: string;
+  /** And for what it made. */
+  also?: ChargeFor;
   /** Finished work is never refused for want of money: it is charged for if there is any. */
   evenUnpaid?: boolean;
 }
@@ -100,7 +108,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     if (o.readOnly && o.scope !== null && isStepUp(o.scope)) problems.push(`${o.name}: only reads, so it must not need an approval each time, as ${o.scope} does`);
     if ((o.charge === undefined) === (o.free === undefined) && o.input.properties?.[ORGANIZATION_FIELD]) problems.push(`${o.name}: an operation on an organization says either what it costs (charge) or why it is free`);
     if (o.charge !== undefined && o.runsIn !== "organization") problems.push(`${o.name}: only an operation its organization serves is charged for`);
-    for (const p of [o.charge?.for, o.charge?.unless]) if (p !== undefined && !atPointer(o.reply, p)) problems.push(`${o.name}: its charge reads ${p}, which its reply does not have`);
+    for (const p of [o.charge?.also?.for, o.charge?.also?.unless]) if (p !== undefined && !atPointer(o.reply, p)) problems.push(`${o.name}: its charge reads ${p}, which its reply does not have`);
     if (o.readOnly && o.destructive) problems.push(`${o.name}: cannot be both readOnly and destructive`);
     if (o.readOnly && o.method !== "GET") problems.push(`${o.name}: readOnly operations use GET`);
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);
@@ -153,10 +161,9 @@ export function undoOf({ undo }: Operation, input: Record<string, unknown>, repl
   });
 }
 
-/** How many units a reply is charged for. */
-export function unitsOf({ for: what, unless }: Charge, reply: unknown): number {
+/** How many there are in a reply to charge for. */
+export function unitsOf({ for: what, unless }: ChargeFor, reply: unknown): number {
   const paid = (where: string, at: unknown) => valueAt(at, where) === true;
-  if (what === undefined) return 1;
   const found = valueAt(reply, what);
   if (Array.isArray(found)) return found.filter((x) => unless === undefined || !paid(unless.slice(`${what}/0`.length), x)).length;
   return found === undefined || found === null || (unless !== undefined && paid(unless, reply)) ? 0 : 1;
