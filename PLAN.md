@@ -324,13 +324,22 @@ their own alert acknowledgements and subscriptions.
 For a task, a subtree, a tag or a whole queue:
 
 - **P50, P85 and P95 completion times**, from a **Monte Carlo simulation of the scheduler
-  itself** (§5.3): it replays the ordering policy against sampled durations (§2.4) and sampled
-  worker throughput per capability from history, with dependencies honoured.
-- The **critical chain**: which upstream tasks drive the date.
-- **Confidence notes**: "estimate from 3 similar tasks", "no worker has `gpu`, so this is
-  unbounded", "depends on an external task".
-- Results are cached by graph version and recomputed when the graph changes (debounced) or on
-  request (`fresh: true`, metered).
+  itself** (§5.3): all the unfinished work is played out up to 500 times, in the order it would be
+  given out, by the workers who are about, with dependencies honoured. What was not asked about takes workers' time too.
+- How long an attempt takes, how often one fails and how long its worker pauses are drawn from the
+  latest 500 attempts: those with the same needs and queue, or the same needs, or all, whichever first has five.
+  A task with an estimate takes it times what like tasks took against theirs. With too few to go by,
+  its estimate alone is drawn from (§2.4), or the scoring policy's default without one.
+- The **critical chain**: the tasks that drive the date most often, each waiting for the one before, with how
+  long each waits for a worker and takes.
+- **Notes** say how far to trust it, from a closed set: tasks that no worker about can do, or that wait
+  for something outside, are left out and counted, and the date is for the rest; and which go by an estimate alone, or by a guess.
+- The draws are seeded, so the same facts always give the same answer (`spec/vectors/forecast.json`).
+- It is worked out when asked for, and charged for (§10). It is not cached: time passing changes it as much
+  as a change does, and one costs little.
+- Not in it: work not yet reported, and parts a task may be split into; that a task may suit one worker more
+  than another, or that a member may be limited to some queues or capabilities; `max_effort`; and the wait before a failed task is given out again.
+  A date over ten years off is not given, nor any with over 10,000 unfinished tasks.
 
 ### 4.3 Other manager operations
 
@@ -347,8 +356,8 @@ SubEtha subscription, §5.10), and `export` (§8.9).
 | Trigger | Mechanism | What runs |
 |---|---|---|
 | Worker interaction (ask, report, heartbeat) | Synchronously in the organization DO's transaction | Incremental: update in-degree counts, the ready index, scores of affected tasks, leases and WIP; intake rules. Must stay O(affected), with a budget per request. |
-| Worker or manager interaction (heavy follow-ups) | DO enqueues work into a debounced DO alarm (≈2–10 s) | Rescore subgraph, detectors on changed entities, forecast invalidation. |
-| Manager interaction | On request | Forecasts and explanations, cached by graph version. |
+| Worker or manager interaction (heavy follow-ups) | DO enqueues work into a debounced DO alarm (≈2–10 s) | Rescore subgraph, detectors on changed entities. |
+| Manager interaction | On request | Forecasts and explanations. |
 | Time: per lease | **DO alarm** (ms precision) | Lease expiry, requeue, attempt counting. |
 | Time: per organization | DO alarm, every N minutes while the organization is active | Aging, value-curve changes (deadlines approaching), stale-work detectors, alert re-evaluation, settling the funds drawn from the payer (§10). |
 | Time: coarse and user-visible | **cronly jobs** calling `POST /v1/organizations/{org}/system/run` with a DBA-signed credential | Nightly recalibration, the weekly digest, full graph checks. Dogfoods cronly, and gives owners visible schedules and run logs (§12). |
@@ -585,7 +594,7 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
   work is noticed up to a second late, and waiting costs little (§10). MCP
   clients wait the same way, on a stream (§8.3).
 - Reads for managers come from the DO's indexes for small views, and from **snapshots** (written
-  by the DO after each analysis pass, kept in the DO and R2) for large dashboards and forecasts.
+  by the DO after each analysis pass, kept in the DO and R2) for large dashboards.
 
 ### 6.3 Adapters and local mode
 
@@ -896,14 +905,14 @@ organization. Edits to tasks come from reporters, owners and the system.
   and over 50% without a reason. Rows written are most of the cost, and grow with the
   organization, so each price covers a number of rows and a call that uses more pays for them.
   - `read_call` and `write_call` for each call; beside it `task_report` (per task created) and `work_lease`
-    (per lease issued); `more_read`, `more_written`; `waiting`; `funds`; `dba_decision`.
+    (per lease issued); `more_read`, `more_written`; `waiting`; `funds`; `dba_decision`;
+    `forecast` (per simulation: fewer runs of more tasks keep its cost bounded, and `more_read` pays for a large graph).
   - `storage_month`: rent for what an organization keeps, by the megabyte, finished tasks too
     (PRINCIPLES §4.1.4). It took the place of a price per open task, since that would not
     pay for history. The object's alarm works it out weekly, and what it owes is charged when
     funds are next drawn.
 - Still to be priced, with the features that need them:
   - `public_org_month` (rent for a public organization's cached public views);
-  - `forecast` (per fresh simulation, scaled by graph size);
   - `alert_publish` (pass-through of SubEtha's publish price; delivery is paid by the topic
     owner);
   - `ai_assist` (pass-through plus margin, opt-in);

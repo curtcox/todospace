@@ -7,7 +7,7 @@ import { SKUS } from "./prices.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
-import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
+import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome, FORECAST_NOTES, FORECAST_TIMES } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -314,6 +314,8 @@ export type Effort = Infer<typeof EFFORT>;
 /** Open tasks alike in something. */
 const OPEN_GROUP = { open: count, ready: count, effort: EFFORT };
 
+const TASK_NAMED = { task: taskId, title: s.str(), state: s.enum(TASK_STATES) };
+
 /** get_outstanding (PLAN §4.1). */
 export const OUTSTANDING = s.obj({
   by_state: s.arr(s.obj({ state: s.enum(TASK_STATES), count })),
@@ -324,7 +326,7 @@ export const OUTSTANDING = s.obj({
   by_needs: s.arr(s.obj({ needs: s.arr(s.str({ minLength: 1 })), ...OPEN_GROUP }), { description: "By all the capabilities a task needs, the most tasks first; at most 50" }),
   by_importance: s.arr(s.obj({ importance: s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }), ...OPEN_GROUP })),
   by_age: s.arr(s.obj({ from_d: s.int({ minimum: 0, description: `At least this many days since it was reported: ${AGES_D.join(", ")}` }), ...OPEN_GROUP })),
-  blockers: s.arr(s.obj({ task: taskId, title: s.str(), state: s.enum(TASK_STATES), holds_up: s.int({ minimum: 1, description: "Tasks that wait for it, directly or through others" }), effort: EFFORT }), {
+  blockers: s.arr(s.obj({ ...TASK_NAMED, holds_up: s.int({ minimum: 1, description: "Tasks that wait for it, directly or through others" }), effort: EFFORT }), {
     description: "Tasks that wait for no other and hold up the most work among those asked about, the most first; at most 10",
   }),
   blockers_external: s.arr(s.obj({ id: EXTERNAL_ID, external: AWAITED, holds_up: s.int({ minimum: 1, description: "Tasks that wait for it, directly or through others" }), effort: EFFORT }), {
@@ -359,6 +361,31 @@ export const FLOW = s.obj({
   by_needs: s.arr(s.obj({ needs: s.arr(s.str({ minLength: 1 })), done: count }), { description: "What workers did in these days, by all the capabilities a task needs, the most first; at most 50" }),
 });
 export type Flow = Infer<typeof FLOW>;
+
+const byThen = (description: string) => s.nullable(s.time(), { description: `${description}. Null when it is over ten years away` });
+const FORECAST_NOTE = s.obj({ note: s.enum(FORECAST_NOTES), tasks: s.int({ minimum: 1, description: "How many tasks it is about" }), text: s.str() });
+export type ForecastNote = Infer<typeof FORECAST_NOTE>;
+
+/** forecast (PLAN §4.2): when work will be done. */
+export const FORECAST = s.obj({
+  from: s.time(),
+  tasks: s.int({ minimum: 0, description: "Unfinished tasks it is for; one in parts counts as its parts" }),
+  left_out: s.int({ minimum: 0, description: "Others that were asked about, of which nobody can say when: notes says why" }),
+  done_by: s.nullable(s.obj({ p50: byThen(FORECAST_TIMES.p50), p85: byThen(FORECAST_TIMES.p85), p95: byThen(FORECAST_TIMES.p95) }), { description: "When the last of the tasks it is for is done. Null when there are none" }),
+  chain: s.arr(
+    s.obj({
+      ...TASK_NAMED,
+      share: s.num({ minimum: 0, maximum: 1, description: "In how much of the runs the end waited for it" }),
+      waits_h: hours("On average, how long it is ready with nobody free to do it"),
+      takes_h: hours("On average, how long it is worked on"),
+    }),
+    { description: "The tasks that drive the end most often, each waiting for the one before it; at most the last 20" },
+  ),
+  notes: s.arr(FORECAST_NOTE, { description: "What it takes for granted, and what it leaves out" }),
+  learned_from: s.int({ minimum: 0, description: "How many of the latest attempts it goes by" }),
+  runs: s.int({ minimum: 1, description: "How many times the work was played out" }),
+});
+export type ForecastReply = Infer<typeof FORECAST>;
 
 /** A member's roles in one organization (PLAN §7). */
 const roles = s.arr(s.enum(ROLES), { minItems: 1 });

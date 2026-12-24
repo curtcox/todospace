@@ -48,7 +48,7 @@ test("is about the work asked for, with what holds it up in the organization and
   await signIn(page, "mia", org, "/manage");
   const which = panel(page, "Which work");
   const blockers = panel(page, "What holds up the most").getByRole("row");
-  await expect(which).toContainText("Outstanding work and flow are of all tasks.");
+  await expect(which).toContainText("Outstanding work, the forecast and flow are of all tasks.");
   await expect(blockers).toHaveText([/^What/, "weather dryoutside the organization19 to 9 h", "Writeopen12 to 2 h"]);
 
   await which.getByLabel("Queue").fill("docs");
@@ -69,10 +69,41 @@ test("is about the work asked for, with what holds it up in the organization and
   await which.getByLabel("Queue").fill("");
   await which.getByLabel("Held by").fill("local:bot");
   await which.getByRole("button", { name: "Show" }).click();
-  await expect(which).toContainText("only of tasks held by local:bot. Flow is whoever held them.");
+  await expect(which).toContainText("only of tasks held by local:bot. The forecast and flow are whoever holds them.");
   await expect(panel(page, "Queues")).toContainText("No open work.");
   await panel(page, "Flow").getByRole("img").focus();
   await expect(panel(page, "Flow").locator(".readout")).toContainText("3 unfinished");
+});
+
+test("says when work will be done, what drives that, and what is left out", async ({ page }) => {
+  const org = await newOrg(["bot", "mia"]);
+  const { created } = await agent("ana").call("report_needed", {
+    organization: org.id,
+    tasks: [
+      { key: "a", title: "Write", queue: "docs", est: { p50: 2, p90: 2 } },
+      { title: "Print", queue: "docs", after: ["a"], est: { p50: 100, p90: 100 } },
+      { title: "Train", queue: "lab", needs: ["gpu"] },
+    ],
+  });
+  await agent("bot").call("ask_for_work", { organization: org.id, queues: ["none"] });
+  await signIn(page, "mia", org, "/manage");
+  const when = panel(page, "When it will be done");
+  await when.getByRole("button", { name: "Forecast" }).click();
+  await expect(when).toContainText("Very likely before");
+  await expect(when).toContainText("1 task left out: no worker about offers gpu.");
+  await expect(when.getByRole("row")).toHaveText([/^Task/, "Writeopen100%no time2 h", "Printopen100%no time4 d"]);
+
+  // Of other work, it is asked for anew.
+  await panel(page, "Which work").getByLabel("Queue").fill("lab");
+  await panel(page, "Which work").getByRole("button", { name: "Show" }).click();
+  await expect(when.getByRole("row")).toHaveCount(0);
+  await when.getByRole("button", { name: "Forecast" }).click();
+  await expect(when).toContainText("Nobody can say when.");
+
+  // And on a task's own page.
+  await page.goto(`/manage?task=${created[0]?.id ?? ""}`);
+  await when.getByRole("button", { name: "Forecast" }).click();
+  await expect(when.getByRole("row")).toHaveCount(2);
 });
 
 test("shows more of the tasks it listed, whatever the filter says since", async ({ page }) => {

@@ -7,7 +7,7 @@ import { findCycle, readiness, type Graph, type GraphWalk } from "../analysis/re
 import { ApiError } from "../errors.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { markPrerequisites } from "./order.ts";
-import { satisfied, unsatisfied } from "./sets.ts";
+import { satisfied, stateIs, unsatisfied } from "./sets.ts";
 import { updateTask } from "./state.ts";
 
 /** In SQL, whether an id is that of a prerequisite still waited for: an unfinished task, or something outside that has not happened. */
@@ -15,7 +15,15 @@ const unmetSql = (id: string): string =>
   `(EXISTS (SELECT 1 FROM tasks p WHERE p.id = ${id} AND ${unsatisfied("p")}) OR EXISTS (SELECT 1 FROM externals x WHERE x.id = ${id} AND x.happened_at IS NULL))`;
 
 /** In SQL, whether what an edge (e) waits for still holds its task up. */
-export const UNMET_EDGE = unmetSql("e.after_id");
+const UNMET_EDGE = unmetSql("e.after_id");
+
+/** Each open task, and what it still waits for: tasks, and things outside the organization. */
+export const edgesWaited = (db: OrgDb): (readonly [string, string])[] =>
+  db
+    .all<{ id: string; after: string }>(
+      `SELECT e.task_id AS id, e.after_id AS after FROM tasks t CROSS JOIN edges e ON e.task_id = t.id WHERE ${stateIs("open", "t")} AND t.unmet > 0 AND ${UNMET_EDGE}`,
+    )
+    .map((w) => [w.id, w.after] as const);
 
 /** The graph as the cycle search walks it, read from the tables (edges include inherited ones). */
 function storedWalk(db: OrgDb): GraphWalk {

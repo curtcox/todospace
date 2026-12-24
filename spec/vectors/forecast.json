@@ -1,0 +1,45 @@
+{
+  "about": "When work will be done (PLAN §4.2). Times are hours from now, those before now negative. Tasks: h is a sure estimate, or p50 and p90 an unsure one, or neither; key is the place in the order, higher first, or keys as [from, key] when it changes; only tasks with other: true are not asked about; needs defaults to none, as to open. Workers are those about, with the signatures of needs they can do. past are attempts that ended, as [worker, needs, the task's estimate or null, reported, began, ended, done]. done_by is, for p50, p85 and p95, the least and most it may be: what is sure is exact, and what is drawn may differ between implementations. chain is the tasks that drive the end, in order. left_out is how many wait for what is outside, and how many no worker can do.",
+  "cases": [
+    { "name": "one sure task", "tasks": [{ "id": "a", "h": 2 }], "waits": [], "workers": [{ "id": "w", "can": [""] }], "done_by": [[2, 2], [2, 2], [2, 2]], "chain": ["a"] },
+    { "name": "nothing to do", "tasks": [], "waits": [], "workers": [{ "id": "w", "can": [""] }], "done_by": null, "chain": [] },
+    { "name": "each waits for the one before", "tasks": [{ "id": "a", "h": 1 }, { "id": "b", "h": 2 }, { "id": "c", "h": 3 }], "waits": [["b", "a"], ["c", "b"]], "workers": [{ "id": "w", "can": [""] }, { "id": "v", "can": [""] }], "done_by": [[6, 6], [6, 6], [6, 6]], "chain": ["a", "b", "c"] },
+    { "name": "two at once with two workers: the longer drives it", "tasks": [{ "id": "a", "h": 3 }, { "id": "b", "h": 5 }], "waits": [], "workers": [{ "id": "w", "can": [""] }, { "id": "v", "can": [""] }], "done_by": [[5, 5], [5, 5], [5, 5]], "chain": ["b"] },
+    { "name": "one after another with one, the higher key first", "tasks": [{ "id": "a", "h": 3, "key": 1 }, { "id": "b", "h": 5, "key": 2 }], "waits": [], "workers": [{ "id": "w", "can": [""] }], "done_by": [[8, 8], [8, 8], [8, 8]], "chain": ["a"] },
+    { "name": "work not asked about takes workers too", "tasks": [{ "id": "a", "h": 2, "key": 1 }, { "id": "b", "h": 3, "key": 5, "other": true }, { "id": "c", "h": 9, "key": 0, "other": true }], "waits": [], "workers": [{ "id": "w", "can": [""] }], "done_by": [[5, 5], [5, 5], [5, 5]], "chain": ["a"] },
+    { "name": "a task's place in the order may change before it is given out", "tasks": [{ "id": "a", "h": 2, "key": 5, "other": true }, { "id": "b", "h": 2, "keys": [[0, 1], [1, 9]] }, { "id": "c", "h": 2, "key": 4, "other": true }], "waits": [], "workers": [{ "id": "w", "can": [""] }], "done_by": [[4, 4], [4, 4], [4, 4]], "chain": ["b"] },
+    { "name": "one with a start time waits for it, and for nothing before", "tasks": [{ "id": "a", "h": 1 }, { "id": "b", "h": 1, "not_before": 10 }], "waits": [["b", "a"]], "workers": [{ "id": "w", "can": [""] }], "done_by": [[11, 11], [11, 11], [11, 11]], "chain": ["b"] },
+    { "name": "a whole is done when its parts are", "tasks": [{ "id": "w", "as": "whole" }, { "id": "p", "h": 1, "parent": "w" }, { "id": "q", "h": 2, "parent": "w" }, { "id": "d", "h": 1 }], "waits": [["d", "w"]], "workers": [{ "id": "x", "can": [""] }, { "id": "y", "can": [""] }], "done_by": [[3, 3], [3, 3], [3, 3]], "chain": ["q", "d"] },
+    { "name": "one being worked on has less to go, and its worker takes the next", "tasks": [{ "id": "a", "as": "leased", "h": 3, "held": ["w", -1] }, { "id": "b", "h": 4 }], "waits": [], "workers": [{ "id": "w", "can": [""] }], "done_by": [[6, 6], [6, 6], [6, 6]], "chain": ["b"] },
+    { "name": "one being worked on by someone no longer about is still finished", "tasks": [{ "id": "a", "as": "leased", "h": 3, "held": ["gone", -1] }], "waits": [], "workers": [], "done_by": [[2, 2], [2, 2], [2, 2]], "chain": ["a"] },
+    { "name": "what no worker can do is left out, with what waits for it", "tasks": [{ "id": "a", "h": 1, "needs": "gpu" }, { "id": "b", "h": 1 }, { "id": "c", "h": 2 }], "waits": [["b", "a"]], "workers": [{ "id": "w", "can": [""] }], "done_by": [[2, 2], [2, 2], [2, 2]], "chain": ["c"], "left_out": [1, 1] },
+    { "name": "what waits for something outside is left out", "tasks": [{ "id": "a", "h": 1 }, { "id": "b", "h": 1 }], "waits": [["a", "ext_1"], ["b", "a"]], "workers": [{ "id": "w", "can": [""] }], "done_by": null, "chain": [], "left_out": [2, 0] },
+    { "name": "those who can do the least choose first", "tasks": [{ "id": "a", "h": 2, "key": 1 }, { "id": "b", "h": 1, "needs": "ts", "key": 1 }], "waits": [], "workers": [{ "id": "all", "can": ["", "ts"] }, { "id": "some", "can": [""] }], "done_by": [[2, 2], [2, 2], [2, 2]], "chain": ["a"] },
+    { "name": "an unsure one is as unsure as its estimate", "tasks": [{ "id": "a", "p50": 2, "p90": 5 }], "waits": [], "workers": [{ "id": "w", "can": [""] }], "done_by": [[1.8, 2.2], [3.7, 4.7], [5.4, 7.8]], "chain": ["a"] },
+    {
+      "name": "estimates are put right by how long tasks took against theirs", "tasks": [{ "id": "a", "h": 3 }], "waits": [], "workers": [{ "id": "w", "can": [""] }],
+      "past": [["w", "", 1, -99, -10, -8, true], ["w", "", 1, -99, -8, -6, true], ["w", "", 2, -99, -6, -2, true], ["w", "", 0.5, -99, -2, -1, true], ["w", "", 0.5, -99, -1, 0, true]],
+      "done_by": [[6, 6], [6, 6], [6, 6]], "chain": ["a"]
+    },
+    {
+      "name": "one without an estimate takes what like it took, before what others did", "tasks": [{ "id": "a", "needs": "ts" }], "waits": [], "workers": [{ "id": "w", "can": ["", "ts"] }],
+      "past": [["w", "ts", null, -99, -30, -23, true], ["w", "ts", null, -99, -23, -16, true], ["w", "ts", null, -99, -16, -9, true], ["w", "ts", null, -99, -9, -2, true], ["w", "ts", null, -99, -9, -2, true], ["w", "", null, -99, -2, -1, true], ["w", "", null, -99, -1, 0, true]],
+      "done_by": [[7, 7], [7, 7], [7, 7]], "chain": ["a"]
+    },
+    {
+      "name": "workers pause between tasks as they did when there was something to do", "tasks": [{ "id": "a", "h": 1 }, { "id": "b", "h": 1 }], "waits": [["b", "a"]], "workers": [{ "id": "w", "can": [""] }],
+      "past": [["w", "", 1, -99, -21, -20, true], ["w", "", 1, -99, -17, -16, true], ["w", "", 1, -99, -13, -12, true], ["w", "", 1, -99, -9, -8, true], ["w", "", 1, -99, -5, -4, true], ["w", "", 1, -99, -1, 0, true]],
+      "done_by": [[6, 7], [7, 8], [7.5, 8]], "chain": ["a", "b"]
+    },
+    {
+      "name": "a pause while there was nothing to do is not one", "tasks": [{ "id": "a", "h": 1 }, { "id": "b", "h": 1 }], "waits": [["b", "a"]], "workers": [{ "id": "w", "can": [""] }],
+      "past": [["w", "", 1, -21, -21, -20, true], ["w", "", 1, -17, -17, -16, true], ["w", "", 1, -13, -13, -12, true], ["w", "", 1, -9, -9, -8, true], ["w", "", 1, -5, -5, -4, true], ["w", "", 1, -1, -1, 0, true]],
+      "done_by": [[2, 2], [2, 2], [2, 2]], "chain": ["a", "b"]
+    },
+    {
+      "name": "one that fails is tried again, as often as they did", "tasks": [{ "id": "a", "h": 1 }], "waits": [], "workers": [{ "id": "w", "can": [""] }],
+      "past": [["w", "", 1, -99, -5, -4, true], ["w", "", 1, -99, -4, -3, false], ["w", "", 1, -99, -3, -2, true], ["w", "", 1, -99, -2, -1, true], ["w", "", 1, -99, -1, 0, true]],
+      "done_by": [[1, 1], [2, 2], [2, 3]], "chain": ["a"]
+    }
+  ]
+}

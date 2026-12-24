@@ -140,6 +140,8 @@ describe("query plans", () => {
       expect(op("get_outstanding", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana", worker: "sam" }).by_state.length).toBe(TASK_STATES.length);
       expect(op("get_flow", "mia", {}).days.length).toBe(FLOW_DAYS.default);
       op("get_flow", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana" });
+      expect(op("forecast", "mia", {}).runs).toBeGreaterThan(0);
+      op("forecast", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana" });
       op("list_tasks", "mia", {});
       op("list_tasks", "mia", { queue: "docs" });
       for (const s of TASK_STATES) op("list_tasks", "mia", { state: s });

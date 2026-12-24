@@ -34,6 +34,7 @@ export const HANDLERS: HandlersFor<KnownOperation> = {
   get_task: orgHandler("get_task"),
   get_outstanding: orgHandler("get_outstanding"),
   get_flow: orgHandler("get_flow"),
+  forecast: orgHandler("forecast"),
   explain_task: orgHandler("explain_task"),
   get_graph: orgHandler("get_graph"),
   list_workers: orgHandler("list_workers"),

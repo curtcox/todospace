@@ -88,6 +88,16 @@ export type WipPolicy = { -readonly [K in keyof typeof WIP_POLICY_DEFAULTS]: num
 export const SCORING_POLICY_DEFAULTS = { aging_days: 14, per_waiting: 0.25, default_p50_h: 2, affinity: 0.25, rare: 0.5, avoid_failed_h: 1 } as const;
 export type ScoringPolicy = { -readonly [K in keyof typeof SCORING_POLICY_DEFAULTS]: number };
 
+/**
+ * What a forecast says of how far to trust it (PLAN §4.2): that the organization is paused; that tasks are left out since
+ * no worker about offers what they need, or since they wait for what cannot be foretold; and that some go by
+ * estimates nothing checks, or by a guess.
+ */
+export const FORECAST_NOTES = ["paused", "no_worker", "waits", "estimates", "guesses"] as const;
+
+/** What each time a forecast gives means: in half the runs it was done by then, in 85%, and in 95%. */
+export const FORECAST_TIMES = { p50: "As likely before as after", p85: "Likely before", p95: "Very likely before" } as const;
+
 /** What ask_for_work answers (PLAN §3.1): a closed set, so "nothing to do" is an answer, not an error. */
 export const ASK_OUTCOMES = ["task", "try_again_later"] as const;
 export type AskOutcome = (typeof ASK_OUTCOMES)[number];

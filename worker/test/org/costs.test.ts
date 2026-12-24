@@ -90,6 +90,8 @@ describe("what calls use", () => {
       for (const [name, input] of Object.entries({ list_tasks: {}, get_task: { task }, explain_task: { task }, search_tasks: { text: "plain" }, get_outstanding: {}, get_flow: {}, get_graph: { task }, list_workers: {}, list_events: {}, list_alerts: {}, list_policies: {}, list_queues: {}, list_my_leases: {} })) {
         only(name, op(name as "list_tasks", "bot", input as Body<"list_tasks">).charged, { read_call: 1 });
       }
+      only("forecast", op("forecast", "bot", {}).charged, { read_call: 1, forecast: 1 });
+      only("a forecast of nothing", op("forecast", "bot", { queue: "none" }).charged, { read_call: 1 });
     });
   });
 
@@ -100,6 +102,9 @@ describe("what calls use", () => {
       expect(op("ask_for_work", "bot", OFFERS).charged.more_written).toBeGreaterThan(100);
       expect(op("ask_for_work", "bot", OFFERS).charged.more_written).toBeUndefined();
       expect(op("get_outstanding", "ana", {}).charged.more_read).toBeGreaterThan(1);
+      const foretold = op("forecast", "ana", {});
+      expect(foretold.reply.tasks).toBeGreaterThan(2900);
+      expect(foretold.charged).toMatchObject({ read_call: 1, forecast: 1, more_read: expect.any(Number) as number });
       const { reply } = op("ask_for_work", "bot", OFFERS);
       op("report_done", "bot", { lease: reply.lease.id, fence: reply.lease.fence, outcome: "decomposed", parts: Array.from({ length: 50 }, (_, n) => ({ title: `P ${String(n)}`, ...(n > 0 ? { after: [`p${String(n - 1)}`] } : {}), key: `p${String(n)}` })) });
       const kept = op("ask_for_work", "bot", OFFERS).reply;

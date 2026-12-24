@@ -3,6 +3,7 @@ import { useSignal, type ReadonlySignal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { attempt, doneThenLoaded, type Page, type Say } from "./forms.ts";
+import { go, linkTo } from "./route.ts";
 
 /** What a page says about the last thing done: how to say it, and the message to show (nothing while it is empty). */
 export function useMessage(): { say: Say; message: JSX.Element | null } {
@@ -17,6 +18,21 @@ export function useMessage(): { say: Say; message: JSX.Element | null } {
       </p>
     ) : null,
   };
+}
+
+/** A task's title, which opens its page. */
+export function TaskLink({ id, title }: { id: string; title: string }) {
+  return (
+    <a
+      href={linkTo("/manage", id)}
+      onClick={(e) => {
+        e.preventDefault();
+        go("/manage", id);
+      }}
+    >
+      {title}
+    </a>
+  );
 }
 
 /** What a page says once what was typed is kept. */

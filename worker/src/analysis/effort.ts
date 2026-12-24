@@ -26,10 +26,10 @@ const ORDERS = 64;
 /** How many standard deviations the 90th percentile is from the middle, in a normal distribution. */
 const Z90 = 1.2815515655446004;
 /** The least a task is taken to last, in hours: nothing has no spread. */
-const SHORTEST_H = 0.01;
+export const LEAST_H = 0.01;
 
 /** Numbers from 0 to 1 that look random, the same each time (mulberry32). */
-function randomFrom(seed: number): () => number {
+export function randomFrom(seed: number): () => number {
   let a = seed;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -97,9 +97,16 @@ export class Total {
   }
 }
 
+/** Hours an estimate allows, spread evenly over how likely they are. */
+export function spreadOf(est: { p50: number; p90?: number | null }): Float64Array {
+  const p50 = Math.max(LEAST_H, est.p50);
+  const deviation = Math.log(Math.max(1, (p90Of(est) ?? p50) / p50)) / Z90;
+  return made().normal.map((z) => p50 * Math.exp(deviation * z));
+}
+
 /** What draws each task's hours, to add to the totals it counts in; null with no estimate. */
 export function drawing(): (est: Estimate) => Float64Array | null {
-  const { normal, orders } = made();
+  const { orders } = made();
   const random = randomFrom(2);
   const spreads = new Map<string, Float64Array>();
   const drawn = new Float64Array(DRAWS);
@@ -109,9 +116,7 @@ export function drawing(): (est: Estimate) => Float64Array | null {
     const key = `${String(est.p50)} ${String(p90)}`;
     let spread = spreads.get(key);
     if (spread === undefined) {
-      const p50 = Math.max(SHORTEST_H, est.p50);
-      const deviation = Math.log(Math.max(1, p90 / p50)) / Z90;
-      spread = normal.map((z) => p50 * Math.exp(deviation * z));
+      spread = spreadOf({ p50: est.p50, p90 });
       spreads.set(key, spread);
     }
     const order = orders[Math.floor(random() * ORDERS)];

@@ -21,6 +21,7 @@ import { listEvents } from "./events.ts";
 import { exportLists } from "./export.ts";
 import { listTasks, myLeases, taskDetail } from "./views.ts";
 import { getFlow } from "./flow.ts";
+import { getForecast } from "./forecast.ts";
 import { outstanding } from "./outstanding.ts";
 import { searchTasks } from "./search.ts";
 import { askForWork } from "./work.ts";
@@ -61,6 +62,7 @@ const ORG_HANDLERS: OrgHandlers = {
   get_task: (db, call, i) => taskDetail(db, i.task, call.now),
   get_outstanding: outstanding,
   get_flow: getFlow,
+  forecast: getForecast,
   explain_task: (db, call, i) => explainTask(db, i.task, call.now),
   get_graph: getGraph,
   list_workers: listWorkers,

@@ -48,12 +48,15 @@ function historyOf(db: OrgDb, worker: string): Pick<WorkerView, "attempts" | "de
 /** How many workers are looked at to say who else could take a task: past this there are enough. */
 const ABOUT = 200;
 
-/** The workers who asked for work since then, the latest first, with all that what they offered implies. */
-export function askedSince(db: OrgDb, since: number): { worker: string; offers: string[] }[] {
+/** The workers who asked for work since then, the latest first, with all that what they offered implies, and how many tasks they said they would hold. */
+export function askedSince(db: OrgDb, since: number): { worker: string; offers: string[]; max_tasks: number | undefined }[] {
   const all = implications(db);
   return db
     .all<{ worker: string; status_json: string }>("SELECT worker, status_json FROM workers WHERE asked_at > ? ORDER BY asked_at DESC LIMIT ?", since, ABOUT)
-    .map((r) => ({ worker: r.worker, offers: all(saidIn(r.status_json).capabilities ?? []) }));
+    .map((r) => {
+      const { capabilities = [], max_tasks } = saidIn(r.status_json);
+      return { worker: r.worker, offers: all(capabilities), max_tasks };
+    });
 }
 
 export type WorkerRow = { worker: string; asked_at: number; status_json: string };

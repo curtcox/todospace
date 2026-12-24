@@ -1,14 +1,14 @@
 // A basic manager view (PLAN §8.1): what is wrong or outstanding, who holds what, and the tasks, filtered.
-// Forecasts wait for ^forecast.
 import { useComputed, useSignal, type ReadonlySignal } from "@preact/signals";
 import { LONGEST, DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect, useRef } from "preact/hooks";
 import { FlowPanel, type FlowOf } from "./flow.tsx";
+import { ForecastPanel } from "./forecast.tsx";
 import { attempt, effortText, pagesOf, present, relative } from "./forms.ts";
-import { typed, type Change, useChanges, useList, useMessage } from "./parts.tsx";
+import { TaskLink, typed, type Change, useChanges, useList, useMessage } from "./parts.tsx";
 import { opened } from "./route.ts";
 import { client, current, org } from "./session.ts";
-import { TaskLink, TaskPage } from "./task.tsx";
+import { TaskPage } from "./task.tsx";
 
 const REFRESH_MS = 15_000;
 type Listed = ReplyOf<"list_tasks">["tasks"][number];
@@ -115,8 +115,8 @@ function Filter({ which, show }: { which: ReadonlySignal<Which>; show: (which: W
         <button>Show</button>
       </div>
       <p class="quiet">
-        {only.length === 0 ? "Outstanding work and flow are of all tasks." : `Outstanding work is only of tasks ${only.join(", ")}.`}
-        {w.worker !== undefined && " Flow is whoever held them."}
+        {only.length === 0 ? "Outstanding work, the forecast and flow are of all tasks." : `Outstanding work is only of tasks ${only.join(", ")}.`}
+        {w.worker !== undefined && " The forecast and flow are whoever holds them."}
       </p>
     </form>
   );
@@ -304,6 +304,7 @@ function Overview() {
           </section>
         </>
       )}
+      <ForecastPanel of={flowOf} />
       <FlowPanel of={flowOf} />
       {rolesGive(current.value?.roles ?? [], "events:read") && <Workers />}
       <Tasks />

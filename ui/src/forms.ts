@@ -45,6 +45,9 @@ export function effortText({ p50_h, p90_h, unestimated }: Effort): string {
   return [hours, unestimated === 0 ? "" : `${String(unestimated)} without an estimate`].filter((t) => t !== "").join(", ");
 }
 
+/** So many hours, for a person. */
+export const durationText = (h: number): string => (h < 0.1 ? "no time" : h < 48 ? `${String(h)} h` : `${String(Math.round(h / 24))} d`);
+
 /** What went wrong, in a sentence a person can act on, with the server's code if it refused. */
 export const errorText = (e: unknown): string => (e instanceof TodospaceError ? `${explain(e)} [${e.code}]` : explain(e));
 

@@ -59,6 +59,13 @@ const stringList = (json: string): string[] => {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 };
 
+/** A task's title and state, for a reply that names it. */
+export function taskNamed(db: OrgDb, id: string): { task: string; title: string; state: TaskState } {
+  const task = db.one<{ title: string; state: TaskState }>("SELECT title, state FROM tasks WHERE id = ?", id);
+  if (task === undefined) throw new Error(`no task ${id} to name`);
+  return { task: id, ...task };
+}
+
 function toView(r: TaskRow, now: number): TaskView {
   return {
     id: r.id,

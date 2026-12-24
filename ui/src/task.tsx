@@ -3,9 +3,10 @@
 import { useSignal } from "@preact/signals";
 import { LONGEST, IMPORTANCE, isSatisfied, list, rolesGive, type ReplyOf } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
+import { ForecastPanel } from "./forecast.tsx";
 import { num, pagesOf, present, relative, typedOver } from "./forms.ts";
-import { SAVED, typed, useChanges, useList, type Change, type List } from "./parts.tsx";
-import { go, linkTo } from "./route.ts";
+import { SAVED, TaskLink, typed, useChanges, useList, type Change, type List } from "./parts.tsx";
+import { go } from "./route.ts";
 import { client, current, org } from "./session.ts";
 
 type Task = ReplyOf<"get_task">;
@@ -15,6 +16,7 @@ type Attempt = ReplyOf<"list_attempts">["attempts"][number];
 
 export function TaskPage({ id }: { id: string }) {
   const shown = useSignal<Shown | null>(null);
+  const itself = useSignal({ within: id });
   const notes = useList<Note>();
   const attempts = useList<Attempt>();
   const call = { organization: org.value, task: id };
@@ -52,6 +54,7 @@ export function TaskPage({ id }: { id: string }) {
         <>
           <About {...s} />
           <WaitsFor task={s.task} why={s.why} may={may} change={change} />
+          {!isSatisfied(s.task.state) && <ForecastPanel of={itself} />}
           <Notes notes={notes} task={id} may={may} change={change} />
           <Attempts attempts={attempts} />
           {may && (isSatisfied(s.task.state) ? <End key="reopen" task={s.task} change={change} /> : <Edit key="edit" task={s.task} change={change} />)}
@@ -59,21 +62,6 @@ export function TaskPage({ id }: { id: string }) {
         </>
       )}
     </>
-  );
-}
-
-/** A task's title, which opens its page. */
-export function TaskLink({ id, title }: { id: string; title: string }) {
-  return (
-    <a
-      href={linkTo("/manage", id)}
-      onClick={(e) => {
-        e.preventDefault();
-        go("/manage", id);
-      }}
-    >
-      {title}
-    </a>
   );
 }
 

@@ -9,10 +9,10 @@ import { scoringPolicy } from "./policies.ts";
 import { READY, WORKABLE_STATES, stateIn, stateIs } from "./sets.ts";
 
 /** Tasks counted as waiting for one, and tasks marked at once: past this the order is near enough. */
-const REACH = 1000;
+export const REACH = 1000;
 
-type Row = { id: string; importance: number; value_curve_json: string; est_p50_h: number | null; created_at: number };
-const COLUMNS = "id, importance, value_curve_json, est_p50_h, created_at";
+export type OrderRow = { id: string; importance: number; value_curve_json: string; est_p50_h: number | null; created_at: number };
+export const ORDER_COLUMNS = "id, importance, value_curve_json, est_p50_h, created_at";
 
 /**
  * Walks of the graph join with CROSS JOIN, which SQLite takes as the order to read in: from the few
@@ -35,7 +35,8 @@ const waitingFor = (db: OrgDb, id: string): number =>
 
 const time = (v: unknown): number | undefined => (typeof v === "string" ? Date.parse(v) : undefined);
 
-function scored(db: OrgDb, r: Row): Scored {
+/** What a task's score comes from, with so many waiting for it. */
+export function scoredAs(r: OrderRow, waiting: number): Scored {
   const given = parseJson(r.value_curve_json);
   const times = isRecord(given) ? given : {};
   const curve: Scored["curve"] = { kind: VALUE_CURVE_KINDS.find((k) => k === times.kind) ?? DEFAULT_VALUE_CURVE.kind };
@@ -43,12 +44,13 @@ function scored(db: OrgDb, r: Row): Scored {
     const at = time(times[name]);
     if (at !== undefined) curve[name] = at;
   }
-  return { importance: r.importance, curve, est_p50_h: r.est_p50_h, created_at: r.created_at, waiting: waitingFor(db, r.id) };
+  return { importance: r.importance, curve, est_p50_h: r.est_p50_h, created_at: r.created_at, waiting };
 }
+const scored = (db: OrgDb, r: OrderRow): Scored => scoredAs(r, waitingFor(db, r.id));
 
 /** A task's score now. */
 export function scoreNow(db: OrgDb, id: string, now: number): Score {
-  const row = db.one<Row>(`SELECT ${COLUMNS} FROM tasks WHERE id = ?`, id);
+  const row = db.one<OrderRow>(`SELECT ${ORDER_COLUMNS} FROM tasks WHERE id = ?`, id);
   if (row === undefined) throw new Error(`no task ${id} to score`);
   return scoreOf(scored(db, row), scoringPolicy(db), now);
 }
@@ -74,7 +76,7 @@ export function markAll(db: OrgDb): void {
 
 /** Work out the keys that are marked or due. */
 function rescore(db: OrgDb, now: number): void {
-  const due = db.all<Row>(`SELECT ${COLUMNS} FROM tasks INDEXED BY tasks_rescore WHERE ${READY} AND rescore_at <= ?`, now);
+  const due = db.all<OrderRow>(`SELECT ${ORDER_COLUMNS} FROM tasks INDEXED BY tasks_rescore WHERE ${READY} AND rescore_at <= ?`, now);
   if (!due.length) return;
   const policy = scoringPolicy(db);
   for (const r of due) {
