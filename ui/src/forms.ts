@@ -100,6 +100,9 @@ export const typedOver = <T extends object>(there: T, typed: Partial<T>): Partia
   return out;
 };
 
+/** A time as a forecast gives it, which has none for what is over ten years away. */
+export const timeText = (time: string | null): string => (time === null ? "over ten years from now" : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }));
+
 /** "in 4 min", "2 h ago", "just now". */
 export function relative(iso: string, now: number): string {
   const s = Math.round((Date.parse(iso) - now) / 1000);

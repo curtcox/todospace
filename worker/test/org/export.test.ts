@@ -55,6 +55,7 @@ async function busy(): Promise<string> {
   await reply(org, "bot", "report_done", { lease: first.lease.id, fence: first.lease.fence, outcome: "done", notes: "Fine" });
   await reply(org, "bot", "ask_for_work", {});
   await reply(org, "ana", "pause_organization", { reason: "a while" });
+  await reply(org, "ana", "system_run", {});
   await inOrg(org, (db) => {
     db.run("INSERT INTO spending (month, member, sku, units, microdollars) VALUES ('2026-12', 'ana', 'read_call', 2, 8), ('2026-12', 'ana', 'gone', 1, 1), ('2026-12', 'bot', 'read_call', 1, 4)");
     db.run("INSERT INTO alerts (id, detector, severity, dedup_key, state, first_seen, last_seen) VALUES ('alr_1', 'growth', 'info', 'k', 'resolved', 0, 0)");

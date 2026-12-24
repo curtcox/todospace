@@ -25,7 +25,7 @@ The 13 problems, by their TASKS.md anchor, and what flagged each at the baseline
 | `^wire`: path regex in four files, dry_run in five, advertised and accepted rules apart | cross-file literals |
 | `^typed-input`: handler input untyped, so handlers would cast | strict lint, at the symptom (the runner's cast of input) |
 | `^typed-ctx`: whoami re-checked the principal the runner guarantees | none |
-| `^scope-attrs`: "only the system holds system:run" in two files | cross-file literals; closed-set literals (all-literals mode) |
+| `^scope-attrs`: "only the system holds system:run" in two files (since then, owners may) | cross-file literals; closed-set literals (all-literals mode) |
 | `^environments`: environment names in the Worker, written as strings in the renderer | closed-set literals; cross-file literals |
 | `^env-vars`: provider variables typed by hand, reached through `as unknown as` | strict lint (`no-unsafe-type-assertion`) |
 | `^provider-registry`: providers chosen procedurally | none |

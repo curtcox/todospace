@@ -37,6 +37,7 @@ reader makes a new version.
 | `notes`, `attempts` | What was said of each task, and each try at it: who, when, how it ended, evidence |
 | `leases`, `workers` | Who holds what now, and everyone who has asked for work |
 | `alerts` | Every alert, resolved ones too |
+| `digests` | What each day came to, for the last 90 days (docs/cronly.md) |
 | `budgets`, `spending` | Limits, and what each member spent by month and kind, in micro-dollars |
 | `events` | What happened to the work, by whom and with which credential, oldest first |
 | `members`, `invitations` | Who belongs, with which roles and limits, and invitations still open |

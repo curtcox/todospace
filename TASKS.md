@@ -513,7 +513,8 @@ review found".
   PLAN §4.2.
   Done: forecast says by when work is as likely as not, likely (85%) and very likely (95%) to be done, for all of it, a queue, a tag, a task with its parts or a reporter; the tasks that drive that; and what is left out or guessed at. worker/src/analysis/forecast.ts plays the unfinished work out in the order it is given out, with the workers who are about, as the latest attempts went (spec/vectors/forecast.json); worker/src/org/forecast.ts reads what it needs. Priced as a read and a forecast. On the manager page and each unfinished task's page, by a button, since each is charged for. Tested in worker/test/forecast.test.ts, worker/test/org/forecast.test.ts, query-plans.test.ts, costs.test.ts and e2e/tests/manage.spec.ts. Not yet: fan charts (PLAN §8.1); checking forecasts against when work was in fact done.
 - [ ] SubEtha alert topics with escalation and two-way acks ^alerts-subetha who:claude needs:ts after:detectors,provider-registry
-- [ ] cronly jobs for system runs and the daily digest ^cronly who:claude needs:ts after:dba,provider-registry
+- [x] cronly jobs for system runs and the daily digest ^cronly who:claude needs:ts after:dba,provider-registry done:2026-12-24
+  Done: system_run (worker/src/org/digest.ts) checks the whole graph and makes the digest of what happened since the last, one in 12 hours at most, kept 90 days; list_digests, the manager page and the export have them. The job is the owner's own: todospace cronly (cli/src/cronly.ts) prints what to save at cronly, with a credential for system:run on one organization, which is now an owner's scope and no longer one that nobody could hold. todospace calls nothing at cronly, so the scheduler provider is gone, from instance files too. docs/cronly.md. Tested in worker/test/org/digest.test.ts, dba.test.ts, costs.test.ts, query-plans.test.ts, cli/test/cronly.test.ts and e2e/tests/manage.spec.ts. Not yet: a job at cronly itself, which gives jobs credentials for three services only (^up-cronly-audiences), so another scheduler is needed until then; digests are not sent to anyone (^alerts-subetha); recalibration.
 - [x] Assignment quality from history: affinity and exclusion rules ^assignment who:claude needs:ts after:capabilities done:2026-12-23
   PLAN §5.3 and §5.4. Also give a worker with rare capabilities the tasks only they can do first.
   Owner's decision: a worker who failed a task may try it again.
@@ -637,6 +638,8 @@ PLAN §13. Decided 2026-12-21: file an issue in each repository and make no chan
   https://github.com/curtcox/tally/issues/3
 - [x] cronly: signed run completion and failure events #external ^up-cronly-events who:claude needs:docs done:2026-12-21
   https://github.com/curtcox/cronly/issues/4
+- [ ] cronly: job credentials for any registered audience, not only the listed services #external ^up-cronly-audiences who:claude needs:docs
+  docs/cronly.md. src/utils/job-templates.js and src/services/job-identity.js list them. The issue is not filed yet.
 - [x] SubEtha: MCP alert setup and a hand-off flow for subscribing from another site #external ^up-subetha-headless who:claude needs:docs done:2026-12-21
   https://github.com/curtcox/subetha/issues/7
 - [x] Todo: a Tasklines convention for extension fields #external ^up-tasklines who:claude needs:docs done:2026-12-21

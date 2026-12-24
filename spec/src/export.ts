@@ -4,7 +4,7 @@
 // read-export.ts does that. spec/export.schema.json is its schema on its own, and docs/export.md says how to read it.
 import { SERVICE_NAME } from "./about.ts";
 import { AWAITED, MONTH, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, idOf, ASK_STATUS } from "./fields.ts";
-import { ALERT, ATTEMPT_FIELDS, BUDGET_VIEW, CAPABILITY_VIEW, EXTERNAL_ID, INVITATION_VIEW, LEASE_VIEW, MEMBER, MEMBER_CHANGE, NOTE_FIELDS, ORGANIZATION_EVENT, PAUSED, POLICY, QUEUE_VIEW, TASK_DETAIL_FIELDS, payer } from "./replies.ts";
+import { ALERT, ATTEMPT_FIELDS, BUDGET_VIEW, CAPABILITY_VIEW, DIGEST, EXTERNAL_ID, INVITATION_VIEW, LEASE_VIEW, MEMBER, MEMBER_CHANGE, NOTE_FIELDS, ORGANIZATION_EVENT, PAUSED, POLICY, QUEUE_VIEW, TASK_DETAIL_FIELDS, payer } from "./replies.ts";
 import { JSON_SCHEMA_DIALECT, keysOf, s, type Infer, type JsonSchema } from "./schema.ts";
 
 /** The format's name and version. A list or a field may be added to a version; a change that would mislead a reader of it makes another. */
@@ -35,6 +35,7 @@ const HELD_THERE = {
   leases: s.arr(LEASE_VIEW, { description: "Who holds what now" }),
   workers: s.arr(s.obj({ worker: PRINCIPAL_ID, asked_at: s.time(), said: ASK_STATUS }), { description: "Everyone who has asked for work, and what they said of themselves last" }),
   alerts: s.arr(ALERT, { description: "Every alert, resolved ones too" }),
+  digests: s.arr(DIGEST, { description: "The digests still kept, oldest first" }),
   budgets: s.arr(BUDGET_VIEW),
   spending: s.arr(
     s.obj({ month: MONTH, principal: s.str({ description: "The member whose calls it was for, or system" }), sku: s.str({ description: "What it was for: a name in the price list of its time" }), units: s.int({ minimum: 0 }), microdollars: s.int({ minimum: 0 }) }),
@@ -90,6 +91,7 @@ export const emptyPage = (at: string): ExportPage => ({
   leases: [],
   workers: [],
   alerts: [],
+  digests: [],
   budgets: [],
   spending: [],
   events: [],

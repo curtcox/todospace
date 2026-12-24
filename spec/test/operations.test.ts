@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   ERRORS,
-  GRANTABLE_SCOPES,
   NEW_TASK,
   OPERATIONS,
   ROLE_SCOPES,
   SCOPES,
   atPointer,
   checkOperations,
-  isSystemOnly,
   openApi,
   pathMatcher,
   requestFor,
@@ -141,13 +139,11 @@ describe("a new task", () => {
 });
 
 describe("closed sets", () => {
-  it("roles hold only known scopes, and never the system's own", () => {
-    expect(SCOPES.filter(isSystemOnly)).toEqual(["system:run"]);
+  it("roles hold only known scopes, and an owner's every one", () => {
     for (const scopes of Object.values(ROLE_SCOPES)) {
       for (const sc of scopes) expect(SCOPES).toContain(sc);
-      expect(scopes.filter(isSystemOnly)).toEqual([]);
     }
-    expect(ROLE_SCOPES.owner).toEqual(GRANTABLE_SCOPES);
+    expect(ROLE_SCOPES.owner).toEqual(SCOPES);
   });
 
   it("error statuses are HTTP errors", () => {

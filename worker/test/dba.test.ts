@@ -1,7 +1,7 @@
 // Calling with devicebasedauth.org credentials (PLAN §7), against local mode's stand-in issuer.
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { GRANTABLE_SCOPES, SCOPE_DEFINITIONS, SESSION_HEADER, audienceFile } from "@todospace/spec";
+import { SCOPES, SCOPE_DEFINITIONS, SESSION_HEADER, audienceFile } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { authenticate } from "../src/auth/index.ts";
 import { hasCredential, revoke } from "../src/auth/credentials.ts";
@@ -123,6 +123,21 @@ describe("a DBA credential", () => {
     const elsewhere = { ...testEnv, PUBLIC_URL: "https://other.test" } as Env;
     const { headers } = await bearer("ana");
     await expect(authenticate(elsewhere, new Request("https://other.test/v1/me", { headers }))).rejects.toMatchObject({ code: "unauthenticated" });
+  });
+
+  it("that a daily job holds makes the digest of its one organization, and nothing else", async () => {
+    const ana = await device("ana", { kind: "desktop" });
+    const [org, other] = [(await ana.call("POST", "/v1/organizations", { name: "Ops" })).body.id as string, (await ana.call("POST", "/v1/organizations", { name: "Home" })).body.id as string];
+    const job = (name: string) => device(name, { name: "cronly", actions: ["todospace:system:run"], resources: [`org:${org}`] });
+    const mine = await job("ana");
+    const run = (o: string) => `/v1/organizations/${o}/system/run`;
+    expect(await mine.call("POST", run(org))).toMatchObject({ status: 200, body: { already: false, digest: { faults: [] } } });
+    expect((await mine.call("POST", run(other))).body.error).toMatchObject({ code: "forbidden", reason: "grant_limited" });
+    expect((await mine.call("GET", `/v1/organizations/${org}/digests`)).body.error).toMatchObject({ code: "forbidden", reason: "missing_scope" });
+    // Whoever is not an owner may approve such a credential, to no end.
+    const { code } = (await (await ownerDevice("ana")).call("POST", `/v1/organizations/${org}/invitations`, { roles: ["manager"] })).body;
+    await (await device("bo")).call("POST", "/v1/invitations/accept", { code });
+    expect((await (await job("bo")).call("POST", run(org))).body.error).toMatchObject({ code: "forbidden", reason: "role_lacks_scope" });
   });
 
   it("is how members of an organization are known, whichever of their agents calls", async () => {
@@ -273,6 +288,6 @@ describe("the DBA setup file", () => {
     expect(file.audience.catalog).toHaveLength(SCOPE_DEFINITIONS.length);
     expect(file.audience.redirect_uris).toEqual([`${BASE}/auth/callback`]);
     const { actions } = { actions: file.audience.connector.default_actions as string[] };
-    expect(actions.every((a) => GRANTABLE_SCOPES.some((s) => a === `todospace:${s}`))).toBe(true);
+    expect(actions.every((a) => SCOPES.some((s) => a === `todospace:${s}`))).toBe(true);
   });
 });

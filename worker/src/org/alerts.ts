@@ -18,6 +18,7 @@ export type AlertRow = { id: string; detector: Detector; severity: AlertSeverity
 export const ALERT_COLUMNS = "id, detector, severity, subject, dedup_key, state, first_seen, last_seen, count, explanation, muted_until";
 export const toAlert = (r: AlertRow): AlertView => ({ id: r.id, detector: r.detector, severity: r.severity, subject: r.subject, explanation: r.explanation, state: r.state, first_seen: iso(r.first_seen), last_seen: iso(r.last_seen), times: r.count, muted_until: isoOrNull(r.muted_until) });
 const RESOLVED = "resolved" satisfies AlertState;
+const MUTED = "muted" satisfies AlertState;
 const LIVE = `state <> '${RESOLVED}'`;
 
 /** Something found: a new alert, or the one there is, open again if it had resolved or its mute is over. */
@@ -80,6 +81,10 @@ export function watchSoon(db: OrgDb, now: number): void {
   const at = now + WATCH.after_change;
   if ((nextWatch(db) ?? Infinity) > at) db.run("UPDATE organization SET watch_at = ?", at);
 }
+
+/** What is wrong now and not muted, the newest first. */
+export const alertsNow = (db: OrgDb, most: number): AlertView[] =>
+  db.all<AlertRow>(`SELECT ${ALERT_COLUMNS} FROM alerts WHERE ${LIVE} AND state <> '${MUTED}' ORDER BY id DESC LIMIT ?`, most).map(toAlert);
 
 /** list_alerts */
 export function listAlerts(db: OrgDb, _call: OrgCall, { state, limit = LIST_LIMITS.default, after = "~" }: InputOf<"list_alerts">): ReplyOf<"list_alerts"> {

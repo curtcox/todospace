@@ -9,8 +9,6 @@ export interface ScopeDefinition {
   name: string;
   /** What the scope allows, for the DBA action catalog (PLAN §7). */
   summary: string;
-  /** Held only by the system's own scheduled jobs: no role, member or local credential gets it. */
-  systemOnly?: boolean;
   /** May be granted for some queues only, as `queue:<organization>/<name>`; any other is for a whole organization. */
   perQueue?: boolean;
   /** Each use needs a fresh approval from whoever holds the credential (PLAN §7, step-up). For changes only an owner makes: no operation that only reads has one. */
@@ -33,7 +31,7 @@ export const SCOPE_DEFINITIONS = [
   { name: "export:read", summary: "Read everything an organization holds, to keep a copy: its work, its members, what they did and what they spent" },
   { name: "billing:read", summary: "Read what an organization has spent, on what, and its budgets" },
   { name: "admin:billing", summary: "Manage the payer, budgets and caps", stepUp: true },
-  { name: "system:run", summary: "Run an organization's system: ordering, detectors and rules", systemOnly: true },
+  { name: "system:run", summary: "Check an organization's tasks through and make its digest, as its daily job does" },
   { name: "account:read", summary: "Read the account summary DBA shows across sites" },
 ] as const satisfies readonly ScopeDefinition[];
 
@@ -41,15 +39,12 @@ export type Scope = (typeof SCOPE_DEFINITIONS)[number]["name"];
 export const SCOPES: readonly Scope[] = SCOPE_DEFINITIONS.map((d) => d.name);
 const SCOPE_BY_NAME: ReadonlyMap<Scope, ScopeDefinition> = new Map(SCOPE_DEFINITIONS.map((d) => [d.name, d]));
 
-/** Scopes a person, agent or role may hold: all but the system's own. */
-export const GRANTABLE_SCOPES: readonly Scope[] = SCOPES.filter((s) => SCOPE_BY_NAME.get(s)?.systemOnly !== true);
-
 /** Roles within one organization. DBA has no organizations, so todospace keeps them (PLAN §7). */
 export const ROLES = ["owner", "manager", "worker"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_SCOPES: Record<Role, readonly Scope[]> = {
-  owner: GRANTABLE_SCOPES,
+  owner: SCOPES,
   manager: ["tasks:read", "events:read", "alerts:ack", "account:read"],
   worker: ["work:ask", "work:report", "tasks:report", "tasks:read", "account:read"],
 };
@@ -70,7 +65,6 @@ export const SYSTEM_ACTOR = "system";
 
 export const isPrincipalKind = oneOf(PRINCIPAL_KINDS);
 export const isScope = oneOf(SCOPES);
-export const isSystemOnly = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.systemOnly === true;
 export const isStepUp = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.stepUp === true;
 export const isPerQueue = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.perQueue === true;
 /** The resources a DBA grant may name (PLAN §7): an organization, or a queue in one. Either may end in "*". */

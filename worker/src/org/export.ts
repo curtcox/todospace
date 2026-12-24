@@ -8,6 +8,7 @@ import { EVENT_COLUMNS } from "../stored.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { ALERT_COLUMNS, toAlert, type AlertRow } from "./alerts.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
+import { toDigest, type DigestRow } from "./digest.ts";
 import { toEvent, type EventRow } from "./events.ts";
 import { ATTEMPT_COLUMNS, NOTE_COLUMNS, toAttempt, toNote, type AttemptRow, type NoteRow } from "./notes.ts";
 import { pausedNow } from "./pause.ts";
@@ -73,6 +74,7 @@ const SOURCES: { [L in ExportList]: Source<Item<L>> } = {
   leases: byRowid<Placed<LeaseRow>, Item<"leases">>(LEASE_COLUMNS, toLease, "l CROSS JOIN tasks t ON t.id = l.task_id", "l.rowid"),
   workers: byKey<WorkerRow, Item<"workers">>("worker, asked_at, status_json", ["worker"], (r) => ({ worker: r.worker, asked_at: iso(r.asked_at), said: saidIn(r.status_json) })),
   alerts: byRowid<Placed<AlertRow>, Item<"alerts">>(ALERT_COLUMNS, toAlert),
+  digests: byRowid<Placed<DigestRow>, Item<"digests">>("at, digest_json", toDigest),
   budgets: byRowid<Placed<{ whose: string; monthly: number }>, Item<"budgets">>("whose, monthly", (b) => ({ principal: b.whose === EVERYONE ? null : b.whose, monthly_microdollars: b.monthly })),
   spending: byKey<{ month: string; member: string; sku: string; units: number; microdollars: number }, Item<"spending">>("month, member, sku, units, microdollars", ["month", "member", "sku"], ({ member, ...r }) => ({ ...r, principal: member })),
   events: byRowid<Placed<EventRow>, Item<"events">>(EVENT_COLUMNS, toEvent),

@@ -2,6 +2,7 @@
 import { useComputed, useSignal, type ReadonlySignal } from "@preact/signals";
 import { LONGEST, DAY_MS, DETECTOR_SUBJECTS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect, useRef } from "preact/hooks";
+import { DigestPanel } from "./digest.tsx";
 import { FlowPanel, type FlowOf } from "./flow.tsx";
 import { ForecastPanel } from "./forecast.tsx";
 import { attempt, effortText, pagesOf, present, relative } from "./forms.ts";
@@ -209,6 +210,7 @@ function Overview() {
     <>
       {message}
       <Alerts alerts={alerts.value} now={now.value} change={change} />
+      <DigestPanel />
       <Filter which={which} show={show} />
       {o && (
         <>

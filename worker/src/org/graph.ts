@@ -123,8 +123,8 @@ export function snapshot(db: OrgDb): Graph {
 /**
  * The full graph check: every stored count equals what the analysis
  * functions derive from a snapshot, and nothing that should have rolled up is waiting. Returns
- * the differences; none means the incremental updates kept up. Tests run it; ^cronly is to run it
- * nightly (PLAN §5.0).
+ * the differences; none means the incremental updates kept up. system_run does it daily
+ * (digest.ts), and tests do.
  */
 export function checkGraph(db: OrgDb, now: number): string[] {
   const want = readiness(snapshot(db), now);

@@ -37,7 +37,8 @@ cli/       todospace CLI: every operation a command (src/call.ts, flags typed by
            (src/import.ts): src/tasklines.ts reads the file with Todo's parser, copied unchanged
            into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
            (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
-           is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md)
+           is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md); `todospace cronly`
+           (src/cronly.ts): the job an owner saves at cronly (docs/cronly.md)
 plugin/    the plugin for AI clients: the skill todospace-worker, Claude Code's hooks, and what every client's
            manifest says; `todospace plugin` (cli/src/plugin.ts) makes one for an instance (docs/plugin.md)
 actions/   GitHub Actions todospace-report and todospace-done (docs/actions.md): an action.yml each, run by run.sh from
@@ -50,7 +51,7 @@ scripts/   @todospace/scripts: repository checks (src/, run by check:repo), loca
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      export.md: what an organization's export has; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -141,7 +142,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **What an organization keeps goes when it is erased** (PLAN §11): a new D1 table with its rows is
   emptied by `eraseDeleted` (`worker/src/directory.ts`) and filled by `garden` in
   `worker/test/deletion.test.ts`, which fails otherwise. Its object erases all it has.
-- **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
+- **Providers behind adapters.** DBA, tally, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.
 - **Two ids for a caller.** `principal.id` is the worker (leases, events, idempotency keys);

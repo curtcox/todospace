@@ -1,15 +1,12 @@
 // Local mode credentials (PLAN §6.3): `Authorization: LocalDev <name>`, with optional
 // `X-LocalDev-Kind: human|agent|workload` and `X-LocalDev-Scopes: work:ask,tasks:read`.
 // authenticate() refuses them outside local and test environments.
-import { GRANTABLE_SCOPES, LOCALDEV_SCHEME, PRINCIPAL_KINDS, isPrincipalKind, isScope, type PrincipalKind, type Scope } from "@todospace/spec";
+import { LOCALDEV_SCHEME, PRINCIPAL_KINDS, SCOPES, isPrincipalKind, isScope, type PrincipalKind, type Scope } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { everywhere, type Principal } from "./principal.ts";
 
 /** Who a LocalDev principal is unless X-LocalDev-Kind says otherwise. */
 const LOCAL_DEFAULT_KIND: PrincipalKind = "human";
-
-/** Everything a person or agent may hold (not the system's own scopes), unless X-LocalDev-Scopes narrows it. */
-const LOCAL_DEFAULT_SCOPES: readonly Scope[] = GRANTABLE_SCOPES;
 
 export function parseLocalDev(header: string, headers: Headers): Principal {
   const name = header.slice(header.indexOf(" ") + 1).trim();
@@ -21,7 +18,8 @@ export function parseLocalDev(header: string, headers: Headers): Principal {
     throw new ApiError("unauthenticated", `X-LocalDev-Kind must be one of ${PRINCIPAL_KINDS.join(", ")}`, { reason: "bad_localdev_kind" });
   }
   const scopesHeader = headers.get("x-localdev-scopes");
-  let scopes: Scope[] = [...LOCAL_DEFAULT_SCOPES];
+  // Everything a person or agent may hold, unless narrowed.
+  let scopes: readonly Scope[] = SCOPES;
   if (scopesHeader !== null) {
     const asked = scopesHeader.split(",").map((x) => x.trim()).filter(Boolean);
     const unknown = asked.filter((x) => !isScope(x));

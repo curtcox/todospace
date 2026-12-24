@@ -365,7 +365,7 @@ SubEtha subscription, §5.10), and `export` (§8.9).
 | Manager interaction | On request | Forecasts and explanations. |
 | Time: per lease | **DO alarm** (ms precision) | Lease expiry, requeue, attempt counting. |
 | Time: per organization | DO alarm, every N minutes while the organization is active | Aging, value-curve changes (deadlines approaching), stale-work detectors, alert re-evaluation, settling the funds drawn from the payer (§10). |
-| Time: coarse and user-visible | **cronly jobs** calling `POST /v1/organizations/{org}/system/run` with a DBA-signed credential | Nightly recalibration, the weekly digest, full graph checks. Dogfoods cronly, and gives owners visible schedules and run logs (§12). |
+| Time: coarse and user-visible | **cronly jobs** calling `POST /v1/organizations/{org}/system/run` with a DBA-signed credential | The daily digest and the full graph check; later, recalibration. The job is the owner's own, in their cronly account, so they see its schedule and run logs, and pay for it; todospace never calls cronly ([docs/cronly.md](docs/cronly.md)). cronly must first let a job hold a credential for a todospace instance (§13). |
 | Time: safety net | One Workers Cron Trigger | Wakes any organization whose alarm is missing (alarms are durable, but this is cheap insurance). |
 | External events | SubEtha webhook or cronly webhook into `/v1/integrations/*` | E.g. a GitHub PR merged, so the task is done; a CI failure, so a task is reported. |
 
@@ -591,7 +591,7 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
 | WorkerRouterDO (phase 3) | DO per principal | For a worker in several organizations, answers "ask anywhere" by fanning out to its organizations in priority order, and holds its long-poll waits. |
 | **PayerDO** | SQLite DO, one per paying DBA account | Holds that account's **tally meter** (tally's client must live in the DO that owns the account). An organization's payer has one, and so does each outsider who reports into a public organization (§2.5). The OrgDO draws funds through it, a reservation at a time, and charges calls to them (§10). |
 | Archive | R2 (private) | Event log segments older than N days, exports, private attachments. |
-| Side effects | Queues | Outgoing SubEtha publishes, webhooks, HashBin snapshots and cronly management calls, retried with idempotency keys. Never inside a DO transaction. |
+| Side effects | Queues | Outgoing SubEtha publishes, webhooks, HashBin snapshots, retried with idempotency keys. Never inside a DO transaction. |
 | Metrics | Workers Analytics Engine | Request and latency telemetry and cost reconciliation. Not the product's own analytics, which come from events. |
 | Website | Static assets (Vite-built Preact + signals, as in cloudmail) | §8.1. |
 | DBA replay cache | DO (`ReplayCacheDO` of `@devicebasedauth/verify`) | DPoP replay protection. |
@@ -616,7 +616,7 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
 ### 6.3 Adapters and local mode
 
 As PRINCIPLES §3.3 requires, every provider sits behind an interface in `worker/src/providers/`:
-`identity` (DBA), `ledger` (tally), `scheduler` (cronly), `messaging` (SubEtha), `content`
+`identity` (DBA), `ledger` (tally), `messaging` (SubEtha), `content`
 (HashBin and 256t), `ai` (DBA Claude broker). Local mode (`pnpm dev`) uses:
 
 - `Authorization: LocalDev <name>` plus `X-LocalDev-Scopes` (refused outside local mode);
@@ -624,7 +624,7 @@ As PRINCIPLES §3.3 requires, every provider sits behind an interface in `worker
   credentials for any key and revokes them, so the real verifier and sign-in run locally too;
 - an in-memory or fake tally (copy `cronly/scripts/fake-tally-server.mjs`), or a real local tally
   on port 8790;
-- a recorder for SubEtha and cronly calls, shown in a `/dev` panel;
+- a recorder for SubEtha calls, shown in a `/dev` panel;
 - Workers Cron and DO alarms in Miniflare, with a "time travel" dev operation for tests.
 
 ### 6.4 Instances
@@ -668,7 +668,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   | `todospace:alerts:ack` | managers | `org:<org>` |
   | `todospace:members:read`, `todospace:billing:read`, `todospace:export:read` | owners | `org:<org>` |
   | `todospace:admin:members`, `…:admin:tasks`, `…:admin:policies`, `…:admin:billing`, `…:admin:delete` | owners | `org:<org>` |
-  | `todospace:system:run` | the cronly job credential | `org:<org>` |
+  | `todospace:system:run` | owners, and so the credential of an owner's daily job | `org:<org>` |
   | `todospace:account:read` | the DBA cross-site summary | none |
 
 - **Public organizations:** non-members get `todospace:tasks:read` and `todospace:tasks:report` on
@@ -887,7 +887,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 | Group | Operations |
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `finish_task`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
-| Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
+| Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `list_digests`, `subscribe_alerts` |
 | Owner | `create_organization`, `update_organization`, `export_organization`, `delete_organization`, `restore_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
@@ -1048,10 +1048,13 @@ fix belongs upstream, **todospace files an issue and does not make the change** 
 
 - **No run-completion events** (signed `run.*` events are not built, `B5-events`, and not live,
   `B3-events-live`). todospace must poll run status if it cares about cronly job outcomes.
+- **Job credentials only for listed services.** A job can sign in to hashbin.org, subetha.us and
+  devicebasedauth.org (`{{dba.<audience>}}`, read 2026-12-24), so not yet to a todospace instance, and
+  `system_run` needs another scheduler until then.
 - **Granularity and cost:** one run a minute per job, about 84 µ$ per run. Not suitable for
   per-lease timers (DO alarms instead).
 - Resource-scoped delegated actions must be plain HTTP with no variables or secrets
-  (`resource_scoped_action`). That's fine for `system_run` with a `{{dba.<audience>}}` credential,
+  (`resource_scoped_action`). That's fine for `system_run`, once its audience is allowed,
   but it limits richer user-defined recipes.
 
 ### SubEtha

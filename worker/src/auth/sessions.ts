@@ -1,6 +1,6 @@
 // Browser sessions (PLAN §7): a random token in a cookie, which only the browser holds; D1 keeps
 // its hash. The only SQL on the sessions table (eslint: todospace/table-owner).
-import { DAY_MS, GRANTABLE_SCOPES, MINUTE_MS, SESSION_HEADER, SIGN_IN_PATHS, type StepUpReason } from "@todospace/spec";
+import { DAY_MS, MINUTE_MS, SCOPES, SESSION_HEADER, SIGN_IN_PATHS, type StepUpReason } from "@todospace/spec";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { sha256Hex } from "../hash.ts";
@@ -60,7 +60,7 @@ export async function fromSession(env: Env, headers: Headers): Promise<Principal
     member,
     kind: "human",
     displayName: row.display_name,
-    grants: everywhere(GRANTABLE_SCOPES),
+    grants: everywhere(SCOPES),
     online: new Map(),
     credentialId: row.credential_id ?? "browser-session",
     recheck: async () => {

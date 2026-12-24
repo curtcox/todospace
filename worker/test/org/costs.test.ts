@@ -92,6 +92,9 @@ describe("what calls use", () => {
       }
       only("finish_task", op("finish_task", "ci", { task, notes: "Merged", evidence: [{ kind: "commit", ref: "0f1e2d" }] }).charged, { write_call: 1, more_written: 1 });
       only("forecast", op("forecast", "bot", {}).charged, { read_call: 1, forecast: 1 });
+      only("system_run", op("system_run", "ana", {}).charged, { write_call: 1, forecast: 1 });
+      only("system_run again", op("system_run", "ana", {}).charged, { write_call: 1 });
+      only("list_digests", op("list_digests", "bot", {}).charged, { read_call: 1 });
       only("a forecast of nothing", op("forecast", "bot", { queue: "none" }).charged, { read_call: 1 });
     });
   });
@@ -106,6 +109,7 @@ describe("what calls use", () => {
       const foretold = op("forecast", "ana", {});
       expect(foretold.reply.tasks).toBeGreaterThan(2900);
       expect(foretold.charged).toMatchObject({ read_call: 1, forecast: 1, more_read: expect.any(Number) as number });
+      expect(op("system_run", "ana", {}).charged).toMatchObject({ write_call: 1, forecast: 1, more_read: expect.any(Number) as number });
       const { reply } = op("ask_for_work", "bot", OFFERS);
       op("report_done", "bot", { lease: reply.lease.id, fence: reply.lease.fence, outcome: "decomposed", parts: Array.from({ length: 50 }, (_, n) => ({ title: `P ${String(n)}`, ...(n > 0 ? { after: [`p${String(n - 1)}`] } : {}), key: `p${String(n)}` })) });
       const kept = op("ask_for_work", "bot", OFFERS).reply;

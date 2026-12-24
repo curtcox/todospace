@@ -8,7 +8,7 @@ const env = (over: Partial<InstanceEnv> = {}): InstanceEnv => ({
   account_id: "0".repeat(32),
   prefix: "todospace",
   d1_id: "00000000-0000-0000-0000-000000000000",
-  providers: { ledger: "tally", messaging: "subetha", scheduler: "cronly", content: "hashbin" },
+  providers: { ledger: "tally", messaging: "subetha", content: "hashbin" },
   ...over,
 });
 const paths = (value: unknown) => validateInstance(value).map((p) => p.path);
@@ -50,7 +50,6 @@ describe("instance files", () => {
         OWNER_DBA_ACCOUNT: "acct_1",
         LEDGER_PROVIDER: "tally",
         MESSAGING_PROVIDER: "subetha",
-        SCHEDULER_PROVIDER: "cronly",
         CONTENT_PROVIDER: "hashbin",
       },
     });

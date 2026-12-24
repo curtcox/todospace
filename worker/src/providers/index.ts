@@ -6,7 +6,7 @@
 import { LOCAL_PROVIDER, PROVIDER_CHOICES, PROVIDER_VARS, oneOf, type ProviderChoice, type ProviderKind } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { localContent, localLedger, localMessaging, localScheduler } from "./local.ts";
+import { localContent, localLedger, localMessaging } from "./local.ts";
 import { d1Recorder, type Recorder } from "./recorder.ts";
 import { tallyLedger } from "./tally.ts";
 import type { Ledger, Providers } from "./types.ts";
@@ -24,7 +24,6 @@ type Registry = { [K in ProviderKind]: { [C in ProviderChoice<K>]: Factory<K> | 
 const REGISTRY: Registry = {
   ledger: { local: ({ env, recorder }) => localLedger(env.DB, recorder), tally: ({ env }) => tallyLedger(env) },
   messaging: { local: ({ recorder }) => localMessaging(recorder), subetha: NOT_BUILT },
-  scheduler: { local: ({ recorder }) => localScheduler(recorder), cronly: NOT_BUILT },
   content: { local: ({ recorder }) => localContent(recorder), hashbin: NOT_BUILT },
 };
 
@@ -57,7 +56,6 @@ export function providers(env: Env): Providers {
   return {
     ledger: provider("ledger", deps),
     messaging: provider("messaging", deps),
-    scheduler: provider("scheduler", deps),
     content: provider("content", deps),
   };
 }

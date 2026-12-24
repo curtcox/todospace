@@ -29,6 +29,9 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM ended_credentials WHERE at": "the credentials revoked in 30 days are few",
   "FROM ended_credentials c WHERE": "the credentials revoked in 30 days are few",
   "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
+  "SELECT id, state, parent, not_before FROM tasks": "system_run checks every task, once a day",
+  "FROM edges WHERE via IS NULL AND after_id NOT IN": "system_run checks every task, once a day",
+  "AS finished_parts FROM tasks t": "system_run checks every task, once a day",
   "FROM queues ORDER BY name": "an organization declares few queues, and they are listed whole",
   "FROM capabilities ORDER BY name": "an organization declares few capabilities, and what one implies may take in any of them",
   "SELECT state, COUNT(*) AS n FROM tasks WHERE TRUE GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
@@ -140,6 +143,10 @@ describe("query plans", () => {
       const note = op("add_note", "sam", { task: split, text: "Harder than it looks" });
       op("list_notes", "mia", { task: split, before: note.id + 1 });
       expect(op("list_attempts", "mia", { task: split, before: 9 }).attempts.length).toBeGreaterThan(0);
+      // The daily run, then its digests.
+      expect(op("system_run", "ana", {}).already).toBe(false);
+      expect(op("system_run", "ana", {}).already).toBe(true);
+      expect(op("list_digests", "mia", { limit: 1 }).digests.length).toBe(1);
       // Every read, with every filter.
       op("get_outstanding", "mia", {});
       expect(op("get_outstanding", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana", worker: "sam" }).by_state.length).toBe(TASK_STATES.length);

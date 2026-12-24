@@ -6,7 +6,6 @@ import { keysOf, oneOf } from "./schema.ts";
 export const PROVIDER_CHOICES = {
   ledger: ["local", "tally"],
   messaging: ["local", "subetha"],
-  scheduler: ["local", "cronly"],
   content: ["local", "hashbin"],
 } as const;
 
@@ -23,7 +22,6 @@ export const LOCAL_PROVIDER = "local" satisfies ProviderChoiceName;
 export const PROVIDER_VARS = {
   ledger: "LEDGER_PROVIDER",
   messaging: "MESSAGING_PROVIDER",
-  scheduler: "SCHEDULER_PROVIDER",
   content: "CONTENT_PROVIDER",
 } as const satisfies Record<ProviderKind, string>;
 export type ProviderVar = (typeof PROVIDER_VARS)[ProviderKind];

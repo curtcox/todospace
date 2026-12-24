@@ -2,7 +2,7 @@
 // its owner registers the site with, and the metadata an MCP client finds the authorization server by.
 import { SERVICE_NAME, SERVICE_SUMMARY, DISCOVERY_PATHS, SIGN_IN_PATHS } from "./about.ts";
 import { isHttps } from "./wire.ts";
-import { GRANTABLE_SCOPES, NAMESPACE, ROLE_SCOPES, SCOPE_DEFINITIONS, isStepUp, qualify } from "./actions.ts";
+import { NAMESPACE, ROLE_SCOPES, SCOPES, SCOPE_DEFINITIONS, isStepUp, qualify } from "./actions.ts";
 
 /** The issuer of the credentials an instance accepts, unless its DBA_ISSUER says otherwise. */
 export const DBA_ISSUER = "https://devicebasedauth.org";
@@ -56,7 +56,7 @@ export const mcpResource = (publicUrl: string, issuer: string): Record<string, u
   resource: at(publicUrl, DISCOVERY_PATHS.mcp),
   resource_name: SERVICE_NAME,
   authorization_servers: [issuer],
-  scopes_supported: GRANTABLE_SCOPES.map(qualify),
+  scopes_supported: SCOPES.map(qualify),
 });
 
 /** What a 401 says about signing in: a bearer token from the server the metadata names (first, where MCP clients look), or a DBA credential. */

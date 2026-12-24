@@ -196,3 +196,26 @@ test("shows how work comes in and goes out, as a chart and day by day", async ({
   await flow.getByLabel("Over").selectOption("7");
   await expect(flow.getByRole("row")).toHaveCount(8);
 });
+
+test("shows what each day came to, made by an owner when no job has", async ({ page }) => {
+  const org = await newOrg(["mia"], ["manager"]);
+  const ana = agent("ana");
+  const { created } = await ana.call("report_needed", { organization: org.id, tasks: [{ key: "a", title: "Dig" }, { title: "Plant", after: ["a"] }, { title: "Rake", importance: 5 }] });
+  await ana.call("finish_task", { organization: org.id, task: created[2]?.id ?? "" });
+  await signIn(page, "ana", org, "/manage");
+  const digest = panel(page, "Digest");
+  await digest.getByRole("button", { name: "Make a digest" }).click();
+  await expect(digest.locator("dl.counts")).toContainText("tasks reported3");
+  await expect(digest).toContainText("1 ready, 1 blocked");
+  await expect(digest.getByRole("listitem").filter({ hasText: "Rake" })).toBeVisible();
+  await expect(digest.getByRole("button")).toHaveCount(0);
+  await digest.getByRole("link", { name: "Dig" }).click();
+  await expect(page.getByRole("heading", { name: "Dig" })).toBeVisible();
+});
+
+test("tells a manager when there is no digest, with no way to make one", async ({ page }) => {
+  const org = await newOrg(["mia"], ["manager"]);
+  await signIn(page, "mia", org, "/manage");
+  await expect(panel(page, "Digest")).toContainText("None yet.");
+  await expect(panel(page, "Digest").getByRole("button")).toHaveCount(0);
+});

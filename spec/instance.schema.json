@@ -71,12 +71,6 @@
                   "subetha"
                 ]
               },
-              "scheduler": {
-                "type": "string",
-                "enum": [
-                  "cronly"
-                ]
-              },
               "content": {
                 "type": "string",
                 "enum": [
@@ -87,7 +81,6 @@
             "required": [
               "ledger",
               "messaging",
-              "scheduler",
               "content"
             ],
             "additionalProperties": false,

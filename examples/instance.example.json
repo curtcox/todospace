@@ -9,7 +9,7 @@
       "account_id": "00000000000000000000000000000000",
       "prefix": "todospace",
       "d1_id": "00000000-0000-0000-0000-000000000000",
-      "providers": { "ledger": "tally", "messaging": "subetha", "scheduler": "cronly", "content": "hashbin" },
+      "providers": { "ledger": "tally", "messaging": "subetha", "content": "hashbin" },
       "owner": "",
       "vars": { "DBA_ISSUER": "https://auth.example.com" }
     },
@@ -20,7 +20,7 @@
       "account_id": "00000000000000000000000000000000",
       "prefix": "todospace-staging",
       "d1_id": "00000000-0000-0000-0000-000000000001",
-      "providers": { "ledger": "tally", "messaging": "subetha", "scheduler": "cronly", "content": "hashbin" },
+      "providers": { "ledger": "tally", "messaging": "subetha", "content": "hashbin" },
       "owner": "",
       "vars": { "DBA_ISSUER": "https://auth.example.com" }
     }

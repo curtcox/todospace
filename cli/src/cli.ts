@@ -1,10 +1,11 @@
 // The todospace CLI (PLAN §8.4): every operation in the list as a command, `work` for running
 // tasks from scripts and agents, `mcp` for MCP clients that speak only stdio, `import` for a
 // repository's Tasklines file, `export` for a copy of an organization, `plugin` for AI clients' plugin,
-// and `instance` for instance files.
+// `cronly` for an organization's daily job, and `instance` for instance files.
 import { OPERATIONS, SPEC_VERSION } from "@todospace/spec";
 import { ALIASES, ENV, callCommand, commandOperation, operationHelp } from "./call.ts";
 import { BadFlags, flagName } from "./flags.ts";
+import { CRONLY, CRONLY_USAGE, cronlyCommand } from "./cronly.ts";
 import { EXPORT_USAGE, exportCommand } from "./export.ts";
 import { IMPORT_USAGE, importCommand } from "./import.ts";
 import { instanceCommand } from "./instance.ts";
@@ -16,7 +17,7 @@ import { WORK_USAGE, workCommand } from "./work.ts";
 export type { Io, Runner } from "./io.ts";
 
 /** Help for the commands that are not operations. */
-const USAGES: ReadonlyMap<string, readonly string[]> = new Map([["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], [PLUGIN, PLUGIN_USAGE]]);
+const USAGES: ReadonlyMap<string, readonly string[]> = new Map([["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], [PLUGIN, PLUGIN_USAGE], [CRONLY, CRONLY_USAGE]]);
 
 function help(io: Io): void {
   io.out(`todospace (contract ${SPEC_VERSION})`);
@@ -26,6 +27,7 @@ function help(io: Io): void {
   io.out("       todospace export [<file>] [--flags]       everything an organization holds, as JSON");
   io.out("       todospace mcp [--flags]                 an MCP server on stdio");
   io.out("       todospace plugin [--url <address>]       the plugin for AI clients, for an instance");
+  io.out("       todospace cronly [--flags]              a daily job to save at cronly, for an organization");
   io.out("       todospace instance check|render|schema ...");
   io.out(`Calls the instance at $${ENV.url} as $${ENV.as} (local mode), in the organization $${ENV.organization}.`);
   io.out("");
@@ -61,6 +63,8 @@ export async function main(args: string[], io: Io): Promise<number> {
         return instanceCommand(rest, io);
       case "mcp":
         return await mcpCommand(rest, io);
+      case CRONLY:
+        return cronlyCommand(rest, io);
       case PLUGIN:
         return pluginCommand(rest, io);
       case "work":

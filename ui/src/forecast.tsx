@@ -3,11 +3,9 @@ import { useSignal, type ReadonlySignal } from "@preact/signals";
 import { FORECAST_TIMES, keysOf, type ForecastReply } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import type { FlowOf } from "./flow.tsx";
-import { attempt, durationText } from "./forms.ts";
+import { attempt, durationText, timeText } from "./forms.ts";
 import { TaskLink, useMessage } from "./parts.tsx";
 import { client, org } from "./session.ts";
-
-const timeText = (time: string | null): string => (time === null ? "over ten years from now" : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }));
 
 /** Worked out when asked for, since each is charged for. */
 export function ForecastPanel({ of }: { of: ReadonlySignal<FlowOf> }) {

@@ -6,6 +6,7 @@ import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { SKUS } from "./prices.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
+import { DIGESTS } from "./limits.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, DETECTOR_SUBJECTS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome, FORECAST_NOTES, FORECAST_TIMES } from "./tasks.ts";
 
@@ -372,6 +373,7 @@ export const FLOW = s.obj({
 export type Flow = Infer<typeof FLOW>;
 
 const byThen = (description: string) => s.nullable(s.time(), { description: `${description}. Null when it is over ten years away` });
+const doneBy = (description: string) => s.nullable(s.obj({ p50: byThen(FORECAST_TIMES.p50), p85: byThen(FORECAST_TIMES.p85), p95: byThen(FORECAST_TIMES.p95) }), { description });
 const FORECAST_NOTE = s.obj({ note: s.enum(FORECAST_NOTES), tasks: s.int({ minimum: 1, description: "How many tasks it is about" }), text: s.str() });
 export type ForecastNote = Infer<typeof FORECAST_NOTE>;
 
@@ -380,7 +382,7 @@ export const FORECAST = s.obj({
   from: s.time(),
   tasks: s.int({ minimum: 0, description: "Unfinished tasks it is for; one in parts counts as its parts" }),
   left_out: s.int({ minimum: 0, description: "Others that were asked about, of which nobody can say when: notes says why" }),
-  done_by: s.nullable(s.obj({ p50: byThen(FORECAST_TIMES.p50), p85: byThen(FORECAST_TIMES.p85), p95: byThen(FORECAST_TIMES.p95) }), { description: "When the last of the tasks it is for is done. Null when there are none" }),
+  done_by: doneBy("When the last of the tasks it is for is done. Null when there are none"),
   chain: s.arr(
     s.obj({
       ...TASK_NAMED,
@@ -395,6 +397,27 @@ export const FORECAST = s.obj({
   runs: s.int({ minimum: 1, description: "How many times the work was played out" }),
 });
 export type ForecastReply = Infer<typeof FORECAST>;
+
+/** What an organization came to since the digest before (PLAN §5.10), as it was when the digest was made. */
+export const DIGEST = s.obj({
+  from: s.time({ description: "The end of the digest before, or a day before this one" }),
+  until: s.time({ description: "When it was made" }),
+  reported: count,
+  done: count,
+  reopened: count,
+  cancelled: count,
+  failed: s.int({ minimum: 0, description: "Attempts that failed, or that nobody finished in time" }),
+  tasks_done: s.arr(s.obj(TASK_NAME), { description: "What was done, the most important first; at most 20" }),
+  open: s.keyed(OPEN_VIEWS, count, { description: "Open tasks at its end" }),
+  leased: s.int({ minimum: 0, description: "Tasks workers held at its end" }),
+  holding_up: s.arr(s.obj({ ...TASK_NAME, holds_up: s.int({ minimum: 1, description: "Tasks that wait for it, directly or through others" }) }), { description: "What held up the most work; at most 3" }),
+  alerts: s.arr(s.obj({ id: ALERT_ID, ...FINDING, first_seen: s.time() }), { description: "What was wrong at its end and not muted, the newest first; at most 20" }),
+  done_by: doneBy("When all the work there was would be done, by a forecast made then. Null when nothing was left, or nobody could say"),
+  faults: s.arr(s.str(), { description: "What checking every task found wrong in how todospace keeps count of them, which is for whoever runs the instance to put right; at most 20. There should be none" }),
+});
+export type Digest = Infer<typeof DIGEST>;
+export const SYSTEM_RUN_REPLY = s.obj({ already: s.bool({ description: `Whether there was a digest less than ${String(DIGESTS.every_h)} hours old, which this is: nothing was done` }), digest: DIGEST });
+export const DIGESTS_REPLY = s.obj({ digests: s.arr(DIGEST, { description: "Newest first" }), next: s.nullable(s.time(), { description: "Pass as before for the next page; null on the last" }) });
 
 /** A member's roles in one organization (PLAN §7). */
 const roles = s.arr(s.enum(ROLES), { minItems: 1 });

@@ -52,6 +52,8 @@ export const HANDLERS: HandlersFor<KnownOperation> = {
   list_capabilities: orgHandler("list_capabilities"),
   set_capability: orgHandler("set_capability"),
   remove_capability: orgHandler("remove_capability"),
+  list_digests: orgHandler("list_digests"),
+  system_run: orgHandler("system_run"),
   pause_organization: orgHandler("pause_organization"),
   resume_organization: orgHandler("resume_organization"),
 };

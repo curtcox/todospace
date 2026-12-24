@@ -1250,6 +1250,281 @@
       },
       "description": "Every alert, resolved ones too"
     },
+    "digests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+            "description": "The end of the digest before, or a day before this one"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+            "description": "When it was made"
+          },
+          "reported": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "done": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reopened": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cancelled": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Attempts that failed, or that nobody finished in time"
+          },
+          "tasks_done": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+                  "description": "A task"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What was done, the most important first; at most 20"
+          },
+          "open": {
+            "type": "object",
+            "properties": {
+              "ready": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "blocked": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "later": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "ready",
+              "blocked",
+              "later"
+            ],
+            "additionalProperties": false,
+            "description": "Open tasks at its end"
+          },
+          "leased": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Tasks workers held at its end"
+          },
+          "holding_up": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^tsk_[0-9A-Za-z_-]{1,64}$",
+                  "description": "A task"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "holds_up": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Tasks that wait for it, directly or through others"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "holds_up"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What held up the most work; at most 3"
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^alr_[0-9A-Za-z_-]{1,64}$",
+                  "description": "An alert"
+                },
+                "detector": {
+                  "type": "string",
+                  "enum": [
+                    "unassignable",
+                    "failing",
+                    "untaken",
+                    "growth",
+                    "starved",
+                    "held",
+                    "slowdown",
+                    "late",
+                    "after_cancelled",
+                    "oversplit",
+                    "failing_worker",
+                    "failing_queue",
+                    "reopened",
+                    "steering",
+                    "burst",
+                    "too_fast",
+                    "before_revoked"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "info",
+                    "warning",
+                    "critical"
+                  ]
+                },
+                "subject": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
+                },
+                "explanation": {
+                  "type": "string"
+                },
+                "first_seen": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+                }
+              },
+              "required": [
+                "id",
+                "detector",
+                "severity",
+                "subject",
+                "explanation",
+                "first_seen"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What was wrong at its end and not muted, the newest first; at most 20"
+          },
+          "done_by": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "p50": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "As likely before as after. Null when it is over ten years away"
+                  },
+                  "p85": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Likely before. Null when it is over ten years away"
+                  },
+                  "p95": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Very likely before. Null when it is over ten years away"
+                  }
+                },
+                "required": [
+                  "p50",
+                  "p85",
+                  "p95"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When all the work there was would be done, by a forecast made then. Null when nothing was left, or nobody could say"
+          },
+          "faults": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What checking every task found wrong in how todospace keeps count of them, which is for whoever runs the instance to put right; at most 20. There should be none"
+          }
+        },
+        "required": [
+          "from",
+          "until",
+          "reported",
+          "done",
+          "reopened",
+          "cancelled",
+          "failed",
+          "tasks_done",
+          "open",
+          "leased",
+          "holding_up",
+          "alerts",
+          "done_by",
+          "faults"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The digests still kept, oldest first"
+    },
     "budgets": {
       "type": "array",
       "items": {
@@ -1775,6 +2050,7 @@
     "leases",
     "workers",
     "alerts",
+    "digests",
     "budgets",
     "spending",
     "events",

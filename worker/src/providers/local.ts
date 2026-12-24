@@ -4,7 +4,7 @@
 // dev_reservations tables: everything else reaches them through localLedgerAdmin.
 import { computeCid, type ReservationState } from "@todospace/spec";
 import type { Recorder } from "./recorder.ts";
-import type { Content, Ledger, Messaging, Scheduler } from "./types.ts";
+import type { Content, Ledger, Messaging } from "./types.ts";
 
 export function localLedger(db: D1Database, rec: Recorder): Ledger {
   const balanceOf = async (payer: string): Promise<number | null> => (await db.prepare("SELECT balance FROM dev_ledger WHERE payer = ?").bind(payer).first<{ balance: number }>())?.balance ?? null;
@@ -73,17 +73,6 @@ export function localMessaging(rec: Recorder): Messaging {
     async publish(m) {
       await rec.record("messaging", "publish", m);
       return { id: `local-${m.idempotencyKey}` };
-    },
-  };
-}
-
-export function localScheduler(rec: Recorder): Scheduler {
-  return {
-    async putJob(j) {
-      await rec.record("scheduler", "put_job", j);
-    },
-    async deleteJob(name) {
-      await rec.record("scheduler", "delete_job", { name });
     },
   };
 }

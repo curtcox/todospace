@@ -26,7 +26,7 @@ const waitingSince = (db: OrgDb, call: OrgCall, since: number): Waiting[] =>
   );
 
 /** In SQL, events of one type that start or end a task's time unfinished: along their index. */
-const flowOf = (type: EventType, table = "e"): string => `${inFlow(table)} AND ${table}.type = '${type}'`;
+export const flowOf = (type: EventType, table = "e"): string => `${inFlow(table)} AND ${table}.type = '${type}'`;
 
 const worst = <T extends { id: string }>(rows: T[], by: (row: T) => number): T[] => rows.sort((a, b) => by(b) - by(a) || (a.id < b.id ? -1 : 1)).slice(0, SHOWN);
 

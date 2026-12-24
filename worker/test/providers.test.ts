@@ -75,22 +75,21 @@ describe("the local ledger", () => {
 });
 
 describe("the other stand-ins", () => {
-  it("record publishes, jobs and content, with real CIDs", async () => {
+  it("record publishes and content, with real CIDs", async () => {
     const p = providers(testEnv);
     await p.messaging.publish({ topic: "@owner/todospace_o1_alerts", title: "Stale lease", priority: 4, idempotencyKey: "a1" });
-    await p.scheduler.putJob({ name: "todospace--o1-nightly", cron: "17 3 * * *", timezone: "UTC", url: "https://todospace.test/v1/orgs/o1/system/run" });
     const bytes = new TextEncoder().encode("evidence");
     expect(await p.content.publish(bytes, { retentionMonths: 1 })).toEqual({ cid: await computeCid(bytes) });
     const res = await SELF.fetch("https://todospace.test/dev/recordings");
     const { recordings } = (await res.json()) as { recordings: { provider: string; action: string }[] };
-    expect(recordings.map((r) => `${r.provider}:${r.action}`)).toEqual(["messaging:publish", "scheduler:put_job", "content:publish"]);
+    expect(recordings.map((r) => `${r.provider}:${r.action}`)).toEqual(["messaging:publish", "content:publish"]);
   });
 });
 
 describe("dev routes", () => {
   it("filter, clear and validate", async () => {
     await providers(testEnv).messaging.publish({ topic: "t", title: "x", priority: 3, idempotencyKey: "b1" });
-    const only = (await (await SELF.fetch("https://todospace.test/dev/recordings?provider=scheduler")).json()) as { recordings: unknown[] };
+    const only = (await (await SELF.fetch("https://todospace.test/dev/recordings?provider=content")).json()) as { recordings: unknown[] };
     expect(only.recordings).toEqual([]);
     expect((await SELF.fetch("https://todospace.test/dev/recordings?provider=nope")).status).toBe(422);
     expect((await SELF.fetch("https://todospace.test/dev/ledger/x", { method: "PUT", body: JSON.stringify({ microdollars: -1 }) })).status).toBe(422);

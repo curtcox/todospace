@@ -5,9 +5,9 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT, ALERTS_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, DIGESTS_REPLY, SYSTEM_RUN_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { EXPORT_LIMITS, EXPORT_PAGE } from "./export.ts";
-import { DELETED_KEPT_DAYS, LONGEST, MOST } from "./limits.ts";
+import { DELETED_KEPT_DAYS, DIGESTS, LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Charge, type Operation } from "./operation.ts";
 
@@ -852,6 +852,32 @@ export const OPERATIONS = [
     charge: READ,
     tags: ["manage"],
     readOnly: true,
+  }),
+  op({
+    name: "list_digests",
+    method: "GET",
+    path: "/v1/organizations/{organization}/digests",
+    summary: `What the organization came to, day by day, newest first: what was reported, done and failed, what was wrong, and when the rest would be done. system_run makes them; each is kept for ${String(DIGESTS.kept_days)} days`,
+    scope: "tasks:read",
+    input: s.obj({ organization, "limit?": listLimit, "before?": s.time({ description: "The last page's next: only digests made before then" }) }),
+    reply: DIGESTS_REPLY,
+    runsIn: "organization",
+    charge: READ,
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "system_run",
+    method: "POST",
+    path: "/v1/organizations/{organization}/system/run",
+    summary: `What a daily job does for the organization, such as one at cronly: check every task's place among the others, and make the digest of what happened since the last. Within ${String(DIGESTS.every_h)} hours of the last, answers that one`,
+    scope: "system:run",
+    input: s.obj({ organization }),
+    reply: SYSTEM_RUN_REPLY,
+    runsIn: "organization",
+    repeatable: true,
+    charge: { ...WRITE, also: { sku: "forecast", for: "/digest/done_by", unless: "/already" } },
+    tags: ["manage"],
   }),
   op({
     name: "ack_alert",

@@ -21,12 +21,6 @@ export interface Messaging {
   publish(m: { topic: string; title: string; body?: string; priority: 1 | 2 | 3 | 4 | 5; tags?: string[]; click?: string; idempotencyKey: string }): Promise<{ id: string }>;
 }
 
-/** cronly jobs (PLAN §5.0). */
-export interface Scheduler {
-  putJob(j: { name: string; cron: string; timezone: string; url: string }): Promise<void>;
-  deleteJob(name: string): Promise<void>;
-}
-
 /** HashBin, for 256t content (PLAN §8.8). Content there is public. */
 export interface Content {
   publish(bytes: Uint8Array, opts: { retentionMonths: number }): Promise<{ cid: string }>;
@@ -35,6 +29,5 @@ export interface Content {
 export interface Providers {
   ledger: Ledger;
   messaging: Messaging;
-  scheduler: Scheduler;
   content: Content;
 }

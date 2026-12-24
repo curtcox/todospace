@@ -326,6 +326,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- 1 when the work was done before anyone was given the task (finish_task): its times say nothing of how long work takes.
   ALTER TABLE attempts ADD COLUMN elsewhere INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  -- What system_run found, by when (worker/src/org/digest.ts), as it was then.
+  CREATE TABLE digests (at INTEGER PRIMARY KEY, digest_json TEXT NOT NULL);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

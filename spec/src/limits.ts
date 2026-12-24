@@ -31,6 +31,9 @@ export const MOST = {
 /** For how many days a deleted organization can be brought back, before it is erased. */
 export const DELETED_KEPT_DAYS = 30;
 
+/** An organization's digests (system_run): at most one in so many hours, kept for so many days, and one covers no more than so many. */
+export const DIGESTS = { every_h: 12, kept_days: 90, longest_days: 7 } as const;
+
 /** How long a text is, as schemas count: characters, not UTF-16 units. */
 export const characters = (text: string): number => [...text].length;
 /** A text, or as much of its start as a limit allows. */

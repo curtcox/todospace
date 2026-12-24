@@ -20,6 +20,7 @@ import { nextErasure } from "./erase.ts";
 import { listEvents } from "./events.ts";
 import { exportLists } from "./export.ts";
 import { listTasks, myLeases, taskDetail } from "./views.ts";
+import { listDigests, systemRun } from "./digest.ts";
 import { getFlow } from "./flow.ts";
 import { getForecast } from "./forecast.ts";
 import { outstanding } from "./outstanding.ts";
@@ -71,6 +72,8 @@ const ORG_HANDLERS: OrgHandlers = {
   list_events: listEvents,
   export_organization: exportLists,
   list_alerts: listAlerts,
+  list_digests: listDigests,
+  system_run: systemRun,
   ack_alert: ackAlert,
   mute_alert: muteAlert,
   list_policies: (db) => ({ policies: policies(db) }),
