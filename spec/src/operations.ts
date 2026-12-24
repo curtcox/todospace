@@ -5,9 +5,9 @@
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, BUDGET_VIEW, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT, ALERTS_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { EXPORT_LIMITS, EXPORT_PAGE } from "./export.ts";
-import { LONGEST, MOST } from "./limits.ts";
+import { DELETED_KEPT_DAYS, LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
 import { defineOperation, type Charge, type Operation } from "./operation.ts";
 
@@ -25,6 +25,8 @@ const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
 const CAPABILITIES_PATH = "/v1/organizations/{organization}/capabilities";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
+/** What deleting an organization makes, and bringing it back takes away. */
+const DELETION_PATH = "/v1/organizations/{organization}/deletion";
 const PAYER_PATH = "/v1/organizations/{organization}/payer";
 /** Why some operations on an organization cost nothing. */
 const FREE = {
@@ -214,15 +216,42 @@ export const OPERATIONS = [
     }),
     reply: EXPORT_PAGE,
     runsIn: "organization",
+    whenDeleted: true,
     charge: EXPORTED,
     tags: ["directory"],
     readOnly: true,
   }),
   op({
+    name: "delete_organization",
+    method: "PUT",
+    path: DELETION_PATH,
+    summary: `Delete an organization: from now on nobody can use it. For ${String(DELETED_KEPT_DAYS)} days its owners can bring it back with restore_organization, and then everything it holds is erased for good. To keep a copy, use export_organization first`,
+    scope: "admin:delete",
+    input: s.obj({ organization, name: { ...organizationName, description: "What it is called now, to show that this is the one meant" } }),
+    reply: DELETED_ORGANIZATION,
+    links: { restore_organization: {} },
+    destructive: true,
+    whenDeleted: true,
+    free: FREE.owner,
+    tags: ["directory"],
+  }),
+  op({
+    name: "restore_organization",
+    method: "DELETE",
+    path: DELETION_PATH,
+    summary: `Bring back an organization within ${String(DELETED_KEPT_DAYS)} days of delete_organization, with everything it held, its members and who pays for it`,
+    scope: "admin:delete",
+    input: s.obj({ organization }),
+    reply: ORGANIZATION_VIEW,
+    whenDeleted: true,
+    free: FREE.owner,
+    tags: ["directory"],
+  }),
+  op({
     name: "list_my_organizations",
     method: "GET",
     path: "/v1/organizations",
-    summary: "The organizations you belong to, with your roles in each",
+    summary: "The organizations you belong to, with your roles in each, and those you own that were deleted and can still be brought back",
     scope: null,
     input: s.obj({}),
     reply: MY_ORGANIZATIONS_REPLY,

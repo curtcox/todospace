@@ -53,4 +53,6 @@ may be in one list as it was and in another as it is. The events come after the 
 they tell of every change made while those were read. For a copy of one moment, first pause the
 organization (`pause_organization`), and have nobody report work until it is done.
 
+A deleted organization can be exported until it is erased, 30 days after.
+
 There is no import of this format yet.

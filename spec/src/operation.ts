@@ -66,6 +66,8 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   free?: string;
   tags: readonly string[];
   readOnly?: boolean;
+  /** Still answered for an organization that was deleted and is not yet erased; any other operation on it is refused. */
+  whenDeleted?: boolean;
   /** Can lose data. */
   destructive?: boolean;
   /** A write that accepts dry_run and then reports what it would do without doing it (reads always accept it: wire.ts). */
@@ -109,6 +111,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     if ((o.charge === undefined) === (o.free === undefined) && o.input.properties?.[ORGANIZATION_FIELD]) problems.push(`${o.name}: an operation on an organization says either what it costs (charge) or why it is free`);
     if (o.charge !== undefined && o.runsIn !== "organization") problems.push(`${o.name}: only an operation its organization serves is charged for`);
     for (const p of [o.charge?.also?.for, o.charge?.also?.unless]) if (p !== undefined && !atPointer(o.reply, p)) problems.push(`${o.name}: its charge reads ${p}, which its reply does not have`);
+    if (o.whenDeleted && !o.input.properties?.[ORGANIZATION_FIELD]) problems.push(`${o.name}: whenDeleted is for an operation on an organization`);
     if (o.readOnly && o.destructive) problems.push(`${o.name}: cannot be both readOnly and destructive`);
     if (o.readOnly && o.method !== "GET") problems.push(`${o.name}: readOnly operations use GET`);
     if (!o.readOnly && o.method === "GET") problems.push(`${o.name}: GET operations are readOnly`);

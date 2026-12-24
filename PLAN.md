@@ -640,7 +640,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   | `todospace:events:read` | managers | `org:<org>` |
   | `todospace:alerts:ack` | managers | `org:<org>` |
   | `todospace:members:read`, `todospace:billing:read`, `todospace:export:read` | owners | `org:<org>` |
-  | `todospace:admin:members`, `…:admin:tasks`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
+  | `todospace:admin:members`, `…:admin:tasks`, `…:admin:policies`, `…:admin:billing`, `…:admin:delete` | owners | `org:<org>` |
   | `todospace:system:run` | the cronly job credential | `org:<org>` |
   | `todospace:account:read` | the DBA cross-site summary | none |
 
@@ -858,7 +858,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
-| Owner | `create_organization`, `update_organization`, `export_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
+| Owner | `create_organization`, `update_organization`, `export_organization`, `delete_organization`, `restore_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |
@@ -935,7 +935,12 @@ organization. Edits to tasks come from reporters, owners and the system.
   organization's work is an event with the caller's id and the credential used, which DBA ties to a
   device. Changes to members and invitations are recorded the same way in D1, in the transaction
   that makes them.
-- **Deletion:** organization delete is soft for 30 days (with an export offered first), then hard.
+- **Deletion:** `delete_organization` takes the organization's name, and an owner's fresh approval
+  under a scope of its own. From then on it is refused to everyone, invitations included, and nobody
+  pays for it. For 30 days its owners can export it, or bring it back whole with
+  `restore_organization`. Then its Durable Object, told when to before the directory's row was
+  marked, asks the directory whether it is still deleted, has its rows there erased, and erases itself.
+  The website offers an export first.
   Personal data in events is limited to principal ids and display names.
 
 ---

@@ -28,17 +28,17 @@ const AUTHORIZATION = `${LOCALDEV_SCHEME} ${PRINCIPAL}`;
 
 /**
  * The passes, side by side, each in an organization of its own: each operation alone, with chosen
- * values and with random ones, chains along the links (with stateful.toml's settings), and what stops spending.
+ * values and with random ones, chains along the links (with stateful.toml's settings), and what stops the rest.
  */
 const PASSES = [
-  { phases: "examples,coverage", settings: null, spends: true },
-  { phases: "fuzzing", settings: null, spends: true },
-  { phases: "stateful", settings: join(ROOT, "scripts/fuzz/stateful.toml"), spends: true },
-  { phases: "examples,coverage,fuzzing", settings: null, spends: false },
+  { phases: "examples,coverage", settings: null, goesOn: true },
+  { phases: "fuzzing", settings: null, goesOn: true },
+  { phases: "stateful", settings: join(ROOT, "scripts/fuzz/stateful.toml"), goesOn: true },
+  { phases: "examples,coverage,fuzzing", settings: null, goesOn: false },
 ];
 
-/** What leaves an organization without money, so that the rest would only be refused: these have a pass of their own. */
-const STOPS_SPENDING: readonly OperationName[] = ["set_budget", "stop_paying"];
+/** What leaves an organization without money, or deleted, so that the rest would only be refused: these have a pass of their own. */
+const STOPS_THE_REST: readonly OperationName[] = ["set_budget", "stop_paying", "delete_organization", "restore_organization"];
 
 /**
  * Operations that refuse, with validation_failed, what their schemas can't rule out: a pair of
@@ -92,9 +92,9 @@ try {
   const extra = process.argv.slice(2).filter((a) => a !== "--");
   const owner = createClient({ baseUrl: worker.base, headers: { authorization: AUTHORIZATION } });
   const codes = await Promise.all(
-    PASSES.map(async ({ phases, settings, spends }, n) => {
+    PASSES.map(async ({ phases, settings, goesOn }, n) => {
       const { id } = await owner.call("create_organization", { name: `Fuzz ${phases}` });
-      return runPass(["--config-file", configFile(id, settings, n), "run", `${worker.base}${DISCOVERY_PATHS.openapi}`, "--url", worker.base, "-H", `Authorization: ${AUTHORIZATION}`, ...ST_OPTIONS, "--phases", phases, ...STOPS_SPENDING.flatMap((op) => [spends ? "--exclude-operation-id" : "--include-operation-id", op]), ...extra]);
+      return runPass(["--config-file", configFile(id, settings, n), "run", `${worker.base}${DISCOVERY_PATHS.openapi}`, "--url", worker.base, "-H", `Authorization: ${AUTHORIZATION}`, ...ST_OPTIONS, "--phases", phases, ...STOPS_THE_REST.flatMap((op) => [goesOn ? "--exclude-operation-id" : "--include-operation-id", op]), ...extra]);
     }),
   );
   failed = codes.some((code) => code !== 0);

@@ -7,6 +7,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { FLOW_DAYS, OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
+import { eraseAt } from "../../src/org/erase.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
 import { FundsShort, chargeFor, covers, dueAtOnce, expectFunds, forgetRent, fundsSettled, fundsToSettle, nextRent, nextSettling, openFunds, oweRent, refund, settleLater } from "../../src/org/spending.ts";
@@ -19,6 +20,8 @@ const WHOLE_TABLE: Record<string, string> = {
   "SELECT watch_at FROM organization": "the organization table has one row",
   "UPDATE organization SET watch_at": "the organization table has one row",
   "SELECT rent_from AS at FROM organization": "the organization table has one row",
+  "SELECT erase_at FROM organization": "the organization table has one row",
+  "UPDATE organization SET erase_at": "the organization table has one row",
   "UPDATE organization SET rent_from": "the organization table has one row",
   "FROM owed WHERE units >= 1": "what is owed has a row for each of a few kinds",
   "WHERE state = 'open' AND unmet = 0 AND updated_at <= ?1": "watching for what is wrong counts every ready task, along the index of them, once an hour or after a change",
@@ -186,6 +189,7 @@ describe("query plans", () => {
       op("report_needed", "ana", { tasks: [{ title: "Vast", est: { p50: 9 }, queue: "rules" }] });
       expect(op("set_policy", "ana", { kind: "scoring", aging_days: 7 }).first.length).toBeGreaterThan(0);
 
+      eraseAt(db, null);
       expect(fundsToSettle(db, now, true).length).toBe(1);
       settleLater(db, "funds_plans", now);
       fundsSettled(db, "funds_plans");

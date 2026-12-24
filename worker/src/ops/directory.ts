@@ -2,11 +2,11 @@
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
 import { EXPORT_LIMITS, EXPORT_PLACES, HOUR_MS, IN_DIRECTORY, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
-import { aboutOrganization, accept, changeOf, changesAfter, countMadeBy, createOrganization, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, revokeInvitation, setCapabilities, setQueues, setRoles, type Joiner } from "../directory.ts";
+import { aboutOrganization, accept, changeOf, changesAfter, countMadeBy, createOrganization, deleteOrganization, deletedOf, erasedAt, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, requireNamed, restoreOrganization, revokeInvitation, setCapabilities, setQueues, setRoles, type Joiner } from "../directory.ts";
 import { holds, type Principal } from "../auth/principal.ts";
 import { requireRoom } from "../limits.ts";
 import { placeIn, placeText } from "../page.ts";
-import { orgHandler, revokeMember } from "./org.ts";
+import { eraseLater, orgHandler, revokeMember } from "./org.ts";
 import type { HandlerOf } from "./types.ts";
 
 const joiner = (p: Principal): Joiner => ({ id: p.member, kind: p.kind, displayName: p.displayName });
@@ -20,7 +20,20 @@ export const create_organization: HandlerOf<"create_organization"> = async (ctx,
 export const update_organization: HandlerOf<"update_organization"> = async (ctx, { organization, name }) =>
   renameOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, name.trim(), changeOf(ctx));
 
-export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => ({ organizations: await organizationsOf(env.DB, principal) });
+/** The organization's object is told first when to erase it, and asks the directory then: so a deletion that was made is always finished. */
+export const delete_organization: HandlerOf<"delete_organization"> = async (ctx, { organization, name }) => {
+  const { DB } = ctx.env;
+  await requireNamed(DB, organization, name.trim());
+  await eraseLater(ctx, organization, erasedAt(ctx.now));
+  return deleteOrganization(DB, ctx.write, organization, name.trim(), changeOf(ctx));
+};
+
+export const restore_organization: HandlerOf<"restore_organization"> = async (ctx, { organization }) => restoreOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, changeOf(ctx));
+
+export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => {
+  const [organizations, deleted] = await Promise.all([organizationsOf(env.DB, principal), deletedOf(env.DB, principal)]);
+  return { organizations, deleted };
+};
 
 export const invite_member: HandlerOf<"invite_member"> = async (ctx, i) => {
   const { env, write, now } = ctx;

@@ -109,6 +109,30 @@ test("saves everything the organization holds as a file", async ({ page }) => {
   await expect(said(page)).toContainText("Saved as");
 });
 
+test("deletes the organization by its name, and brings it back", async ({ page }) => {
+  const org = await newOrg(["bot"]);
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Still here" }] });
+  await signIn(page, "ana", org, "/settings");
+  const leaving = panel(page, "Delete this organization");
+  const name = (await agent("ana").call("list_my_organizations", {})).organizations.find((o) => o.id === org.id)?.name ?? "";
+  await leaving.getByLabel("Type its name").fill("Something else");
+  await expect(leaving.getByRole("button", { name: "Delete" })).toBeDisabled();
+  await leaving.getByLabel("Type its name").fill(name);
+  await leaving.getByRole("button", { name: "Delete" }).click();
+
+  const mine = panel(page, "Deleted").getByRole("listitem").filter({ hasText: name });
+  await expect(mine).toContainText("deleted by local:ana");
+  await expect(agent("bot").call("ask_for_work", { organization: org.id })).rejects.toThrow("was deleted");
+  const saving = page.waitForEvent("download");
+  await mine.getByRole("button", { name: "Export" }).click();
+  expect(JSON.parse(await readFile(await (await saving).path(), "utf8"))).toMatchObject({ tasks: [{ title: "Still here" }] });
+  await mine.getByRole("button", { name: "Bring back" }).click();
+  await expect(said(page)).toHaveText(`${name} is back.`);
+  await expect(mine).toHaveCount(0);
+  await page.getByRole("button", { name }).click();
+  expect(await agent("bot").call("ask_for_work", { organization: org.id })).toMatchObject({ outcome: "task" });
+});
+
 test("shows what was spent, and holds the organization to a budget", async ({ page }) => {
   const org = await newOrg();
   await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Ship" }] });

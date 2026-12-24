@@ -84,7 +84,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   // An operation naming an organization is open only to its members (PLAN §1, rule 4).
   const organization = organizationOf(op, value);
-  const asMember = () => (organization !== null && principal ? requireMember(o.env.DB, organization, principal, op.scope, op.forOthers) : null);
+  const asMember = () => (organization !== null && principal ? requireMember(o.env.DB, organization, principal, op) : null);
   const { queues, capabilities, others, online, payer } = (await asMember()) ?? { ...NO_LIMITS, others: false, online: op.scope !== null && principal?.grants.has(op.scope) === false, payer: null };
   if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization);
 

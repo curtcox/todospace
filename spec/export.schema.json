@@ -1603,6 +1603,8 @@
             "enum": [
               "organization.created",
               "organization.renamed",
+              "organization.deleted",
+              "organization.restored",
               "invitation.made",
               "invitation.revoked",
               "member.joined",

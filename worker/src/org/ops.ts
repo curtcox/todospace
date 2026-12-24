@@ -16,6 +16,7 @@ import { addNote, listAttempts, listNotes } from "./notes.ts";
 import { afterBadEnd } from "./rules.ts";
 import { addRepeats } from "./repeat.ts";
 import { reportDone, reportNeeded } from "./report.ts";
+import { nextErasure } from "./erase.ts";
 import { listEvents } from "./events.ts";
 import { exportLists } from "./export.ts";
 import { listTasks, myLeases, taskDetail } from "./views.ts";
@@ -96,9 +97,9 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
   db.run("INSERT OR IGNORE INTO organization (id, created_at, rent_from) VALUES (?, ?, ?)", call.org, call.now, call.payment?.payer == null ? null : call.now);
 }
 
-/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, or it is time to look for what is wrong. */
+/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong, or the organization is to be erased. */
 export function nextAlarm(db: OrgDb): number | null {
-  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db)].filter((t) => t !== null);
+  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db), nextErasure(db)].filter((t) => t !== null);
   return times.length === 0 ? null : Math.min(...times);
 }
 

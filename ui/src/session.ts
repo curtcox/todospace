@@ -4,7 +4,7 @@
 // organization are kept in the browser; the organizations themselves come from the directory
 // (list_my_organizations).
 import { computed, signal } from "@preact/signals";
-import { LOCALDEV_SCHEME, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, mustSignInAgain, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
+import { LOCALDEV_SCHEME, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, mustSignInAgain, type DeletedOrganization, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
 import { errorText } from "./forms.ts";
 import { linkTo, opened, page } from "./route.ts";
 
@@ -32,6 +32,8 @@ export const me = signal<Me | null>(null);
 export const signedIn = computed(() => me.value !== null);
 /** The organizations the caller belongs to. */
 export const organizations = signal<OrganizationView[]>([]);
+/** Those the caller owns that were deleted, and can still be brought back. */
+export const deleted = signal<DeletedOrganization[]>([]);
 /** The organization every page works in, once one is chosen and the caller still belongs to it. */
 export const current = computed(() => organizations.value.find((o) => o.id === session.value.organization) ?? null);
 
@@ -59,7 +61,9 @@ function keep(next: Session): void {
 /** The caller's organizations, again. Answers what went wrong, or null. */
 export async function loadOrganizations(): Promise<string | null> {
   try {
-    organizations.value = (await client.value.call("list_my_organizations", {})).organizations;
+    const mine = await client.value.call("list_my_organizations", {});
+    organizations.value = mine.organizations;
+    deleted.value = mine.deleted;
     return null;
   } catch (e) {
     return errorText(e);
@@ -100,6 +104,7 @@ export function signOut(): void {
   session.value = { name: "", organization: "" };
   me.value = null;
   organizations.value = [];
+  deleted.value = [];
 }
 
 /** On load: how to sign in here and, if someone did, that it still holds and what they belong to. Answers what went wrong, or null. */

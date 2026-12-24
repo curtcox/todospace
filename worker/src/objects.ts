@@ -28,6 +28,8 @@ export interface OrgObject extends Rpc.DurableObjectBranded {
   /** Look whether anything has changed, for a wait (worker/src/ops/waiting.ts). Null for a caller with too many. */
   look(waiter: Waiter): Promise<Look | null>;
   revokeWorker(call: OrgCall, whose: Workers, allowed: WorkLimits): Promise<void>;
+  /** Ask the directory then whether it is deleted, and if so erase everything. */
+  eraseLater(call: OrgCall, at: number): Promise<void>;
   /** Charge for something the Worker does for the organization, one unit if not told; answers the refusal if it cannot be paid for. */
   charge(payment: Payment, sku: Sku, units?: number): Promise<OrgRefusal | null>;
   /** Take the charge back: it came to nothing. */

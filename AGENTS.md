@@ -134,6 +134,9 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   itself pays others for on an organization's behalf goes through `charged` (`worker/src/ops/org.ts`).
 - **What an organization keeps is in its export** (docs/export.md): a new table or column is read by
   `worker/src/org/export.ts`, or listed with why not in `worker/test/org/export.test.ts`, which fails otherwise.
+- **What an organization keeps goes when it is erased** (PLAN §11): a new D1 table with its rows is
+  emptied by `eraseDeleted` (`worker/src/directory.ts`) and filled by `garden` in
+  `worker/test/deletion.test.ts`, which fails otherwise. Its object erases all it has.
 - **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.

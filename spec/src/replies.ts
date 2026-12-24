@@ -368,7 +368,17 @@ const capabilities = s.nullable(memberCapabilities("Capabilities they may offer 
 export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), roles, queues, capabilities, created_at: s.time() });
 export type OrganizationView = Infer<typeof ORGANIZATION_VIEW>;
 
-export const MY_ORGANIZATIONS_REPLY = s.obj({ organizations: s.arr(ORGANIZATION_VIEW) });
+/** An organization that was deleted, and can still be brought back. */
+export const DELETED_ORGANIZATION = s.obj({
+  id: ORGANIZATION_ID,
+  name: s.str(),
+  deleted_at: s.time(),
+  deleted_by: principalId,
+  erased_at: s.time({ description: "When everything it holds is erased for good. Until then restore_organization brings it back, and export_organization answers all of it" }),
+});
+export type DeletedOrganization = Infer<typeof DELETED_ORGANIZATION>;
+
+export const MY_ORGANIZATIONS_REPLY = s.obj({ organizations: s.arr(ORGANIZATION_VIEW), deleted: s.arr(DELETED_ORGANIZATION, { description: "Those you own that were deleted and are not yet erased" }) });
 
 export const INVITATION_REPLY = s.obj({
   id: INVITATION_ID,

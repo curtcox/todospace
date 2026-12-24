@@ -35,7 +35,7 @@ describe("organizations", () => {
     expect(r.body).toEqual({ id: expect.stringMatching(/^org_[0-9A-Z]{26}$/), name: "Acme", roles: ["owner"], queues: null, capabilities: null, created_at: expect.any(String) });
     const second = await newOrg("ana", "Beta");
     expect((await call("ana", "GET", "/v1/organizations")).body.organizations.map((o: { id: string }) => o.id)).toEqual([r.body.id, second]);
-    expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [] });
+    expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [], deleted: [] });
   });
 });
 
@@ -136,7 +136,7 @@ describe("owners", () => {
     await join("ana", org, "bo", ["worker"]);
     expect((await call("ana", "DELETE", member(org, "local:bo"))).body).toEqual({ removed: "local:bo" });
     expect((await call("bo", "GET", `/v1/organizations/${org}/tasks`)).body.error).toMatchObject({ code: "not_a_member" });
-    expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [] });
+    expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [], deleted: [] });
     expect((await call("ana", "DELETE", member(org, "local:bo"))).status).toBe(404);
   });
 

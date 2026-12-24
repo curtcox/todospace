@@ -2,7 +2,7 @@
 // these tables (eslint: todospace/table-owner). The runner asks it whether a caller belongs to the
 // organization an operation names, and with which roles; the directory's operations
 // (worker/src/ops/directory.ts) call the rest.
-import { INVITATION_CODE, MEMBER_CHANGE, ROLES, capabilitiesOf, capabilitySignature, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DirectoryEventType, type Member, type MemberChange, type OrganizationView, type PrincipalKind, type ReplyOf, type Role, type Scope } from "@todospace/spec";
+import { DAY_MS, DELETED_KEPT_DAYS, INVITATION_CODE, MEMBER_CHANGE, ROLES, capabilitiesOf, capabilitySignature, isPrincipalKind, isRecord, parseJson, qualify, rolesGive, type DeletedOrganization, type DirectoryEventType, type Member, type MemberChange, type Operation, type OrganizationView, type PrincipalKind, type ReplyOf, type Role } from "@todospace/spec";
 import { reachIn, reachesAny, resourcesHeld, scopesHeld, type Principal } from "./auth/principal.ts";
 import { ApiError } from "./errors.ts";
 import { sha256Hex } from "./hash.ts";
@@ -69,13 +69,20 @@ const INVITERS = ROLES.filter((r) => rolesGive([r], "admin:members"));
 /** SQL, binding organization and principal: whether someone else in the organization is an owner. */
 const ANOTHER_OWNER = `EXISTS (SELECT 1 FROM memberships o WHERE o.organization = ? AND o.principal <> ? AND ${holdsOwner("o.roles")})`;
 
-/** What a principal may do in an organization, and who pays there, or null when it is not a member (or there is no such organization). */
-async function membership(db: D1Database, organization: string, principal: string): Promise<(Terms & { payer: string | null }) | null> {
+/** How long a deleted organization is kept. */
+const KEPT_MS = DELETED_KEPT_DAYS * DAY_MS;
+/** When an organization deleted then is erased. */
+export const erasedAt = (deletedAt: number): number => deletedAt + KEPT_MS;
+/** SQL: who pays for an organization (o). Nobody does for one that was deleted, until it is brought back. */
+const PAYER = "CASE WHEN o.deleted_at IS NULL THEN o.payer END AS payer";
+
+/** What a principal may do in an organization, who pays there, and when it was deleted if it was; or null when it is not a member (or there is no such organization). */
+async function membership(db: D1Database, organization: string, principal: string): Promise<(Terms & { payer: string | null; deletedAt: number | null }) | null> {
   const row = await db
-    .prepare("SELECT m.roles, m.queues, m.capabilities, o.payer FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.organization = ? AND m.principal = ?")
+    .prepare(`SELECT m.roles, m.queues, m.capabilities, ${PAYER}, o.deleted_at FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.organization = ? AND m.principal = ?`)
     .bind(organization, principal)
-    .first<TermsRow & { payer: string | null }>();
-  return row && { ...toTerms(row), payer: row.payer };
+    .first<TermsRow & { payer: string | null; deleted_at: number | null }>();
+  return row && { ...toTerms(row), payer: row.payer, deletedAt: row.deleted_at };
 }
 
 /**
@@ -83,12 +90,17 @@ async function membership(db: D1Database, organization: string, principal: strin
  * roles, and their credential in this organization, must both give the scope the operation needs
  * (PLAN §7). Answers what they are limited to, the queues being those both allow, which the
  * organization's object applies to what they ask for and report, and whether both also give forOthers, the scope to act on what others reported.
+ * One that was deleted is refused to its members, but for an operation that says whenDeleted.
  * online says that the credential's issuer is still to decide this use; it decides one a request, so a scope to act on what others reported counts only without.
  */
-export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<WorkLimits & { others: boolean; online: boolean; payer: string | null }> {
+export async function requireMember(db: D1Database, organization: string, principal: Principal, { scope, forOthers, whenDeleted }: Pick<Operation, "scope" | "forOthers" | "whenDeleted">): Promise<WorkLimits & { others: boolean; online: boolean; payer: string | null }> {
   const member = await membership(db, organization, principal.member);
   if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
-  const { roles, queues, capabilities, payer } = member;
+  const { roles, queues, capabilities, payer, deletedAt } = member;
+  if (deletedAt !== null && whenDeleted !== true) {
+    const until = iso(erasedAt(deletedAt));
+    throw new ApiError("not_found", `${organization} was deleted; an owner can bring it back until ${until}`, { reason: "organization_deleted", organization, erased_at: until });
+  }
   if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });
   }
@@ -122,14 +134,20 @@ export async function createOrganization(db: D1Database, write: Write, owner: Jo
 type OrgRow = TermsRow & { id: string; name: string; created_at: number };
 const toView = (r: OrgRow): OrganizationView => ({ id: r.id, name: r.name, ...toTerms(r), created_at: iso(r.created_at) });
 
-/** The organizations a principal belongs to, oldest first. */
-export async function myOrganizations(db: D1Database, principal: string): Promise<OrganizationView[]> {
+type DeletedRow = OrgRow & { deleted_at: number; deleted_by: string };
+const toDeleted = ({ id, name, deleted_at, deleted_by }: Pick<DeletedRow, "id" | "name" | "deleted_at" | "deleted_by">): DeletedOrganization => ({ id, name, deleted_at: iso(deleted_at), deleted_by, erased_at: iso(erasedAt(deleted_at)) });
+
+/** What a principal belongs to, oldest first. */
+async function belongings<R extends OrgRow>(db: D1Database, principal: string, which: string): Promise<R[]> {
   const { results } = await db
-    .prepare("SELECT o.id, o.name, m.roles, m.queues, m.capabilities, o.created_at FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.principal = ? ORDER BY o.created_at, o.id")
+    .prepare(`SELECT o.id, o.name, m.roles, m.queues, m.capabilities, o.created_at, o.deleted_at, o.deleted_by FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.principal = ? AND ${which} ORDER BY o.created_at, o.id`)
     .bind(principal)
-    .all<OrgRow>();
-  return results.map(toView);
+    .all<R>();
+  return results;
 }
+
+/** The organizations a principal belongs to, oldest first. */
+export const myOrganizations = async (db: D1Database, principal: string): Promise<OrganizationView[]> => (await belongings(db, principal, "o.deleted_at IS NULL")).map(toView);
 
 /** Call an organization something else. Answers it as the member making the change sees it. */
 export async function renameOrganization(db: D1Database, write: Write, organization: string, member: string, name: string, change: Change): Promise<OrganizationView> {
@@ -140,8 +158,63 @@ export async function renameOrganization(db: D1Database, write: Write, organizat
   return renamed;
 }
 
-/** The organizations a caller may be shown: theirs, less any their credential is limited away from. */
-export const organizationsOf = async (db: D1Database, p: Principal): Promise<OrganizationView[]> => (await myOrganizations(db, p.member)).filter((o) => scopesHeld(p).all.length === 0 || reachesAny(p, o.id));
+/** Whether a caller's credential is not limited away from an organization of theirs. */
+const mayHearOf = (p: Principal, organization: string): boolean => scopesHeld(p).all.length === 0 || reachesAny(p, organization);
+
+/** The organizations a caller may be shown. */
+export const organizationsOf = async (db: D1Database, p: Principal): Promise<OrganizationView[]> => (await myOrganizations(db, p.member)).filter((o) => mayHearOf(p, o.id));
+/** Those they own that were deleted, and are not yet erased. */
+export const deletedOf = async (db: D1Database, p: Principal): Promise<DeletedOrganization[]> =>
+  (await belongings<DeletedRow>(db, p.member, `o.deleted_at IS NOT NULL AND ${holdsOwner("m.roles")}`)).filter((o) => mayHearOf(p, o.id)).map(toDeleted);
+
+/** What the directory says of an organization's deletion; null when there is no such organization. */
+const deletionOf = (db: D1Database, organization: string) =>
+  db.prepare("SELECT id, name, deleted_at, deleted_by FROM organizations WHERE id = ?").bind(organization).first<{ id: string; name: string; deleted_at: number | null; deleted_by: string | null }>();
+
+/** Check that an organization is there to delete, and is the one meant. */
+export async function requireNamed(db: D1Database, organization: string, name: string): Promise<void> {
+  const row = await deletionOf(db, organization);
+  if (row === null || row.deleted_at !== null) throw new ApiError("conflict", `${organization} is deleted already`, { reason: "already_deleted" });
+  if (row.name !== name) throw new ApiError("conflict", `${organization} is not called ${name}: give the name of the one to delete`, { reason: "wrong_name" });
+}
+
+/** Delete an organization. Its rows stay until its object has them erased (eraseDeleted). */
+export async function deleteOrganization(db: D1Database, write: Write, organization: string, name: string, change: Change): Promise<DeletedOrganization> {
+  const { now, by } = change;
+  const deleted = toDeleted({ id: organization, name, deleted_at: now, deleted_by: by });
+  const mark = db.prepare("UPDATE organizations SET deleted_at = ?, deleted_by = ? WHERE id = ? AND name = ? AND deleted_at IS NULL").bind(now, by, organization, name);
+  if (!(await write([mark, recorded(db, change, organization, "organization.deleted", organization)], deleted))) throw new ApiError("conflict", `${organization} was deleted or renamed just now`, { reason: "already_deleted" });
+  return deleted;
+}
+
+/** Bring one back, as the member doing it then sees it. Refused once it is due to be erased, so that none is brought back in part. */
+export async function restoreOrganization(db: D1Database, write: Write, organization: string, member: string, change: Change): Promise<OrganizationView> {
+  const refused = () => new ApiError("conflict", `${organization} is not deleted, or is being erased`, { reason: "not_deleted" });
+  const was = (await belongings(db, member, "o.deleted_at IS NOT NULL")).find((o) => o.id === organization);
+  if (was === undefined) throw refused();
+  const back = toView(was);
+  const unmark = db.prepare("UPDATE organizations SET deleted_at = NULL, deleted_by = NULL WHERE id = ? AND deleted_at > ?").bind(organization, change.now - KEPT_MS);
+  if (!(await write([unmark, recorded(db, change, organization, "organization.restored", organization)], back))) throw refused();
+  return back;
+}
+
+/**
+ * Erase all the directory has of an organization, if it was deleted long enough ago. Answers whether
+ * there is none any more, and if there is, when to erase it (null: it is not deleted).
+ */
+export async function eraseDeleted(db: D1Database, organization: string, now: number): Promise<{ erased: boolean; at: number | null }> {
+  const due = "EXISTS (SELECT 1 FROM organizations o WHERE o.id = ?1 AND o.deleted_at <= ?2)";
+  await db.batch(
+    [
+      `DELETE FROM directory_events WHERE organization = ?1 AND ${due}`,
+      `DELETE FROM invitations WHERE organization = ?1 AND ${due}`,
+      `DELETE FROM memberships WHERE organization = ?1 AND ${due}`,
+      "DELETE FROM organizations WHERE id = ?1 AND deleted_at <= ?2",
+    ].map((sql) => db.prepare(sql).bind(organization, now - KEPT_MS)),
+  );
+  const left = await deletionOf(db, organization);
+  return { erased: left === null, at: left?.deleted_at == null ? null : erasedAt(left.deleted_at) };
+}
 
 /**
  * SQL: whether an invitation (i) is open, binding the time. Whoever made it, as a member or through
@@ -177,7 +250,7 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
   const { now } = change;
   const hash = await sha256Hex(code);
   const offered = await db
-    .prepare(`SELECT o.id, o.name, i.roles, i.queues, i.capabilities, o.created_at, i.id AS invitation FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND ${IS_OPEN}`)
+    .prepare(`SELECT o.id, o.name, i.roles, i.queues, i.capabilities, o.created_at, i.id AS invitation FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND o.deleted_at IS NULL AND ${IS_OPEN}`)
     .bind(hash, now)
     .first<OrgRow & { invitation: string }>();
   if (offered === null) throw unknown();
@@ -250,7 +323,7 @@ const payerLeaves = (db: D1Database, organization: string, principal: string): D
 
 /** Who pays for an organization now, if anyone. */
 export const payerOf = async (db: D1Database, organization: string): Promise<string | null> =>
-  (await db.prepare("SELECT payer FROM organizations WHERE id = ?").bind(organization).first<{ payer: string | null }>())?.payer ?? null;
+  (await db.prepare(`SELECT ${PAYER} FROM organizations o WHERE o.id = ?`).bind(organization).first<{ payer: string | null }>())?.payer ?? null;
 
 /** Have an owner pay for the organization, or nobody. In one statement, so that one losing the role meanwhile does not end up paying. */
 export async function setPayer(db: D1Database, write: Write, organization: string, payer: string | null, change: Change): Promise<ReplyOf<"start_paying">> {

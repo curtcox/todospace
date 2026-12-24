@@ -1,11 +1,12 @@
 // Choosing the organization to work in (PLAN §7): one you belong to, a new one you own, or one an
 // invitation's code lets you join.
 import { useSignal } from "@preact/signals";
-import { LONGEST } from "@todospace/spec";
+import { LONGEST, type DeletedOrganization } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
+import { ExportButton } from "./export.tsx";
 import { attempt, type Say } from "./forms.ts";
 import { typed, useMessage } from "./parts.tsx";
-import { choose, client, loadOrganizations, organizations } from "./session.ts";
+import { choose, client, deleted, loadOrganizations, organizations } from "./session.ts";
 
 export function Organizations() {
   const { say, message } = useMessage();
@@ -37,9 +38,39 @@ export function Organizations() {
         )}
       </section>
       {message}
+      {deleted.value.length > 0 && <Deleted say={say} />}
       <Create say={say} />
       <Join say={say} />
     </>
+  );
+}
+
+/** Those deleted, until they are erased. */
+function Deleted({ say }: { say: Say }) {
+  const restore = (o: DeletedOrganization) =>
+    attempt(say, async () => {
+      await client.value.call("restore_organization", { organization: o.id });
+      await loadOrganizations();
+      say(`${o.name} is back.`);
+    });
+  return (
+    <section class="panel">
+      <h2>Deleted</h2>
+      <ul class="orgs">
+        {deleted.value.map((o) => (
+          <li key={o.id}>
+            {o.name}{" "}
+            <small class="quiet">
+              deleted by {o.deleted_by} · erased for good on {new Date(o.erased_at).toLocaleString()}
+            </small>{" "}
+            <button type="button" onClick={() => void restore(o)}>
+              Bring back
+            </button>{" "}
+            <ExportButton organization={o.id} say={say} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

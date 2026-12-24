@@ -18,7 +18,7 @@ const LEFT_OUT: Record<string, string | Record<string, string>> = {
   open_counts: "counts of open tasks, for the detectors",
   funds: "money held for minutes, and then given back",
   owed: "parts of units not yet charged",
-  organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next" },
+  organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next", erase_at: "when to ask whether it is deleted" },
   tasks: { open_parts: "counted from tasks", fence: "for leases only", version: "for changes only", score_key: "worked out", rescore_at: "worked out", title_key: "from the title" },
   edges: { kind: "there is one" },
   leases: { fence: "for calls on the lease only" },

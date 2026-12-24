@@ -43,6 +43,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 - A question to devicebasedauth.org for an organization nobody pays for, or whose payer has no money left, costs the instance's owner when the operation asked about is free. The limit on calls a minute bounds it.
 - An organization nobody pays for keeps what it has, at the instance's cost. It cannot add to it.
 - `export_organization` gives an owner's credential everything at once. It only reads, so it needs no fresh approval: a stolen owner's session could already read the same list by list. A credential can be granted without `export:read`.
+- A deleted organization is kept for 30 days at the instance's cost, for its owners to bring back; nobody pays for it, and nobody can add to it. After that its rows are erased from the directory and its own object. Not erased by it: replies kept a day for retries, what tally keeps of the payer's account, copies anyone exported, and the platform's own backups, which Cloudflare lets the instance's owner restore a database from for up to 30 days more.
 - `create_organization` and `accept_invitation` need a credential but no scope, so a credential limited to little may still make or join an organization for its account. It gains nothing there beyond its own grants.
 - Calls without a valid credential are not counted. They cost a signature check at most, and are left to Cloudflare's own protection.
 - `Strict-Transport-Security` is left to the owner of the domain.

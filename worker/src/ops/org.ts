@@ -41,6 +41,9 @@ export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allo
 export const revokeMember = (ctx: OpCtx<Principal>, org: string, member: string, allowed: WorkLimits = NO_WORK): Promise<void> =>
   revokeWorker(ctx.env, callOf(ctx, org), { member }, allowed);
 
+/** Have an organization's object see to erasing it then, if it is deleted by that time. */
+export const eraseLater = (ctx: OpCtx<Principal>, org: string, at: number): Promise<void> => objectOf(ctx.env, org).eraseLater(callOf(ctx, org), at);
+
 const refusedBy = ({ error }: OrgRefusal): ApiError => {
   const detail = parseJson(error.detail_json);
   return new ApiError(error.code, error.message, isRecord(detail) ? detail : {});

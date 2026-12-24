@@ -3,14 +3,15 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import { OPERATION_BY_NAME, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
+import { OPERATION_BY_NAME, HOUR_MS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
-import { payerOf } from "../directory.ts";
+import { eraseDeleted, payerOf } from "../directory.ts";
 import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
 import type { Look, OrgObject, Waiter } from "../objects.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall, type Payment } from "../org/db.ts";
 import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
+import { eraseAt, nextErasure } from "../org/erase.ts";
 import { watchSoon } from "../org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm, organizationId, refusal, type OrgRefusal, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
@@ -216,8 +217,42 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     return (this.latest ??= lastChange(this.db));
   }
 
-  /** Lease expiry, settling funds, and looking for what is wrong (PLAN §5.0: both run on the object's alarm). */
+  async eraseLater(call: OrgCall, at: number): Promise<void> {
+    this.transact(() => {
+      ensureOrganization(this.db, call);
+      eraseAt(this.db, at);
+    });
+    await this.schedule();
+  }
+
+  /**
+   * Erase the organization if it is time to, and the directory says that it was deleted and not brought
+   * back: first what the directory has, then all that is here. Cut short between the two, it is done
+   * again, and finds the directory has none of it. Answers whether nothing is left.
+   */
+  private async eraseIfDue(): Promise<boolean> {
+    const now = Date.now();
+    if ((nextErasure(this.db) ?? Infinity) > now) return false;
+    try {
+      const { erased, at } = await eraseDeleted(this.env.DB, organizationId(this.db), now);
+      if (erased) {
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+        return true;
+      }
+      eraseAt(this.db, at);
+    } catch (e) {
+      // Asked again before long: the runtime gives up on an alarm that keeps failing.
+      console.error("could not see to erasing an organization", e);
+      eraseAt(this.db, now + HOUR_MS);
+    }
+    return false;
+  }
+
+  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), and erasing what was deleted. */
   override async alarm(): Promise<void> {
+    if (nextErasure(this.db) !== null) await this.funds.settle();
+    if (await this.eraseIfDue()) return;
     this.transact(() => onAlarm(this.db, Date.now()));
     await this.funds.settle();
     if ((nextRent(this.db) ?? Infinity) <= Date.now()) await this.collectRent();

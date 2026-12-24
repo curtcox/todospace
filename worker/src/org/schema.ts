@@ -310,6 +310,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- From when what it keeps is yet to be charged; null while nobody pays.
   ALTER TABLE organization ADD COLUMN rent_from INTEGER;
   `,
+  `
+  -- When to ask the directory whether this organization is deleted, and then erase it (worker/src/org/erase.ts).
+  ALTER TABLE organization ADD COLUMN erase_at INTEGER;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

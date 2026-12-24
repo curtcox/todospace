@@ -1,11 +1,12 @@
 // An owner's settings (PLAN §7): the organization's name, whether it gives out work, the queues and
 // capabilities it declares, and the policies that decide the order of work, limits and leases.
 import { useSignal } from "@preact/signals";
-import { JSON_MEDIA_TYPE, LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, readExport, validate, type CapabilityView, type PauseReply, type PolicyView, type QueueView, type Usage } from "@todospace/spec";
+import { DELETED_KEPT_DAYS, LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, validate, type CapabilityView, type PauseReply, type PolicyView, type QueueView, type Usage } from "@todospace/spec";
 import { Money } from "./billing.tsx";
+import { ExportButton } from "./export.tsx";
 import { attempt, num, present, relative } from "./forms.ts";
 import { SAVED, typed, useChanges, useMessage, type Change } from "./parts.tsx";
-import { client, current, loadOrganizations, org } from "./session.ts";
+import { client, current, leaveOrganization, loadOrganizations, org } from "./session.ts";
 
 type Shown = { capabilities: CapabilityView[]; queues: QueueView[]; policies: PolicyView[]; paused: PauseReply["paused"] };
 
@@ -37,6 +38,7 @@ export function Settings() {
           ))}
         </>
       )}
+      <Delete />
     </>
   );
 }
@@ -44,35 +46,45 @@ export function Settings() {
 /** A copy of everything, as a file. Offered whether or not anyone pays. */
 function Export() {
   const { say, message } = useMessage();
-  const busy = useSignal(false);
-  const save = async () => {
-    busy.value = true;
-    await attempt(say, async () => {
-      const whole = await readExport(client.value, org.value, (items) => {
-        say(`Reading: ${String(items)} items so far.`);
-      });
-      const url = URL.createObjectURL(new Blob([JSON.stringify(whole, null, 2)], { type: JSON_MEDIA_TYPE }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${whole.organization.id}-${whole.at.slice(0, 10)}.json`;
-      link.click();
-      // Later, since a browser may start to read it only after the click.
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 60_000);
-      say(`Saved as ${link.download}.`);
-    });
-    busy.value = false;
-  };
   return (
     <section class="panel">
       <h2>Export</h2>
       <p>Everything this organization holds, as one JSON file: tasks, attempts, notes, events, settings, spending and members. It has names and private work in it.</p>
-      <button type="button" disabled={busy.value} onClick={() => void save()}>
-        Export
-      </button>
+      <ExportButton organization={org.value} say={say} />
       {message}
     </section>
+  );
+}
+
+/** Deleting it, with a copy offered first. */
+function Delete() {
+  const { say, message } = useMessage();
+  const name = useSignal("");
+  const called = current.value?.name ?? "";
+  const remove = async (e: Event) => {
+    e.preventDefault();
+    // The list it goes back to shows it among those deleted, and until when.
+    await attempt(say, async () => {
+      await client.value.call("delete_organization", { organization: org.value, name: name.value.trim() });
+      await loadOrganizations();
+      leaveOrganization();
+    });
+  };
+  return (
+    <form class="panel" onSubmit={remove}>
+      <h2>Delete this organization</h2>
+      <p>
+        Nobody can use it from then on, and nobody pays for it. For {String(DELETED_KEPT_DAYS)} days an owner can bring it back, from the list of organizations. After that everything it holds is erased for good. Save a copy first:
+      </p>
+      <ExportButton organization={org.value} say={say} />
+      {message}
+      <div class="fields">
+        <label>
+          Type its name, {called}, to delete it <input required autocomplete="off" maxLength={LONGEST.organization_name} {...typed(name)} />
+        </label>
+        <button disabled={name.value.trim() !== called}>Delete</button>
+      </div>
+    </form>
   );
 }
 
