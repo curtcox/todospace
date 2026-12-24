@@ -16,7 +16,8 @@ const AT_ONCE = 100;
 
 /** Report the next of each repeating task that is done. It is no part of anything, and waits for nothing but its time. */
 export function addRepeats(db: OrgDb, call: OrgCall): void {
-  const done = db.all<{ id: string; starts: number | null }>(`SELECT id, starts FROM tasks WHERE every IS NOT NULL AND next IS NULL AND ${stateIs("done")} ORDER BY id LIMIT ?`, AT_ONCE);
+  // Named, since SQLite would sooner read every task that is done.
+  const done = db.all<{ id: string; starts: number | null }>(`SELECT id, starts FROM tasks INDEXED BY tasks_repeat WHERE every IS NOT NULL AND next IS NULL AND ${stateIs("done")} ORDER BY id LIMIT ?`, AT_ONCE);
   const system = asSystem(call);
   for (const { id, starts } of done) {
     if (!db.hasRoom(1, call.now)) return;

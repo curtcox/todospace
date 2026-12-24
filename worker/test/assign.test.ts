@@ -13,13 +13,13 @@ function inOrder(tasks: readonly (Candidate & Group)[]): ReadyTasks {
 
 /** How each suits the worker, as the vectors say. */
 function suiting(tasks: readonly { id: string; bonus?: number; avoid?: boolean }[]): Fit {
-  const of = (id: string) => ({ bonus: 0, avoid: false, ...tasks.find((t) => t.id === id) });
+  const of = ({ id }: { id: string }) => ({ bonus: 0, avoid: false, ...tasks.find((t) => t.id === id) });
   return () => ({ most: Math.max(0, ...tasks.map((t) => t.bonus ?? 0)), of });
 }
 
 describe("assignment vectors", () => {
   for (const v of vectors.cases)
     it(v.name, () => {
-      expect(chooseWork(v.ask, v.held, inOrder(v.candidates), suiting(v.candidates))).toMatchObject(v.choice);
+      expect(chooseWork(v.ask, v.held, inOrder(v.candidates.map((c) => ({ ...c, parent: null, origin: null }))), suiting(v.candidates))).toMatchObject(v.choice);
     });
 });

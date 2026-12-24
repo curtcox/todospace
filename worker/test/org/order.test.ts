@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { InputOf, NewTaskInput } from "@todospace/spec";
 import { OrgDb } from "../../src/org/db.ts";
 import { readyTasks, scoreNow } from "../../src/org/order.ts";
+import { addRepeats } from "../../src/org/repeat.ts";
 import { askForWork } from "../../src/org/work.ts";
 import { inOrg, newOrg, reply, run } from "./harness.ts";
 
@@ -87,6 +88,39 @@ describe("the stored order", () => {
     expect(many.next.rows).toBeLessThan(60);
     // The first ask scores each new task, once.
     expect(many.first.rows).toBeLessThan(1000 * 10);
+  });
+
+  it("costs a worker no more queries for having done work, nor a change more rows for what is done", async () => {
+    const org = newOrg();
+    await report(org, Array.from({ length: 100 }, () => ({ title: "T" })));
+    const uses = async (actor: string) => {
+      const asked = await reply(org, actor, "ask_for_work", {});
+      if (asked.outcome !== "task") throw new Error("no task");
+      const done = { lease: asked.lease.id, fence: asked.lease.fence, outcome: "done" } as const;
+      await reply(org, actor, "report_done", done);
+      return inOrg(org, (_db, call, state) => {
+        const cursors: { rowsRead: number }[] = [];
+        const exec = (query: string, ...args: SqlStorageValue[]) => {
+          const cursor = state.storage.sql.exec(query, ...args);
+          cursors.push(cursor);
+          return cursor;
+        };
+        const counting = new OrgDb({ exec } as unknown as SqlStorage);
+        readyTasks(counting, call.now);
+        cursors.length = 0;
+        // What it did last makes every task it is offered be looked at for one that suits it better.
+        askForWork(counting, { ...call, actor }, { organization: org });
+        const queries = cursors.length;
+        cursors.length = 0;
+        addRepeats(counting, call);
+        return { queries, rows: cursors.reduce((n, c) => n + c.rowsRead, 0) };
+      });
+    };
+    for (let i = 0; i < 20; i++) {
+      const { queries, rows } = await uses(`w${String(i)}`);
+      expect(queries).toBeLessThan(45);
+      expect(rows).toBeLessThan(5);
+    }
   });
 
   it("costs an ask nothing for the tasks in queues it does not ask for", async () => {

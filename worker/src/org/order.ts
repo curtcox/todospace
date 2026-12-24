@@ -98,7 +98,7 @@ export function readyTasks(db: OrgDb, now: number): ReadyTasks {
     },
     bestFirst: ({ queue, needs }) =>
       db.each<Candidate>(
-        `SELECT id, score_key, created_at, est_p50_h, not_before FROM tasks INDEXED BY tasks_order
+        `SELECT id, score_key, created_at, est_p50_h, not_before, parent, origin FROM tasks INDEXED BY tasks_order
          WHERE ${READY} AND queue = ? AND needs = ? ORDER BY score_key DESC, created_at, id`,
         queue,
         needs,

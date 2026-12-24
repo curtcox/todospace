@@ -1,7 +1,7 @@
 // What ask_for_work gives a worker (PLAN §3.1, §5.5, §5.7), as a pure function checked against
 // spec/vectors/assign.json. The tasks come in the order of their
 // scores (worker/src/analysis/score.ts), and only as many are read as it takes to choose.
-import { ASK_LIMITS, capabilitiesOf, type TryAgainReason } from "@todospace/spec";
+import { ASK_LIMITS, capabilitiesOf, type SystemRule, type TryAgainReason } from "@todospace/spec";
 import { allowsQueue } from "./queues.ts";
 
 /** An open task with every prerequisite met; not_before may still be in the future. A type, not an interface, so OrgDb reads it as a row. */
@@ -12,6 +12,10 @@ export type Candidate = {
   created_at: number;
   est_p50_h: number | null;
   not_before: number | null;
+  /** The task it is a part of. */
+  parent: string | null;
+  /** The rule by which the system added it. */
+  origin: SystemRule | null;
 };
 
 /** Tasks alike in who may be given them. */
@@ -38,7 +42,7 @@ interface Suits {
 }
 
 /** How the tasks of a group suit them: each one, and the most any could gain. */
-export type Fit = (group: Group) => { most: number; of: (task: string) => Suits };
+export type Fit = (group: Group) => { most: number; of: (task: Candidate) => Suits };
 const NO_FIT: Fit = () => ({ most: 0, of: () => ({ bonus: 0, avoid: false }) });
 
 /** Once there is a task to give, how many in its group are looked at for one that suits the worker better. */
@@ -99,7 +103,7 @@ export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks, f
         soonest = Math.min(soonest, c.not_before);
         continue;
       }
-      const { bonus, avoid } = of(c.id);
+      const { bonus, avoid } = of(c);
       const theirs = { ...c, score_key: c.score_key + bonus };
       if (!avoid && (best === undefined || byBest(theirs, best) < 0)) best = theirs;
     }

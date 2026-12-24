@@ -22,6 +22,7 @@ const WHOLE_TABLE: Record<string, string> = {
   "UPDATE organization SET rent_from": "the organization table has one row",
   "FROM owed WHERE units >= 1": "what is owed has a row for each of a few kinds",
   "WHERE state = 'open' AND unmet = 0 AND updated_at <= ?1": "watching for what is wrong counts every ready task, along the index of them, once an hour or after a change",
+  "FROM tasks INDEXED BY tasks_repeat": "that index has only the repeating tasks that are done and have no next, which each change leaves few or none of",
   "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
   "FROM queues ORDER BY name": "an organization declares few queues, and they are listed whole",
   "FROM capabilities ORDER BY name": "an organization declares few capabilities, and what one implies may take in any of them",
