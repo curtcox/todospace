@@ -84,7 +84,7 @@ describe("a forecast", () => {
   });
 
   it("plays out fewer runs of more tasks", () => {
-    expect([forecast(many(10)).runs, forecast(many(3000)).runs]).toEqual([500, 66]);
+    expect([forecast(many(10)).runs, forecast(many(3000)).runs]).toEqual([500, 33]);
   });
 });
 

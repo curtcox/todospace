@@ -79,8 +79,8 @@ export interface Forecast {
 }
 
 const RUNS = { most: 500, least: 25 } as const;
-/** About how many attempts are played out in all, which bounds how long a forecast takes. */
-const STEPS = 200_000;
+/** About how many attempts are played out in all, but for the least runs: everyone else in the organization waits meanwhile. */
+const STEPS = 100_000;
 /** Fewer than this many are too few to learn from. */
 export const ENOUGH = 5;
 /** Later than this is too far off to say. */

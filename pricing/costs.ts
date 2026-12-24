@@ -75,8 +75,8 @@ export const COSTS = {
   waiting: { each: `${UNITS.waiting_s} seconds, or part of them, that an ask or a stream waits for something to change`, uses: [LINE, LOOKS, AGAIN] },
   more_read: { each: `${UNITS.more_read} rows, or part of them, read beyond those a call covers: in organizations with thousands of open tasks`, uses: [LINE, { row_read: UNITS.more_read, object_second: 0.05 }] },
   more_written: { each: `${UNITS.more_written} rows, or part of them, written beyond those a call covers`, uses: [LINE, { row_written: UNITS.more_written }] },
-  // How long it takes is bounded by worker/src/analysis/forecast.ts, which plays out fewer runs of more tasks.
-  forecast: { each: "forecast worked out, beside the call", uses: [LINE, { object_second: 1 }] },
+  // At most: some two seconds were measured for 10,000 tasks, the most it takes, and under one for a thousand (worker/src/analysis/forecast.ts plays out fewer runs of more tasks).
+  forecast: { each: "forecast worked out, beside the call", uses: [LINE, { object_second: 3 }] },
   dba_decision: { each: "time devicebasedauth.org is asked to decide a use of a credential, each look while an approval is waited for included", uses: [{ dba_decision: 1, object_request: 2, row_written: 2, row_read: 10 }] },
   // Here: the reservation written, opened, closed and removed, an alarm, what is owed cleared. At the
   // payer's meter: reserving, settling and sending on, each some rows and an alarm.
