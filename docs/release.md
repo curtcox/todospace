@@ -30,10 +30,11 @@ It stops at the first failure. In order:
 | `pnpm check` | What CI runs: boundaries, lint, repository checks, types, tests, TASKS.md | Fix it as you would in CI. |
 | `pnpm run check:deps` | Known vulnerabilities in what is installed (`pnpm audit`) | Update the package, or override the one that brings it in (`pnpm.overrides`). Ignore an advisory in package.json only if it can't concern us, with the reason in docs/checks.md. |
 | `pnpm run knip` | Unused files, dependencies and exports, with the test files as entries | Delete what is unused, or drop `export` from what only its own file uses. Something kept for a coming task comes back with that task: note it on the task, not in a knip ignore list. |
+| `pnpm run probes` | That the checks still refuse what they are for: a small fault for each is planted in a throwaway copy, and must be named (about a minute) | A fault that goes unnamed is a check that has stopped covering something, even if it passes. Mend the check. If the fault no longer applies, change it in scripts/src/probes.ts. |
 | `pnpm run e2e` | Playwright: the website in Chromium against a fresh local-mode `wrangler dev` (about 20 s; CI runs it too) | Each failure names the test and the step; Playwright's error context is in `e2e/test-results/`. Fix the website or the test; a changed message is a changed test. |
 | `pnpm run fuzz` | Schemathesis against a fresh local-mode `wrangler dev`: requests generated from the published OpenAPI document, each operation alone and then chains of calls along its links, and every answer checked against it, replies included (about two minutes; needs Python 3.10+) | Each failure prints a `curl` to reproduce it and an `st replay` id (run it in `.cache/`). Fix the cause, in the contract or the code, with a test; never loosen a check or the schema to make it pass. |
 | `pnpm run conformance` | The MCP project's conformance suite against `/mcp` on a fresh local-mode `wrangler dev`, for both protocol generations (about 20 s) | Each failure names its scenario and check. Fix the server; excuse a check in scripts/src/mcp-conformance.ts only for a feature the server does not offer or a fixture it does not have. |
-| `pnpm run release:review` | Prints what changed since the last release in the reviewed exceptions: the ratchet's counts, accepted repeats and coincidences, suppression comments added, and the configuration that draws module boundaries | It only reports: step 3 reads it. |
+| `pnpm run release:review` | Prints what changed since the last release in the reviewed exceptions: the ratchet's counts, accepted repeats and coincidences, suppression comments added, and the configuration that draws module boundaries; then what can be counted inside the Worker's modules | It only reports: steps 3 and 4 read it. |
 
 `pnpm run load` is not part of it: it measures how many tasks a second one organization hands out on
 this computer, with 100, 2,000 and 10,000 ready (under a minute). Run it before and after a change
@@ -71,6 +72,16 @@ The tools catch the patterns they were built for. Read the changes since the las
 - Did a fix reach across a module barrier, even one the tools allow: SQL outside its owning
   module, Worker code into the organization's internals, a special case for one operation in
   shared machinery (`if (name === …)`)?
+- Inside a module, and between those of one folder, where the boundaries do not look (the end of
+  the review's output counts what it can):
+  - Does a table have more writers than at the last release? Should one of them own what changes
+    together, as worker/src/org/state.ts does?
+  - Is a condition written in a second query, perhaps in other words, or once in SQL and once in
+    TypeScript, with no test that the two agree?
+  - Must a caller remember a second call after the first, or something bad follows? Then the first
+    should make it.
+  - Does one new case (a rule, a state, a kind of policy) need edits in several places, and does the
+    compiler ask for each of them?
 - Is anything built ahead of use that knip cannot see, such as an option nothing sets?
 
 Write what you find as tasks in TASKS.md; fix before releasing what would be hard to undo once

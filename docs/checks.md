@@ -98,6 +98,7 @@ Everything below runs in `pnpm run check:arch`, which CI runs.
 | Quoted values and repeated rules in SQL (^tools-sql-sets) | scripts/src/sql-sets.ts | Any quoted closed-set value in a string or template outside the migrations, and two conditions without a parameter that go together in two places. One found on adoption: which tasks a rule may add about, now `ABOUT_THESE` in rules.ts. |
 | Column ownership (^tools-column-owner) | `todospace/column-owner` in scripts/eslint/rules.mjs, `COLUMN_OWNERS` in eslint.config.mjs | Clean. It reads UPDATE, INSERT and ON CONFLICT, and fails where the columns are put together as it runs. Not in worker/test, where two tests put back old rows. |
 | Limits (^tools-limits) | scripts/src/limits.ts | A number in a `maxLength` attribute; and one equal to a limit in spec/src/limits.ts, in a constant called LONGEST, MOST or MAX or in a schema outside spec. Two coincidences accepted, both in cli/src/review.ts. |
+| Planted faults (^tools-probes) | `pnpm run probes` (scripts/src/probes.ts), before each release | A fault for each check of the architecture, 31 in all, in a throwaway copy: `pnpm check`'s own commands must name every one. It guards against a check that has stopped covering something, as the table rule had (^owned-tables). A new check gets a fault there. |
 | Partial lists (^tools-complete-lists) | `partialLists` in scripts/src/closed-sets.ts | A top-level list or optional record in worker/src that leaves out some of a closed set, outside worker/src/org/sets.ts. Clean. A list inside a function or a larger record is not seen. |
 | Ratchet (^tools-ratchet) | scripts/src/ratchet.ts, scripts/ratchet.json | At first 15 type assertions, 10 non-null assertions, 7 suppressions, 1 accepted repeat, 1 accepted coincidence; on 2026-12-21, 9 type assertions and 8 suppressions, and non-null assertions reached zero and became a lint error (`no-non-null-assertion`) instead of a count. A rise or a fall fails until the file says so. |
 
@@ -165,5 +166,6 @@ docs/release.md is the checklist; `pnpm run release:check` runs its automated st
   It cannot show what a client that hangs up leaves behind: e2e/tests/mcp.spec.ts does.
 - `pnpm run release:review` (scripts/src/review.ts) lists what changed in scripts/ratchet.json and
   scripts/accepted.json, the suppression comments added, and the boundary configuration
-  (.dependency-cruiser.cjs, eslint.config.mjs, scripts/eslint/rules.mjs, scripts/src/dead-refs.ts)
-  since the latest release-* tag.
+  (.dependency-cruiser.cjs, eslint.config.mjs, scripts/eslint, scripts/src/dead-refs.ts)
+  since the latest release-* tag; then the modules that write each table, the functions most
+  modules of worker/src/org call, and the files changed most often (^release-inside).

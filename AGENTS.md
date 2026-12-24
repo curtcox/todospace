@@ -43,7 +43,7 @@ examples/  instance.example.json: an instance file for example.com (PLAN §6.4)
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
            (eslint/), the reviewed exceptions (accepted.json, ratchet.json), the fuzz run
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
-           run (src/mcp-conformance.ts), and the throwaway local-mode server they and e2e start
+           run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
 docs/      security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
@@ -64,7 +64,8 @@ pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs th
 pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Playwright options
                       # follow, e.g. -g reload); CI runs it after pnpm check
 pnpm run check:deps   # known vulnerabilities in the dependencies (needs the network); CI runs it on its own
-pnpm run release:check   # before a release (docs/release.md): check, check:deps, knip, e2e, fuzz, conformance,
+pnpm run probes       # plants a fault for each check in a throwaway copy, and wants it refused
+pnpm run release:check   # before a release (docs/release.md): check, check:deps, knip, probes, e2e, fuzz, conformance,
                          # release:review
 pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
                       # Schemathesis options after --)
@@ -141,7 +142,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   `scripts/ratchet.json`: raising a count is a reviewed change, and a lower count must be recorded.
 - **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and
   why each was adopted or dropped. Before adding a tool, or after a review finds a problem no check
-  caught, add it there.
+  caught, add it there. A new check gets a fault in `scripts/src/probes.ts`, which shows it still works.
 - Run `pnpm check` before every push, and `pnpm run e2e` too when the website or an operation it
   calls changed.
 

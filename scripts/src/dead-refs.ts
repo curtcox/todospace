@@ -149,8 +149,8 @@ function wranglerRefs(root: string): Ref[] {
 
 /** What describes the repository as it is now. TASKS.md, PLAN.md and docs/checks.md also tell its history. */
 const INSTRUCTIONS = ["AGENTS.md", "README.md", "docs/release.md"];
-/** Code whose comments name files; the tests left out make up paths. */
-const CODE = /^(?!scripts\/test\/|cli\/test\/generic\.test\.ts$)(?:.*\/)?[\w.-]+\.(?:tsx?|mjs|cjs|sql|jsonc)$/;
+/** Code whose comments name files; the tests and planted faults left out make up paths. */
+const CODE = /^(?!scripts\/test\/|scripts\/src\/probes\.ts$|cli\/test\/generic\.test\.ts$)(?:.*\/)?[\w.-]+\.(?:tsx?|mjs|cjs|sql|jsonc)$/;
 
 /** The files a text names by their path from the root: a top-level folder, then a name with an extension. */
 export function pathsNamed(where: string, text: string, folders: readonly string[]): Ref[] {
