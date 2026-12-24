@@ -45,6 +45,12 @@ export const VALUE_CURVE = s.tagged("kind", {}, {
 } satisfies Record<ValueCurveKind, unknown>, { description: "How the task's value changes with time (PLAN §2.3)" });
 export type ValueCurve = Infer<typeof VALUE_CURVE>;
 
+/** The units a task repeats by, as Tasklines writes them. */
+export const REPEAT_UNITS = ["d", "w", "m", "y"] as const;
+export type RepeatUnit = (typeof REPEAT_UNITS)[number];
+/** How often a task repeats, as Tasklines' every: says it: d, 2w, 3m, y. */
+export const EVERY = s.str({ pattern: `^([1-9]\\d{0,2})?[${REPEAT_UNITS.join("")}]$`, description: "How often it repeats: a number of days (d), weeks (w), months (m) or years (y), such as 2w. Once it is done the next one is reported, its deadline and start moved on past those missed; cancelling it ends that" });
+
 /** What shows that something was done, by reference (PLAN §3.3). */
 export const EVIDENCE = s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 });
 

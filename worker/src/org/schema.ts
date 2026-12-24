@@ -249,6 +249,14 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX alerts_state ON alerts (state, id);
   CREATE INDEX alerts_live ON alerts (id) WHERE state <> 'resolved';
   `,
+  `
+  -- Tasks that repeat (worker/src/org/repeat.ts): how often, and the one that came after. starts is
+  -- the start a task was given; not_before also moves when it is to be tried again.
+  ALTER TABLE tasks ADD COLUMN every TEXT;
+  ALTER TABLE tasks ADD COLUMN starts INTEGER;
+  ALTER TABLE tasks ADD COLUMN next TEXT;
+  CREATE INDEX tasks_repeat ON tasks (id) WHERE every IS NOT NULL AND next IS NULL AND state = 'done';
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

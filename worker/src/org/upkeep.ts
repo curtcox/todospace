@@ -4,7 +4,7 @@ import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, type InputOf,
 import { rulesThat } from "../analysis/rules.ts";
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
-import { columnsOf, requireSound, type TaskFields } from "./fields.ts";
+import { columnsOf, fieldsOf, requireSound, type TaskFields } from "./fields.ts";
 import { addEdge, removeEdge, unknownTask } from "./graph.ts";
 import { isAmong, leaseOn, takeBack } from "./leases.ts";
 import { requireDeclared } from "./queues.ts";
@@ -122,15 +122,14 @@ export function changeTask(db: OrgDb, call: OrgCall, id: string, { needs, not_be
   requireSound(given);
   const t = taskDetail(db, id, call.now);
   const ms = (time: string | null) => (time === null ? null : Date.parse(time));
-  const { title, body, queue, importance, value_curve, tags, est } = t;
-  const was: TaskFields = { title, body, queue, needs: t.needs, importance, value_curve, not_before: ms(t.not_before), est: est && { p50: est.p50_h, ...(est.p90_h === null ? {} : { p90: est.p90_h }) }, tags };
+  const was = fieldsOf(t);
   const now: TaskFields = { ...was, ...given, ...(needs === undefined ? {} : { needs: capabilitiesOf(capabilitySignature(needs)) }), ...(not_before === undefined ? {} : { not_before: ms(not_before) }) };
   const changed = keysOf(now).filter((f) => JSON.stringify(now[f]) !== JSON.stringify(was[f]));
   if (changed.length === 0) return t;
   const held = changed.filter((f) => GIVING.includes(f));
   if (held_now && held.length > 0) throw new ApiError("conflict", `a worker holds ${id}, so its ${held.join(" and ")} can't change until they are done or give it back`, { reason: "task_held", fields: held });
   const columns = columnsOf(now);
-  updateTask(db, call, id, { ...columns, rescore_at: 0 });
+  updateTask(db, call, id, { ...columns, ...(not_before === undefined ? {} : { starts: now.not_before }), rescore_at: 0 });
   reindexTask(db, id, was, now);
   // What each was, as get_task showed it, but for a body, which can be long.
   db.event(call, "task.edited", id, { changed, was: Object.fromEntries(changed.filter((f) => f !== "body").map((f) => [f, t[f]])) });

@@ -4,7 +4,7 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ALERT_ID, ASK_STATUS, AWAITED, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
 import { ALERT, ALERTS_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
@@ -97,6 +97,7 @@ const NEW_TASK_FIELDS = {
   "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
   "value_curve?": { ...VALUE_CURVE, description: "How the task's value changes with time; default standard" },
   "not_before?": s.time({ description: "Not ready before then" }),
+  "every?": EVERY,
   "est?": s.obj({ p50: s.num({ minimum: 0, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, description: "Hours, rarely over; at least p50" }) }),
   "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),
   "after_external?": s.arr(AWAITED, { maxItems: 100, description: "What it waits for outside this organization, each until satisfy_external says it has happened. For a task of this organization, use after" }),
@@ -114,6 +115,7 @@ const EDIT_FIELDS = {
   "importance?": NEW_TASK_FIELDS["importance?"],
   "value_curve?": VALUE_CURVE,
   "not_before?": s.nullable(NEW_TASK_FIELDS["not_before?"], { description: "Not ready before then; null for no such time" }),
+  "every?": s.nullable(EVERY, { description: "How often it repeats, such as 2w; null for a task that does not" }),
   "est?": s.nullable(NEW_TASK_FIELDS["est?"], { description: "Null for no estimate" }),
   "tags?": { ...NEW_TASK_FIELDS["tags?"], description: "All its tags, in place of those it has" },
 };
@@ -122,8 +124,8 @@ const EDIT_FIELDS = {
 export const NEW_TASK = s.obj(NEW_TASK_FIELDS);
 export type NewTaskInput = Infer<typeof NEW_TASK>;
 
-/** A part has a parent: the task it is split from. */
-const { "parent?": _parent, ...PART_FIELDS } = NEW_TASK_FIELDS;
+/** A part has a parent, the task it is split from, and is done once with it. */
+const { "parent?": _parent, "every?": _every, ...PART_FIELDS } = NEW_TASK_FIELDS;
 /** A part of a decomposed task, in report_done. Whether it is as urgent as the task is for whoever splits it to say. */
 const PART = s.obj({
   ...PART_FIELDS,

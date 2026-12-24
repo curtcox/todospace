@@ -99,6 +99,12 @@ function About({ task: t, why }: Shown) {
         <Fact name="Importance">{t.importance}</Fact>
         {t.due !== null && <Fact name="Due">{relative(t.due, now)}</Fact>}
         {t.not_before !== null && <Fact name="Not before">{relative(t.not_before, now)}</Fact>}
+        {t.every !== null && <Fact name="Repeats every">{t.every}</Fact>}
+        {t.next !== null && (
+          <Fact name="The one after it">
+            <TaskLink id={t.next} title={t.next} />
+          </Fact>
+        )}
         {t.est && <Fact name="Estimate">{t.est.p50_h} h</Fact>}
         {t.tags.length > 0 && <Fact name="Tags">{t.tags.join(", ")}</Fact>}
         {why.score && <Fact name="Its place in the order">{why.score.why}</Fact>}
@@ -302,7 +308,8 @@ function End({ task, change }: { task: Task; change: Change }) {
   return (
     <form class="panel" onSubmit={submit}>
       <h2>{verb} this task</h2>
-      <p class="quiet">{finished ? "What waited for it waits again." : "Its unfinished parts are cancelled too, whoever holds it loses it, and what waits for it goes on."}</p>
+      <p class="quiet">{finished ? "What waited for it waits again." : "Its unfinished parts are cancelled too, whoever holds it loses it, and what waits for it goes on."}
+        {!finished && task.every !== null && " It does not repeat after that."}</p>
       <div class="fields">
         <label>
           Why <input {...typed(reason)} />
@@ -314,7 +321,7 @@ function End({ task, change }: { task: Task; change: Change }) {
 }
 
 /** What the form shows of a task: each field as it is typed. */
-const asTyped = (t: Task) => ({ title: t.title, body: t.body, queue: t.queue, needs: t.needs.join(", "), importance: String(t.importance), tags: t.tags.join(", ") });
+const asTyped = (t: Task) => ({ title: t.title, body: t.body, queue: t.queue, needs: t.needs.join(", "), importance: String(t.importance), tags: t.tags.join(", "), every: t.every ?? "" });
 type Typed = ReturnType<typeof asTyped>;
 
 /** A task's fields. Only those typed in are sent, so that what others change meanwhile stays, and shows here. */
@@ -332,7 +339,7 @@ function Edit({ task, change }: { task: Task; change: Change }) {
     });
   const save = async (e: Event) => {
     e.preventDefault();
-    const { title, body, queue, needs, importance, tags } = over.value;
+    const { title, body, queue, needs, importance, tags, every } = over.value;
     await change(async () => {
       await client.value.call("edit_task", {
         organization: org.value,
@@ -343,6 +350,7 @@ function Edit({ task, change }: { task: Task; change: Change }) {
         ...(needs === undefined ? {} : { needs: list(needs) }),
         ...(importance === undefined ? {} : { importance: num(importance) ?? task.importance }),
         ...(tags === undefined ? {} : { tags: list(tags) }),
+        ...(every === undefined ? {} : { every: every.trim() || null }),
       });
       over.value = {};
       return SAVED;
@@ -369,6 +377,9 @@ function Edit({ task, change }: { task: Task; change: Change }) {
         </label>
         <label>
           Tags <input {...field("tags")} />
+        </label>
+        <label>
+          Repeats every <input placeholder="2w, or never" {...field("every")} />
         </label>
       </div>
       <button>Save</button>

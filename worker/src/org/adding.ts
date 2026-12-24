@@ -25,6 +25,7 @@ export interface NewTask {
   importance?: number;
   value_curve?: NewTaskInput["value_curve"];
   not_before?: number;
+  every?: string;
   est?: { p50: number; p90?: number };
   /** Existing task ids, or keys of tasks in the same call. */
   after?: readonly string[];
@@ -35,6 +36,8 @@ export interface NewTask {
   related_to?: string;
   /** The rule by which the system adds it, about the task in related_to. */
   origin?: SystemRule;
+  /** The repeating task that was done, which this is the next of, and who reported that. */
+  follows?: { task: string; reported_by: string };
   /** Its reference outside todospace; the organization has at most one task for each. */
   external?: ExternalRef;
   tags?: readonly string[];
@@ -98,7 +101,8 @@ function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
     parent: t.parent ?? null,
     related_to: t.related_to ?? null,
     origin: t.origin ?? null,
-    reported_by: call.actor,
+    starts: t.not_before ?? null,
+    reported_by: t.follows?.reported_by ?? call.actor,
     external_source: t.external?.source ?? null,
     external_id: t.external?.id ?? null,
   });
@@ -130,10 +134,10 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   reported.forEach((row, i) => {
     if (row.existing) return;
     requireSound(row.task, `${field}[${i}].`);
-    const { origin, parent, queue = DEFAULT_QUEUE } = row.task;
+    const { origin, follows, parent, queue = DEFAULT_QUEUE } = row.task;
     const whole = parent === undefined ? undefined : requireDecomposed(db, parent);
-    // What the system adds goes where the task it is about is.
-    requireDeclared(db, queue, origin === undefined ? whole : queue);
+    // What the system adds goes where the task it is about, or follows, is.
+    requireDeclared(db, queue, origin === undefined && follows === undefined ? whole : queue);
     if (row.task.related_to !== undefined) resolve(row.task.related_to, `${field}[${i}].related_to`);
     insertRow(db, call, row);
     for (const ref of row.task.after ?? []) declared.push([row.id, resolve(ref, `${field}[${i}].after`)]);
@@ -142,7 +146,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
 
   connect(db, rows.map(({ id, task }) => ({ id, parent: task.parent })), declared);
   for (const { id, task } of rows) {
-    db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}), ...(task.origin !== undefined ? { rule: task.origin, about: task.related_to } : {}) });
+    db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}), ...(task.origin !== undefined ? { rule: task.origin, about: task.related_to } : {}), ...(task.follows !== undefined ? { follows: task.follows.task } : {}) });
   }
   return reported;
 }

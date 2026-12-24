@@ -5,7 +5,7 @@
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -56,6 +56,8 @@ const TASK_FIELDS = {
   value_curve: VALUE_CURVE,
   not_before: s.nullable(s.time()),
   due: s.nullable(s.time({ description: "Its deadline, or the end of its window" })),
+  every: s.nullable(EVERY),
+  next: s.nullable(taskId, { description: "For a repeating task that was done, the one reported after it" }),
   parent: s.nullable(taskId),
   related_to: s.nullable(taskId),
   origin: s.nullable(s.enum(SYSTEM_RULES), { description: "For a task the system added, the rule that did; related_to is the task it is about" }),

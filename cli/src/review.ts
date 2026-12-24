@@ -205,12 +205,12 @@ function remaining(t: MappedTask, answer: Extract<Answer, { verdict: "remains" }
   const text = (...parts: (string | undefined)[]) => parts.filter((p) => p !== undefined && p !== "").join("\n\n");
   const refOf = (key: string) => (tasks.some((r) => r.key === key) ? (tasks.length === 1 ? t.ref : `${t.ref}/${key}`) : key);
   // The estimate was of all of it.
-  const { est: _est, body: _body, tags, needs, importance, value_curve, not_before } = t.task;
+  const { est: _est, body: _body, tags, needs, importance, value_curve, not_before, every } = t.task;
   const inherited = { ...(tags ? { tags } : {}), ...(needs ? { needs } : {}), ...(importance ? { importance } : {}), ...(not_before ? { not_before } : {}) };
   const left = tasks.map((r): MappedTask => {
     const ref = refOf(r.key);
     const body = text(tasks.length === 1 ? (r.body ?? t.task.body) : text(r.body, `Part of: ${t.task.title}`), saidDone);
-    const task: NewTaskInput = { title: r.title, ...(body !== "" ? { body } : {}), ...inherited, ...(value_curve && (r.keeps_deadline ?? tasks.length === 1) ? { value_curve } : {}), ...(r.est_h !== undefined ? { est: { p50: r.est_h } } : {}), ...(t.task.external ? { external: { ...t.task.external, id: ref } } : {}) };
+    const task: NewTaskInput = { title: r.title, ...(body !== "" ? { body } : {}), ...inherited, ...(value_curve && (r.keeps_deadline ?? tasks.length === 1) ? { value_curve } : {}), ...(every !== undefined && tasks.length === 1 ? { every } : {}), ...(r.est_h !== undefined ? { est: { p50: r.est_h } } : {}), ...(t.task.external ? { external: { ...t.task.external, id: ref } } : {}) };
     return { ...t, ref, after: [...new Set([...t.after, ...(r.after ?? []).map(refOf)])], ...withNeeds({ ...t, task }, r.needs), questions: [] };
   });
   if (tasks.length === 1) return left;

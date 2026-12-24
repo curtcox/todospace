@@ -1,6 +1,6 @@
 // The fields of a task that its reporter gives and may change later, and the columns that hold
 // them: written the same way when a task is reported (adding.ts) and when it is edited (upkeep.ts).
-import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, capabilitySignature, type NewTaskInput, type ValueCurve } from "@todospace/spec";
+import { DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, IMPORTANCE, capabilitySignature, type NewTaskInput, type TaskDetail, type ValueCurve } from "@todospace/spec";
 import { titleKey } from "../analysis/words.ts";
 import { requireInOrder } from "../errors.ts";
 import { dueOf } from "./texts.ts";
@@ -14,6 +14,8 @@ export interface TaskFields {
   importance: number;
   value_curve: ValueCurve;
   not_before: number | null;
+  /** How often it repeats. */
+  every: string | null;
   est: { p50: number; p90?: number } | null;
   tags: readonly string[];
 }
@@ -27,8 +29,23 @@ export const withDefaults = (t: Partial<TaskFields> & { title: string }): TaskFi
   importance: t.importance ?? IMPORTANCE.default,
   value_curve: t.value_curve ?? DEFAULT_VALUE_CURVE,
   not_before: t.not_before ?? null,
+  every: t.every ?? null,
   est: t.est ?? null,
   tags: t.tags ?? [],
+});
+
+/** Those of a task as get_task shows it. */
+export const fieldsOf = ({ title, body, queue, needs, importance, value_curve, not_before, every, est, tags }: TaskDetail): TaskFields => ({
+  title,
+  body,
+  queue,
+  needs,
+  importance,
+  value_curve,
+  not_before: not_before === null ? null : Date.parse(not_before),
+  every,
+  est: est && { p50: est.p50_h, ...(est.p90_h === null ? {} : { p90: est.p90_h }) },
+  tags,
 });
 
 /** The columns of tasks that hold them, those worked out from them included. */
@@ -42,6 +59,7 @@ export const columnsOf = (f: TaskFields) => ({
   value_curve_json: JSON.stringify(f.value_curve),
   due: dueOf(f.value_curve),
   not_before: f.not_before,
+  every: f.every,
   est_p50_h: f.est?.p50 ?? null,
   est_p90_h: f.est?.p90 ?? null,
   tags_json: JSON.stringify(f.tags),

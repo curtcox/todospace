@@ -21,7 +21,7 @@ type Subject = { id: string; title: string; queue: string; needs: string; import
 const find = (db: OrgDb, id: string): Subject | undefined => db.one<Subject>("SELECT id, title, queue, needs, importance, state, origin, related_to, tags_json FROM tasks WHERE id = ?", id);
 
 /** The system, in the call that made it act. */
-const asSystem = (call: OrgCall): OrgCall => ({ org: call.org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now: call.now });
+export const asSystem = (call: OrgCall): OrgCall => ({ org: call.org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now: call.now });
 
 /** Add a rule's task about another, unless the system has added too many: then it is left out, and what made it act goes on. */
 function add(db: OrgDb, call: OrgCall, rule: SystemRule, about: Subject, place: { parent?: string; after?: readonly string[] } = {}): string | null {

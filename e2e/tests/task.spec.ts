@@ -45,13 +45,14 @@ test("notes, edits, cancels and reopens a task, and says why not", async ({ page
   await expect(panel(page, "Waits for")).toContainText("Nothing unfinished.");
   await panel(page, "Edit").getByLabel("Title").fill("New name");
   await panel(page, "Edit").getByLabel("Tags").fill("garden, wet");
+  await panel(page, "Edit").getByLabel("Repeats every").fill("2w");
   await panel(page, "Edit").getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "New name" })).toBeVisible();
   await panel(page, "Cancel this task").getByRole("button", { name: "Cancel it" }).click();
   await expect(said(page)).toHaveText("Cancelled.");
   await panel(page, "Reopen this task").getByRole("button", { name: "Reopen it" }).click();
   await expect(said(page)).toHaveText("Reopened.");
-  expect(await agent("ana").call("get_task", { organization: org.id, task: mine[0]?.id ?? "" })).toMatchObject({ title: "New name", tags: ["garden", "wet"], notes: 1, view: "ready" });
+  expect(await agent("ana").call("get_task", { organization: org.id, task: mine[0]?.id ?? "" })).toMatchObject({ title: "New name", tags: ["garden", "wet"], every: "2w", notes: 1, view: "ready" });
 
   await page.goto(`/manage?task=${created[1]?.id ?? ""}`);
   await panel(page, "Cancel this task").getByRole("button", { name: "Cancel it" }).click();

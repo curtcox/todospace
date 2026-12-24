@@ -28,6 +28,8 @@ export type TaskRow = {
   not_before: number | null;
   due: number | null;
   unmet: number;
+  every: string | null;
+  next: string | null;
   parent: string | null;
   related_to: string | null;
   origin: SystemRule | null;
@@ -39,7 +41,7 @@ export type TaskRow = {
   created_at: number;
 };
 
-export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, parent, related_to, origin, external_source, external_id, attempts, notes, reported_by, created_at";
+export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, every, next, parent, related_to, origin, external_source, external_id, attempts, notes, reported_by, created_at";
 
 /**
  * Each open view as SQL over the tasks table: the rule openView (worker/src/analysis/readiness.ts)
@@ -73,6 +75,8 @@ function toView(r: TaskRow, now: number): TaskView {
     value_curve: curveFrom(r.value_curve_json),
     not_before: isoOrNull(r.not_before),
     due: isoOrNull(r.due),
+    every: r.every,
+    next: r.next,
     parent: r.parent,
     related_to: r.related_to,
     origin: r.origin,

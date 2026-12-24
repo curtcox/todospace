@@ -60,7 +60,7 @@ describe("query plans", () => {
       // Work to do: a chain, a capability, a queue, a later task.
       op("report_needed", "ana", {
         tasks: [
-          { key: "a", title: "A", importance: 5 },
+          { key: "a", title: "A", importance: 5, every: "1w" },
           { key: "b", title: "B", after: ["a"], queue: "docs" },
           { title: "C", needs: ["ts"], external: { source: "example", id: "c" } },
           { title: "Later", not_before: new Date(now + 3_600_000).toISOString() },

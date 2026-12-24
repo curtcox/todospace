@@ -2,7 +2,7 @@
 // spec/vectors/import-map.json: each unfinished task becomes one to report, by rule alone, and what
 // the file leaves open becomes a question on the task it is about. The same file always gives the
 // same result. Nothing is sent here, and task text is only copied, never read as instructions.
-import { DAY_MS, IMPORTANCE, NEW_TASK, validate, type NewTaskInput, type SchemaProblem } from "@todospace/spec";
+import { DAY_MS, EVERY, IMPORTANCE, NEW_TASK, validate, type NewTaskInput, type SchemaProblem } from "@todospace/spec";
 import { findCycles } from "../vendor/todo-v0.1.0/src/analyze/cycles.js";
 import { workOutNeeds, type Capability, type Doubt } from "./needs.ts";
 import type { ListedTask, TaskList } from "./tasklines.ts";
@@ -116,8 +116,10 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
       ];
       const start = latest(starts);
       const due = above.find((x) => x.due !== null)?.due ?? null;
+      // Tasklines also takes 0d and 02w, which todospace does not.
+      const repeats = t.recurrence !== null && validate(EVERY, t.recurrence).problems.length === 0;
       const kept = [
-        ...(t.recurrence === null ? [] : [`every:${t.recurrence}`]),
+        ...(t.recurrence === null || repeats ? [] : [`every:${t.recurrence}`]),
         ...lags.filter(({ on, lag }) => lag !== 0 && !isFinished(on)).map(({ on, lag }) => `after:${on.key ?? on.title}${lag > 0 ? "+" : ""}${String(lag)}d`),
         ...t.images.map((i) => `![${i.alt}](${i.url})`),
       ];
@@ -131,6 +133,7 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
         // A due date includes all of its day.
         ...(due !== null ? { value_curve: { kind: "deadline", due: dayStart(due, 1) } } : {}),
         ...(start !== undefined ? { not_before: start } : {}),
+        ...(t.recurrence !== null && repeats ? { every: t.recurrence } : {}),
         ...(t.estimate !== null ? { est: { p50: t.estimate } } : {}),
         ...(t.tags.length > 0 ? { tags: t.tags } : {}),
         external: { source, id: ref },

@@ -474,7 +474,15 @@ turns one off. What a rule adds is an ordinary task, workable at once, beside th
 | Done, with a tag such as `#prod`, `#security`, `#migration` or `#review` | **Review** task (`needs: review`, never the worker who did it) | Reviewing is a task (owner decision 2026-12-23), so the original is done and there is no state for it. What waits for the original waits for the review too, and so does the whole it is a part of. What must be put right are the review's parts. |
 | Five attempts failed or expired | **Root-cause** task (tag `postmortem`) | None. Its notes are added to the original. |
 | Unassignable for longer than T | Alert, plus optionally an **acquire capability** task | None. |
-| Repeating task (`every:`) done | The next instance (^repeat) | None. |
+
+**Repeating tasks** are not one of these rules, since what follows is the same work again. A task
+with `every` (`2w`: Tasklines' interval) that is done, by its worker or with its last part, is
+followed by the next one (`worker/src/org/repeat.ts`; its times are `worker/src/analysis/repeat.ts`,
+checked against `spec/vectors/repeat.json`). The next says the same, is its reporter's, and keeps to
+the task's own times, not to when it was done: its deadline, window and start move on together, past
+any that were missed. With only a deadline it can start once the last one's deadline is over, and
+with no time at all, that long after it was done, so a series never runs on at once. The one done
+names it as `next`. Cancelling a task ends its series, and so does `edit_task` with `every: null`.
 
 A failed task may also be **changed** before it is tried again: `report_done`'s `retry` adds to its
 details and needs, or gives it another estimate, unless the policy says not to (`change_retries`).

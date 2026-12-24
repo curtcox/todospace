@@ -14,6 +14,7 @@ import { cancelTask, dependOn, dependOnOutside, editTask, reopenTask, stopDepend
 import { satisfyExternal } from "./outside.ts";
 import { addNote, listAttempts, listNotes } from "./notes.ts";
 import { afterBadEnd } from "./rules.ts";
+import { addRepeats } from "./repeat.ts";
 import { reportDone, reportNeeded } from "./report.ts";
 import { listEvents } from "./events.ts";
 import { listTasks, myLeases, outstanding, taskDetail } from "./views.ts";
@@ -126,6 +127,7 @@ export function answer(db: OrgDb, name: OrgOperationName, call: OrgCall, input: 
     const a = dispatch(db, name, call, input);
     if (a instanceof Kept) return { ...refusal(a.error), kept: true };
     if (a instanceof Waiting) return { ok: true, json: JSON.stringify(a.value), wait: { wait_s: a.wait_s, recheck_s: a.recheck_s } };
+    if (db.changing) addRepeats(db, call);
     const json = JSON.stringify(a);
     if (keyed) keepReply(db, call, name, keyed, json);
     return { ok: true, json };
