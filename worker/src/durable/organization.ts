@@ -3,18 +3,27 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import { environmentDefinition, isRecord, parseJson, type OrgOperationName, type TryAgainReason } from "@todospace/spec";
+import { OPERATION_BY_NAME, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
-import { OrgDb, TASKS_A_MINUTE, type OrgCall } from "../org/db.ts";
+import type { Env } from "../env.ts";
+import { ApiError, toApiError } from "../errors.ts";
+import type { OrgObject } from "../objects.ts";
+import { OrgDb, TASKS_A_MINUTE, type OrgCall, type Payment } from "../org/db.ts";
 import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
 import { watchSoon } from "../org/alerts.ts";
-import { answer, ensureOrganization, nextAlarm, onAlarm, type OrgReply } from "../org/ops.ts";
+import { answer, ensureOrganization, nextAlarm, onAlarm, refusal, type OrgRefusal, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
+import { FundsShort, chargeFor, refund } from "../org/spending.ts";
 import { lastChange } from "../org/views.ts";
+import { ledgerOf } from "../providers/index.ts";
 import type { KeyedRequest } from "../replay.ts";
+import { Funds } from "./funds.ts";
 
 /** Calls and streams one caller may have waiting here at once. */
 export const HELD_PER_CALLER = 10;
+
+/** Refusals for want of money, or of an answer about it. */
+const UNPAID: ReadonlySet<ErrorCode> = new Set(["payment_required", "unavailable"]);
 
 /** A call held until something changes (see Waiting in worker/src/org/ops.ts). */
 interface LongPoll {
@@ -33,17 +42,14 @@ class DryRun {
   }
 }
 
-/** All the object needs of the Worker's Env (worker/src/env.ts, which names this class). */
-interface OrgEnv {
-  ENVIRONMENT: string;
-}
-
-export class OrgDO extends DurableObject<OrgEnv> {
+export class OrgDO extends DurableObject<Env> implements OrgObject {
   private readonly db: OrgDb;
+  private readonly funds: Funds;
 
-  constructor(ctx: DurableObjectState, env: OrgEnv) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = new OrgDb(ctx.storage.sql, environmentDefinition(env.ENVIRONMENT).limits ? TASKS_A_MINUTE : Infinity);
+    this.funds = new Funds(this.db, () => ledgerOf(env));
     void ctx.blockConcurrencyWhile(async () => migrate(ctx.storage));
   }
 
@@ -58,23 +64,82 @@ export class OrgDO extends DurableObject<OrgEnv> {
    * wait_s, and the operation run again each time, with the time then.
    */
   async run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed: KeyedRequest | null = null): Promise<OrgReply> {
-    let reply = this.runOnce(name, call, input, dryRun, keyed);
-    const until = Date.now() + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
-    // One more than a caller may have waiting is answered now, and told to slow down.
-    if (reply.ok && Date.now() < until && [...this.polls].filter((p) => p.actor === call.actor).length >= HELD_PER_CALLER) return { ...reply, json: tooMany(reply.json) };
     const poll: LongPoll = { actor: call.actor, over: false, wake: () => undefined };
+    const once = (now: number) => this.paid(poll, name, { ...call, now }, input, dryRun, keyed);
+    // Listed from the start: drawing funds takes time, and the caller may lose their place meanwhile.
     this.polls.add(poll);
     try {
-      while (reply.ok && reply.wait !== undefined && Date.now() < until) {
-        await changeOrTimeout(poll, Math.min(until - Date.now(), reply.wait.recheck_s * 1000));
-        if (poll.over) break;
-        reply = this.runOnce(name, { ...call, now: Date.now() }, input, dryRun, keyed);
-      }
+      return await this.runHeld(poll, once, call.now);
     } finally {
       this.polls.delete(poll);
+      await this.schedule();
     }
-    await this.schedule();
+  }
+
+  private async runHeld(poll: LongPoll, once: (now: number) => Promise<OrgReply>, now: number): Promise<OrgReply> {
+    let reply = await once(now);
+    const until = Date.now() + (reply.ok ? (reply.wait?.wait_s ?? 0) : 0) * 1000;
+    // One more than a caller may have waiting is answered now, and told to slow down.
+    if (reply.ok && Date.now() < until && [...this.polls].filter((p) => p.actor === poll.actor).length > HELD_PER_CALLER) return { ...reply, json: tooMany(reply.json) };
+    while (reply.ok && reply.wait !== undefined && Date.now() < until) {
+      await changeOrTimeout(poll, Math.min(until - Date.now(), reply.wait.recheck_s * 1000));
+      if (poll.over) break;
+      reply = await once(Date.now());
+    }
     return reply;
+  }
+
+  /** Run it, drawing funds from the payer when it costs more than there are here. */
+  private async paid(poll: LongPoll, name: OrgOperationName, call: OrgCall, input: unknown, asDryRun: boolean, keyed: KeyedRequest | null): Promise<OrgReply> {
+    const { charge, readOnly } = OPERATION_BY_NAME.get(name) ?? {};
+    // A read is the same dry or not, and costs the same.
+    const dryRun = asDryRun && readOnly !== true;
+    const { payment, ...free } = call;
+    // What a dry run would do costs nothing.
+    if (dryRun) return this.runOnce(name, free, input, dryRun, keyed);
+    if (payment === undefined || charge === undefined) return this.runOnce(name, call, input, dryRun, keyed);
+    const refused = await this.drawing(() => {
+      if (poll.over) return refusal(new ApiError("conflict", "what you may do here changed while this call was being paid for: make it again", { reason: "access_changed" }));
+      return this.runOnce(name, call, input, dryRun, keyed);
+    });
+    return !refused.ok && charge.evenUnpaid === true && UNPAID.has(refused.error.code) && !poll.over ? this.runOnce(name, free, input, dryRun, keyed) : refused;
+  }
+
+  /** Do what charges, drawing funds and doing it again if there are too few. Answers why not if the payer cannot pay. */
+  private async drawing<T>(act: () => T): Promise<T | OrgRefusal> {
+    for (;;) {
+      try {
+        return act();
+      } catch (e) {
+        if (!(e instanceof FundsShort)) throw e;
+        const refused = await this.funds.draw(e).catch(toApiError);
+        if (refused !== null) return refusal(refused);
+      }
+    }
+  }
+
+  async charge(payment: Payment, sku: Sku): Promise<OrgRefusal | null> {
+    try {
+      return await this.drawing(() => {
+        try {
+          this.ctx.storage.transactionSync(() => {
+            chargeFor(this.db, payment, sku, 1, Date.now());
+          });
+          return null;
+        } catch (e) {
+          if (e instanceof ApiError) return refusal(e);
+          throw e;
+        }
+      });
+    } finally {
+      await this.schedule();
+    }
+  }
+
+  async refund(payment: Payment, sku: Sku): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      refund(this.db, payment, sku, Date.now());
+    });
   }
 
   /** One transaction on the tables. If it is kept, asks it may have readied work for look again, and those watching hear of a change. */
@@ -164,9 +229,10 @@ export class OrgDO extends DurableObject<OrgEnv> {
     for (const p of this.polls) p.wake();
   }
 
-  /** Lease expiry, and looking for what is wrong (PLAN §5.0: both run on the object's alarm). */
+  /** Lease expiry, settling funds, and looking for what is wrong (PLAN §5.0: both run on the object's alarm). */
   override async alarm(): Promise<void> {
     this.transact(() => onAlarm(this.db, Date.now()));
+    await this.funds.settle();
     await this.schedule();
   }
 

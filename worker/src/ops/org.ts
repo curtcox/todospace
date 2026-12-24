@@ -1,17 +1,18 @@
 // Handlers for operations on one organization: each forwards to that organization's Durable
 // Object, which runs it in one transaction (worker/src/org/ops.ts). The runner has already
 // authenticated, checked the scope and validated the input.
-import { DEFAULT_QUEUE, isRecord, parseJson, type InputOf, type OrgOperationName, type ReplyOf } from "@todospace/spec";
+import { DEFAULT_QUEUE, isRecord, parseJson, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
 import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import type { OrgCall } from "../org/db.ts";
+import type { OrgCall, Payment } from "../org/db.ts";
 import type { Workers } from "../org/leases.ts";
+import type { OrgRefusal } from "../org/ops.ts";
 import type { Handler, OpCtx } from "./types.ts";
 
 /** Who is calling the organization, and when, as its object is told. */
-const callOf = ({ principal, queues, capabilities, others, approved, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, capabilities, others, approved, now });
+const callOf = ({ principal, queues, capabilities, others, approved, payment, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, credential: principal.credentialId, queues, capabilities, others, approved, ...(payment === undefined ? {} : { payment }), now });
 
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
@@ -37,6 +38,27 @@ export async function revokeWorker(env: Env, call: OrgCall, whose: Workers, allo
 export const revokeMember = (ctx: OpCtx<Principal>, org: string, member: string, allowed: WorkLimits = NO_WORK): Promise<void> =>
   revokeWorker(ctx.env, callOf(ctx, org), { member }, allowed);
 
+const refusedBy = ({ error }: OrgRefusal): ApiError => {
+  const detail = parseJson(error.detail_json);
+  return new ApiError(error.code, error.message, isRecord(detail) ? detail : {});
+};
+
+/**
+ * Do something for an organization that costs the instance something, charged to whoever pays there.
+ * It is charged for first, so that it is not done unpaid (unless it is to be even so), and the
+ * charge taken back if there was no answer.
+ */
+export async function charged<T>(env: Env, org: string, payment: Payment, sku: Sku, evenUnpaid: boolean, what: () => Promise<T>): Promise<T> {
+  const refused = await objectOf(env, org).charge(payment, sku);
+  if (refused !== null && !evenUnpaid) throw refusedBy(refused);
+  try {
+    return await what();
+  } catch (e) {
+    if (refused === null && e instanceof ApiError && e.code === "unavailable") await objectOf(env, org).refund(payment, sku);
+    throw e;
+  }
+}
+
 /** Checked where it is used: each table entry must match its own operation's handler type. */
 export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf<N> & { organization: string }, OpCtx<Principal>, ReplyOf<N>> {
   return async (ctx, input) => {
@@ -49,10 +71,7 @@ export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf
       await ctx.approve(isRecord(about) && typeof about.queue === "string" ? about.queue : DEFAULT_QUEUE);
       reply = await run(true);
     }
-    if (!reply.ok) {
-      const detail: unknown = JSON.parse(reply.error.detail_json);
-      throw new ApiError(reply.error.code, reply.error.message, isRecord(detail) ? detail : {});
-    }
+    if (!reply.ok) throw refusedBy(reply);
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the object ran ORG_HANDLERS[name], which is typed to answer ReplyOf<N> (worker/src/org/ops.ts); RPC keeps only its JSON
     return JSON.parse(reply.json) as ReplyOf<N>;
   };

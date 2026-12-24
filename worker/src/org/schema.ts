@@ -267,6 +267,31 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX events_flow ON events (at, type, subject) WHERE type IN ('task.reported', 'task.reopened', 'task.done', 'task.cancelled');
   CREATE INDEX attempts_ended ON attempts (ended_at);
   `,
+  `
+  -- Money (worker/src/org/spending.ts), in micro-dollars. Funds drawn from the payer: one row is open, for charges.
+  CREATE TABLE funds (
+    id TEXT PRIMARY KEY,            -- the reservation's, in the payer's ledger
+    payer TEXT NOT NULL,
+    held INTEGER NOT NULL,
+    spent INTEGER NOT NULL,
+    open INTEGER NOT NULL,
+    close_at INTEGER NOT NULL       -- when to settle it
+  );
+  -- What each member spent, by calendar month (UTC).
+  CREATE TABLE spending (
+    month TEXT NOT NULL,
+    member TEXT NOT NULL,
+    sku TEXT NOT NULL,
+    units INTEGER NOT NULL,
+    microdollars INTEGER NOT NULL,
+    PRIMARY KEY (month, member, sku)
+  );
+  -- The most a member may spend in a month; the organization's own is under ''.
+  CREATE TABLE budgets (
+    whose TEXT PRIMARY KEY,
+    monthly INTEGER NOT NULL
+  );
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

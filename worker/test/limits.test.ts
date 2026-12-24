@@ -62,7 +62,7 @@ describe("quotas", () => {
   it("limit the organizations an account makes, and the invitations open in one", async () => {
     const [db, now] = [testEnv.DB, Date.now()];
     const { body: org } = await post("/v1/organizations", { name: "First" });
-    const ana = { id: "local:ana", kind: "human", displayName: "ana" } as const;
+    const ana = { id: "local:ana", kind: "human", displayName: "ana", pays: true } as const;
     const change = { by: ana.id, credential: "localdev", now };
     await Promise.all(Array.from({ length: 49 }, () => createOrganization(db, plainWrite(db), ana, "x", change)));
     expect((await post("/v1/organizations", { name: "One more" })).body.error).toMatchObject({ code: "conflict", reason: "quota_reached", limit: 50 });

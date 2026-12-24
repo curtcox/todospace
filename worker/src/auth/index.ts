@@ -36,10 +36,10 @@ async function identifyCaller(env: Env, req: Request): Promise<Principal | null>
 /** Asks the issuer about a request's use once, whatever asks: its proof is good for one question, and the answer for the call it came with. */
 function askedOnce(ask: DbaIdentity["ask"]): Principal["confirm"] {
   let first: { of: string; answer: ReturnType<typeof ask> } | null = null;
-  return async ({ scope, resource, request, approved }) => {
+  return async ({ scope, resource, request, approved, charged }) => {
     const action = qualify(scope);
     const of = `${action} ${request}`;
-    first ??= { of, answer: ask({ action, resource, request }) };
+    first ??= { of, answer: charged(() => ask({ action, resource, request })) };
     if (first.of !== of) throw new ApiError("forbidden", `devicebasedauth.org has decided another use of this credential for the same request, so ${action} needs a request of its own`, { reason: "one_decision_a_request" });
     const answer = await first.answer;
     if (approved && !answer.approved) throw noApprover(action);

@@ -2,7 +2,7 @@
 // (AGENTS.md: environment checks), never by comparing ENVIRONMENT directly; what each environment
 // allows is declared in @todospace/spec (environments.ts).
 import { RENDERED_VARS, environmentDefinition, type Environment, type ProviderVars } from "@todospace/spec";
-import type { OrgDO } from "./durable/organization.ts";
+import type { OrgObject, PayerObject } from "./objects.ts";
 
 /** Which implementation backs each outside service comes from ProviderVars (LEDGER_PROVIDER and the rest; default local). */
 export interface Env extends ProviderVars {
@@ -11,7 +11,9 @@ export interface Env extends ProviderVars {
   /** The global directory (PLAN §6.1). */
   DB: D1Database;
   /** One Durable Object per organization, named by its id (PLAN §6.1). */
-  ORG: DurableObjectNamespace<OrgDO>;
+  ORG: DurableObjectNamespace<OrgObject>;
+  /** One per account that pays, named by its account id (PLAN §6.1). */
+  PAYER: DurableObjectNamespace<PayerObject>;
   ASSETS?: Fetcher;
   /** The DBA account that may claim a deployed instance (rendered from its instance file). */
   OWNER_DBA_ACCOUNT?: string;
@@ -19,6 +21,10 @@ export interface Env extends ProviderVars {
   DBA_ISSUER?: string;
   /** A secret: the API key of the DBA account that owns this site there, for grants only DBA can decide (PLAN §7). Without it those give nothing. */
   DBA_API_KEY?: string;
+  /** A secret: what tally knows this service by (PLAN §10). Without it nothing can be charged, so what costs anything is refused. */
+  TALLY_KEY?: string;
+  /** Another tally than devicebasedauth.org's. */
+  TALLY_ORIGIN?: string;
   /** Remembers the DPoP proofs DBA credentials came with, so none works twice (PLAN §6.1). */
   DBA_REPLAY: DurableObjectNamespace;
   /** Calls in a minute, by one caller and in one organization (worker/src/limits.ts). */

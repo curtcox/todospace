@@ -204,7 +204,7 @@ describe("a grant only the issuer can decide", () => {
     try {
       const { headers } = await bearer("ana", { grants: OWNER_GRANTS });
       const principal = await authenticate({ ...testEnv, DBA_ISSUER: `${BASE}/dev/dba`, ...more } as Env, new Request(`${BASE}/v1/me`, { headers }));
-      const refused = await principal!.confirm({ scope: "admin:policies", resource: "org:x", request: "r", approved: true }).then(() => null, (e: unknown) => e as { code: string; detail: { reason: string } });
+      const refused = await principal!.confirm({ scope: "admin:policies", resource: "org:x", request: "r", approved: true, charged: (ask) => ask() }).then(() => null, (e: unknown) => e as { code: string; detail: { reason: string } });
       return { refused: refused && [refused.code, refused.detail.reason], asked: asked.mock.calls.length };
     } finally {
       vi.unstubAllGlobals();

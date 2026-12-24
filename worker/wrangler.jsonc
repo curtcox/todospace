@@ -17,8 +17,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/v1/*", "/mcp", "/auth/*", "/hooks/*", "/dev/*", "/.well-known/*", "/llms.txt", "/health"]
   },
-  "durable_objects": { "bindings": [{ "name": "ORG", "class_name": "OrgDO" }, { "name": "DBA_REPLAY", "class_name": "ReplayCacheDO" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OrgDO"] }, { "tag": "v2", "new_sqlite_classes": ["ReplayCacheDO"] }],
+  "durable_objects": { "bindings": [{ "name": "ORG", "class_name": "OrgDO" }, { "name": "PAYER", "class_name": "PayerDO" }, { "name": "DBA_REPLAY", "class_name": "ReplayCacheDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OrgDO"] }, { "tag": "v2", "new_sqlite_classes": ["ReplayCacheDO"] }, { "tag": "v3", "new_sqlite_classes": ["PayerDO"] }],
   "d1_databases": [
     { "binding": "DB", "database_name": "todospace-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],

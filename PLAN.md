@@ -349,7 +349,7 @@ SubEtha subscription, §5.10), and `export` (§8.9).
 | Worker or manager interaction (heavy follow-ups) | DO enqueues work into a debounced DO alarm (≈2–10 s) | Rescore subgraph, detectors on changed entities, forecast invalidation. |
 | Manager interaction | On request | Forecasts and explanations, cached by graph version. |
 | Time: per lease | **DO alarm** (ms precision) | Lease expiry, requeue, attempt counting. |
-| Time: per organization | DO alarm, every N minutes while the organization is active | Aging, value-curve changes (deadlines approaching), stale-work detectors, alert re-evaluation, tally `meter.flush()`. |
+| Time: per organization | DO alarm, every N minutes while the organization is active | Aging, value-curve changes (deadlines approaching), stale-work detectors, alert re-evaluation, settling the funds drawn from the payer (§10). |
 | Time: coarse and user-visible | **cronly jobs** calling `POST /v1/organizations/{org}/system/run` with a DBA-signed credential | Nightly recalibration, the weekly digest, full graph checks. Dogfoods cronly, and gives owners visible schedules and run logs (§12). |
 | Time: safety net | One Workers Cron Trigger | Wakes any organization whose alarm is missing (alarms are durable, but this is cheap insurance). |
 | External events | SubEtha webhook or cronly webhook into `/v1/integrations/*` | E.g. a GitHub PR merged, so the task is done; a CI failure, so a task is reported. |
@@ -559,10 +559,10 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
 | Component | Cloudflare piece | Role |
 |---|---|---|
 | API Worker | Worker (Hono, TypeScript) | Routing, auth (DBA verify), the operation runner (validation, idempotency, dry run, metering, audit), MCP endpoint, static assets. |
-| **OrgDO** | SQLite-backed Durable Object, one per organization | **Source of truth** for tasks, edges, leases, attempts, events, alerts, policies, indexes and the tally meter. Serialized writes make claims atomic: two workers can never get the same task. Alarms drive leases and analysis. |
+| **OrgDO** | SQLite-backed Durable Object, one per organization | **Source of truth** for tasks, edges, leases, attempts, events, alerts, policies, indexes, budgets and what was spent. Serialized writes make claims atomic: two workers can never get the same task. Alarms drive leases and analysis. |
 | DirectoryDB | D1 | Organizations, memberships by principal, invitations, external-ref routing, the idempotency index for cross-organization calls, and public metadata. Small, read-mostly. |
 | WorkerRouterDO (phase 3) | DO per principal | For a worker in several organizations, answers "ask anywhere" by fanning out to its organizations in priority order, and holds its long-poll waits. |
-| **PayerDO** | SQLite DO, one per paying DBA account | Holds that account's **tally meter** (tally's client must live in the DO that owns the account). An organization's payer has one, and so does each outsider who reports into a public organization (§2.5). The OrgDO reserves through the PayerDO before a paid write, then commits or releases. |
+| **PayerDO** | SQLite DO, one per paying DBA account | Holds that account's **tally meter** (tally's client must live in the DO that owns the account). An organization's payer has one, and so does each outsider who reports into a public organization (§2.5). The OrgDO draws funds through it, a reservation at a time, and charges calls to them (§10). |
 | Archive | R2 (private) | Event log segments older than N days, exports, private attachments. |
 | Side effects | Queues | Outgoing SubEtha publishes, webhooks, HashBin snapshots and cronly management calls, retried with idempotency keys. Never inside a DO transaction. |
 | Metrics | Workers Analytics Engine | Request and latency telemetry and cost reconciliation. Not the product's own analytics, which come from events. |
@@ -636,7 +636,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   | `todospace:tasks:read` | managers, workers | `org:<org>/*` |
   | `todospace:events:read` | managers | `org:<org>` |
   | `todospace:alerts:ack` | managers | `org:<org>` |
-  | `todospace:members:read` | owners | `org:<org>` |
+  | `todospace:members:read`, `todospace:billing:read` | owners | `org:<org>` |
   | `todospace:admin:members`, `…:admin:tasks`, `…:admin:policies`, `…:admin:billing` | owners | `org:<org>` |
   | `todospace:system:run` | the cronly job credential | `org:<org>` |
   | `todospace:account:read` | the DBA cross-site summary | none |
@@ -853,7 +853,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `subscribe_alerts` |
-| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `set_budget`, `get_usage`, `export_organization`, `import_tasks`, `delete_organization` |
+| Owner | `create_organization`, `update_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |
@@ -868,14 +868,28 @@ organization. Edits to tasks come from reporters, owners and the system.
 - **One payer per organization** (decided 2026-12-21): a DBA account that gives todospace an
   allowance in tally and pays for everything in the organization, except outsider reports in
   public organizations, which the reporter pays (§2.5).
+- **Who pays** is an owner, by their own word: `start_paying` offers only the caller's own account.
+  Whoever makes an organization pays for it if their credential may say so (`admin:billing`). Nobody
+  pays once the payer stops, leaves or is no longer an owner; what costs is then refused.
 - Each paying account's meter lives in its **PayerDO** (`createMeter`; `meter.flush()` from the
-  alarm). Every paid operation reserves first and settles to actual (PRINCIPLES §4.1.3), so an
-  exhausted allowance returns `402` with tally's `topup_url`.
-- Per-member monthly caps are kept by todospace, since tally has no team allowances (§13).
+  alarm). Organizations reserve from it first and settle to actual (PRINCIPLES §4.1.3), so an
+  exhausted allowance returns `402` with tally's `topup_url`. A reservation is **funds** for many
+  calls: the OrgDO draws about a hundred calls' worth, charges each call to them in the transaction
+  that does it, and after five minutes settles for what was spent. So a call is charged exactly when
+  it is done, a retry with the same key is not charged again, and few calls wait for the ledger.
+- **What is free:** refusals, dry runs of changes, heartbeats, releases, an ask that finds nothing, the
+  directory (members, invitations), pausing, and money itself, so that an owner without money can
+  still see, stop and repair things. Finished work is taken even if it cannot be paid for.
+- **Asking DBA to decide** (§7) costs the instance each time, so each question is charged
+  (`dba_decision`), whatever the answer, and given back when there is none.
+- **Budgets** are by calendar month (UTC), for the organization and for a member with all their
+  agents. todospace keeps them, since tally has no team allowances (§13).
+- An operation's price is in its entry in the operation list (`charge`, or `free` with the reason);
+  the prices are in `spec/src/prices.ts`. They are placeholders until the cost model (`^prices`).
 - Candidate SKUs, priced from a checked-in cost model with the cronly-style generator and CI
   margin checks (floor 15%, ceiling-warning 50%, including tally's 0.21% settlement share):
-  - `task_report` (per task created), `lease` (per lease issued, covering ask, heartbeats and the
-    report), `read` (per manager or worker read operation; batched reads are cheap);
+  - `task_report` (per task created), `work_lease` (per lease issued, covering ask, heartbeats and the
+    report), `read_call` and `write_call` (per other read or change; batched reads are cheap);
   - `task_month` (rent per stored open task per month; finished tasks move to cheaper archived
     rent, PRINCIPLES §4.1.4);
   - `public_org_month` (rent for a public organization's cached public views);

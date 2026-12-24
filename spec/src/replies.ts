@@ -3,9 +3,10 @@
 // them, and their types are read from them: the Worker's handlers are typed to return them and
 // the client's call() returns them, so none of these can drift apart.
 import { keysOf, s, type Infer, type Schema } from "./schema.ts";
+import { SKUS } from "./prices.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
@@ -410,3 +411,25 @@ export const MEMBER_CHANGES_REPLY = s.obj({
   changes: s.arr(MEMBER_CHANGE),
   next: s.nullable(s.int({ minimum: 1 }), { description: "Pass as before for the next page; null on the last" }),
 });
+
+const microdollars = s.int({ minimum: 0 });
+const budget = s.nullable(microdollars, { description: "The most it may spend in a calendar month (UTC), in micro-dollars; null for no limit" });
+/** Who pays for an organization (PLAN §10): a member with an allowance for todospace in tally. */
+const payer = s.nullable(principalId, { description: "Who pays; null for nobody, so what costs anything is refused" });
+export const PAYER_REPLY = s.obj({ payer });
+
+/** One limit on spending: the organization's, or a member's. */
+export const BUDGET_VIEW = s.obj({ principal: s.nullable(principalId, { description: "The member it is for; null for the organization's" }), monthly_microdollars: budget });
+
+/** get_usage: what a month's calls came to. */
+export const USAGE_REPLY = s.obj({
+  payer,
+  allowance_microdollars: s.nullable(microdollars, { description: "What is left of the payer's allowance, as they alone are told; null for anyone else, or if it has no limit or cannot be read now" }),
+  month: MONTH,
+  spent_microdollars: microdollars,
+  monthly_microdollars: budget,
+  members: s.arr(s.obj({ principal: principalId, spent_microdollars: microdollars, monthly_microdollars: budget }), { description: "Those who spent or have a budget, most spent first. An agent's calls are its account's" }),
+  by_sku: s.arr(s.obj({ sku: s.enum(SKUS), units: count, spent_microdollars: microdollars })),
+  prices: s.arr(s.obj({ sku: s.enum(SKUS), microdollars, each: s.str({ description: "What one is charged for" }) })),
+});
+export type Usage = Infer<typeof USAGE_REPLY>;

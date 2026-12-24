@@ -74,6 +74,9 @@ export const PREREQUISITE_ID = s.str({ pattern: `^(${ID_PREFIXES.task}|${ID_PREF
 /** A place in list_tasks: after a task and, where tasks go by when they are due, that time in ms. The task may since have changed, or be due at another time. */
 export const TASK_PLACE = s.str({ pattern: `^(-?\\d{1,16}\\.)?${ID_PREFIXES.task}[0-9A-Za-z_-]{1,64}$` });
 
+/** A calendar month (UTC). */
+export const MONTH = s.str({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$", description: "A calendar month (UTC), as 2026-01" });
+
 /** A principal's id: a worker, a reporter, a member. */
 export const PRINCIPAL_ID = s.str({ minLength: 1, description: "A principal" });
 

@@ -44,6 +44,8 @@ interface Use {
   request: string;
   /** Whether someone must have approved it just now. */
   approved: boolean;
+  /** Asks the credential's issuer, which costs, for whoever is to pay. */
+  charged: <T>(ask: () => Promise<T>) => Promise<T>;
 }
 
 const DBA_PREFIX = "dba:";

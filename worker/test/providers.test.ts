@@ -33,8 +33,8 @@ describe("provider selection", () => {
 describe("the local ledger", () => {
   it("allows payers without a balance, and records what it did", async () => {
     const { ledger } = providers(testEnv);
-    expect(await ledger.reserve({ payer: "acct_a", id: "r1", sku: "lease", microdollars: 50 })).toEqual({ ok: true });
-    await ledger.commit("r1", 30);
+    expect(await ledger.reserve({ payer: "acct_a", id: "r1", microdollars: 50, atLeast: 50 })).toEqual({ ok: true, microdollars: 50 });
+    await ledger.commit({ payer: "acct_a", id: "r1" }, 30);
     const actions = (await d1Recorder(testEnv.DB).list("ledger")).map((r) => r.action);
     expect(actions).toEqual(["reserve", "commit"]);
   });
@@ -42,26 +42,35 @@ describe("the local ledger", () => {
   it("enforces a balance set for a payer, refunding what commits and releases leave over", async () => {
     await SELF.fetch("https://todospace.test/dev/ledger/acct_b", { method: "PUT", body: JSON.stringify({ microdollars: 100 }) });
     const { ledger } = providers(testEnv);
-    expect(await ledger.reserve({ payer: "acct_b", id: "r2", sku: "lease", microdollars: 80 })).toEqual({ ok: true });
-    expect(await ledger.reserve({ payer: "acct_b", id: "r3", sku: "lease", microdollars: 80 })).toEqual({ ok: false, code: "allowance_exhausted", required_microdollars: 80, topup_url: null });
-    await ledger.commit("r2", 20); // 60 back
-    expect(await ledger.reserve({ payer: "acct_b", id: "r4", sku: "lease", microdollars: 80 })).toEqual({ ok: true });
-    await ledger.release("r4"); // 80 back
+    expect(await ledger.reserve({ payer: "acct_b", id: "r2", microdollars: 80, atLeast: 80 })).toEqual({ ok: true, microdollars: 80 });
+    expect(await ledger.reserve({ payer: "acct_b", id: "r3", microdollars: 80, atLeast: 80 })).toEqual({ ok: false, topup_url: null });
+    await ledger.commit({ payer: "acct_b", id: "r2" }, 20); // 60 back
+    expect(await ledger.reserve({ payer: "acct_b", id: "r4", microdollars: 80, atLeast: 80 })).toEqual({ ok: true, microdollars: 80 });
+    await ledger.commit({ payer: "acct_b", id: "r4" }, 0); // 80 back
     expect(await localLedgerAdmin(testEnv.DB).balance("acct_b")).toBe(80);
+  });
+
+  it("gives what a payer has when that is enough, and settles nothing twice", async () => {
+    await localLedgerAdmin(testEnv.DB).setBalance("acct_f", 70);
+    const { ledger } = providers(testEnv);
+    expect(await ledger.reserve({ payer: "acct_f", id: "r7", microdollars: 100, atLeast: 50 })).toEqual({ ok: true, microdollars: 70 });
+    for (const _ of [1, 2]) await ledger.commit({ payer: "acct_f", id: "r7" }, 30);
+    await ledger.commit({ payer: "acct_f", id: "never made" }, 30);
+    expect(await ledger.allowance("acct_f")).toBe(40);
   });
 
   it("treats a repeated reservation id as the same reservation", async () => {
     await SELF.fetch("https://todospace.test/dev/ledger/acct_c", { method: "PUT", body: JSON.stringify({ microdollars: 100 }) });
     const { ledger } = providers(testEnv);
-    await ledger.reserve({ payer: "acct_c", id: "r5", sku: "lease", microdollars: 60 });
-    expect(await ledger.reserve({ payer: "acct_c", id: "r5", sku: "lease", microdollars: 60 })).toEqual({ ok: true });
+    await ledger.reserve({ payer: "acct_c", id: "r5", microdollars: 60, atLeast: 60 });
+    expect(await ledger.reserve({ payer: "acct_c", id: "r5", microdollars: 60, atLeast: 60 })).toEqual({ ok: true, microdollars: 60 });
     expect(await localLedgerAdmin(testEnv.DB).balance("acct_c")).toBe(40);
   });
 
   it("refuses to settle above the reservation", async () => {
     const { ledger } = providers(testEnv);
-    await ledger.reserve({ payer: "acct_d", id: "r6", sku: "lease", microdollars: 10 });
-    await expect(ledger.commit("r6", 11)).rejects.toThrow("exceeds");
+    await ledger.reserve({ payer: "acct_d", id: "r6", microdollars: 10, atLeast: 10 });
+    await expect(ledger.commit({ payer: "acct_d", id: "r6" }, 11)).rejects.toThrow("exceeds");
   });
 });
 

@@ -1,7 +1,7 @@
 // The operations an organization's Durable Object runs, by name, typed from the operation list:
 // every operation whose input names an organization has a handler here, or this does not compile.
 import type { ErrorCode, InputOf, OrgOperationName, ReplyOf } from "@todospace/spec";
-import { SYSTEM_ACTOR } from "@todospace/spec";
+import { OPERATION_BY_NAME, SYSTEM_ACTOR } from "@todospace/spec";
 import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { ApiError } from "../errors.ts";
 import type { KeyedRequest } from "../replay.ts";
@@ -29,6 +29,7 @@ import { pauseOrganization, resumeOrganization } from "./pause.ts";
 import { createQueue, listQueues, removeQueue } from "./queues.ts";
 import { listCapabilities, removeCapability, setCapability } from "./vocabulary.ts";
 import { policies } from "./policies.ts";
+import { chargeCall, nextSettling, setBudget, usage } from "./spending.ts";
 
 /** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
 type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => ReplyOf<N> | Waiting<ReplyOf<N>> | Kept };
@@ -76,6 +77,8 @@ const ORG_HANDLERS: OrgHandlers = {
   remove_capability: removeCapability,
   pause_organization: pauseOrganization,
   resume_organization: resumeOrganization,
+  get_usage: usage,
+  set_budget: setBudget,
 };
 
 /**
@@ -91,9 +94,9 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
   db.run("INSERT OR IGNORE INTO organization (id, created_at) VALUES (?, ?)", call.org, call.now);
 }
 
-/** When the object's alarm is next to run: when a lease expires, or it is time to look for what is wrong. */
+/** When the object's alarm is next to run: when a lease expires, funds are to be settled, or it is time to look for what is wrong. */
 export function nextAlarm(db: OrgDb): number | null {
-  const times = [nextExpiry(db), nextWatch(db)].filter((t) => t !== null);
+  const times = [nextExpiry(db), nextWatch(db), nextSettling(db)].filter((t) => t !== null);
   return times.length === 0 ? null : Math.min(...times);
 }
 
@@ -116,12 +119,14 @@ function dispatch(db: OrgDb, name: OrgOperationName, call: OrgCall, input: unkno
   return handler(db, call, input);
 }
 
-const refusal = (e: ApiError): Extract<OrgReply, { ok: false }> => ({ ok: false, error: { code: e.code, message: e.message, detail_json: JSON.stringify(e.detail) } });
+export type OrgRefusal = Extract<OrgReply, { ok: false }>;
+export const refusal = (e: ApiError): OrgRefusal => ({ ok: false, error: { code: e.code, message: e.message, detail_json: JSON.stringify(e.detail) } });
 
 /**
  * Run one operation to its reply. With an Idempotency-Key, a retry gets the first reply, and a
  * first call's is kept with its changes. Refusals are not kept, so they can be retried, nor is an
- * answer that may still wait: the caller is to ask again.
+ * answer that may still wait: the caller is to ask again. What it costs is charged with its changes;
+ * FundsShort is thrown when more must be drawn first.
  */
 export function answer(db: OrgDb, name: OrgOperationName, call: OrgCall, input: unknown, keyed: KeyedRequest | null): OrgReply {
   try {
@@ -129,6 +134,7 @@ export function answer(db: OrgDb, name: OrgOperationName, call: OrgCall, input: 
     if (first !== null) return { ok: true, json: first };
     const a = dispatch(db, name, call, input);
     if (a instanceof Kept) return { ...refusal(a.error), kept: true };
+    chargeCall(db, call, OPERATION_BY_NAME.get(name)?.charge, a instanceof Waiting ? a.value : a);
     if (a instanceof Waiting) return { ok: true, json: JSON.stringify(a.value), wait: { wait_s: a.wait_s, recheck_s: a.recheck_s } };
     if (db.changing) addRepeats(db, call);
     const json = JSON.stringify(a);

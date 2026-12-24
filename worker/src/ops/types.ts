@@ -4,6 +4,7 @@ import type { Principal } from "../auth/principal.ts";
 import type { Write } from "../idempotency.ts";
 import type { CapabilityLimit } from "../analysis/capabilities.ts";
 import type { QueueLimit } from "../analysis/queues.ts";
+import type { Payment } from "../org/db.ts";
 import type { KeyedRequest } from "../replay.ts";
 
 /** The surface a call came in through. */
@@ -24,6 +25,8 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   approved: boolean;
   /** Get one, for a call that turns out to need it, on work in this queue. Throws while there is none. */
   approve: (queue: string) => Promise<void>;
+  /** Whom to charge for the call; undefined where it names no organization. */
+  payment: Payment | undefined;
   now: number;
   dryRun: boolean;
   /** The Idempotency-Key a write carried, for the organization's object, which keeps the reply with the write. */

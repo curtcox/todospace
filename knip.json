@@ -1,1 +1,1 @@
-{ "ignore": ["cli/vendor/**"] }
+{"ignore": ["cli/vendor/**", "worker/vendor/**"]}

@@ -2,21 +2,18 @@
 // (worker/src/directory.ts). The runner has checked membership and roles for those naming an
 // organization.
 import { HOUR_MS, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
-import { accept, countMadeBy, createOrganization, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, revokeInvitation, setCapabilities, setQueues, setRoles, type Change, type Joiner } from "../directory.ts";
-import type { Principal } from "../auth/principal.ts";
+import { accept, changeOf, countMadeBy, createOrganization, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, revokeInvitation, setCapabilities, setQueues, setRoles, type Joiner } from "../directory.ts";
+import { holds, type Principal } from "../auth/principal.ts";
 import { requireRoom } from "../limits.ts";
 import { revokeMember } from "./org.ts";
-import type { HandlerOf, OpCtx } from "./types.ts";
+import type { HandlerOf } from "./types.ts";
 
 const joiner = (p: Principal): Joiner => ({ id: p.member, kind: p.kind, displayName: p.displayName });
-
-/** Who is making the change, for its record. */
-const changeOf = ({ principal, now }: OpCtx<Principal>): Change => ({ by: principal.id, credential: principal.credentialId, now });
 
 export const create_organization: HandlerOf<"create_organization"> = async (ctx, { name }) => {
   const { env, write, principal } = ctx;
   await requireRoom(env, "organizations", () => countMadeBy(env.DB, principal.member));
-  return createOrganization(env.DB, write, joiner(principal), name.trim(), changeOf(ctx));
+  return createOrganization(env.DB, write, { ...joiner(principal), pays: holds(principal, "admin:billing") }, name.trim(), changeOf(ctx));
 };
 
 export const update_organization: HandlerOf<"update_organization"> = async (ctx, { organization, name }) =>

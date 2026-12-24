@@ -7,42 +7,38 @@ import type { Recorder } from "./recorder.ts";
 import type { Content, Ledger, Messaging, Scheduler } from "./types.ts";
 
 export function localLedger(db: D1Database, rec: Recorder): Ledger {
+  const balanceOf = async (payer: string): Promise<number | null> => (await db.prepare("SELECT balance FROM dev_ledger WHERE payer = ?").bind(payer).first<{ balance: number }>())?.balance ?? null;
   return {
     async reserve(r) {
+      const { payer, id, atLeast } = r;
       if (!Number.isInteger(r.microdollars) || r.microdollars < 0) throw new Error("reservations are whole, non-negative micro-dollars");
-      const existing = await db.prepare("SELECT 1 FROM dev_reservations WHERE id = ?").bind(r.id).first();
-      if (existing) return { ok: true };
-      const row = await db.prepare("SELECT balance FROM dev_ledger WHERE payer = ?").bind(r.payer).first<{ balance: number }>();
-      if (row && row.balance < r.microdollars) {
+      const existing = await db.prepare("SELECT microdollars FROM dev_reservations WHERE id = ?").bind(id).first<{ microdollars: number }>();
+      if (existing) return { ok: true, ...existing };
+      const balance = await balanceOf(payer);
+      if (balance !== null && balance < atLeast) {
         await rec.record("ledger", "refused", r);
-        return { ok: false, code: "allowance_exhausted", required_microdollars: r.microdollars, topup_url: null };
+        return { ok: false, topup_url: null };
       }
-      const stmts = [db.prepare("INSERT INTO dev_reservations (id, payer, sku, microdollars, state) VALUES (?, ?, ?, ?, ?)").bind(r.id, r.payer, r.sku, r.microdollars, "held" satisfies ReservationState)];
-      if (row) stmts.push(db.prepare("UPDATE dev_ledger SET balance = balance - ? WHERE payer = ?").bind(r.microdollars, r.payer));
-      await db.batch(stmts);
-      await rec.record("ledger", "reserve", r);
-      return { ok: true };
-    },
-    async commit(id, microdollars) {
-      const res = await db.prepare("SELECT payer, microdollars, state FROM dev_reservations WHERE id = ?").bind(id).first<{ payer: string; microdollars: number; state: ReservationState }>();
-      if (!res) throw new Error(`no reservation ${id}`);
-      if (res.state !== "held") return;
-      if (microdollars > res.microdollars) throw new Error(`commit of ${microdollars} exceeds the ${res.microdollars} reserved`);
+      const microdollars = Math.min(r.microdollars, balance ?? Infinity);
       await db.batch([
-        db.prepare("UPDATE dev_reservations SET state = ?, microdollars = ? WHERE id = ?").bind("committed" satisfies ReservationState, microdollars, id),
+        db.prepare("INSERT INTO dev_reservations (id, payer, sku, microdollars, state) VALUES (?, ?, '', ?, ?)").bind(id, payer, microdollars, "held" satisfies ReservationState),
+        db.prepare("UPDATE dev_ledger SET balance = balance - ? WHERE payer = ?").bind(microdollars, payer),
+      ]);
+      await rec.record("ledger", "reserve", { payer, id, microdollars });
+      return { ok: true, microdollars };
+    },
+    async commit({ id }, microdollars) {
+      const res = await db.prepare("SELECT payer, microdollars, state FROM dev_reservations WHERE id = ?").bind(id).first<{ payer: string; microdollars: number; state: ReservationState }>();
+      if (res?.state !== "held") return;
+      if (microdollars > res.microdollars) throw new Error(`commit of ${microdollars} exceeds the ${res.microdollars} reserved`);
+      const state: ReservationState = microdollars === 0 ? "released" : "committed";
+      await db.batch([
+        db.prepare("UPDATE dev_reservations SET state = ?, microdollars = ? WHERE id = ?").bind(state, microdollars, id),
         db.prepare("UPDATE dev_ledger SET balance = balance + ? WHERE payer = ?").bind(res.microdollars - microdollars, res.payer),
       ]);
       await rec.record("ledger", "commit", { id, microdollars });
     },
-    async release(id) {
-      const res = await db.prepare("SELECT payer, microdollars, state FROM dev_reservations WHERE id = ?").bind(id).first<{ payer: string; microdollars: number; state: ReservationState }>();
-      if (!res || res.state !== "held") return;
-      await db.batch([
-        db.prepare("UPDATE dev_reservations SET state = ? WHERE id = ?").bind("released" satisfies ReservationState, id),
-        db.prepare("UPDATE dev_ledger SET balance = balance + ? WHERE payer = ?").bind(res.microdollars, res.payer),
-      ]);
-      await rec.record("ledger", "release", { id });
-    },
+    allowance: balanceOf,
   };
 }
 

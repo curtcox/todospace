@@ -9,6 +9,7 @@ import { FLOW_DAYS, OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todo
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
+import { FundsShort, chargeFor, covers, expectFunds, fundsSettled, fundsToSettle, nextSettling, openFunds, refund, settleLater } from "../../src/org/spending.ts";
 import { stubOf, type Body } from "./harness.ts";
 
 /** Queries that read every row of a table, and why that is what they are for. */
@@ -24,6 +25,9 @@ const WHOLE_TABLE: Record<string, string> = {
   "SELECT state, COUNT(*) AS n FROM tasks WHERE TRUE GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
   "FROM leases l JOIN tasks t ON t.id = l.task_id WHERE": "get_outstanding looks at every live lease",
   "FROM (SELECT task_id, outcome FROM attempts ORDER BY rowid DESC LIMIT 1000)": "set_policy looks back over the latest attempts, along the primary key, and no further",
+  "FROM funds": "an organization has one or two rows of funds",
+  "UPDATE funds": "an organization has one or two rows of funds",
+  "SELECT whose, monthly FROM budgets": "a budget is set for few members, and get_usage lists them all",
   "FROM tasks ORDER BY id DESC LIMIT ?": "list_tasks without filters reads one page, newest first, along the primary key",
 };
 
@@ -49,8 +53,10 @@ describe("query plans", () => {
     await runInDurableObject(stubOf("org_plans"), (_o, state) => {
       const db = new RecordingDb(state.storage.sql);
       let now = Date.now();
-      const call = (actor: string): OrgCall => ({ org: "org_plans", actor, credential: null, queues: null, capabilities: null, now: (now += 1000) });
+      const call = (actor: string): OrgCall => ({ org: "org_plans", actor, credential: null, queues: null, capabilities: null, payment: { payer: "ana", member: actor }, now: (now += 1000) });
       ensureOrganization(db, call("ana"));
+      expectFunds(db, "funds_plans", "ana", now);
+      openFunds(db, "funds_plans", 1_000_000, now);
       const op = <N extends OrgOperationName>(name: N, actor: string, input: Body<N>): Record<string, any> => {
         // Each with its own Idempotency-Key, so the queries that keep replies are recorded too.
         const a = answer(db, name, call(actor), { organization: "org_plans", ...input }, { key: `k${String(now)}`, hash: "" });
@@ -84,7 +90,8 @@ describe("query plans", () => {
       expect(fourth.outcome).toBe("task");
       now += 24 * 3_600_000;
       onAlarm(db, now);
-      expect(nextAlarm(db)).toBe(null);
+      // Only the funds are left to wait for.
+      expect(nextAlarm(db)).toBe(nextSettling(db));
       // Something is found wrong, seen, left aside and over.
       op("set_policy", "ana", { kind: "detector", failing_after: 1 });
       watchSoon(db, now);
@@ -148,6 +155,14 @@ describe("query plans", () => {
       const events = op("list_events", "mia", { limit: 1 });
       op("list_events", "mia", { task: first.task.id, before: events.next });
       op("set_policy", "ana", { kind: "wip", per_worker: 2 });
+      // Money: a budget, what was spent, a charge taken back, and funds settled.
+      op("set_budget", "ana", { principal: "bot", monthly_microdollars: 1_000_000 });
+      op("set_budget", "ana", {});
+      expect(op("get_usage", "ana", {}).spent_microdollars).toBeGreaterThan(0);
+      const payment = { payer: "ana", member: "ana" };
+      chargeFor(db, payment, "dba_decision", 1, now);
+      refund(db, payment, "dba_decision", now);
+      expect(covers(db, new FundsShort("ana", 5))).toBe(true);
       // What the system adds: a review, a task to split one, whose parts go to it, and what a failure calls for.
       const added = op("report_needed", "ana", { tasks: [{ key: "r", title: "Risky", tags: ["prod"], queue: "rules" }, { title: "Waits", after: ["r"], queue: "rules" }] }).created;
       const risky = op("ask_for_work", "ria", { queues: ["rules"] });
@@ -161,6 +176,10 @@ describe("query plans", () => {
       expect(op("set_policy", "ana", { kind: "rule", max_task_h: 1 }).kind).toBe("rule");
       op("report_needed", "ana", { tasks: [{ title: "Vast", est: { p50: 9 }, queue: "rules" }] });
       expect(op("set_policy", "ana", { kind: "scoring", aging_days: 7 }).first.length).toBeGreaterThan(0);
+
+      expect(fundsToSettle(db, now, true).length).toBe(1);
+      settleLater(db, "funds_plans", now);
+      fundsSettled(db, "funds_plans");
 
       const scans: string[] = [];
       const flat = (q: string) => q.replace(/\s+/g, " ").trim();

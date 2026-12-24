@@ -8,7 +8,8 @@ import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { localContent, localLedger, localMessaging, localScheduler } from "./local.ts";
 import { d1Recorder, type Recorder } from "./recorder.ts";
-import type { Providers } from "./types.ts";
+import { tallyLedger } from "./tally.ts";
+import type { Ledger, Providers } from "./types.ts";
 
 /** What a factory may use to build its provider. */
 interface Deps {
@@ -21,7 +22,7 @@ type Factory<K extends ProviderKind> = (deps: Deps) => Providers[K];
 type Registry = { [K in ProviderKind]: { [C in ProviderChoice<K>]: Factory<K> | typeof NOT_BUILT } };
 
 const REGISTRY: Registry = {
-  ledger: { local: ({ env, recorder }) => localLedger(env.DB, recorder), tally: NOT_BUILT },
+  ledger: { local: ({ env, recorder }) => localLedger(env.DB, recorder), tally: ({ env }) => tallyLedger(env) },
   messaging: { local: ({ recorder }) => localMessaging(recorder), subetha: NOT_BUILT },
   scheduler: { local: ({ recorder }) => localScheduler(recorder), cronly: NOT_BUILT },
   content: { local: ({ recorder }) => localContent(recorder), hashbin: NOT_BUILT },
@@ -47,6 +48,9 @@ function provider<K extends ProviderKind>(kind: K, deps: Deps): Providers[K] {
   if (make === NOT_BUILT) throw new ApiError("unavailable", `the ${choice} provider is not built yet`, { reason: "provider_not_built", provider: kind });
   return make(deps);
 }
+
+/** Who keeps the money, alone: used without the providers a phase has yet to build. */
+export const ledgerOf = (env: Env): Ledger => provider("ledger", { env, recorder: d1Recorder(env.DB) });
 
 export function providers(env: Env): Providers {
   const deps: Deps = { env, recorder: d1Recorder(env.DB) };

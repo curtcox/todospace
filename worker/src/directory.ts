@@ -25,6 +25,9 @@ export interface Change {
   now: number;
 }
 
+/** The change a call is making. */
+export const changeOf = ({ principal, now }: { principal: Principal; now: number }): Change => ({ by: principal.id, credential: principal.credentialId, now });
+
 /**
  * The record of a change (PLAN §11). It goes last in the change's transaction, and is written only
  * if the statement before it changed something, so there is one for each change made and no other.
@@ -66,10 +69,13 @@ const INVITERS = ROLES.filter((r) => rolesGive([r], "admin:members"));
 /** SQL, binding organization and principal: whether someone else in the organization is an owner. */
 const ANOTHER_OWNER = `EXISTS (SELECT 1 FROM memberships o WHERE o.organization = ? AND o.principal <> ? AND ${holdsOwner("o.roles")})`;
 
-/** What a principal may do in an organization, or null when it is not a member (or there is no such organization). */
-async function membership(db: D1Database, organization: string, principal: string): Promise<Terms | null> {
-  const row = await db.prepare("SELECT roles, queues, capabilities FROM memberships WHERE organization = ? AND principal = ?").bind(organization, principal).first<TermsRow>();
-  return row && toTerms(row);
+/** What a principal may do in an organization, and who pays there, or null when it is not a member (or there is no such organization). */
+async function membership(db: D1Database, organization: string, principal: string): Promise<(Terms & { payer: string | null }) | null> {
+  const row = await db
+    .prepare("SELECT m.roles, m.queues, m.capabilities, o.payer FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.organization = ? AND m.principal = ?")
+    .bind(organization, principal)
+    .first<TermsRow & { payer: string | null }>();
+  return row && { ...toTerms(row), payer: row.payer };
 }
 
 /**
@@ -79,33 +85,33 @@ async function membership(db: D1Database, organization: string, principal: strin
  * organization's object applies to what they ask for and report, and whether both also give forOthers, the scope to act on what others reported.
  * online says that the credential's issuer is still to decide this use; it decides one a request, so a scope to act on what others reported counts only without.
  */
-export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<WorkLimits & { others: boolean; online: boolean }> {
+export async function requireMember(db: D1Database, organization: string, principal: Principal, scope: Scope | null, forOthers?: Scope): Promise<WorkLimits & { others: boolean; online: boolean; payer: string | null }> {
   const member = await membership(db, organization, principal.member);
   if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
-  const { roles, queues, capabilities } = member;
+  const { roles, queues, capabilities, payer } = member;
   if (scope !== null && !rolesGive(roles, scope)) {
     throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: "role_lacks_scope", scope: qualify(scope), roles });
   }
-  if (scope === null) return { queues, capabilities, others: false, online: false };
+  if (scope === null) return { queues, capabilities, others: false, online: false, payer };
   const reach = reachIn(principal, organization, scope);
   const both = reach && bothAllow(queues, reach.queues);
   if (reach === null || both?.length === 0) {
     const where = reach === null ? organization : `any of your queues in ${organization}`;
     throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: resourcesHeld(principal, scope) });
   }
-  return { queues: both, capabilities, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers)?.online === false, online: reach.online };
+  return { queues: both, capabilities, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers)?.online === false, online: reach.online, payer };
 }
 
 /** How many organizations a member has made. */
 export const countMadeBy = async (db: D1Database, member: string): Promise<number> =>
   (await db.prepare("SELECT COUNT(*) AS n FROM organizations WHERE created_by = ?").bind(member).first<{ n: number }>())?.n ?? 0;
 
-/** Make an organization with its first owner, in one transaction. The id is new unless given (tests). */
-export async function createOrganization(db: D1Database, write: Write, owner: Joiner, name: string, change: Change, id = newId("organization", change.now)): Promise<OrganizationView> {
+/** Make an organization with its first owner, who pays for it if their credential may say so, in one transaction. The id is new unless given (tests). */
+export async function createOrganization(db: D1Database, write: Write, owner: Joiner & { pays: boolean }, name: string, change: Change, id = newId("organization", change.now)): Promise<OrganizationView> {
   const { now } = change;
   const view: OrganizationView = { id, name, roles: [OWNER], queues: null, capabilities: null, created_at: iso(now) };
   const statements = [
-    db.prepare("INSERT INTO organizations (id, name, created_by, created_at) VALUES (?, ?, ?, ?)").bind(id, name, owner.id, now),
+    db.prepare("INSERT INTO organizations (id, name, created_by, created_at, payer) VALUES (?, ?, ?, ?, ?)").bind(id, name, owner.id, now, owner.pays ? owner.id : null),
     db.prepare("INSERT INTO memberships (organization, principal, roles, display_name, kind, joined_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner.id, joinRoles([OWNER]), owner.displayName, owner.kind, now),
     recorded(db, change, id, "organization.created", owner.id, { name }),
   ];
@@ -224,7 +230,7 @@ export async function members(db: D1Database, organization: string): Promise<Mem
 const noSuchMember = (organization: string, principal: string) => new ApiError("not_found", `${principal} is not a member of ${organization}`, { reason: "no_such_member" });
 
 /** One member of an organization, who must be one. */
-async function requireMemberRow(db: D1Database, organization: string, principal: string): Promise<Member> {
+export async function requireMemberRow(db: D1Database, organization: string, principal: string): Promise<Member> {
   const row = await db.prepare(`SELECT ${MEMBER_COLUMNS} FROM memberships WHERE organization = ? AND principal = ?`).bind(organization, principal).first<MemberRow>();
   if (row === null) throw noSuchMember(organization, principal);
   return toMember(row);
@@ -238,6 +244,21 @@ async function refuseChange(db: D1Database, organization: string, principal: str
   throw new ApiError("conflict", `${organization} would have no ${OWNER}: make someone else one first`, { reason: "last_owner" });
 }
 
+/** Nobody pays once they are no longer an owner: with the change that has them so, and refused when it is. */
+const payerLeaves = (db: D1Database, organization: string, principal: string): D1PreparedStatement =>
+  db.prepare(`UPDATE organizations SET payer = NULL WHERE id = ? AND payer = ? AND ${ANOTHER_OWNER}`).bind(organization, principal, organization, principal);
+
+/** Have an owner pay for the organization, or nobody. In one statement, so that one losing the role meanwhile does not end up paying. */
+export async function setPayer(db: D1Database, write: Write, organization: string, payer: string | null, change: Change): Promise<ReplyOf<"start_paying">> {
+  const update =
+    payer === null
+      ? db.prepare("UPDATE organizations SET payer = NULL WHERE id = ?").bind(organization)
+      : db.prepare(`UPDATE organizations SET payer = ?2 WHERE id = ?1 AND EXISTS (SELECT 1 FROM memberships m WHERE m.organization = ?1 AND m.principal = ?2 AND ${holdsOwner("m.roles")})`).bind(organization, payer);
+  const type: DirectoryEventType = payer === null ? "payer.cleared" : "payer.set";
+  if (!(await write([update, recorded(db, change, organization, type, payer ?? organization)], { payer }))) throw new ApiError("forbidden", `only an ${OWNER} of ${organization} may pay for it`, { reason: "role_lacks_scope" });
+  return { payer };
+}
+
 /**
  * Give a member these roles. One statement, so two owners demoting each other at once cannot
  * both succeed: the organization always keeps an owner.
@@ -247,7 +268,8 @@ export async function setRoles(db: D1Database, write: Write, organization: strin
   const update = db
     .prepare(`UPDATE memberships SET roles = ? WHERE organization = ? AND principal = ? AND (? OR ${ANOTHER_OWNER})`)
     .bind(joinRoles(roles), organization, principal, roles.includes(OWNER) ? 1 : 0, organization, principal);
-  return (await write([update, recorded(db, change, organization, "member.roles_set", principal, { roles: member.roles })], member)) ? member : refuseChange(db, organization, principal);
+  const clear = roles.includes(OWNER) ? [] : [payerLeaves(db, organization, principal)];
+  return (await write([...clear, update, recorded(db, change, organization, "member.roles_set", principal, { roles: member.roles })], member)) ? member : refuseChange(db, organization, principal);
 }
 
 /** Limit a member to these queues, or to none in particular (null: every queue). */
@@ -273,7 +295,7 @@ export async function removeMember(db: D1Database, write: Write, organization: s
   const remove = db
     .prepare(`DELETE FROM memberships WHERE organization = ? AND principal = ? AND (NOT ${holdsOwner("roles")} OR ${ANOTHER_OWNER})`)
     .bind(organization, principal, organization, principal);
-  return (await write([remove, recorded(db, change, organization, "member.removed", principal)], removed)) ? removed : refuseChange(db, organization, principal);
+  return (await write([payerLeaves(db, organization, principal), remove, recorded(db, change, organization, "member.removed", principal)], removed)) ? removed : refuseChange(db, organization, principal);
 }
 
 type EventRow = { seq: number; at: number; actor: string; credential: string; type: string; subject: string; data_json: string };

@@ -1,19 +1,20 @@
 // The interfaces todospace uses to reach outside services (PRINCIPLES §3.3.2). Each has a local
 // stand-in (local.ts) and, in later phases, a real implementation.
 
-/** tally, through the meter (PLAN §10). Amounts are integer micro-dollars. */
+/** tally, through the meter (PLAN §10). Amounts are integer micro-dollars; a payer is the member id organizations know. */
 export interface Ledger {
-  /** Reserve the worst-case cost before acting (PRINCIPLES §4.1.3). Idempotent by id. */
-  reserve(r: { payer: string; id: string; sku: string; microdollars: number }): Promise<Reservation>;
-  /** Settle a reservation to its actual cost, at most the reserved amount. */
-  commit(id: string, microdollars: number): Promise<void>;
-  /** Give a reservation back unspent. */
-  release(id: string): Promise<void>;
+  /** Reserve before acting (PRINCIPLES §4.1.3): so much, or what the payer has if that is at least atLeast. Idempotent by id. Throws when the ledger cannot say. */
+  reserve(r: { payer: string; id: string; microdollars: number; atLeast: number }): Promise<Reservation>;
+  /** Settle a reservation to its actual cost, at most the reserved amount, giving back the rest. One settled before, or never made, is left as it is. */
+  commit(r: { payer: string; id: string }, microdollars: number): Promise<void>;
+  /** What the payer still allows; null when there is no limit, or it cannot be read now. */
+  allowance(payer: string): Promise<number | null>;
 }
 
-type Reservation =
-  | { ok: true }
-  | { ok: false; code: "allowance_exhausted"; required_microdollars: number; topup_url: string | null };
+export type Reservation =
+  | { ok: true; microdollars: number }
+  /** The payer allows too little; where they can allow more. */
+  | { ok: false; topup_url: string | null };
 
 /** SubEtha topics (PLAN §5.10, §8.6). */
 export interface Messaging {

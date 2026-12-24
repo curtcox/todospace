@@ -29,6 +29,7 @@ export const SCOPE_DEFINITIONS = [
   { name: "admin:members", summary: "Manage members, roles and invitations", stepUp: true },
   { name: "admin:tasks", summary: "Cancel, reopen or change tasks that others reported, and say that something outside which tasks wait for has happened" },
   { name: "admin:policies", summary: "Change an organization's name and policies, and pause it", stepUp: true },
+  { name: "billing:read", summary: "Read what an organization has spent, on what, and its budgets" },
   { name: "admin:billing", summary: "Manage the payer, budgets and caps", stepUp: true },
   { name: "system:run", summary: "Run an organization's system: ordering, detectors and rules", systemOnly: true },
   { name: "account:read", summary: "Read the account summary DBA shows across sites" },
@@ -59,7 +60,7 @@ export const PRINCIPAL_KINDS = ["human", "agent", "workload"] as const;
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
 /** What the directory's record of changes holds (PLAN §11): what was done to an organization, its members and its invitations. */
-export const DIRECTORY_EVENT_TYPES = ["organization.created", "organization.renamed", "invitation.made", "invitation.revoked", "member.joined", "member.roles_set", "member.queues_set", "member.capabilities_set", "member.removed"] as const;
+export const DIRECTORY_EVENT_TYPES = ["organization.created", "organization.renamed", "invitation.made", "invitation.revoked", "member.joined", "member.roles_set", "member.queues_set", "member.capabilities_set", "member.removed", "payer.set", "payer.cleared"] as const;
 export type DirectoryEventType = (typeof DIRECTORY_EVENT_TYPES)[number];
 
 /** Who events name for what no caller did: a lease expiring, a credential revoked. */

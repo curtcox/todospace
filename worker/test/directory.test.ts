@@ -330,7 +330,7 @@ describe("a write with an Idempotency-Key", () => {
   it("keeps no reply when it was refused, though old replies were deleted along with it", async () => {
     const org = await newOrg("ana");
     const old = { key: "k", hash: "h" };
-    const ana = { id: "local:ana", kind: "human", displayName: "ana" } as const;
+    const ana = { id: "local:ana", kind: "human", displayName: "ana", pays: true } as const;
     await createOrganization(db, keyedWrite(db, ana.id, "create_organization", old, 0), ana, "Old", { by: ana.id, credential: "localdev", now: 0 });
     expect(await replay(db, ana.id, "create_organization", old, 1)).not.toBeNull();
     const demote = () => call("ana", "PUT", `/v1/organizations/${org}/members/${encodeURIComponent("local:ana")}/roles`, { roles: ["worker"] }, "demote");

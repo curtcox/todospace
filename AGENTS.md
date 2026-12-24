@@ -21,7 +21,8 @@ spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, 
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
            runner), src/mcp (the MCP server at /mcp), src/ops (handlers by area), src/auth (DBA credentials,
            browser sessions, sign-in's routes, local mode), src/providers (every vendor behind an
-           adapter), src/durable (one Durable Object per organization),
+           adapter), src/durable (one Durable Object per organization, and one per account that pays; funds.ts
+           draws from the second for the first), vendor/ (tally's client, copied unchanged),
            src/org (the code it runs: the only SQL on an organization's tables),
            src/directory.ts (D1: organizations, memberships, invitations), src/analysis
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
@@ -126,6 +127,10 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   an operation that only reads has another scope. Code in an organization that finds a call needs
   one throws `step_up_required` before it changes anything (`requireApproval`,
   `worker/src/org/queues.ts`); the Worker gets it and calls again.
+- **Every operation in an organization has a price or a reason to be free** (PLAN §10): `charge` or
+  `free` in its entry in the operation list. The organization's object charges for it, by its reply, in the
+  transaction that does it (`worker/src/org/spending.ts`), so handlers never do. What the Worker
+  itself pays others for on an organization's behalf goes through `charged` (`worker/src/ops/org.ts`).
 - **Providers behind adapters.** DBA, tally, cronly, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts
   (PRINCIPLES §3.3.2, §3.3.3). Outbound HTTP outside `worker/src/providers/` is refused by eslint.
@@ -164,5 +169,5 @@ so it must meet every requirement of §8.3.
 
 ### Deviations
 
-None. (Pricing through tally, prices, self-hosting docs and the export are not built yet. They are
+None. (The cost model behind the prices, self-hosting docs and the export are not built yet. They are
 planned work in TASKS.md, not deviations.)

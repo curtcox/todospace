@@ -4,11 +4,11 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ALERT, ALERTS_REPLY, BUDGET_VIEW, PAYER_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
-import { defineOperation, type Operation } from "./operation.ts";
+import { defineOperation, type Charge, type Operation } from "./operation.ts";
 
 const op = defineOperation;
 
@@ -24,6 +24,15 @@ const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
 const CAPABILITIES_PATH = "/v1/organizations/{organization}/capabilities";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
+const PAYER_PATH = "/v1/organizations/{organization}/payer";
+/** Why some operations on an organization cost nothing. */
+const FREE = {
+  lease: "Paid for with the lease",
+  owner: "An owner can always see and change who belongs, and stop work",
+  money: "Money can always be put right",
+} as const;
+const READ = { sku: "read_call" } as const satisfies Charge;
+const WRITE = { sku: "write_call" } as const satisfies Charge;
 const organizationName = shownText(LONGEST.organization_name, "What members see it called");
 const EDGE_PATH = "/v1/organizations/{organization}/tasks/{task}/after/{after}";
 /** ask_for_work's lease, for the calls made on it. */
@@ -185,6 +194,7 @@ export const OPERATIONS = [
     scope: "admin:policies",
     input: s.obj({ organization, name: organizationName }),
     reply: ORGANIZATION_VIEW,
+    free: FREE.owner,
     tags: ["directory"],
   }),
   op({
@@ -214,6 +224,7 @@ export const OPERATIONS = [
     }),
     reply: INVITATION_REPLY,
     links: { accept_invitation: { code: "/code" }, revoke_invitation: { invitation: "/id" } },
+    free: FREE.owner,
     tags: ["directory"],
   }),
   op({
@@ -224,6 +235,7 @@ export const OPERATIONS = [
     scope: "members:read",
     input: s.obj({ organization }),
     reply: INVITATIONS_REPLY,
+    free: FREE.owner,
     tags: ["directory"],
     readOnly: true,
   }),
@@ -235,6 +247,7 @@ export const OPERATIONS = [
     scope: "admin:members",
     input: s.obj({ organization, invitation: INVITATION_ID }),
     reply: REVOKE_INVITATION_REPLY,
+    free: FREE.owner,
     tags: ["directory"],
   }),
   op({
@@ -255,6 +268,7 @@ export const OPERATIONS = [
     scope: "members:read",
     input: s.obj({ organization }),
     reply: MEMBERS_REPLY,
+    free: FREE.owner,
     tags: ["directory"],
     readOnly: true,
   }),
@@ -266,6 +280,7 @@ export const OPERATIONS = [
     scope: "admin:members",
     input: s.obj({ organization, principal: PRINCIPAL_ID, roles: s.arr(s.enum(ROLES), { minItems: 1, maxItems: ROLES.length, description: "What the member may do from now on" }) }),
     reply: MEMBER,
+    free: FREE.owner,
     tags: ["directory"],
   }),
   op({
@@ -276,6 +291,7 @@ export const OPERATIONS = [
     scope: "admin:members",
     input: s.obj({ organization, principal: PRINCIPAL_ID, "queues?": memberQueues("Leave out for every queue") }),
     reply: MEMBER,
+    free: FREE.owner,
     tags: ["directory"],
   }),
   op({
@@ -286,6 +302,7 @@ export const OPERATIONS = [
     scope: "admin:members",
     input: s.obj({ organization, principal: PRINCIPAL_ID, "capabilities?": memberCapabilities("Leave out for any; none, for tasks that need nothing") }),
     reply: MEMBER,
+    free: FREE.owner,
     tags: ["directory"],
   }),
   op({
@@ -296,6 +313,7 @@ export const OPERATIONS = [
     scope: "admin:members",
     input: s.obj({ organization, principal: PRINCIPAL_ID }),
     reply: REMOVE_MEMBER_REPLY,
+    free: FREE.owner,
     tags: ["directory"],
     destructive: true,
   }),
@@ -311,6 +329,7 @@ export const OPERATIONS = [
       "before?": s.int({ minimum: 1, description: "The last page's next: only changes before this one" }),
     }),
     reply: MEMBER_CHANGES_REPLY,
+    free: FREE.owner,
     tags: ["directory"],
     readOnly: true,
   }),
@@ -332,6 +351,7 @@ export const OPERATIONS = [
     links: { heartbeat: ON_LEASE, release: ON_LEASE, report_done: ON_LEASE },
     undo: { calls: { release: ON_LEASE }, unless: "/resumed" },
     runsIn: "organization",
+    charge: { sku: "work_lease", for: "/lease", unless: "/resumed" },
     tags: ["work"],
   }),
   op({
@@ -369,6 +389,7 @@ export const OPERATIONS = [
     ),
     reply: REPORT_DONE_REPLY,
     runsIn: "organization",
+    charge: { sku: "task_report", for: "/parts", evenUnpaid: true },
     tags: ["work"],
     dryRun: true,
   }),
@@ -382,6 +403,7 @@ export const OPERATIONS = [
     reply: REPORT_NEEDED_REPLY,
     links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" }, get_graph: { task: "/created/0/id" } },
     runsIn: "organization",
+    charge: { sku: "task_report", for: "/created", unless: "/created/0/existing" },
     tags: ["work"],
     dryRun: true,
     webmcp: true,
@@ -397,6 +419,7 @@ export const OPERATIONS = [
     reply: CANCEL_REPLY,
     links: { reopen_task: { task: "/cancelled/0" } },
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -411,6 +434,7 @@ export const OPERATIONS = [
     reply: REOPEN_REPLY,
     links: { cancel_task: { task: "/reopened/0" } },
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -425,6 +449,7 @@ export const OPERATIONS = [
     reply: TASK_DETAIL,
     repeatable: true,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -439,6 +464,7 @@ export const OPERATIONS = [
     reply: TASK_DETAIL,
     repeatable: true,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -452,6 +478,7 @@ export const OPERATIONS = [
     input: EDGE,
     reply: TASK_DETAIL,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -466,6 +493,7 @@ export const OPERATIONS = [
     reply: TASK_DETAIL,
     links: { explain_task: {} },
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -478,6 +506,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, external: AWAITED }),
     reply: SATISFY_EXTERNAL_REPLY,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -491,6 +520,7 @@ export const OPERATIONS = [
     reply: NOTE,
     links: { list_notes: {} },
     runsIn: "organization",
+    charge: WRITE,
     tags: ["work"],
     dryRun: true,
   }),
@@ -503,6 +533,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, task, "limit?": listLimit, "before?": s.int({ minimum: 1, description: "The last page's next: only notes before this one" }) }),
     reply: NOTES_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["work"],
     readOnly: true,
     webmcp: true,
@@ -516,6 +547,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, task, "limit?": listLimit, "before?": s.int({ minimum: 1, description: "The last page's next: only attempts before this one" }) }),
     reply: ATTEMPTS_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["work"],
     readOnly: true,
     webmcp: true,
@@ -529,6 +561,7 @@ export const OPERATIONS = [
     input: s.obj({ organization }),
     reply: MY_LEASES_REPLY,
     runsIn: "organization",
+    free: FREE.lease,
     tags: ["work"],
     readOnly: true,
   }),
@@ -542,6 +575,7 @@ export const OPERATIONS = [
     reply: LEASE_GRANT,
     repeatable: true,
     runsIn: "organization",
+    free: FREE.lease,
     tags: ["work"],
   }),
   op({
@@ -553,6 +587,7 @@ export const OPERATIONS = [
     input: s.obj({ ...lease, "reason?": s.str({ maxLength: LONGEST.reason }) }),
     reply: RELEASE_REPLY,
     runsIn: "organization",
+    free: FREE.lease,
     tags: ["work"],
   }),
 
@@ -576,6 +611,7 @@ export const OPERATIONS = [
     }),
     reply: TASK_LIST_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
@@ -589,6 +625,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, text: s.str({ minLength: 1, maxLength: LONGEST.search, pattern: "\\S", description: "The words to find, in any order" }), "state?": s.enum(TASK_STATES), "queue?": queue, "limit?": listLimit }),
     reply: SEARCH_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
@@ -602,6 +639,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, task }),
     reply: TASK_DETAIL,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
@@ -615,6 +653,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, ...WHICH_TASKS, "worker?": s.str({ minLength: 1, description: "Only tasks this worker holds" }) }),
     reply: OUTSTANDING,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
@@ -628,6 +667,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, "days?": s.int({ minimum: 1, maximum: FLOW_DAYS.max, description: `This many days, today included; default ${String(FLOW_DAYS.default)}` }), ...WHICH_TASKS }),
     reply: FLOW,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
   }),
@@ -640,6 +680,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, task }),
     reply: EXPLANATION,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
@@ -653,6 +694,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, task, "steps?": s.int({ minimum: 1, maximum: 10, description: "How far to go from the task; default 2" }) }),
     reply: GRAPH_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
     webmcp: true,
@@ -667,6 +709,7 @@ export const OPERATIONS = [
     reply: WORKERS_REPLY,
     links: { get_worker: { worker: "/workers/0/worker" } },
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
   }),
@@ -679,6 +722,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, worker: { ...PRINCIPAL_ID, description: "The worker, from list_workers" } }),
     reply: WORKER_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
   }),
@@ -696,6 +740,7 @@ export const OPERATIONS = [
     }),
     reply: EVENTS_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
   }),
@@ -710,6 +755,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, "state?": s.enum(ALERT_STATES), "limit?": listLimit, "after?": { ...alert, description: "The last page's next: only alerts after this one" } }),
     reply: ALERTS_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["manage"],
     readOnly: true,
   }),
@@ -722,6 +768,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, alert }),
     reply: ALERT,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["manage"],
     repeatable: true,
   }),
@@ -734,6 +781,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, alert, until: s.time({ description: "When to open it again" }) }),
     reply: ALERT,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["manage"],
     repeatable: true,
   }),
@@ -748,6 +796,7 @@ export const OPERATIONS = [
     input: s.obj({ organization }),
     reply: POLICIES_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["admin"],
     readOnly: true,
   }),
@@ -760,6 +809,7 @@ export const OPERATIONS = [
     input: SET_POLICY_INPUT,
     reply: SET_POLICY_REPLY,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["admin"],
     dryRun: true,
   }),
@@ -772,6 +822,7 @@ export const OPERATIONS = [
     input: s.obj({ organization }),
     reply: QUEUES_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["work"],
     readOnly: true,
     webmcp: true,
@@ -792,6 +843,7 @@ export const OPERATIONS = [
     links: { list_queues: {}, remove_queue: {} },
     repeatable: true,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["admin"],
     dryRun: true,
   }),
@@ -804,6 +856,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, queue }),
     reply: REMOVE_QUEUE_REPLY,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["admin"],
     dryRun: true,
   }),
@@ -816,6 +869,7 @@ export const OPERATIONS = [
     input: s.obj({ organization }),
     reply: CAPABILITIES_REPLY,
     runsIn: "organization",
+    charge: READ,
     tags: ["work"],
     readOnly: true,
     webmcp: true,
@@ -836,6 +890,7 @@ export const OPERATIONS = [
     links: { list_capabilities: {}, remove_capability: { capability: "/capability" } },
     repeatable: true,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["admin"],
     dryRun: true,
   }),
@@ -848,6 +903,7 @@ export const OPERATIONS = [
     input: s.obj({ organization, capability: CAPABILITY_NAME }),
     reply: REMOVE_CAPABILITY_REPLY,
     runsIn: "organization",
+    charge: WRITE,
     tags: ["admin"],
     dryRun: true,
   }),
@@ -862,6 +918,7 @@ export const OPERATIONS = [
     links: { resume_organization: {} },
     repeatable: true,
     runsIn: "organization",
+    free: FREE.owner,
     tags: ["admin"],
   }),
   op({
@@ -874,7 +931,67 @@ export const OPERATIONS = [
     reply: PAUSE_REPLY,
     repeatable: true,
     runsIn: "organization",
+    free: FREE.owner,
     tags: ["admin"],
+  }),
+
+  // ---- Money (PLAN §10)
+  op({
+    name: "get_usage",
+    method: "GET",
+    path: "/v1/organizations/{organization}/usage",
+    summary: "What the organization spent in a month, by member and by what it was for, with its payer, budgets and prices",
+    scope: "billing:read",
+    input: s.obj({ organization, "month?": MONTH }),
+    reply: USAGE_REPLY,
+    links: { set_budget: {}, start_paying: {} },
+    runsIn: "organization",
+    free: FREE.money,
+    tags: ["billing"],
+    readOnly: true,
+  }),
+  op({
+    name: "set_budget",
+    method: "PUT",
+    path: "/v1/organizations/{organization}/budget",
+    summary: "Limit what the organization, or one member and their agents, may spend in a calendar month (UTC). Past it, what costs anything is refused until the next, but for finished work",
+    scope: "admin:billing",
+    input: s.obj({
+      organization,
+      "principal?": { ...PRINCIPAL_ID, description: "The member to limit; left out, the organization" },
+      "monthly_microdollars?": s.int({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: "In micro-dollars, a million to the US dollar; left out, no limit" }),
+    }),
+    reply: BUDGET_VIEW,
+    links: { get_usage: {} },
+    repeatable: true,
+    runsIn: "organization",
+    free: FREE.money,
+    tags: ["billing"],
+  }),
+  op({
+    name: "start_paying",
+    method: "PUT",
+    path: PAYER_PATH,
+    summary: "Pay for the organization from your own account's allowance for todospace in tally, in place of whoever does now. Nobody can make another account pay",
+    scope: "admin:billing",
+    input: s.obj({ organization }),
+    reply: PAYER_REPLY,
+    links: { stop_paying: {} },
+    repeatable: true,
+    free: FREE.money,
+    tags: ["billing"],
+  }),
+  op({
+    name: "stop_paying",
+    method: "DELETE",
+    path: PAYER_PATH,
+    summary: "Leave the organization with nobody paying: what costs anything is refused until an owner calls start_paying",
+    scope: "admin:billing",
+    input: s.obj({ organization }),
+    reply: PAYER_REPLY,
+    repeatable: true,
+    free: FREE.money,
+    tags: ["billing"],
   }),
 ] as const;
 

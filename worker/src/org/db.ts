@@ -4,6 +4,12 @@ import { ApiError } from "../errors.ts";
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { allowsQueue } from "../analysis/queues.ts";
 
+/** Whom to charge for a call, and which member made it. */
+export interface Payment {
+  payer: string | null;
+  member: string;
+}
+
 /** Who is calling and when: the same for everything one call changes. */
 export interface OrgCall extends WorkLimits {
   org: string;
@@ -15,6 +21,8 @@ export interface OrgCall extends WorkLimits {
   others?: boolean;
   /** Whether someone approved this call just now, where a queue needs it (worker/src/org/queues.ts); left out, not. */
   approved?: boolean;
+  /** Left out, the call is not charged for: the system's own. */
+  payment?: Payment;
   now: number;
 }
 
@@ -62,6 +70,7 @@ const READIES: Record<EventType, boolean> = {
   // A worker waiting may offer what a task needs by another name.
   "capability.declared": true,
   "capability.removed": false,
+  "budget.set": false,
 };
 
 /** The event that says only that a lease goes on. They come all day, and change nothing anyone watches for. */

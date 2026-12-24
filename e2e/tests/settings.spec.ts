@@ -95,3 +95,27 @@ test("asks an owner who signed in a while ago to do so again, and keeps what the
   await queues.getByRole("button", { name: "Declare" }).click();
   await expect(queues.getByRole("row", { name: /deploy/ })).toContainText("finishing needs approval");
 });
+
+test("shows what was spent, and holds the organization to a budget", async ({ page }) => {
+  const org = await newOrg();
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Ship" }] });
+  await signIn(page, "ana", org, "/settings");
+  const money = panel(page, "Money");
+  await expect(money).toContainText("local:ana pays");
+  await expect(money.getByRole("row", { name: /task reported/ })).toContainText("1 ×");
+  await money.getByLabel("Dollars a month").fill("0.00005");
+  await money.getByRole("button", { name: "Set budget" }).click();
+  await expect(money).toContainText("$0.00005");
+  await expect(agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "More" }] })).rejects.toThrow("budget");
+  await money.getByRole("button", { name: "Have nobody pay" }).click();
+  await expect(money).toContainText("Nobody pays");
+  // The page still opens, to put it right.
+  await page.reload();
+  await money.getByRole("button", { name: "Pay from my account" }).click();
+  await expect(money).toContainText("local:ana pays");
+  await money.getByRole("button", { name: "Set budget" }).click();
+  await expect(money).toContainText("no limit");
+  await page.reload();
+  await expect(panel(page, "Money")).toContainText("no limit");
+  await expect(page.locator(".panel").filter({ hasText: "Queues" })).not.toHaveCount(0);
+});

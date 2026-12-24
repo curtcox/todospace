@@ -188,6 +188,7 @@ export const EVENT_TYPES = [
   "queue.removed",
   "capability.declared",
   "capability.removed",
+  "budget.set",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

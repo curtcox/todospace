@@ -18,6 +18,7 @@ export default defineConfig(async () => {
           bindings: {
             ENVIRONMENT: "test",
             PUBLIC_URL: "https://todospace.test",
+            TALLY_KEY: "tly_todospace_test",
             TEST_MIGRATIONS: migrations,
             TEST_RUN_WORKER_FIRST: wrangler.assets?.run_worker_first ?? [],
           },
