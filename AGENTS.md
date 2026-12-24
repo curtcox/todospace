@@ -104,6 +104,13 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **One source for closed sets.** Vocabularies (scopes, roles, task states, outcomes, error codes)
   live in `@todospace/spec`, as exported string-literal union types. Switches over them must be
   exhaustive (eslint), and a value written as a plain string fails `check:repo`: type it.
+- **Change a rule where it is owned.** Before adding a condition for one case, find what owns the
+  rule and change it there; if nothing does, make an owner first. A second copy, a special case
+  beside a rule, or a step callers must remember is how the rules drift apart. A task's state is
+  changed only by `worker/src/org/state.ts`, by the table in `worker/src/analysis/states.ts`; sets of
+  states and outcomes, and what ready means in SQL, are named in `worker/src/org/sets.ts` (spec's
+  `SATISFIED_STATES` aside); a rule by which the system adds tasks is one record in
+  `worker/src/analysis/rules.ts`; a limit that two places know is in `spec/src/limits.ts`.
 - **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in
   `reason`, never in `code`.
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization

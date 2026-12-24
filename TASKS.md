@@ -356,11 +356,13 @@ review found".
   TABLE_OWNERS in eslint.config.mjs lists the organization's tables by hand and lacks ten: task_texts, task_search, task_tags, workers, worker_attempts, notes, externals, queues, capabilities and open_counts. Queries on six of them from worker/src/limits.ts passed lint; the import boundary is all that guards them.
   Take the names from the migrations, as ORG_TABLES (worker/src/org/schema.ts) does; an ESLint config can't load that file's TypeScript, so read its text or have a test compare the two. Done when a new table is covered, or fails a check, with nothing else to remember, D1's tables (worker/migrations) included.
   Done: the owners are worked out from the migrations (scripts/eslint/tables.mjs): every table worker/src/org/schema.ts makes is the organization's, and a D1 table no module is named for, or a name no migration makes, stops the lint. Queries on all ten from worker/src/limits.ts now fail. Tested in scripts/test/eslint-rules.test.ts.
-- [ ] A rule by which the system adds tasks is one record ^rule-record who:claude needs:ts,tests after:rules
+- [x] A rule by which the system adds tasks is one record ^rule-record who:claude needs:ts,tests after:rules done:2026-12-23
   A new rule needs an entry in SYSTEM_RULES and its policy settings (spec/src/tasks.ts), when it is due (worker/src/analysis/rules.ts), its text in TASKS and its dry run in wouldAdd (worker/src/org/rules.ts), and whether it goes once the task is done, in TOWARDS and ABOUT (worker/src/org/upkeep.ts). The compiler asks for some of these; TOWARDS, ABOUT and wouldAdd can be forgotten without a word.
   Done when a rule added to the closed set does not compile until all of it is said, and what is pure stays in analysis.
-- [ ] AGENTS.md says to change a rule where it is owned, not add a special case beside it ^owner-first who:claude needs:docs after:task-state,sql-sets
+  Done: RULES in worker/src/analysis/rules.ts is one record for each rule: which failures count and by which setting, the estimate or the tags that call for it, what it says and needs, whether its parts go to the task it is about, whether someone else must do it, and when it is of no use any more. worker/src/org/rules.ts, upkeep.ts and fit.ts name no rule: when to add, the dry run, withdrawing and who may not review follow from the record. The compiler asks for every field; a test asks that something makes each rule act. A rule that acts on something new still needs code there. The vectors and the rule tests pass unchanged.
+- [x] AGENTS.md says to change a rule where it is owned, not add a special case beside it ^owner-first who:claude needs:docs after:task-state,sql-sets done:2026-12-23
   Under Conventions: before adding a condition for one case, find what owns the rule and change it there; if nothing does, make an owner first. Name the owners of task state and of the named sets.
+  Done: "Change a rule where it is owned" in AGENTS.md, naming the owners of task state, the named sets, the system's rules and shared limits.
 
 ## Phase 1. Core queue
 

@@ -1,6 +1,7 @@
 // Putting right what was reported (PLAN §2.2): cancelling a task that is not to be done, opening one
 // again, and changing what one says and waits for. For whoever reported it, or someone who may act on what others did (an owner).
-import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, type InputOf, type ReplyOf, type SystemRule, type TaskDetail, type TaskState } from "@todospace/spec";
+import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, type InputOf, type ReplyOf, type SATISFIED_STATES, type TaskDetail, type TaskState } from "@todospace/spec";
+import { rulesThat } from "../analysis/rules.ts";
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, type TaskFields } from "./fields.ts";
@@ -52,20 +53,17 @@ function requireUnfinished(db: OrgDb, call: OrgCall, id: string): Reported {
   return task;
 }
 
-/** What the system adds to get a task done, of no use once it is, and what it adds once it is done. */
-const TOWARDS = ["decompose", "research", "experiment"] as const satisfies readonly SystemRule[];
-const ABOUT = [...TOWARDS, "review"] as const satisfies readonly SystemRule[];
-
 type Unfinished = { id: string; state: TaskState };
 const unfinished = (tasks: readonly Unfinished[]): string[] => tasks.filter((t) => !isSatisfied(t.state)).map((t) => t.id);
-const addedFor = (db: OrgDb, id: string, rules: readonly SystemRule[]): string[] =>
-  unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE origin IS NOT NULL AND related_to = ? AND origin IN (SELECT value FROM json_each(?)) ORDER BY id", id, JSON.stringify(rules)));
+/** What the system added about a task that is of no use once it is finished so. */
+const uselessOnce = (db: OrgDb, id: string, state: (typeof SATISFIED_STATES)[number]): string[] =>
+  unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE origin IS NOT NULL AND related_to = ? AND origin IN (SELECT value FROM json_each(?)) ORDER BY id", id, JSON.stringify(rulesThat((r) => r.useless_once.includes(state)))));
 
 type Data = Record<string, unknown>;
 /** A task, its unfinished parts and what the system added for it, each with what its event says. The task comes first, so that its last part does not finish it. */
 const withIts = (db: OrgDb, id: string, data: Data): [string, Data][] => [
   [id, data],
-  ...[...unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE parent = ? ORDER BY id", id)), ...addedFor(db, id, ABOUT)].flatMap((other) => withIts(db, other, { ...data, with: id })),
+  ...[...unfinished(db.all<Unfinished>("SELECT id, state FROM tasks WHERE parent = ? ORDER BY id", id)), ...uselessOnce(db, id, "cancelled")].flatMap((other) => withIts(db, other, { ...data, with: id })),
 ];
 
 /** Cancel tasks, taking them back from the workers who hold them. One found twice, as a review of a part is, goes once. */
@@ -82,7 +80,7 @@ function cancel(db: OrgDb, call: OrgCall, tasks: readonly [string, Data][]): str
 
 /** A task's work is done, or is in its parts: cancel what the system added to get it done. */
 export function withdraw(db: OrgDb, call: OrgCall, id: string): void {
-  cancel(db, call, addedFor(db, id, TOWARDS).flatMap((other) => withIts(db, other, { with: id })));
+  cancel(db, call, uselessOnce(db, id, "done").flatMap((other) => withIts(db, other, { with: id })));
 }
 
 /** cancel_task */

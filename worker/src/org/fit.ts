@@ -1,7 +1,8 @@
 // How tasks suit the worker asking (PLAN §5.3): what it worked on lately, and who else is about that
 // could take a task instead. worker/src/analysis/assign.ts says what comes of it.
-import { HOUR_MS, capabilitiesOf, type AttemptOutcome, type SystemRule } from "@todospace/spec";
+import { HOUR_MS, capabilitiesOf, type AttemptOutcome } from "@todospace/spec";
 import type { Fit } from "../analysis/assign.ts";
+import { rulesThat } from "../analysis/rules.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { parentOf } from "./graph.ts";
 import { scoringPolicy } from "./policies.ts";
@@ -42,10 +43,10 @@ export function fitFor(db: OrgDb, call: OrgCall): TaskFit {
   /** Whether a task is a review of what the worker did, or did a part of. */
   const reviewsOwn = (task: string): boolean =>
     db.one(
-      `SELECT 1 AS yes FROM tasks r CROSS JOIN attempts a WHERE r.id = ? AND r.origin = ? AND ${outcomeIs("done", "a")} AND a.worker = ?
+      `SELECT 1 AS yes FROM tasks r CROSS JOIN attempts a WHERE r.id = ? AND r.origin IN (SELECT value FROM json_each(?)) AND ${outcomeIs("done", "a")} AND a.worker = ?
          AND a.task_id IN (SELECT r.related_to UNION ALL SELECT id FROM tasks WHERE parent = r.related_to AND origin IS NULL) LIMIT 1`,
       task,
-      "review" satisfies SystemRule,
+      JSON.stringify(rulesThat((r) => r.by_another)),
       call.actor,
     ) !== undefined;
   /** Whether someone else could take a task this worker failed, who has not lately failed it too. */
