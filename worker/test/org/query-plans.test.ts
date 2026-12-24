@@ -21,8 +21,8 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
   "FROM queues ORDER BY name": "an organization declares few queues, and they are listed whole",
   "FROM capabilities ORDER BY name": "an organization declares few capabilities, and what one implies may take in any of them",
-  "SELECT state, COUNT(*) AS n FROM tasks GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
-  "FROM leases l JOIN tasks t ON t.id = l.task_id ORDER BY l.issued_at": "get_outstanding lists every live lease",
+  "SELECT state, COUNT(*) AS n FROM tasks WHERE TRUE GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
+  "FROM leases l JOIN tasks t ON t.id = l.task_id WHERE": "get_outstanding looks at every live lease",
   "FROM (SELECT task_id, outcome FROM attempts ORDER BY rowid DESC LIMIT 1000)": "set_policy looks back over the latest attempts, along the primary key, and no further",
   "FROM tasks ORDER BY id DESC LIMIT ?": "list_tasks without filters reads one page, newest first, along the primary key",
 };
@@ -123,6 +123,7 @@ describe("query plans", () => {
       expect(op("list_attempts", "mia", { task: split, before: 9 }).attempts.length).toBeGreaterThan(0);
       // Every read, with every filter.
       op("get_outstanding", "mia", {});
+      expect(op("get_outstanding", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana", worker: "sam" }).by_state.length).toBe(TASK_STATES.length);
       op("list_tasks", "mia", {});
       op("list_tasks", "mia", { queue: "docs" });
       for (const s of TASK_STATES) op("list_tasks", "mia", { state: s });
@@ -169,7 +170,7 @@ describe("query plans", () => {
           // SCAN reads a whole table or index; SEARCH uses one. A recursive query scans what it has found so far.
           // The full-text index says M where it is searched for a match.
           if (/VIRTUAL TABLE INDEX \d+:\S*M/.test(detail)) continue;
-          if (/^SCAN /.test(detail) && !/^SCAN (s|up|down|json_each|CONSTANT ROW)\b/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
+          if (/^SCAN /.test(detail) && !/^SCAN (s|up|down|within|json_each|CONSTANT ROW)\b/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
           // An index made for one query: it reads all of something to find a few.
           if (/AUTOMATIC/.test(detail)) scans.push(`${detail}\n    in ${flat(query)}`);
           // Sorting every match to return one page: the order should come from an index.

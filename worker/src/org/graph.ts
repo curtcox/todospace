@@ -32,6 +32,9 @@ function requireNoCycle(db: OrgDb, declared: readonly (readonly [string, string]
 /** A call names a task there is not: the message says where. */
 export const unknownTask = (message: string, ref: string): ApiError => new ApiError("not_found", message, { reason: "unknown_task", ref });
 
+/** Whether there is a task with this id. */
+export const isTask = (db: OrgDb, id: string): boolean => db.one("SELECT id FROM tasks WHERE id = ?", id) !== undefined;
+
 /** A part inherits everything its parent waits for, own or inherited (PLAN §5.2), and its parent waits for it. */
 function joinParent(db: OrgDb, id: string, parent: string): void {
   db.run("INSERT OR IGNORE INTO edges (task_id, after_id, kind, via) SELECT ?, after_id, kind, COALESCE(via, ?) FROM edges WHERE task_id = ?", id, parent, parent);

@@ -29,6 +29,9 @@ export function withImplied(declared: readonly Pick<CapabilityView, "capability"
   return [...found].sort();
 }
 
+/** Whether some worker offers all of what a task needs, as its signature says; offers is each one's, with all it implies. */
+export const offeredBy = (offers: readonly (readonly string[])[], needs: string): boolean => needs === "" || offers.some((o) => capabilitiesOf(needs).every((n) => o.includes(n)));
+
 /** Those of the names the limit does not grant. */
 export function notGranted(limit: CapabilityLimit, names: readonly string[]): string[] {
   if (limit === null) return [];

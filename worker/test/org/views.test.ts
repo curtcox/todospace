@@ -1,5 +1,5 @@
 // The reads behind the worker console and the manager view (worker/src/org/views.ts):
-// list_my_leases, list_tasks and get_outstanding.
+// list_my_leases and list_tasks; outstanding.test.ts has get_outstanding.
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { OPEN_VIEWS, type ReplyOf } from "@todospace/spec";
@@ -64,23 +64,6 @@ describe("get_task", () => {
     const { tasks } = await reply(org, "ana", "list_tasks", {});
     for (const id of ids) expect(await reply(org, "ana", "get_task", { task: id })).toEqual(tasks.find((t) => t.id === id));
     expect(await run(org, "ana", "get_task", { task: "tsk_none" })).toMatchObject({ ok: false, error: { code: "not_found" } });
-  });
-});
-
-describe("get_outstanding", () => {
-  it("counts tasks by state, open ones by view and queue, and lists the leases", async () => {
-    const org = newOrg();
-    const { lease, leased } = await seed(org);
-    const o = await reply(org, "ana", "get_outstanding", {});
-    expect(o.by_state).toContainEqual({ state: "open", count: 3 });
-    expect(o.by_state).toContainEqual({ state: "leased", count: 1 });
-    expect(o.by_state).toContainEqual({ state: "done", count: 0 });
-    expect(o.open).toEqual({ ready: 1, blocked: 1, later: 1 });
-    expect(o.by_queue).toEqual([
-      { queue: "default", open: 2, ready: 0 },
-      { queue: "docs", open: 1, ready: 1 },
-    ]);
-    expect(o.leases).toEqual([expect.objectContaining({ id: lease.id, task: leased, title: "Leased", worker: "bot", expires_at: lease.expires_at })]);
   });
 });
 

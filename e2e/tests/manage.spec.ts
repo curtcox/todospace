@@ -10,7 +10,7 @@ test("shows open work by view and state, who holds what, and the tasks, filtered
     organization: org.id,
     tasks: [
       { key: "a", title: "Ready one", queue: "docs" },
-      { title: "Blocked one", after: ["a"] },
+      { title: "Blocked one", after: ["a"], est: { p50: 2, p90: 5 } },
       { title: "Held one", importance: 5 },
     ],
   });
@@ -23,6 +23,9 @@ test("shows open work by view and state, who holds what, and the tasks, filtered
   await expect(outstanding.locator("dl.counts").first()).toContainText("blocked1");
   await expect(panel(page, "Who holds what").getByRole("row", { name: /local:bot Held one/ })).toBeVisible();
   await expect(panel(page, "Queues").getByRole("row", { name: "docs 1 1" })).toBeVisible();
+
+  await expect(outstanding).toContainText("Work in them: 2 to 5 h, 1 without an estimate.");
+  await expect(panel(page, "What holds up the most").getByRole("row", { name: "Ready one open 1 2 to 5 h" })).toBeVisible();
 
   const tasks = panel(page, "Tasks");
   await expect(tasks.getByRole("row")).toHaveCount(4);

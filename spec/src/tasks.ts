@@ -15,6 +15,9 @@ export const isSatisfied = (state: TaskState): boolean => SATISFIED_STATES.some(
 export const OPEN_VIEWS = ["ready", "blocked", "later"] as const;
 export type OpenView = (typeof OPEN_VIEWS)[number];
 
+/** Ages by which get_outstanding groups open tasks: at least this many days, and less than the next. */
+export const AGES_D = [0, 1, 7, 30] as const;
+
 /** How an attempt (one lease) ended. */
 export const ATTEMPT_OUTCOMES = ["done", "decomposed", "failed", "released", "expired", "revoked"] as const;
 export type AttemptOutcome = (typeof ATTEMPT_OUTCOMES)[number];

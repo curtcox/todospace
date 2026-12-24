@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import { LONGEST, DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type Outstanding, type ReplyOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
-import { attempt, pagesOf, present, relative } from "./forms.ts";
+import { attempt, effortText, pagesOf, present, relative } from "./forms.ts";
 import { typed, type Change, useChanges, useList, useMessage } from "./parts.tsx";
 import { opened } from "./route.ts";
 import { client, current, org } from "./session.ts";
@@ -120,7 +120,12 @@ function Overview() {
                   <dd>{o.open[v]}</dd>
                 </div>
               ))}
+              <div>
+                <dt>ready, but no worker about can do</dt>
+                <dd>{o.unassignable}</dd>
+              </div>
             </dl>
+            {effortText(o.effort.open) !== "" && <p class="quiet">Work in them: {effortText(o.effort.open)}.</p>}
             <h3 class="sub">All tasks, by state</h3>
             <dl class="counts states">
               {o.by_state.map(({ state, count }) => (
@@ -142,6 +147,7 @@ function Overview() {
                     <th>Queue</th>
                     <th>Open</th>
                     <th>Ready</th>
+                    <th>Work</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -150,12 +156,40 @@ function Overview() {
                       <td>{q.queue}</td>
                       <td>{q.open}</td>
                       <td>{q.ready}</td>
+                      <td>{effortText(q.effort)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
           </section>
+          {o.blockers.length > 0 && (
+            <section class="panel">
+              <h2>What holds up the most</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Task</th>
+                    <th>State</th>
+                    <th>Waiting for it</th>
+                    <th>Work waiting</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {o.blockers.map((b) => (
+                    <tr key={b.task}>
+                      <td>
+                        <TaskLink id={b.task} title={b.title} />
+                      </td>
+                      <td>{b.state}</td>
+                      <td>{b.holds_up}</td>
+                      <td>{effortText(b.effort)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
           <section class="panel">
             <h2>Who holds what</h2>
             {o.leases.length === 0 ? (

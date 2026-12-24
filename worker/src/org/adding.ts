@@ -7,7 +7,7 @@ import { newId } from "../ids.ts";
 import { iso } from "../time.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, withDefaults } from "./fields.ts";
-import { connect, unknownTask } from "./graph.ts";
+import { connect, isTask, unknownTask } from "./graph.ts";
 import { requireDeclared } from "./queues.ts";
 import { externalId } from "./outside.ts";
 import { UNFINISHED_STATES, stateIn } from "./sets.ts";
@@ -125,7 +125,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
   const rows = reported.filter((r) => !r.existing);
   db.countNewTasks(rows.length, call.now);
   const resolve = (ref: string, at: string): string => {
-    const id = byKey.get(ref) ?? db.one<{ id: string }>("SELECT id FROM tasks WHERE id = ?", ref)?.id;
+    const id = byKey.get(ref) ?? (isTask(db, ref) ? ref : undefined);
     if (id === undefined) throw unknownTask(`${at}: no task or key ${ref}`, ref);
     return id;
   };

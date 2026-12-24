@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TodospaceError } from "@todospace/spec";
-import { doneThenLoaded, errorText, num, pagesOf, present, relative, typedOver } from "../src/forms.ts";
+import { doneThenLoaded, effortText, errorText, num, pagesOf, present, relative, typedOver } from "../src/forms.ts";
 
 describe("forms", () => {
   it("reads numbers", () => {
@@ -15,6 +15,12 @@ describe("forms", () => {
     const e = new TodospaceError(422, { error: { code: "validation_failed", message: "bad input", problems: [{ path: "title", message: "is required" }] } });
     expect(errorText(e)).toBe("bad input (title is required) [validation_failed]");
     expect(errorText(new Error("offline"))).toBe("offline");
+  });
+
+  it("says what tasks take together, and how many have no estimate", () => {
+    expect(effortText({ p50_h: 2, p90_h: 5.5, unestimated: 0 })).toBe("2 to 5.5 h");
+    expect(effortText({ p50_h: 2, p90_h: 5, unestimated: 3 })).toBe("2 to 5 h, 3 without an estimate");
+    expect(effortText({ p50_h: 0, p90_h: 0, unestimated: 0 })).toBe("");
   });
 
   it("says times relative to now", () => {

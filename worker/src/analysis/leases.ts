@@ -1,12 +1,8 @@
 // Lease rules (PLAN §5.6), as pure functions checked against spec/vectors/leases.json: how long a
 // lease lasts, whether a call may act on it, which have expired, and how long a task waits to be
 // retried.
-import { BEATS_PER_LEASE, DEFAULT_P90_RATIO, type LeasePolicy, type LeaseRefusal } from "@todospace/spec";
-
-export interface Estimate {
-  p50?: number | null;
-  p90?: number | null;
-}
+import { BEATS_PER_LEASE, type LeasePolicy, type LeaseRefusal } from "@todospace/spec";
+import { p90Of, type Estimate } from "./effort.ts";
 
 export interface LeaseTerms {
   ttl_s: number;
@@ -15,7 +11,7 @@ export interface LeaseTerms {
 
 /** The estimate's p90 (or p50 with the default spread) × factor, clamped; default_s with none. */
 export function leaseTerms(est: Estimate, policy: LeasePolicy): LeaseTerms {
-  const p90_h = est.p90 ?? (est.p50 != null ? est.p50 * DEFAULT_P90_RATIO : null);
+  const p90_h = p90Of(est);
   const wanted = p90_h != null ? p90_h * 3600 * policy.factor : policy.default_s;
   const ttl_s = Math.round(Math.min(policy.max_s, Math.max(policy.min_s, wanted)));
   return { ttl_s, heartbeat_every_s: Math.max(1, Math.floor(ttl_s / BEATS_PER_LEASE)) };

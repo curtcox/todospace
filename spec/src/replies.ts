@@ -6,7 +6,7 @@ import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
-import { ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
+import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, POLICY_DEFAULTS, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome } from "./tasks.ts";
 
 const taskId = TASK_ID;
 const principalId = PRINCIPAL_ID;
@@ -299,11 +299,30 @@ const PAUSED = s.nullable(s.obj({ at: s.time(), by: principalId, reason: s.nulla
 export const PAUSE_REPLY = s.obj({ paused: PAUSED });
 export type PauseReply = Infer<typeof PAUSE_REPLY>;
 
-/** get_outstanding, first cut (PLAN §4.1; ^outstanding adds effort, trends and blockers). */
+const hours = (description: string) => s.num({ minimum: 0, description });
+/** What tasks take together, one after another. */
+const EFFORT = s.obj({
+  p50_h: hours("Hours of work, as likely over as under"),
+  p90_h: hours("Hours of work, rarely over"),
+  unestimated: s.int({ minimum: 0, description: "Tasks without an estimate, whose hours are not counted" }),
+});
+export type Effort = Infer<typeof EFFORT>;
+/** Open tasks alike in something. */
+const OPEN_GROUP = { open: count, ready: count, effort: EFFORT };
+
+/** get_outstanding (PLAN §4.1). */
 export const OUTSTANDING = s.obj({
   by_state: s.arr(s.obj({ state: s.enum(TASK_STATES), count })),
   open: s.keyed(OPEN_VIEWS, count),
-  by_queue: s.arr(s.obj({ queue: queueName(), open: count, ready: count })),
+  unassignable: s.int({ minimum: 0, description: "Ready tasks that need what no worker about offers" }),
+  effort: s.keyed(["open", ...OPEN_VIEWS, "leased"], EFFORT, { description: "What the open tasks take, those in each view, and those being worked on" }),
+  by_queue: s.arr(s.obj({ queue: queueName(), ...OPEN_GROUP })),
+  by_needs: s.arr(s.obj({ needs: s.arr(s.str({ minLength: 1 })), ...OPEN_GROUP }), { description: "By all the capabilities a task needs, the most tasks first; at most 50" }),
+  by_importance: s.arr(s.obj({ importance: s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }), ...OPEN_GROUP })),
+  by_age: s.arr(s.obj({ from_d: s.int({ minimum: 0, description: `At least this many days since it was reported: ${AGES_D.join(", ")}` }), ...OPEN_GROUP })),
+  blockers: s.arr(s.obj({ task: taskId, title: s.str(), state: s.enum(TASK_STATES), holds_up: s.int({ minimum: 1, description: "Tasks that wait for it, directly or through others" }), effort: EFFORT }), {
+    description: "Tasks that wait for no other and hold up the most work among those asked about, the most first; at most 10",
+  }),
   leases: s.arr(LEASE_VIEW),
   paused: PAUSED,
 });

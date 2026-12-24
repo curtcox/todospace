@@ -87,6 +87,8 @@ export const POLICY_SETTINGS = {
 export const SET_POLICY_INPUT = s.tagged("kind", { organization }, POLICY_SETTINGS);
 
 const tag = s.str({ minLength: 1, maxLength: 64 });
+/** Which tasks a manager's view is of. */
+const WHICH_TASKS = { "queue?": queue, "tag?": tag, "within?": idOf("task", "Only this task and all its parts"), "reported_by?": PRINCIPAL_ID };
 
 const NEW_TASK_FIELDS = {
   "key?": s.str({ minLength: 1, maxLength: 64, description: "A local name, so other tasks in the same call can wait for this one" }),
@@ -608,9 +610,9 @@ export const OPERATIONS = [
     name: "get_outstanding",
     method: "GET",
     path: "/v1/organizations/{organization}/outstanding",
-    summary: "Outstanding work: tasks by state, open tasks by view and queue, and who holds which lease",
+    summary: "Outstanding work: tasks by state; how many are open and the hours they take, by view, queue, needs, importance and age; the tasks that hold up the most; and who holds which lease",
     scope: "tasks:read",
-    input: s.obj({ organization }),
+    input: s.obj({ organization, ...WHICH_TASKS, "worker?": s.str({ minLength: 1, description: "Only tasks this worker holds" }) }),
     reply: OUTSTANDING,
     runsIn: "organization",
     tags: ["manage"],

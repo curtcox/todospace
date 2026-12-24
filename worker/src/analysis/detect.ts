@@ -2,6 +2,7 @@
 // checked against spec/vectors/detectors.json. An alert is what a detector finds about one subject,
 // so each says as much as it can in one: every task that needs the same, or is in the same queue.
 import { capabilitiesOf, type DetectorPolicy, type Finding } from "@todospace/spec";
+import { offeredBy } from "./capabilities.ts";
 
 /** Ready tasks alike in queue and needs, and how many. A type, not an interface, so OrgDb reads it as a row. */
 export type Waiting = { queue: string; needs: string; n: number };
@@ -31,7 +32,7 @@ function totals(waiting: readonly Waiting[], by: "queue" | "needs"): [string, nu
 
 export function detect({ paused, offers, waited, failed, open }: Facts, policy: DetectorPolicy): Finding[] {
   const found: Finding[] = [];
-  const offered = (needs: string) => needs === "" || offers.some((o) => capabilitiesOf(needs).every((n) => o.includes(n)));
+  const offered = (needs: string) => offeredBy(offers, needs);
   if (policy.unassignable_h > 0) {
     for (const [needs, n] of totals(waited.unassignable.filter((w) => !offered(w.needs)), "needs")) {
       found.push({ detector: "unassignable", severity: "warning", subject: needs, explanation: `${tasks(n, "ready ")} waiting over ${hours(policy.unassignable_h)} for ${capabilitiesOf(needs).join(" and ")}, which no worker who asked in the last ${hours(policy.active_h)} offers` });

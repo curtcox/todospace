@@ -1,6 +1,6 @@
 // How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
 // operation that returns one, and the reads behind the worker console and the manager view.
-import { LIST_LIMITS, OPEN_VIEWS, TASK_STATES, capabilitiesOf, type InputOf, type LeaseView, type OpenView, type Outstanding, type ReplyOf, type SystemRule, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
+import { LIST_LIMITS, capabilitiesOf, type InputOf, type LeaseView, type OpenView, type ReplyOf, type SystemRule, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
 import { allowsQueue } from "../analysis/queues.ts";
@@ -9,7 +9,6 @@ import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
 import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
 import { grantFor, heldBy } from "./leases.ts";
-import { pausedNow } from "./pause.ts";
 import { READY, startsBy, stateIs } from "./sets.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
@@ -154,23 +153,6 @@ export function leaseViews(db: OrgDb, where = "", ...args: (string | number)[]):
     ...args,
   );
   return rows.map((l) => ({ ...l, issued_at: iso(l.issued_at), heartbeat_at: iso(l.heartbeat_at), expires_at: iso(l.expires_at) }));
-}
-
-/** get_outstanding, first cut: counts, and who holds what. */
-export function outstanding(db: OrgDb, call: OrgCall): Outstanding {
-  const byState = new Map(db.all<{ state: TaskState; n: number }>("SELECT state, COUNT(*) AS n FROM tasks GROUP BY state").map((r) => [r.state, r.n]));
-  const counts = OPEN_VIEWS.map((v) => `SUM(CASE WHEN ${viewSql(v, call.now)} THEN 1 ELSE 0 END) AS ${v}`).join(", ");
-  const open = db.one<Record<OpenView, number | null>>(`SELECT ${counts} FROM tasks WHERE ${stateIs("open")}`);
-  const by_queue = db.all<{ queue: string; open: number; ready: number }>(
-    `SELECT queue, COUNT(*) AS open, SUM(CASE WHEN ${viewSql("ready", call.now)} THEN 1 ELSE 0 END) AS ready FROM tasks WHERE ${stateIs("open")} GROUP BY queue ORDER BY queue`,
-  );
-  return {
-    by_state: TASK_STATES.map((state) => ({ state, count: byState.get(state) ?? 0 })),
-    open: { ready: open?.ready ?? 0, blocked: open?.blocked ?? 0, later: open?.later ?? 0 },
-    by_queue,
-    leases: leaseViews(db),
-    paused: pausedNow(db),
-  };
 }
 
 /** The last event but for heartbeats: 0 before the first. It reads back past every heartbeat since. */
