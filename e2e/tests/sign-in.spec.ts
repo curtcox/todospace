@@ -101,6 +101,27 @@ test("an owner invites someone, who joins with the code once", async ({ page, br
   await expect(panel(page, "Members").getByRole("row", { name: /dee .*manager/ })).toBeVisible();
 });
 
+test("still says why a code was refused when the list of organizations comes later", async ({ page }) => {
+  await signIn(page, "ana", await newOrg(), "/members");
+  let answer = () => {};
+  const refused = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/v1/organizations", async (route) => {
+    await refused;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Switch" }).click();
+  const join = panel(page, "Join with an invitation");
+  await join.getByLabel("Code").fill(`inv_${"0".repeat(32)}`);
+  await join.getByRole("button", { name: "Join" }).click();
+  await expect(page.getByRole("status")).toContainText("not_found");
+  const late = page.waitForResponse("**/v1/organizations");
+  answer();
+  await (await late).finished();
+  // Time for the page to have used it.
+  await page.waitForTimeout(200);
+  await expect(page.getByRole("status")).toContainText("not_found");
+});
+
 test("an owner limits a member to a queue, and the member is told", async ({ page, browser }) => {
   const org = await newOrg(["dee"]);
   await signIn(page, "ana", org, "/members");

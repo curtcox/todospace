@@ -109,7 +109,7 @@ const NEW_TASK_FIELDS = {
   "value_curve?": { ...VALUE_CURVE, description: "How the task's value changes with time; default standard" },
   "not_before?": s.time({ description: "Not ready before then" }),
   "every?": EVERY,
-  "est?": s.obj({ p50: s.num({ minimum: 0, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, description: "Hours, rarely over; at least p50" }) }),
+  "est?": s.obj({ p50: s.num({ minimum: 0, maximum: MOST.estimate_h, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, maximum: MOST.estimate_h, description: "Hours, rarely over; at least p50" }) }),
   "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),
   "after_external?": s.arr(AWAITED, { maxItems: 100, description: "What it waits for outside this organization, each until satisfy_external says it has happened. For a task of this organization, use after" }),
   "parent?": task,

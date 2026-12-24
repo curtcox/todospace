@@ -20,8 +20,10 @@ export const LONGEST = {
   search: 200,
 } as const;
 
-/** Lists. */
+/** Lists and numbers. */
 export const MOST = {
+  /** The hours a task may be estimated to take, some 50 working years: more could not be added up. */
+  estimate_h: 100_000,
   /** The capabilities one task needs. */
   needs: 20,
 } as const;

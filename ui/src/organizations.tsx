@@ -10,7 +10,10 @@ import { choose, client, loadOrganizations, organizations } from "./session.ts";
 export function Organizations() {
   const { say, message } = useMessage();
   useEffect(() => {
-    void loadOrganizations().then((e) => say(e ?? ""));
+    // Only what went wrong: by now the page may say something else.
+    void loadOrganizations().then((e) => {
+      if (e !== null) say(e);
+    });
   }, []);
   return (
     <>

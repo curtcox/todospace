@@ -1,6 +1,7 @@
 // Adding up estimates (worker/src/analysis/effort.ts), against what is known of them: one task's
 // own percentiles, sums of alike tasks, and a long simulation with draws of its own.
 import { describe, expect, it } from "vitest";
+import { MOST, OPERATIONS, validate } from "@todospace/spec";
 import { Total, drawing, quantile, type Estimate } from "../src/analysis/effort.ts";
 
 const together = (tasks: readonly Estimate[]) => {
@@ -45,6 +46,15 @@ describe("effort", () => {
       // Less than the 90th percentiles added up.
       expect(got.p90_h).toBeLessThan(tasks.reduce((sum, t) => sum + t.p90, 0));
     });
+
+  it("is a number however long and unsure the tasks are, as far as an estimate may go", () => {
+    const { p50_h, p90_h } = together(Array.from({ length: 1000 }, () => ({ p50: 0, p90: MOST.estimate_h })));
+    expect([p50_h, p90_h].every(Number.isFinite)).toBe(true);
+    const op = OPERATIONS.find((o) => o.name === "report_needed");
+    const problems = (p50: number) => (op ? validate(op.input, { organization: `org_${"0".repeat(26)}`, tasks: [{ title: "T", est: { p50 } }] }).problems : null);
+    expect(problems(MOST.estimate_h)).toEqual([]);
+    expect(problems(MOST.estimate_h + 1)).not.toEqual([]);
+  });
 
   it("is the same each time", () => {
     const tasks = Array.from({ length: 30 }, (_, i) => ({ p50: 1 + (i % 4), p90: 9 }));
