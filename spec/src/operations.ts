@@ -698,7 +698,7 @@ export const OPERATIONS = [
     name: "get_outstanding",
     method: "GET",
     path: "/v1/organizations/{organization}/outstanding",
-    summary: "Outstanding work: tasks by state; how many are open and the hours they take, by view, queue, needs, importance and age; the tasks that hold up the most; and who holds which lease",
+    summary: "Outstanding work: tasks by state; how many are open and the hours they take, by view, queue, needs, importance and age; the tasks, and the things outside the organization, that hold up the most; and who holds which lease",
     scope: "tasks:read",
     input: s.obj({ organization, ...WHICH_TASKS, "worker?": s.str({ minLength: 1, description: "Only tasks this worker holds" }) }),
     reply: OUTSTANDING,

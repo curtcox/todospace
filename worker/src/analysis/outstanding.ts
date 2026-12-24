@@ -56,12 +56,18 @@ const by = <T>(a: T, b: T): number => (a < b ? -1 : a > b ? 1 : 0);
 
 type Blocker = Pick<Outstanding["blockers"][number], "holds_up" | "effort"> & { id: string };
 
+/** What holds up the most: tasks, and what is waited for outside the organization. */
+interface Blockers {
+  blockers: Blocker[];
+  outside: Blocker[];
+}
+
 /**
  * The tasks that wait for nothing themselves and hold up the most work, of those asked about: what
- * waits for them directly, through others, or for the whole they are parts of. waits is each open
- * task and what it still waits for.
+ * waits for them directly, through others, or for the whole they are parts of. So too for things
+ * outside. waits is each open task and what it still waits for: what is no unfinished task is outside.
  */
-function blockersOf(tasks: ReadonlyMap<string, Unfinished>, waits: readonly (readonly [string, string])[]): Blocker[] {
+function blockersOf(tasks: ReadonlyMap<string, Unfinished>, waits: readonly (readonly [string, string])[]): Blockers {
   const waiting = new Map<string, string[]>();
   for (const [id, after] of waits) {
     const others = waiting.get(after);
@@ -79,24 +85,26 @@ function blockersOf(tasks: ReadonlyMap<string, Unfinished>, waits: readonly (rea
     seen.delete(id);
     return [...seen].flatMap((other) => tasks.get(other) ?? []).filter((t) => t.asked && t.as === "blocked");
   };
-  const found: { id: string; held: Unfinished[]; hours: number }[] = [];
-  for (const t of tasks.values()) {
-    if (t.as === "blocked" || t.as === "whole" || (!waiting.has(t.id) && t.parent === null)) continue;
-    const held = heldUp(t.id);
-    if (held.length > 0) found.push({ id: t.id, held, hours: held.reduce((sum, h) => sum + (h.p50 ?? 0), 0) });
-  }
-  found.sort((a, b) => b.hours - a.hours || b.held.length - a.held.length || by(a.id, b.id));
-  return found.slice(0, SHOWN.blockers).map(({ id, held }) => {
-    const [total, draw] = [new Total(), drawing()];
-    for (const t of held) total.add(draw(t));
-    return { id, holds_up: held.length, effort: total.effort };
-  });
+  const most = (ids: readonly string[]): Blocker[] =>
+    ids
+      .map((id) => ({ id, held: heldUp(id) }))
+      .filter(({ held }) => held.length > 0)
+      .map((b) => ({ ...b, hours: b.held.reduce((sum, h) => sum + (h.p50 ?? 0), 0) }))
+      .sort((a, b) => b.hours - a.hours || b.held.length - a.held.length || by(a.id, b.id))
+      .slice(0, SHOWN.blockers)
+      .map(({ id, held }) => {
+        const [total, draw] = [new Total(), drawing()];
+        for (const t of held) total.add(draw(t));
+        return { id, holds_up: held.length, effort: total.effort };
+      });
+  const free = [...tasks.values()].filter((t) => t.as !== "blocked" && t.as !== "whole" && (waiting.has(t.id) || t.parent !== null));
+  return { blockers: most(free.map((t) => t.id)), outside: most([...waiting.keys()].filter((id) => !tasks.has(id))) };
 }
 
 /** The most days in AGES_D that it is as old as. */
 const ageOf = (ms: number): number => Math.max(AGES_D[0], ...AGES_D.filter((d) => ms >= d * DAY_MS));
 
-type Summary = Pick<Outstanding, "open" | "effort" | "unassignable" | "by_queue" | "by_needs" | "by_importance" | "by_age"> & { blockers: Blocker[] };
+type Summary = Pick<Outstanding, "open" | "effort" | "unassignable" | "by_queue" | "by_needs" | "by_importance" | "by_age"> & Blockers;
 
 /** offers is what each worker about offers, with all it implies. */
 export function summarize(unfinished: readonly Unfinished[], waits: readonly (readonly [string, string])[], offers: readonly (readonly string[])[], now: number): Summary {
@@ -133,6 +141,6 @@ export function summarize(unfinished: readonly Unfinished[], waits: readonly (re
       .map(([signature, counts]) => ({ needs: capabilitiesOf(signature), ...counts })),
     by_importance: importances.list(([a], [b]) => b - a).map(([importance, counts]) => ({ importance, ...counts })),
     by_age: ages.list(([a], [b]) => a - b).map(([from_d, counts]) => ({ from_d, ...counts })),
-    blockers: blockersOf(new Map(unfinished.map((t) => [t.id, t])), waits),
+    ...blockersOf(new Map(unfinished.map((t) => [t.id, t])), waits),
   };
 }

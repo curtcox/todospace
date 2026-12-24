@@ -310,13 +310,14 @@ their own alert acknowledgements and subscriptions.
   estimate are counted apart, not guessed at.
 - Ready vs blocked vs unassignable, with the top blockers: the tasks whose completion unblocks
   the most effort. One is named even when it is outside what is asked about, if it holds up
-  something within.
+  something within. Beside them, what is waited for outside the organization (§5.2) and holds up
+  the most.
 - Trends, in `get_flow`, for each of up to 90 days: arrival vs completion rate (cumulative flow),
   WIP, cycle time and lead time distributions, and throughput per capability
   (`worker/src/analysis/flow.ts`, checked against `spec/vectors/flow.json`). They are read from the
   events and attempts there are, so nothing more is stored but two indexes.
 - Filters: queue, tag, subtree (the parent with all its parts) and reporter; and, for what is
-  outstanding, the worker holding it.
+  outstanding, the worker holding it. The manager page has them all, over both.
 
 ### 4.2 Expected completion: `forecast`
 

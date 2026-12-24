@@ -109,11 +109,18 @@ export function signOut(): void {
 
 /** On load: how to sign in here and, if someone did, that it still holds and what they belong to. Answers what went wrong, or null. */
 export async function resume(): Promise<string | null> {
+  const resumed = session.value;
+  /** Someone has signed in meanwhile: what is learnt of who was here before is not about them. */
+  const over = () => session.value !== resumed;
   try {
     methods.value = (await client.value.call("get_sign_in", {})).methods;
-    me.value = await client.value.call("whoami", {});
+    if (over()) return null;
+    const who = await client.value.call("whoami", {});
+    if (over()) return null;
+    me.value = who;
     return await loadOrganizations();
   } catch (e) {
+    if (over()) return null;
     me.value = null;
     const nobody = session.value.name === "" && e instanceof TodospaceError && e.code === ("unauthenticated" satisfies ErrorCode) && e.body.reason === NO_CREDENTIAL;
     return nobody ? null : errorText(e);

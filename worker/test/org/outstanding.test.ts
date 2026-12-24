@@ -74,6 +74,24 @@ describe("get_outstanding", () => {
     expect(await blockers()).toEqual([["B", 1, 3]]);
   });
 
+  it("names what outside the organization holds up the most work, until it has happened", async () => {
+    const org = newOrg();
+    const [rain, parcel] = [{ source: "weather", id: "rain" }, { source: "post", id: "12" }];
+    await report(org, [
+      { key: "a", title: "A", queue: "docs", after_external: [rain], est: est(2) },
+      { title: "B", queue: "code", after: ["a"], after_external: [parcel], est: est(3) },
+      { title: "Free", est: est(50) },
+    ]);
+    const outside = async (input: Body<"get_outstanding"> = {}) => (await reply(org, "mia", "get_outstanding", input)).blockers_external.map((b) => [b.external, b.holds_up, b.effort.p50_h]);
+    expect(await outside()).toEqual([[rain, 2, 5], [parcel, 1, 3]]);
+    // No task is to blame for either.
+    expect((await reply(org, "mia", "get_outstanding", {})).blockers).toEqual([]);
+    expect(await outside({ queue: "docs" })).toEqual([[rain, 1, 2]]);
+    await reply(org, "ana", "satisfy_external", { external: rain });
+    expect(await outside()).toEqual([[parcel, 1, 3]]);
+    expect((await reply(org, "mia", "get_outstanding", {})).blockers.map((b) => [b.title, b.holds_up])).toEqual([["A", 1]]);
+  });
+
   it("is of the tasks asked about, but for what holds them up", async () => {
     const org = newOrg();
     const [a = ""] = await seed(org);

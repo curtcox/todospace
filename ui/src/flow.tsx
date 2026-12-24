@@ -1,7 +1,7 @@
 // Work coming in and going out, for managers (PLAN §4.1): get_flow as two lines, what came and what
 // went, with what is unfinished between them; how long tasks take; and the days as a table.
-import { useSignal } from "@preact/signals";
-import { FLOW_DAYS, type Flow } from "@todospace/spec";
+import { useSignal, type ReadonlySignal } from "@preact/signals";
+import { FLOW_DAYS, type Flow, type InputOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { axisTop, cumulative } from "./chart.ts";
 import { attempt, capabilitiesText } from "./forms.ts";
@@ -97,17 +97,20 @@ function Chart({ days }: { days: Flow["days"] }) {
 
 const tookText = (took: Flow["lead_h"]) => (took === null ? "none done" : `half within ${String(took.p50)} h, 85% within ${String(took.p85)} h, 95% within ${String(took.p95)} h`);
 
-export function FlowPanel() {
+/** Which tasks a manager asks about, as get_flow takes it. */
+export type FlowOf = Omit<InputOf<"get_flow">, "organization" | "days">;
+
+export function FlowPanel({ of }: { of: ReadonlySignal<FlowOf> }) {
   const days = useSignal<number>(FLOW_DAYS.default);
   const flow = useSignal<Flow | null>(null);
   const { say, message } = useMessage();
   useEffect(() => {
-    const asked = days.value;
+    const [asked, which] = [days.value, of.value];
     void attempt(say, async () => {
-      const reply = await client.value.call("get_flow", { organization: org.value, days: asked });
-      if (days.value === asked) flow.value = reply;
+      const reply = await client.value.call("get_flow", { ...which, organization: org.value, days: asked });
+      if (days.value === asked && of.value === which) flow.value = reply;
     });
-  }, [days.value]);
+  }, [days.value, of.value]);
   const f = flow.value;
   return (
     <section class="panel">

@@ -14,6 +14,9 @@ import { updateTask } from "./state.ts";
 const unmetSql = (id: string): string =>
   `(EXISTS (SELECT 1 FROM tasks p WHERE p.id = ${id} AND ${unsatisfied("p")}) OR EXISTS (SELECT 1 FROM externals x WHERE x.id = ${id} AND x.happened_at IS NULL))`;
 
+/** In SQL, whether what an edge (e) waits for still holds its task up. */
+export const UNMET_EDGE = unmetSql("e.after_id");
+
 /** The graph as the cycle search walks it, read from the tables (edges include inherited ones). */
 function storedWalk(db: OrgDb): GraphWalk {
   const parts = (id: string) => db.all<{ id: string }>("SELECT id FROM tasks WHERE parent = ?", id).map((r) => r.id);
@@ -48,7 +51,7 @@ export function connect(db: OrgDb, added: readonly { id: string; parent: string 
   requireNoCycle(db, declared);
   for (const { id } of added) {
     db.run(
-      `UPDATE tasks SET unmet = (SELECT COUNT(*) FROM edges e WHERE e.task_id = tasks.id AND ${unmetSql("e.after_id")}) WHERE id = ?`,
+      `UPDATE tasks SET unmet = (SELECT COUNT(*) FROM edges e WHERE e.task_id = tasks.id AND ${UNMET_EDGE}) WHERE id = ?`,
       id,
     );
   }

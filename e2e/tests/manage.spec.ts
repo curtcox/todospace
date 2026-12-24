@@ -35,6 +35,46 @@ test("shows open work by view and state, who holds what, and the tasks, filtered
   await expect(tasks.getByRole("row").nth(1)).toContainText("Blocked one");
 });
 
+test("is about the work asked for, with what holds it up in the organization and outside", async ({ page }) => {
+  const org = await newOrg(["bot", "mia"]);
+  await agent("ana").call("report_needed", {
+    organization: org.id,
+    tasks: [
+      { key: "a", title: "Write", queue: "docs", tags: ["spring"] },
+      { title: "Print", queue: "docs", after: ["a"], est: { p50: 2, p90: 2 } },
+      { title: "Paint", queue: "house", after_external: [{ source: "weather", id: "dry" }], est: { p50: 9, p90: 9 } },
+    ],
+  });
+  await signIn(page, "mia", org, "/manage");
+  const which = panel(page, "Which work");
+  const blockers = panel(page, "What holds up the most").getByRole("row");
+  await expect(which).toContainText("Outstanding work and flow are of all tasks.");
+  await expect(blockers).toHaveText([/^What/, "weather dryoutside the organization19 to 9 h", "Writeopen12 to 2 h"]);
+
+  await which.getByLabel("Queue").fill("docs");
+  await which.getByRole("button", { name: "Show" }).click();
+  await expect(which).toContainText("only of tasks in the queue docs.");
+  await expect(blockers).toHaveCount(2);
+  await expect(panel(page, "Queues").getByRole("row")).toHaveCount(2);
+  await panel(page, "Flow").getByRole("img").focus();
+  await expect(panel(page, "Flow").locator(".readout")).toContainText("2 unfinished");
+
+  // One refused leaves the page as it was.
+  await which.getByLabel("Task, with its parts").fill("tsk_none");
+  await which.getByRole("button", { name: "Show" }).click();
+  await expect(said(page)).toContainText("no task tsk_none");
+  await expect(which).toContainText("only of tasks in the queue docs.");
+
+  await which.getByLabel("Task, with its parts").fill("");
+  await which.getByLabel("Queue").fill("");
+  await which.getByLabel("Held by").fill("local:bot");
+  await which.getByRole("button", { name: "Show" }).click();
+  await expect(which).toContainText("only of tasks held by local:bot. Flow is whoever held them.");
+  await expect(panel(page, "Queues")).toContainText("No open work.");
+  await panel(page, "Flow").getByRole("img").focus();
+  await expect(panel(page, "Flow").locator(".readout")).toContainText("3 unfinished");
+});
+
 test("shows more of the tasks it listed, whatever the filter says since", async ({ page }) => {
   const org = await newOrg(["mia"]);
   const many = LIST_LIMITS.default + 1;

@@ -327,6 +327,9 @@ export const OUTSTANDING = s.obj({
   blockers: s.arr(s.obj({ task: taskId, title: s.str(), state: s.enum(TASK_STATES), holds_up: s.int({ minimum: 1, description: "Tasks that wait for it, directly or through others" }), effort: EFFORT }), {
     description: "Tasks that wait for no other and hold up the most work among those asked about, the most first; at most 10",
   }),
+  blockers_external: s.arr(s.obj({ id: EXTERNAL_ID, external: AWAITED, holds_up: s.int({ minimum: 1, description: "Tasks that wait for it, directly or through others" }), effort: EFFORT }), {
+    description: "Things outside the organization that have not happened and hold up the most work among the tasks asked about, the most first; at most 10",
+  }),
   leases: s.arr(LEASE_VIEW),
   paused: PAUSED,
 });

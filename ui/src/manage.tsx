@@ -1,9 +1,9 @@
 // A basic manager view (PLAN §8.1): what is wrong or outstanding, who holds what, and the tasks, filtered.
 // Forecasts wait for ^forecast.
-import { useSignal } from "@preact/signals";
-import { LONGEST, DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type Outstanding, type ReplyOf } from "@todospace/spec";
-import { useEffect } from "preact/hooks";
-import { FlowPanel } from "./flow.tsx";
+import { useComputed, useSignal, type ReadonlySignal } from "@preact/signals";
+import { LONGEST, DAY_MS, LIST_LIMITS, OPEN_VIEWS, TASK_STATES, rolesGive, type AlertView, type InputOf, type Outstanding, type ReplyOf } from "@todospace/spec";
+import { useEffect, useRef } from "preact/hooks";
+import { FlowPanel, type FlowOf } from "./flow.tsx";
 import { attempt, effortText, pagesOf, present, relative } from "./forms.ts";
 import { typed, type Change, useChanges, useList, useMessage } from "./parts.tsx";
 import { opened } from "./route.ts";
@@ -74,19 +74,124 @@ function Alerts({ alerts, now, change }: { alerts: readonly AlertView[]; now: nu
   );
 }
 
+/** Which work the page is about; all of it while empty. */
+type Which = Omit<InputOf<"get_outstanding">, "organization">;
+
+/** Choosing which work the page is about. */
+function Filter({ which, show }: { which: ReadonlySignal<Which>; show: (which: Which) => Promise<void> }) {
+  const [queue, tag, within, reporter, worker] = [useSignal(""), useSignal(""), useSignal(""), useSignal(""), useSignal("")];
+  const submit = (e: Event) => {
+    e.preventDefault();
+    const [q, t, w, r, h] = [queue, tag, within, reporter, worker].map((f) => f.value.trim());
+    void show(present({ queue: q, tag: t, within: w, reported_by: r, worker: h }));
+  };
+  const w = which.value;
+  const only = [
+    w.queue !== undefined && `in the queue ${w.queue}`,
+    w.tag !== undefined && `tagged ${w.tag}`,
+    w.within !== undefined && `${w.within} and its parts`,
+    w.reported_by !== undefined && `reported by ${w.reported_by}`,
+    w.worker !== undefined && `held by ${w.worker}`,
+  ].filter((t) => t !== false);
+  return (
+    <form class="panel" onSubmit={submit}>
+      <h2>Which work</h2>
+      <div class="fields">
+        <label>
+          Queue <input {...typed(queue)} placeholder="any" />
+        </label>
+        <label>
+          Tag <input {...typed(tag)} placeholder="any" />
+        </label>
+        <label>
+          Task, with its parts <input {...typed(within)} placeholder="any" />
+        </label>
+        <label>
+          Reported by <input {...typed(reporter)} placeholder="anyone" />
+        </label>
+        <label>
+          Held by <input {...typed(worker)} placeholder="anyone or nobody" />
+        </label>
+        <button>Show</button>
+      </div>
+      <p class="quiet">
+        {only.length === 0 ? "Outstanding work and flow are of all tasks." : `Outstanding work is only of tasks ${only.join(", ")}.`}
+        {w.worker !== undefined && " Flow is whoever held them."}
+      </p>
+    </form>
+  );
+}
+
+/** What holds up the most work, tasks and things outside together. */
+function Blockers({ of: o }: { of: Outstanding }) {
+  const all = [
+    ...o.blockers.map((b) => ({ ...b, key: b.task, what: <TaskLink id={b.task} title={b.title} />, state: b.state })),
+    ...o.blockers_external.map((b) => ({ ...b, key: b.id, what: `${b.external.source} ${b.external.id}`, state: "outside the organization" })),
+  ].sort((a, b) => b.effort.p50_h - a.effort.p50_h || b.holds_up - a.holds_up);
+  if (all.length === 0) return null;
+  return (
+    <section class="panel">
+      <h2>What holds up the most</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>What</th>
+            <th>State</th>
+            <th>Waiting for it</th>
+            <th>Work waiting</th>
+          </tr>
+        </thead>
+        <tbody>
+          {all.map((b) => (
+            <tr key={b.key}>
+              <td>{b.what}</td>
+              <td>{b.state}</td>
+              <td>{b.holds_up}</td>
+              <td>{effortText(b.effort)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function Overview() {
   const alerts = useSignal<readonly AlertView[]>([]);
   const outstanding = useSignal<Outstanding | null>(null);
   const now = useSignal(Date.now());
 
+  /** Which work is shown, and which was asked for last: a reply about any other comes too late. */
+  const which = useSignal<Which>({});
+  const wanted = useRef<Which>(which.value);
+  const flowOf = useComputed<FlowOf>(() => {
+    const { worker: _, ...rest } = which.value;
+    return rest;
+  });
+
   const load = async () => {
+    const asked = wanted.current;
     const call = { organization: org.value };
-    const [counts, wrong] = await Promise.all([client.value.call("get_outstanding", call), client.value.call("list_alerts", call)]);
+    const [counts, wrong] = await Promise.all([client.value.call("get_outstanding", { ...asked, ...call }), client.value.call("list_alerts", call)]);
+    if (wanted.current !== asked) return;
+    which.value = asked;
     outstanding.value = counts;
     alerts.value = wrong.alerts;
     now.value = Date.now();
   };
   const { change, say, message } = useChanges(load);
+  const show = (next: Which) =>
+    attempt(say, async () => {
+      wanted.current = next;
+      try {
+        await load();
+        say("");
+      } catch (e) {
+        // Refused: the page stays about what it shows.
+        if (wanted.current === next) wanted.current = which.value;
+        throw e;
+      }
+    });
   useEffect(() => {
     const refresh = () =>
       attempt(say, async () => {
@@ -104,6 +209,7 @@ function Overview() {
     <>
       {message}
       <Alerts alerts={alerts.value} now={now.value} change={change} />
+      <Filter which={which} show={show} />
       {o && (
         <>
           <section class="panel">
@@ -164,33 +270,7 @@ function Overview() {
               </table>
             )}
           </section>
-          {o.blockers.length > 0 && (
-            <section class="panel">
-              <h2>What holds up the most</h2>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Task</th>
-                    <th>State</th>
-                    <th>Waiting for it</th>
-                    <th>Work waiting</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {o.blockers.map((b) => (
-                    <tr key={b.task}>
-                      <td>
-                        <TaskLink id={b.task} title={b.title} />
-                      </td>
-                      <td>{b.state}</td>
-                      <td>{b.holds_up}</td>
-                      <td>{effortText(b.effort)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          )}
+          <Blockers of={o} />
           <section class="panel">
             <h2>Who holds what</h2>
             {o.leases.length === 0 ? (
@@ -224,7 +304,7 @@ function Overview() {
           </section>
         </>
       )}
-      <FlowPanel />
+      <FlowPanel of={flowOf} />
       {rolesGive(current.value?.roles ?? [], "events:read") && <Workers />}
       <Tasks />
     </>

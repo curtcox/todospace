@@ -52,6 +52,28 @@ test("keeps the session and the page across a reload", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
 });
 
+test("stays signed in when the answer that nobody was comes late", async ({ page }) => {
+  const org = await newOrg();
+  let release = (): void => undefined;
+  const signedIn = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/v1/me", async (route) => {
+    if (route.request().headers().authorization === undefined) await signedIn;
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/v1/me");
+  await page.goto("/work");
+  await asked;
+  await page.getByLabel("Name").fill("ana");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const mine = panel(page, "Your organizations").getByRole("button", { name: org.name });
+  await expect(mine).toBeVisible();
+  const late = page.waitForResponse("**/v1/me");
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(mine).toBeVisible();
+});
+
 test("says why a kept session did not resume", async ({ page }) => {
   const org = await newOrg();
   await signIn(page, "ana", org);
