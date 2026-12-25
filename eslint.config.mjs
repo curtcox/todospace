@@ -16,10 +16,10 @@ const ORG_TABLE_OWNERS = ["worker/src/org/", "worker/test/org/"];
 /** Each table in D1 and the module whose SQL may name it. One that worker/migrations makes and is not here stops the lint. */
 const TABLE_OWNERS = {
   idempotency: "worker/src/idempotency.ts",
-  organizations: "worker/src/directory.ts",
-  memberships: "worker/src/directory.ts",
-  invitations: "worker/src/directory.ts",
-  directory_events: "worker/src/directory.ts",
+  organizations: "worker/src/directory/",
+  memberships: "worker/src/directory/",
+  invitations: "worker/src/directory/",
+  directory_events: "worker/src/directory/",
   sessions: "worker/src/auth/sessions.ts",
   credentials: "worker/src/auth/credentials.ts",
   revocations: "worker/src/auth/credentials.ts",

@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import { INVITATION_LIMITS, ROLES, list, type Member, type ReplyOf, type Role } from "@todospace/spec";
 import { ANY_CAPABILITY, EVERY_QUEUE, capabilitiesText, present, queuesText, relative } from "./forms.ts";
-import { typed, useChanges, type Change } from "./parts.tsx";
+import { useChanges, Table, typed, type Change } from "./parts.tsx";
 import { client, me, org } from "./session.ts";
 
 type Invitation = ReplyOf<"invite_member">;
@@ -30,67 +30,41 @@ export function Members() {
         {invitations.value.length === 0 ? (
           <p class="quiet">None: every code made has been used, has expired or was revoked.</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Invitation</th>
-                <th>Roles</th>
-                <th>Queues</th>
-                <th>Can do</th>
-                <th>Made</th>
-                <th>Expires</th>
-                <th />
+          <Table head={["Invitation", "Roles", "Queues", "Can do", "Made", "Expires", ""]}>
+            {invitations.value.map((i) => (
+              <tr key={i.id}>
+                <td class="id">{i.id}</td>
+                <td>{i.roles.join(", ")}</td>
+                <td>{queuesText(i.queues)}</td>
+                <td>{capabilitiesText(i.capabilities)}</td>
+                <td>{relative(i.created_at, now)}</td>
+                <td>{new Date(i.expires_at).toLocaleString()}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="quiet"
+                    onClick={() =>
+                      void change(async () => {
+                        await client.value.call("revoke_invitation", { organization: org.value, invitation: i.id });
+                        return `Revoked ${i.id}: its code no longer works.`;
+                      })
+                    }
+                  >
+                    Revoke
+                  </button>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {invitations.value.map((i) => (
-                <tr key={i.id}>
-                  <td class="id">{i.id}</td>
-                  <td>{i.roles.join(", ")}</td>
-                  <td>{queuesText(i.queues)}</td>
-                  <td>{capabilitiesText(i.capabilities)}</td>
-                  <td>{relative(i.created_at, now)}</td>
-                  <td>{new Date(i.expires_at).toLocaleString()}</td>
-                  <td>
-                    <button
-                      type="button"
-                      class="quiet"
-                      onClick={() =>
-                        void change(async () => {
-                          await client.value.call("revoke_invitation", { organization: org.value, invitation: i.id });
-                          return `Revoked ${i.id}: its code no longer works.`;
-                        })
-                      }
-                    >
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </Table>
         )}
       </section>
       <section class="panel">
         <h2>Members</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Member</th>
-              <th>Kind</th>
-              <th>Roles</th>
-              <th>Queues</th>
-              <th>Can do</th>
-              <th>Joined</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {members.value.map((m) => (
-              <MemberRow key={m.principal} member={m} you={m.principal === me.value?.member} now={now} change={change} />
-            ))}
-          </tbody>
-        </table>
+        <Table head={["Member", "Kind", "Roles", "Queues", "Can do", "Joined", ""]}>
+          {members.value.map((m) => (
+            <MemberRow key={m.principal} member={m} you={m.principal === me.value?.member} now={now} change={change} />
+          ))}
+        </Table>
       </section>
     </>
   );

@@ -24,11 +24,11 @@ worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts 
            adapter), src/durable (one Durable Object per organization, and one per account that pays; funds.ts
            draws from the second for the first), vendor/ (tally's client, copied unchanged),
            src/org (the code it runs: the only SQL on an organization's tables),
-           src/directory.ts (D1: organizations, memberships, invitations), src/analysis
+           src/directory (D1: organizations, memberships, invitations), src/analysis
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
            organization's tables)
 ui/        Preact website with signals, built by Vite into worker/public: the worker console
-           (src/work.tsx), manager view (src/manage.tsx, src/task.tsx), choosing or making an organization
+           (src/work.tsx), manager view (src/manage.tsx, its panels in files of their own, src/task.tsx), choosing or making an organization
            (src/organizations.tsx) members (src/members.tsx) and settings (src/settings.tsx), every call through spec's client;
            pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
@@ -124,7 +124,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization
   (PLAN §1, rule 4). An operation that runs in one is marked `runsIn: "organization"` and takes
   it as a path parameter; the runner checks membership, and that a role gives the scope, before
-  the handler runs (worker/src/directory.ts `requireMember`). The queues a member is limited to go
+  the handler runs (worker/src/directory/members.ts `requireMember`). The queues a member is limited to go
   along in the call, and code that takes a queue from the caller checks it with `requireQueue`
   (worker/src/org/db.ts). An operation on what its caller reported names the scope that reaches what
   others did in `forOthers`, and its handler asks `call.others`.
@@ -140,7 +140,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **What an organization keeps is in its export** (docs/export.md): a new table or column is read by
   `worker/src/org/export.ts`, or listed with why not in `worker/test/org/export.test.ts`, which fails otherwise.
 - **What an organization keeps goes when it is erased** (PLAN §11): a new D1 table with its rows is
-  emptied by `eraseDeleted` (`worker/src/directory.ts`) and filled by `garden` in
+  emptied by `eraseDeleted` (`worker/src/directory/deletion.ts`) and filled by `garden` in
   `worker/test/deletion.test.ts`, which fails otherwise. Its object erases all it has.
 - **Providers behind adapters.** DBA, tally, SubEtha and HashBin are reached only through
   `worker/src/providers/`, each with a local stand-in, so local mode and tests need no accounts

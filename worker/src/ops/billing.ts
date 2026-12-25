@@ -1,7 +1,9 @@
 // Money (PLAN §10): who pays for an organization is kept in the directory; what it spends, and its
 // budgets, in its own object.
 import { PRICED_FOR, PRICES, keysOf } from "@todospace/spec";
-import { changeOf, requireMemberRow, setPayer } from "../directory.ts";
+import { changeOf } from "../directory/record.ts";
+import { requireMemberRow } from "../directory/members.ts";
+import { setPayer } from "../directory/organizations.ts";
 import { ledgerOf } from "../providers/index.ts";
 import { orgHandler } from "./org.ts";
 import type { HandlerOf } from "./types.ts";

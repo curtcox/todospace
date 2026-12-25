@@ -1,6 +1,6 @@
 // Parts pages share.
 import { useSignal, type ReadonlySignal } from "@preact/signals";
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { attempt, doneThenLoaded, type Page, type Say } from "./forms.ts";
 import { go, linkTo } from "./route.ts";
@@ -34,6 +34,22 @@ export function TaskLink({ id, title }: { id: string; title: string }) {
     </a>
   );
 }
+
+/** Rows, each a tr, under the names of what is in them, if they have any. */
+export const Table = ({ head, children }: { head?: readonly string[]; children: ComponentChildren }) => (
+  <table>
+    {head && (
+      <thead>
+        <tr>
+          {head.map((name) => (
+            <th key={name}>{name}</th>
+          ))}
+        </tr>
+      </thead>
+    )}
+    <tbody>{children}</tbody>
+  </table>
+);
 
 /** What a page says once what was typed is kept. */
 export const SAVED = "Saved.";

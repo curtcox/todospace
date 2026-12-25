@@ -4,7 +4,7 @@ import type { Hono } from "hono";
 import { DISCOVERY_PATHS, SIGN_IN_PATHS, SIGN_IN_PROBLEM_PARAM, SYSTEM_ACTOR, audienceFile, isRecord, mcpResource, type SignInProblem } from "@todospace/spec";
 import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { BODY_LIMIT, readText } from "../body.ts";
-import { myOrganizations } from "../directory.ts";
+import { myOrganizations } from "../directory/organizations.ts";
 import type { AppEnv, Env } from "../env.ts";
 import { noteRevoked, revokeWorker } from "../ops/org.ts";
 import { beginSignIn, finishSignIn, issuerOf, readEvent, type OidcState, type Revocation } from "../providers/dba.ts";

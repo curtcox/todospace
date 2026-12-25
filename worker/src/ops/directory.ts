@@ -1,8 +1,12 @@
 // The directory's operations (PLAN §7): organizations and who belongs to them, kept in D1
-// (worker/src/directory.ts). The runner has checked membership and roles for those naming an
+// (worker/src/directory). The runner has checked membership and roles for those naming an
 // organization.
 import { EXPORT_LIMITS, EXPORT_PLACES, HOUR_MS, IN_DIRECTORY, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
-import { aboutOrganization, accept, changeOf, changesAfter, countMadeBy, createOrganization, deleteOrganization, deletedOf, erasedAt, invite, memberChanges, members, openInvitations, organizationsOf, removeMember, renameOrganization, requireNamed, restoreOrganization, revokeInvitation, setCapabilities, setQueues, setRoles, type Joiner } from "../directory.ts";
+import { aboutOrganization, countMadeBy, createOrganization, organizationsOf, renameOrganization, type Joiner } from "../directory/organizations.ts";
+import { accept, invite, openInvitations, revokeInvitation } from "../directory/invitations.ts";
+import { changeOf, changesAfter, memberChanges } from "../directory/record.ts";
+import { deleteOrganization, deletedOf, erasedAt, requireNamed, restoreOrganization } from "../directory/deletion.ts";
+import { members, removeMember, setCapabilities, setQueues, setRoles } from "../directory/members.ts";
 import { holds, type Principal } from "../auth/principal.ts";
 import { requireRoom } from "../limits.ts";
 import { placeIn, placeText } from "../page.ts";

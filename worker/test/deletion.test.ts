@@ -3,7 +3,7 @@
 import { SELF, env, runDurableObjectAlarm } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DAY_MS, DELETED_KEPT_DAYS, createClient, readExport } from "@todospace/spec";
-import { eraseDeleted } from "../src/directory.ts";
+import { eraseDeleted } from "../src/directory/deletion.ts";
 import { device, ownerDevice } from "./dba-device.ts";
 import { askNow, eraseTime, leftIn } from "./org/erase.ts";
 import { stubOfOrg } from "./org/funds.ts";

@@ -84,7 +84,12 @@ function isTyped(checker: ts.TypeChecker, node: ts.StringLiteralLike): boolean {
  */
 const MARKUP_ATTRIBUTES = new Set(["class", "className", "type", "role", "autoComplete", "rel", "target", "lang"]);
 
+/** A list given to an attribute named head: a table's column names, which are text on the page as what is between tags is. */
+const isHead = (p: ts.Node): boolean =>
+  ts.isArrayLiteralExpression(p) && ts.isJsxExpression(p.parent) && ts.isJsxAttribute(p.parent.parent) && ts.isIdentifier(p.parent.parent.name) && p.parent.parent.name.text === "head";
+
 const isMarkup = (p: ts.Node): boolean =>
+  isHead(p) ||
   ts.isJsxAttribute(p) && ts.isIdentifier(p.name) && (MARKUP_ATTRIBUTES.has(p.name.text) || p.name.text.startsWith("aria-"));
 
 /** Literals that are values: not module specifiers, not literal types in type positions, not markup. */

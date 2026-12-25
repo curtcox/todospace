@@ -1,9 +1,10 @@
-// The directory (worker/src/directory.ts) through the app: organizations, invitations, and the
+// The directory (worker/src/directory) through the app: organizations, invitations, and the
 // tenant boundary every operation naming an organization passes.
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { IDEMPOTENCY_HEADER, type ReplyOf } from "@todospace/spec";
-import { accept, createOrganization, invite } from "../src/directory.ts";
+import { accept, invite } from "../src/directory/invitations.ts";
+import { createOrganization } from "../src/directory/organizations.ts";
 import { keyedWrite, plainWrite, replay } from "../src/idempotency.ts";
 
 const db = (env as unknown as { DB: D1Database }).DB;

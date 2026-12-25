@@ -9,7 +9,7 @@ import {
 import { authenticate } from "../auth/index.ts";
 import { holds, reachIn, type Principal } from "../auth/principal.ts";
 import { BODY_LIMIT, readText } from "../body.ts";
-import { organizationsOf } from "../directory.ts";
+import { organizationsOf } from "../directory/organizations.ts";
 import type { Env } from "../env.ts";
 import { ApiError, NOT_JSON, methodNotAllowed, noCredential, toApiError } from "../errors.ts";
 import { changesIn } from "../ops/org.ts";

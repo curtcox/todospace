@@ -4,7 +4,7 @@ import { FORECAST_TIMES, keysOf, type ForecastReply } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import type { FlowOf } from "./flow.tsx";
 import { attempt, durationText, timeText } from "./forms.ts";
-import { TaskLink, useMessage } from "./parts.tsx";
+import { Table, TaskLink, useMessage } from "./parts.tsx";
 import { client, org } from "./session.ts";
 
 /** Worked out when asked for, since each is charged for. */
@@ -59,30 +59,19 @@ export function ForecastPanel({ of }: { of: ReadonlySignal<FlowOf> }) {
           {f.chain.length > 0 && (
             <>
               <h3 class="sub">What drives the end</h3>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Task</th>
-                    <th>State</th>
-                    <th>How often</th>
-                    <th>Waits for a worker</th>
-                    <th>Takes</th>
+              <Table head={["Task", "State", "How often", "Waits for a worker", "Takes"]}>
+                {f.chain.map((c) => (
+                  <tr key={c.task}>
+                    <td>
+                      <TaskLink id={c.task} title={c.title} />
+                    </td>
+                    <td>{c.state}</td>
+                    <td>{Math.round(c.share * 100)}%</td>
+                    <td>{durationText(c.waits_h)}</td>
+                    <td>{durationText(c.takes_h)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {f.chain.map((c) => (
-                    <tr key={c.task}>
-                      <td>
-                        <TaskLink id={c.task} title={c.title} />
-                      </td>
-                      <td>{c.state}</td>
-                      <td>{Math.round(c.share * 100)}%</td>
-                      <td>{durationText(c.waits_h)}</td>
-                      <td>{durationText(c.takes_h)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                ))}
+              </Table>
             </>
           )}
         </>

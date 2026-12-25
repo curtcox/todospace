@@ -5,7 +5,7 @@ import { LONGEST, IMPORTANCE, isSatisfied, list, rolesGive, defined, type ReplyO
 import type { ComponentChildren } from "preact";
 import { ForecastPanel } from "./forecast.tsx";
 import { num, pagesOf, present, relative, typedOver } from "./forms.ts";
-import { SAVED, TaskLink, typed, useChanges, useList, type Change, type List } from "./parts.tsx";
+import { useChanges, typed, useList, Table, TaskLink, SAVED, type Change, type List } from "./parts.tsx";
 import { go } from "./route.ts";
 import { client, current, org } from "./session.ts";
 
@@ -236,41 +236,31 @@ function Attempts({ attempts }: { attempts: List<Attempt> }) {
   return (
     <section class="panel">
       <h2>Attempts</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Worker</th>
-            <th>Began</th>
-            <th>Ended</th>
-            <th>What they said</th>
+      <Table head={["Worker", "Began", "Ended", "What they said"]}>
+        {attempts.items.value.map((a) => (
+          <tr key={a.number}>
+            <td>{a.worker}</td>
+            <td>{relative(a.started_at, now)}</td>
+            <td>{a.outcome ?? "under way"}</td>
+            <td>
+              {a.failure && (
+                <div>
+                  {a.failure.class.replaceAll("_", " ")}
+                  {a.failure.detail !== undefined && `: ${a.failure.detail}`}
+                </div>
+              )}
+              {a.notes !== null && <div class="body">{a.notes}</div>}
+              <Evidence items={a.evidence} />
+              {a.late_report && (
+                <details>
+                  <summary>Reported too late, {relative(a.late_report.at, now)}</summary>
+                  <pre>{JSON.stringify(a.late_report.report, null, 2)}</pre>
+                </details>
+              )}
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {attempts.items.value.map((a) => (
-            <tr key={a.number}>
-              <td>{a.worker}</td>
-              <td>{relative(a.started_at, now)}</td>
-              <td>{a.outcome ?? "under way"}</td>
-              <td>
-                {a.failure && (
-                  <div>
-                    {a.failure.class.replaceAll("_", " ")}
-                    {a.failure.detail !== undefined && `: ${a.failure.detail}`}
-                  </div>
-                )}
-                {a.notes !== null && <div class="body">{a.notes}</div>}
-                <Evidence items={a.evidence} />
-                {a.late_report && (
-                  <details>
-                    <summary>Reported too late, {relative(a.late_report.at, now)}</summary>
-                    <pre>{JSON.stringify(a.late_report.report, null, 2)}</pre>
-                  </details>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        ))}
+      </Table>
       {attempts.more}
     </section>
   );

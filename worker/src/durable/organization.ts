@@ -5,7 +5,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { OPERATION_BY_NAME, HOUR_MS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
-import { eraseDeleted, payerOf } from "../directory.ts";
+import { eraseDeleted } from "../directory/deletion.ts";
+import { payerOf } from "../directory/organizations.ts";
 import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
 import type { Look, OrgObject, Waiter } from "../objects.ts";

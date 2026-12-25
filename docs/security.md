@@ -8,7 +8,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 | Boundary | How it is kept |
 |---|---|
 | Who is calling | `worker/src/auth/`: devicebasedauth.org credentials verified offline (DPoP proofs work once), a browser session, or in local mode a name. Local mode's names, its pretend issuer and `/dev/*` answer only in local and test environments. |
-| Which organization | `requireMember` (`worker/src/directory.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
+| Which organization | `requireMember` (`worker/src/directory/members.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
 | What there | The member's roles, queues and the capabilities they may offer, the first two intersected with the credential's grants: `reachIn` (`worker/src/auth/principal.ts`). |
 | An owner's changes | Each needs a fresh approval (step-up): the scopes marked `stepUp` in `spec/src/actions.ts`, asked for in one place by the operation runner (`worker/src/run.ts`). A device's comes from devicebasedauth.org, for that exact call and once; a grant that names nobody to approve is refused. In a browser, signing in within the last 10 minutes is one. So a stolen session or device key alone cannot change members or policies. |
 | Finishing sensitive work | An owner can mark a queue so that reporting a task there done or decomposed, or moving it out, needs such an approval too (`requireApproval`, `worker/src/org/queues.ts`). |
@@ -23,7 +23,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 - Calls a minute, new tasks, waiting calls, organizations and open invitations are limited (`worker/src/limits.ts`; the organization's object keeps its own).
 - SQL is bound, and each table's SQL is in one file (lint rules).
 - Text shaped like a credential is refused in reported work and removed from reports on a lease (`worker/src/analysis/secrets.ts`). It finds well-known formats, not passwords.
-- Each event in an organization names the caller and the credential used, and so does the record of changes to its members and invitations (`directory_events`, `worker/src/directory.ts`). Managers and owners read the first with `list_events`, owners the second with `list_member_changes`.
+- Each event in an organization names the caller and the credential used, and so does the record of changes to its members and invitations (`directory_events`, `worker/src/directory/record.ts`). Managers and owners read the first with `list_events`, owners the second with `list_member_changes`.
 - Task text is data. MCP instructions, prompts, `llms.txt` and WebMCP annotations say so.
 
 ## Browsers

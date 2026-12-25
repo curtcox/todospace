@@ -4,7 +4,7 @@
 import { DEFAULT_QUEUE, isRecord, parseJson, defined, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
 import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
-import { payerOf } from "../directory.ts";
+import { payerOf } from "../directory/organizations.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, Payment } from "../org/db.ts";

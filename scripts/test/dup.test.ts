@@ -68,8 +68,8 @@ describe("scanLiterals", () => {
     ].join("\n"),
   );
   writeFileSync(join(root, "pkg/src/b.ts"), 'export const x = "gamma333";\n');
-  // Markup vocabulary (class, type, role, aria-*) is not a value; other attributes are.
-  writeFileSync(join(root, "pkg/src/c.tsx"), 'export const C = () => <input class="fields" type="number" role="status" aria-live="polite" placeholder="delta4444" />;\n');
+  // Markup vocabulary (class, type, role, aria-*) and a table's column names are not values; other attributes are.
+  writeFileSync(join(root, "pkg/src/c.tsx"), 'export const C = () => <input class="fields" type="number" role="status" aria-live="polite" placeholder="delta4444" />;\nconst Table = (_: { head: string[] }) => null;\nexport const D = () => <Table head={["epsilon5"]} />;\n');
   const found = scanLiterals(loadSources(root, ["pkg"])).map((l) => `${l.file}:${l.line} ${l.kind} ${l.value} ${l.typed ? "typed" : "untyped"}`).sort();
 
   it("tells typed uses from untyped copies", () => {

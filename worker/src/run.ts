@@ -5,7 +5,7 @@ import { isStepUp, LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryR
 import { NO_LIMITS } from "./analysis/capabilities.ts";
 import { withoutSecrets } from "./analysis/secrets.ts";
 import { holds, resourceAsked, type Principal } from "./auth/principal.ts";
-import { requireMember } from "./directory.ts";
+import { requireMember } from "./directory/members.ts";
 import type { Env } from "./env.ts";
 import { ApiError, noCredential } from "./errors.ts";
 import { checkKey, keyedWrite, plainWrite, replay, requestHash, type Write } from "./idempotency.ts";

@@ -1,8 +1,9 @@
 // Organizations and members for tests that call through the app, which admits only members of the
-// organization an operation names (worker/src/directory.ts).
+// organization an operation names (worker/src/directory/members.ts).
 import { env } from "cloudflare:test";
 import type { Role } from "@todospace/spec";
-import { accept, createOrganization, invite } from "../src/directory.ts";
+import { accept, invite } from "../src/directory/invitations.ts";
+import { createOrganization } from "../src/directory/organizations.ts";
 import { plainWrite } from "../src/idempotency.ts";
 
 const db = (env as unknown as { DB: D1Database }).DB;

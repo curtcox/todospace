@@ -5,7 +5,7 @@ import { DELETED_KEPT_DAYS, LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, 
 import { Money } from "./billing.tsx";
 import { ExportButton } from "./export.tsx";
 import { attempt, num, present, relative } from "./forms.ts";
-import { SAVED, typed, useChanges, useMessage, type Change } from "./parts.tsx";
+import { useChanges, typed, useMessage, Table, SAVED, type Change } from "./parts.tsx";
 import { client, current, leaveOrganization, loadOrganizations, org } from "./session.ts";
 
 type Shown = { capabilities: CapabilityView[]; queues: QueueView[]; policies: PolicyView[]; paused: PauseReply["paused"] };
@@ -169,22 +169,20 @@ function Queues({ queues, change }: { queues: readonly QueueView[]; change: Chan
       {queues.length === 0 ? (
         <p class="quiet">None, so a task may name any queue. Once one is declared, new tasks go only in those declared and in default.</p>
       ) : (
-        <table>
-          <tbody>
-            {queues.map((q) => (
-              <tr key={q.queue}>
-                <td>{q.queue}</td>
-                <td>{q.description}</td>
-                <td>{q.needs_approval && "finishing needs approval"}</td>
-                <td>
-                  <button type="button" class="quiet" onClick={() => void remove(q.queue)}>
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Table>
+          {queues.map((q) => (
+            <tr key={q.queue}>
+              <td>{q.queue}</td>
+              <td>{q.description}</td>
+              <td>{q.needs_approval && "finishing needs approval"}</td>
+              <td>
+                <button type="button" class="quiet" onClick={() => void remove(q.queue)}>
+                  Remove
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Table>
       )}
       <form class="fields" onSubmit={declare}>
         <label>
@@ -224,30 +222,20 @@ function Capabilities({ capabilities, change }: { capabilities: readonly Capabil
       <h2>Capabilities</h2>
       <p class="quiet">What a task needs and a worker offers is a name, which means only itself unless it is declared here.</p>
       {capabilities.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Capability</th>
-              <th>Also called</th>
-              <th>Implies</th>
-              <th />
+        <Table head={["Capability", "Also called", "Implies", ""]}>
+          {capabilities.map((c) => (
+            <tr key={c.capability}>
+              <td>{c.capability}</td>
+              <td>{c.also_called.join(", ")}</td>
+              <td>{c.implies.join(", ")}</td>
+              <td>
+                <button type="button" class="quiet" onClick={() => void remove(c.capability)}>
+                  Remove
+                </button>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {capabilities.map((c) => (
-              <tr key={c.capability}>
-                <td>{c.capability}</td>
-                <td>{c.also_called.join(", ")}</td>
-                <td>{c.implies.join(", ")}</td>
-                <td>
-                  <button type="button" class="quiet" onClick={() => void remove(c.capability)}>
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+          ))}
+        </Table>
       )}
       <form class="fields" onSubmit={declare}>
         <label>

@@ -384,13 +384,18 @@ boundaries hold and no check finds anything, but these make the next change hard
 - [x] Optional fields are passed on by one helper ^given who:claude needs:ts done:2026-12-25
   `...(x === undefined ? {} : { x })` is written some 35 times, most often in worker/src/org.
   Done: defined (spec/src/schema.ts), used wherever a field was passed on as it was. Those that change the value on the way, such as a time read from text, still say so themselves.
-- [ ] The manager page is a file for each panel, and tables are one part ^manage-parts who:claude needs:ts
+- [x] The manager page is a file for each panel, and tables are one part ^manage-parts who:claude needs:ts done:2026-12-25
   ui/src/manage.tsx has six panels in 470 lines, and fifteen tables across the website write out the same markup.
-- [ ] The directory is a module for each thing it keeps ^directory-split who:claude needs:ts
+  Done: ui/src/manage.tsx is 88 lines, and alerts, which, outstanding, workers and tasks have a file each, as digest, flow and forecast did. Table (ui/src/parts.tsx) makes every table, and the end-to-end tests pass as they were.
+- [x] The directory is a module for each thing it keeps ^directory-split who:claude needs:ts done:2026-12-25
   worker/src/directory.ts has organizations, their deletion, members, invitations, who pays and the record of changes in 413 lines, and ^public-orgs is to add to it.
+  Done: worker/src/directory/ has organizations, deletion, members, invitations, the record and terms, the largest 132 lines. The code is as it was; the folder is what may name its tables.
 - [x] The tests print no warnings of their own ^quiet-tests who:claude needs:tests done:2026-12-25
   The pretend DBA reads forms with Request.text(), of which the runtime warns each time, so a warning that matters is lost among 27 that do not.
   Done: the pretend DBA reads its forms with readText (worker/src/body.ts), as the Worker reads every other body, up to a size.
+- [x] No test file holds up the rest ^mcp-tests who:claude needs:tests done:2026-12-25
+  worker/test/mcp.test.ts took 20 s, most of it waiting as a client does, and files run side by side but the tests in one do not.
+  Done: three files, with the client they share in worker/test/mcp-client.ts. The same tests run.
 
 ## Phase 1. Core queue
 

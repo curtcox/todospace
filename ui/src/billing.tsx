@@ -2,7 +2,7 @@
 import { useSignal } from "@preact/signals";
 import { dollars, fromDollars, type Usage } from "@todospace/spec";
 import { num, present } from "./forms.ts";
-import { typed, type Change } from "./parts.tsx";
+import { Table, typed, type Change } from "./parts.tsx";
 import { client, org } from "./session.ts";
 
 const ofBudget = (monthly: number | null): string => (monthly === null ? "no limit" : `of ${dollars(monthly)}`);
@@ -49,31 +49,27 @@ export function Money({ usage, change }: { usage: Usage; change: Change }) {
         )}
       </div>
       {usage.by_sku.length > 0 && (
-        <table>
-          <tbody>
-            {usage.by_sku.map((s) => (
-              <tr key={s.sku}>
-                <td>{String(s.units)} ×</td>
-                <td>{each.get(s.sku)}</td>
-                <td>{dollars(s.spent_microdollars)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Table>
+          {usage.by_sku.map((s) => (
+            <tr key={s.sku}>
+              <td>{String(s.units)} ×</td>
+              <td>{each.get(s.sku)}</td>
+              <td>{dollars(s.spent_microdollars)}</td>
+            </tr>
+          ))}
+        </Table>
       )}
       {usage.members.length > 0 && (
-        <table>
-          <tbody>
-            {usage.members.map((m) => (
-              <tr key={m.principal}>
-                <td>{m.principal}</td>
-                <td>
-                  {dollars(m.spent_microdollars)}, {ofBudget(m.monthly_microdollars)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Table>
+          {usage.members.map((m) => (
+            <tr key={m.principal}>
+              <td>{m.principal}</td>
+              <td>
+                {dollars(m.spent_microdollars)}, {ofBudget(m.monthly_microdollars)}
+              </td>
+            </tr>
+          ))}
+        </Table>
       )}
       <form class="fields" onSubmit={limit}>
         <label>

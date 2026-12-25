@@ -5,7 +5,7 @@ import { FLOW_DAYS, type Flow, type InputOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { axisTop, cumulative } from "./chart.ts";
 import { attempt, capabilitiesText } from "./forms.ts";
-import { useMessage } from "./parts.tsx";
+import { Table, useMessage } from "./parts.tsx";
 import { client, org } from "./session.ts";
 
 const RANGES = [7, FLOW_DAYS.default, FLOW_DAYS.max];
@@ -154,32 +154,19 @@ export function FlowPanel({ of }: { of: ReadonlySignal<FlowOf> }) {
           </dl>
           <details>
             <summary>Day by day</summary>
-            <table>
-              <thead>
-                <tr>
-                  <th>Day (UTC)</th>
-                  <th>Reported</th>
-                  <th>Reopened</th>
-                  <th>Done</th>
-                  <th>Cancelled</th>
-                  <th>Unfinished</th>
-                  <th>In progress</th>
+            <Table head={["Day (UTC)", "Reported", "Reopened", "Done", "Cancelled", "Unfinished", "In progress"]}>
+              {[...f.days].reverse().map((d) => (
+                <tr key={d.day}>
+                  <td>{d.day}</td>
+                  <td>{d.reported}</td>
+                  <td>{d.reopened}</td>
+                  <td>{d.done}</td>
+                  <td>{d.cancelled}</td>
+                  <td>{d.unfinished}</td>
+                  <td>{d.in_progress}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {[...f.days].reverse().map((d) => (
-                  <tr key={d.day}>
-                    <td>{d.day}</td>
-                    <td>{d.reported}</td>
-                    <td>{d.reopened}</td>
-                    <td>{d.done}</td>
-                    <td>{d.cancelled}</td>
-                    <td>{d.unfinished}</td>
-                    <td>{d.in_progress}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </Table>
           </details>
         </>
       )}
