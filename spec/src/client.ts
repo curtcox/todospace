@@ -65,9 +65,10 @@ export interface ClientOptions {
   refused?: (e: TodospaceError) => void;
 }
 
-const RETRY_DELAYS_MS = [250, 1000];
+/** How long to wait before each retry of a call that got no answer, unless told. */
+export const RETRY_DELAYS_MS = [250, 1000];
 /** Answers from something between the client and the instance, or an instance that cannot serve now. */
-const NO_ANSWER = [502, 503, 504];
+export const NO_ANSWER = [502, 503, 504];
 
 export interface CallOptions {
   dryRun?: boolean;

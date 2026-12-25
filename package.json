@@ -20,6 +20,7 @@
     "check:repo": "node --experimental-strip-types --no-warnings scripts/src/main.ts",
     "conformance": "node --experimental-strip-types --no-warnings scripts/src/mcp-conformance.ts",
     "prices": "node --experimental-strip-types --no-warnings scripts/src/prices.ts",
+    "sdk": "node --experimental-strip-types --no-warnings scripts/src/python-sdk.ts",
     "load": "node --experimental-strip-types --no-warnings scripts/src/load.ts",
     "fuzz": "node --experimental-strip-types --no-warnings scripts/src/fuzz.ts",
     "e2e": "pnpm --filter @todospace/e2e exec playwright test",

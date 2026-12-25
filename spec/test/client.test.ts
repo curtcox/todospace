@@ -1,6 +1,7 @@
 // The client's retries: a call that gets no answer is sent again, a write with the same key.
 import { describe, expect, it } from "vitest";
-import { IDEMPOTENCY_HEADER, createClient, isPassing, mustSignInAgain, type Approval, type ClientOptions, type TodospaceError } from "../src/index.ts";
+import vectors from "../vectors/wire.json" with { type: "json" };
+import { IDEMPOTENCY_HEADER, OPERATIONS, createClient, isPassing, mustSignInAgain, requestFor, type Approval, type ClientOptions, type TodospaceError } from "../src/index.ts";
 
 type Answer = "dropped" | "cut short" | number;
 
@@ -108,5 +109,15 @@ describe("a call that needs someone's approval", () => {
     const asked: Approval[] = [];
     await waiting({ approvals: { wait_s: 60, asked: (a) => asked.push(a) } }, { ...PENDING, approve_url: "https://a.test/\u001b[2J" }).call();
     expect(asked).toEqual([{ retry_after_s: 0, approve_url: null }]);
+  });
+});
+
+describe("a call over HTTP (spec/vectors/wire.json)", () => {
+  it.each(vectors.cases)("$name", ({ operation, input, base, dry_run, method, path, query, body }) => {
+    const op = OPERATIONS.find((o) => o.name === operation);
+    if (op === undefined) throw new Error(`no operation ${operation}`);
+    const sent = requestFor(op, input, base ?? "https://todospace.test", { dryRun: dry_run === true });
+    const url = new URL(sent.url);
+    expect({ method: sent.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body: sent.body === undefined ? undefined : JSON.parse(sent.body) }).toEqual({ method, path, query, body });
   });
 });

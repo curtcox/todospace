@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "todospace"
+version = "0.0.0"
+description = "Ask a todospace instance what to work on, report what was done, and report what needs doing."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.package-data]
+todospace = ["py.typed"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+mypy_path = "src"
+files = ["src", "tests", "examples", "../../e2e/tests/python_worker.py"]
+
+[tool.ruff]
+line-length = 240
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "S", "RUF"]
+# A fixed address, checked in Client, is all that is opened; and the punctuation is meant.
+ignore = ["S310", "RUF001", "RUF002", "RUF003"]
+per-file-ignores = { "tests/*" = ["S101"], "src/todospace/_operations.py" = ["E501", "I"] }

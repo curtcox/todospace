@@ -1,0 +1,12 @@
+{
+  "about": "How a call travels over HTTP, for any client: from an operation and its input, the method, path and query as they read once decoded, and body. Checked by spec/test/client.test.ts and sdk/python/tests/test_client.py.",
+  "cases": [
+    {"name": "what is in the path leaves the query", "operation": "get_task", "input": {"organization": "org_1", "task": "tsk_1"}, "method": "GET", "path": "/v1/organizations/org_1/tasks/tsk_1", "query": {}},
+    {"name": "a path takes any text as one part of it", "operation": "get_task", "input": {"organization": "org_1", "task": "a/b ?é%"}, "method": "GET", "path": "/v1/organizations/org_1/tasks/a%2Fb%20%3F%C3%A9%25", "query": {}},
+    {"name": "what is null is left out of a query", "operation": "list_tasks", "input": {"organization": "org_1", "limit": 5, "queue": "a&b=c d+é", "after": null}, "method": "GET", "path": "/v1/organizations/org_1/tasks", "query": {"limit": "5", "queue": "a&b=c d+é"}},
+    {"name": "a list in a query is joined by commas", "operation": "forecast", "input": {"organization": "org_1", "queues": ["a", "b"]}, "method": "GET", "path": "/v1/organizations/org_1/forecast", "query": {"queues": "a,b"}},
+    {"name": "a dry run is asked for in the query, whatever the body", "operation": "report_needed", "input": {"organization": "org_1", "tasks": [{"title": "Zoë’s"}]}, "dry_run": true, "method": "POST", "path": "/v1/organizations/org_1/tasks", "query": {"dry_run": "true"}, "body": {"tasks": [{"title": "Zoë’s"}]}},
+    {"name": "null in a body is said", "operation": "edit_task", "input": {"organization": "org_1", "task": "tsk_1", "est": null}, "method": "PATCH", "path": "/v1/organizations/org_1/tasks/tsk_1", "query": {}, "body": {"est": null}},
+    {"name": "under an address with a path of its own", "base": "https://todospace.test/base", "operation": "whoami", "input": {}, "method": "GET", "path": "/base/v1/me", "query": {}}
+  ]
+}

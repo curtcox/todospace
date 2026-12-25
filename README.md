@@ -27,6 +27,9 @@ await worker({ client, organization: "org_…", ask: { status: { capabilities: [
 });
 ```
 
+In Python it is the same function and loop, with nothing to install but the SDK itself
+([sdk/python](sdk/python/README.md)).
+
 An AI client gets the work loop from a plugin, made for an instance by `pnpm todospace plugin`
 ([docs/plugin.md](docs/plugin.md)).
 

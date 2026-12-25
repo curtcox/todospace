@@ -32,11 +32,13 @@ export async function newOrg(others: readonly string[] = [], roles: Role[] = ["w
   return { id, name };
 }
 
+/** The environment of a program that works as ana in the organization. */
+export const asAna = (org: Org): NodeJS.ProcessEnv => ({ ...process.env, TODOSPACE_URL: baseUrl(), TODOSPACE_AS: "ana", TODOSPACE_ORG: org.id });
+
 /** Run the CLI as ana in the organization, in a directory if one is named; answers its exit code and output. */
 export function todospace(org: Org, args: string[], cwd?: string): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    const env = { ...process.env, TODOSPACE_URL: baseUrl(), TODOSPACE_AS: "ana", TODOSPACE_ORG: org.id };
-    execFile(process.execPath, ["--experimental-strip-types", "--no-warnings", join(ROOT, "cli/src/bin.ts"), ...args], { env, cwd }, (error, stdout, stderr) => {
+    execFile(process.execPath, ["--experimental-strip-types", "--no-warnings", join(ROOT, "cli/src/bin.ts"), ...args], { env: asAna(org), cwd }, (error, stdout, stderr) => {
       resolve({ code: typeof error?.code === "number" ? error.code : error ? 1 : 0, stdout, stderr });
     });
   });

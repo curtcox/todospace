@@ -807,7 +807,8 @@ and it is checked with real clients (docs/release.md).
 
 - TypeScript: `createClient().call(name, input)`, generated types, and a `worker()` helper with
   the loop above.
-- Python: a thin generated client plus the loop, because many agents and scripts are Python.
+- Python: a thin generated client plus the loop, because many agents and scripts are Python
+  (`sdk/python`; its types come from the operation list, and it needs only the standard library).
 
 ### 8.6 Events out
 

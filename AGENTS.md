@@ -46,6 +46,9 @@ plugin/    the plugin for AI clients: the skill todospace-worker, Claude Code's 
            manifest says; `todospace plugin` (cli/src/plugin.ts) makes one for an instance (docs/plugin.md)
 actions/   GitHub Actions todospace-report and todospace-done (docs/actions.md): an action.yml each, run by run.sh from
            src/, which imports only Node and spec by its path, since a job that uses them installs nothing
+sdk/python/  the Python SDK (its README.md): client.py and worker.py do what spec's client.ts and worker.ts do, so a change
+           to one is made to the other (spec/vectors/wire.json holds both to the same requests); _operations.py is
+           generated (scripts/src/python-sdk.ts)
 e2e/       Playwright: the website in Chromium against a fresh local-mode wrangler dev, each test
            in its own organization, with work set up through spec's client as an agent would
 examples/  instance.example.json: an instance file for example.com (PLAN §6.4); plugin.example.json: who publishes its plugin
@@ -64,11 +67,12 @@ PLAN.md    the design; TASKS.md the work, in Tasklines
 ```bash
 pnpm install
 pnpm typecheck
-pnpm test             # spec, CLI, UI, scripts, actions and worker tests (Miniflare: no Cloudflare account needed)
+pnpm test             # spec, CLI, UI, scripts, actions, Python SDK (python3, 3.11+) and worker tests (Miniflare: no
+                      # Cloudflare account needed)
 pnpm dev              # build the UI, then wrangler dev on http://localhost:8787 (local mode;
                       # sign in with any name, or through the pretend DBA at /dev/dba). For UI work, also pnpm --filter @todospace/ui dev
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
-pnpm run check:repo   # dead-refs, dup, closed-sets, sql-sets, limits, contract, ratchet; name some to run only those
+pnpm run check:repo   # dead-refs, dup, closed-sets, sql-sets, limits, contract, prices, python-sdk, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
 pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Playwright options
                       # follow, e.g. -g reload); CI runs it after pnpm check
@@ -76,6 +80,7 @@ pnpm run check:deps   # known vulnerabilities in the dependencies (needs the net
 pnpm run probes       # plants a fault for each check in a throwaway copy, and wants it refused
 pnpm run release:check   # before a release (docs/release.md): check, check:deps, knip, probes, e2e, fuzz, conformance,
                          # release:review
+pnpm run sdk          # write the Python SDK's operations again, after a change to the operation list
 pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
                       # Schemathesis options after --)
 pnpm run conformance  # the MCP project's own suite against a fresh local-mode /mcp

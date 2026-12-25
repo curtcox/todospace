@@ -6,3 +6,4 @@ packages:
   - scripts
   - actions
   - e2e
+  - sdk/python

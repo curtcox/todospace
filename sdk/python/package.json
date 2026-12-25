@@ -1,0 +1,10 @@
+{
+  "name": "@todospace/sdk-python",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The Python SDK, here so that pnpm test runs its tests: it has no JavaScript.",
+  "scripts": {
+    "test": "python3 -m unittest discover -s tests"
+  }
+}

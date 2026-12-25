@@ -30,6 +30,11 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @todospace/ui build
       - run: pnpm test
+      - name: Type-check and lint the Python SDK
+        working-directory: sdk/python
+        run: |
+          pipx run mypy==2.1.0
+          pipx run ruff==0.15.16 check .
       - name: Chromium for the end-to-end tests
         run: pnpm --filter @todospace/e2e exec playwright install --with-deps chromium
       - name: End-to-end tests (the website against a local-mode wrangler dev)
