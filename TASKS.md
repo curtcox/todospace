@@ -409,6 +409,23 @@ boundaries hold and no check finds anything, but these make the next change hard
   One test in cli/test/plugin.test.ts started Node.js 16 times, and failed at its 5 s limit twice on 2026-12-25 with other work running.
   Done: each way a lease ends is a test of its own, so none starts Node.js more than a few times. They check what they did.
 
+From an architecture review on 2026-12-25, at 9169a32, before the rest of ^public-orgs: no check finds
+anything, and what follows is where the next features would add to files that already do several things.
+
+- [ ] What a caller may do in an organization is one record ^access-record who:claude needs:ts
+  The queues, capabilities, others, online and payer that requireMember answers are taken apart in worker/src/run.ts, passed on one by one in OpCtx, compared as JSON text for a call that waits, and put together again in worker/src/ops/org.ts. ^public-orgs adds a caller who is no member, who would be a condition in each of those.
+  Done when one type holds it from the check to the organization's object, one place says who pays, and a caller of another kind is made in one place.
+- [ ] An operation its organization serves needs no entry in worker/src/ops/index.ts ^forwarded who:claude needs:ts
+  Some fifty lines there only repeat a name: each new operation is listed there as well as in ORG_HANDLERS. Done when an operation with nothing for the Worker to add has its handler from the list, and one that needs its own still does not compile without it.
+- [ ] What operations answer is a file for each area, as the operations are ^replies-split who:claude needs:ts after:operations-split
+  spec/src/replies.ts is 566 lines, the largest file written by hand, and every feature adds to it. Done when each area is apart, and the operation list, as JSON, is the same to the byte.
+- [ ] An organization's money is a file for each thing it does ^spending-split who:claude needs:ts
+  worker/src/org/spending.ts charges calls, keeps funds and what is to be settled, keeps what is owed for what nobody called for, and answers what owners see and set. Done when each is apart, with the same tables and queries.
+- [ ] The MCP server is a module for each thing it serves ^mcp-split who:claude needs:ts
+  createMcp (worker/src/mcp/server.ts) is one function of 258 lines, whose parts share its variables: tools, calls held on a stream, waits as tasks, resources, prompts, and the endpoint. Done when each is apart, and the conformance run finds the same.
+- [ ] A task's page and the settings are a file for each panel ^page-parts who:claude needs:ts after:manage-parts
+  ui/src/task.tsx (366 lines) and ui/src/settings.tsx (294) are the two pages ^manage-parts left whole, and ^public-orgs adds to both. Done when each panel has a file, and the end-to-end tests pass as they were.
+
 ## Phase 1. Core queue
 
 - [x] OrgDO with its SQLite schema: tasks, edges, leases, attempts, events, alerts, policies ^schema who:claude needs:ts after:oplist,sql-closed-sets done:2026-12-21
