@@ -1,13 +1,13 @@
 // What the detectors look at (PLAN §5.9), counted in the organization's tables, and what they find
-// (worker/src/analysis/detect.ts). Nothing is read for a detector that is turned off.
-import { HOUR_MS, SYSTEM_ACTOR, type EventType, type Finding } from "@todospace/spec";
-import { detect, type Facts, type Waiting } from "../analysis/detect.ts";
+// (worker/src/analysis/detect.ts). Only what the detectors that are on look at is read.
+import { HOUR_MS, SYSTEM_ACTOR, type Finding } from "@todospace/spec";
+import { NOTHING, detect, lookedAt, type Facts, type Waiting } from "../analysis/detect.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { chancesMissed } from "./forecast.ts";
 import { pausedNow } from "./pause.ts";
 import { detectorPolicy, scoringPolicy } from "./policies.ts";
-import { BAD_ENDS, OUTSTANDING_STATES, READY, UNFINISHED_STATES, WORKABLE_STATES, inFlow, outcomeIn, outcomeIs, startsBy, stateIn, stateIs } from "./sets.ts";
+import { BAD_ENDS, OUTSTANDING_STATES, READY, UNFINISHED_STATES, WORKABLE_STATES, flowIs, inFlow, outcomeIn, outcomeIs, startsBy, stateIn, stateIs } from "./sets.ts";
 import { askedSince } from "./workers.ts";
 
 /** How many tasks a detector has alerts of their own for, the worst first. */
@@ -25,9 +25,6 @@ const waitingSince = (db: OrgDb, call: OrgCall, since: number): Waiting[] =>
     Math.min(since, call.now),
   );
 
-/** In SQL, events of one type that start or end a task's time unfinished: along their index. */
-export const flowOf = (type: EventType, table = "e"): string => `${inFlow(table)} AND ${table}.type = '${type}'`;
-
 const worst = <T extends { id: string }>(rows: T[], by: (row: T) => number): T[] => rows.sort((a, b) => by(b) - by(a) || (a.id < b.id ? -1 : 1)).slice(0, SHOWN);
 
 /** Unfinished tasks with a deadline, the most likely to be late first; and whether a forecast had to be made to tell. */
@@ -43,26 +40,21 @@ export function findings(db: OrgDb, call: OrgCall): { found: Finding[]; foretold
   const policy = detectorPolicy(db);
   const ago = (h: number) => call.now - h * HOUR_MS;
   const recent = ago(policy.recent_h);
-  /** What a detector looks at, if it is on. */
-  const when = <T>(setting: number, read: () => T[]): T[] => (setting === 0 ? [] : read());
-  const { due, foretold } = policy.late_chance === 0 ? { due: [], foretold: false } : dueTasks(db, call);
-  const { default_p50_h } = scoringPolicy(db);
+  let foretold = false;
 
-  const facts: Facts = {
-    paused: pausedNow(db) !== null,
-    offers: askedSince(db, ago(policy.active_h)).map((w) => w.offers),
-    waited: {
-      unassignable: when(policy.unassignable_h, () => waitingSince(db, call, ago(policy.unassignable_h))),
-      untaken: when(policy.untaken_h, () => waitingSince(db, call, ago(policy.untaken_h))),
-      starved: when(policy.starved_h, () => waitingSince(db, call, ago(policy.starved_h))),
-    },
-    taken: when(policy.starved_h, () =>
+  /** How each is read. */
+  const read: { [K in keyof Facts]: () => Facts[K] } = {
+    paused: () => pausedNow(db) !== null,
+    offers: () => askedSince(db, ago(policy.active_h)).map((w) => w.offers),
+    unassignable: () => waitingSince(db, call, ago(policy.unassignable_h)),
+    untaken: () => waitingSince(db, call, ago(policy.untaken_h)),
+    starved: () => waitingSince(db, call, ago(policy.starved_h)),
+    taken: () =>
       db.all<Waiting>(
         "SELECT t.queue, t.needs, COUNT(DISTINCT t.id) AS n FROM attempts a INDEXED BY attempts_ended CROSS JOIN tasks t ON t.id = a.task_id WHERE a.ended_at >= ?1 AND t.created_at >= ?1 GROUP BY t.queue, t.needs",
         ago(policy.starved_h),
       ),
-    ),
-    failed: when(policy.failing_after, () =>
+    failed: () =>
       worst(
         db.all<{ id: string; title: string; n: number }>(
           `SELECT t.id, t.title, (SELECT COUNT(*) FROM attempts a WHERE a.task_id = t.id AND ${outcomeIn(BAD_ENDS, "a")}) AS n
@@ -71,10 +63,10 @@ export function findings(db: OrgDb, call: OrgCall): { found: Finding[]; foretold
         ),
         (t) => t.n,
       ),
-    ),
-    open: { now: countOpen(db), before: countAt(db, ago(policy.growth_h))?.n ?? null },
-    held: when(policy.held_ratio, () =>
-      worst(
+    open: () => ({ now: countOpen(db), before: countAt(db, ago(policy.growth_h))?.n ?? null }),
+    held: () => {
+      const { default_p50_h } = scoringPolicy(db);
+      return worst(
         db
           .all<{ id: string; title: string; worker: string; since: number; est: number | null }>(
             "SELECT t.id, t.title, l.worker, l.issued_at AS since, COALESCE(t.est_p90_h, t.est_p50_h) AS est FROM leases l CROSS JOIN tasks t ON t.id = l.task_id WHERE l.expires_at > ?",
@@ -82,55 +74,59 @@ export function findings(db: OrgDb, call: OrgCall): { found: Finding[]; foretold
           )
           .map(({ since, est, ...t }) => ({ ...t, held_h: (call.now - since) / HOUR_MS, est_h: est ?? default_p50_h })),
         (t) => t.held_h / t.est_h,
-      ),
-    ),
-    done: (policy.slow_ratio === 0
-      ? undefined
-      : db.one<{ now: number; before: number }>(
-          `SELECT COALESCE(SUM(e.at >= ?1), 0) AS now, COALESCE(SUM(e.at < ?1), 0) AS before FROM events e INDEXED BY events_flow WHERE ${flowOf("task.done")} AND e.at >= ?2`,
-          recent,
-          ago(2 * policy.recent_h),
-        )) ?? { now: 0, before: 0 },
-    due,
-    after_cancelled: when(policy.after_cancelled, () =>
+      );
+    },
+    done: () =>
+      db.one<{ now: number; before: number }>(
+        `SELECT COALESCE(SUM(e.at >= ?1), 0) AS now, COALESCE(SUM(e.at < ?1), 0) AS before FROM events e INDEXED BY events_flow WHERE ${flowIs("task.done", "e")} AND e.at >= ?2`,
+        recent,
+        ago(2 * policy.recent_h),
+      ) ?? NOTHING.done,
+    due: () => {
+      const { due, ...made } = dueTasks(db, call);
+      ({ foretold } = made);
+      return due;
+    },
+    after_cancelled: () =>
       db.all<Facts["after_cancelled"][number]>(
         `SELECT DISTINCT t.id, t.title, p.title AS cancelled FROM events e INDEXED BY events_flow CROSS JOIN tasks p ON p.id = e.subject CROSS JOIN edges d ON d.after_id = p.id CROSS JOIN tasks t ON t.id = d.task_id
-         WHERE ${flowOf("task.cancelled")} AND e.at >= ? AND ${stateIs("cancelled", "p")} AND d.via IS NULL AND ${stateIn(WORKABLE_STATES, "t")} LIMIT ${String(SHOWN)}`,
+         WHERE ${flowIs("task.cancelled", "e")} AND e.at >= ? AND ${stateIs("cancelled", "p")} AND d.via IS NULL AND ${stateIn(WORKABLE_STATES, "t")} LIMIT ${String(SHOWN)}`,
         recent,
       ),
-    ),
-    split: when(policy.split_levels, () => db.all<Facts["split"][number]>(`SELECT id, title, parent FROM tasks WHERE ${stateIs("decomposed")}`)),
-    ended: policy.bad_ratio === 0 && policy.too_fast_s === 0 ? [] : db.all<Facts["ended"][number]>(
-      `SELECT a.worker, t.queue, COUNT(*) AS n, SUM(${outcomeIn(BAD_ENDS, "a")}) AS bad, SUM(${outcomeIs("done", "a")} AND NOT a.elsewhere AND a.ended_at - a.started_at < ?) AS fast
-       FROM attempts a INDEXED BY attempts_ended CROSS JOIN tasks t ON t.id = a.task_id WHERE a.ended_at >= ? AND ${outcomeIn(["done", "decomposed", ...BAD_ENDS], "a")} GROUP BY a.worker, t.queue`,
-      policy.too_fast_s * 1000,
-      recent,
-    ),
-    reopened: when(policy.reopened_after, () =>
+    split: () => db.all<Facts["split"][number]>(`SELECT id, title, parent FROM tasks WHERE ${stateIs("decomposed")}`),
+    ended: () =>
+      db.all<Facts["ended"][number]>(
+        `SELECT a.worker, t.queue, COUNT(*) AS n, SUM(${outcomeIn(BAD_ENDS, "a")}) AS bad, SUM(${outcomeIs("done", "a")} AND NOT a.elsewhere AND a.ended_at - a.started_at < ?) AS fast
+         FROM attempts a INDEXED BY attempts_ended CROSS JOIN tasks t ON t.id = a.task_id WHERE a.ended_at >= ? AND ${outcomeIn(["done", "decomposed", ...BAD_ENDS], "a")} GROUP BY a.worker, t.queue`,
+        policy.too_fast_s * 1000,
+        recent,
+      ),
+    reopened: () =>
       worst(
         db.all<{ id: string; title: string; n: number }>(
           `SELECT t.id, t.title, COUNT(*) AS n FROM events e INDEXED BY events_flow CROSS JOIN tasks t ON t.id = e.subject
-           WHERE ${flowOf("task.reopened")} AND e.at >= ? AND ${stateIn(UNFINISHED_STATES, "t")} GROUP BY t.id HAVING COUNT(*) >= ?`,
+           WHERE ${flowIs("task.reopened", "e")} AND e.at >= ? AND ${stateIn(UNFINISHED_STATES, "t")} GROUP BY t.id HAVING COUNT(*) >= ?`,
           recent,
           policy.reopened_after,
         ),
         (t) => t.n,
       ),
-    ),
-    steering: when(policy.steering, () =>
-      db.all<Facts["steering"][number]>(`SELECT id, title, steering AS how FROM tasks INDEXED BY tasks_steering WHERE ${stateIn(UNFINISHED_STATES)} AND steering IS NOT NULL LIMIT ${String(SHOWN)}`),
-    ),
-    reported: when(policy.burst_an_hour, () =>
-      db.all<Facts["reported"][number]>(`SELECT e.actor AS worker, COUNT(*) AS n FROM events e INDEXED BY events_flow WHERE ${flowOf("task.reported")} AND e.at >= ? AND e.actor <> ? GROUP BY e.actor`, ago(1), SYSTEM_ACTOR),
-    ),
-    before_revoked: when(policy.before_revoked_h, () =>
+    steering: () => db.all<Facts["steering"][number]>(`SELECT id, title, steering AS how FROM tasks INDEXED BY tasks_steering WHERE ${stateIn(UNFINISHED_STATES)} AND steering IS NOT NULL LIMIT ${String(SHOWN)}`),
+    reported: () =>
+      db.all<Facts["reported"][number]>(`SELECT e.actor AS worker, COUNT(*) AS n FROM events e INDEXED BY events_flow WHERE ${flowIs("task.reported", "e")} AND e.at >= ? AND e.actor <> ? GROUP BY e.actor`, ago(1), SYSTEM_ACTOR),
+    before_revoked: () =>
       db.all<Facts["before_revoked"][number]>(
         `SELECT c.worker, (SELECT COUNT(DISTINCT e.subject) FROM events e INDEXED BY events_flow WHERE ${inFlow("e")} AND e.at BETWEEN c.at - ?1 AND c.at AND e.credential = c.credential) AS n FROM ended_credentials c WHERE c.at >= ?2`,
         policy.before_revoked_h * HOUR_MS,
         recent,
       ),
-    ),
   };
+
+  const facts: Facts = { ...NOTHING };
+  const know = <K extends keyof Facts>(fact: K) => {
+    facts[fact] = read[fact]();
+  };
+  lookedAt(policy).forEach(know);
   return { found: detect(facts, policy), foretold };
 }
 

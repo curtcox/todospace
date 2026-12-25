@@ -8,11 +8,10 @@ import { stored } from "../stored.ts";
 import { iso } from "../time.ts";
 import { alertsNow } from "./alerts.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
-import { flowOf } from "./facts.ts";
 import { getForecast } from "./forecast.ts";
 import { checkGraph } from "./graph.ts";
 import { outstanding } from "./outstanding.ts";
-import { BAD_ENDS, inFlow, outcomeIn } from "./sets.ts";
+import { BAD_ENDS, flowIs, inFlow, outcomeIn } from "./sets.ts";
 
 /** How many of each a digest names. */
 const NAMED = { done: 20, holding_up: 3, alerts: 20, faults: 20 } as const;
@@ -36,7 +35,7 @@ function make(db: OrgDb, call: OrgCall, from: number): Digest {
   const flow = "FROM events e INDEXED BY events_flow";
   const since = "e.at > ? AND e.at <= ?";
   const counts = new Map(db.all<{ type: EventType; n: number }>(`SELECT e.type, COUNT(*) AS n ${flow} WHERE ${inFlow("e")} AND ${since} GROUP BY e.type`, from, now).map((r) => [r.type, r.n]));
-  const done = db.all<{ id: string; title: string; importance: number }>(`SELECT DISTINCT t.id, t.title, t.importance ${flow} CROSS JOIN tasks t ON t.id = e.subject WHERE ${flowOf("task.done")} AND ${since}`, from, now);
+  const done = db.all<{ id: string; title: string; importance: number }>(`SELECT DISTINCT t.id, t.title, t.importance ${flow} CROSS JOIN tasks t ON t.id = e.subject WHERE ${flowIs("task.done", "e")} AND ${since}`, from, now);
   const faults = checkGraph(db, now);
   // Whoever runs the instance is to hear of a fault in it, and not only the organization's managers.
   if (faults.length > 0) console.error(`${call.org}: checking its tasks found ${String(faults.length)} faults`, faults.slice(0, NAMED.faults));

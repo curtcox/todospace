@@ -41,6 +41,9 @@ export const outcomeIn = (outcomes: readonly AttemptOutcome[], table = ""): stri
 /** In SQL, whether an event is one of FLOW_EVENTS. */
 export const inFlow = (table: string): string => `${of(table)}type IN (${quoted(FLOW_EVENTS)})`;
 
+/** In SQL, whether an event is of one of them, found along the index of them all. */
+export const flowIs = (type: FlowEvent, table: string): string => `${inFlow(table)} AND ${of(table)}type = ${quoted([type])}`;
+
 /** In SQL, whether a task is open and waits for nothing: ready, once its start time has come. */
 export const READY = `${stateIs("open")} AND unmet = 0`;
 /** In SQL, whether a task's start time has come by then, a parameter or a number. */

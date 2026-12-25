@@ -374,9 +374,10 @@ review found".
 From an architecture review on 2026-12-25, at 4e6fa7c, of what was added since the one before: the
 boundaries hold and no check finds anything, but these make the next change harder than it need be.
 
-- [ ] A detector is one record ^detector-record who:claude needs:ts,tests after:detectors-more
+- [x] A detector is one record ^detector-record who:claude needs:ts,tests after:detectors-more done:2026-12-25
   A detector is in DETECTORS and DETECTOR_SUBJECTS (spec), is counted in worker/src/org/facts.ts and judged in one function of 17 parts in worker/src/analysis/detect.ts. Both of those say which setting turns it off, and one missing from either compiles and finds nothing.
   Done when a detector added to the closed set does not compile until it is said what turns it off, what it looks at and what it finds, and the tables are read only for what the detectors that are on look at, with no second list of which those are.
+  Done: WATCHING in worker/src/analysis/detect.ts is one record for each detector: the setting that turns it off, how bad it is, what it looks at and what it finds, which may read only that. findings (worker/src/org/facts.ts) says how each fact is read, and reads those lookedAt names. The compiler asks for every detector and every fact. The vectors pass with the same findings in the same order, but for waited, which is three facts now; a test asks that only what the detectors that are on look at is read.
 - [ ] What a policy may say is in one file of spec ^policy-file who:claude needs:ts
   The kinds, defaults and order are in spec/src/tasks.ts, and the settings' schemas in spec/src/operations.ts, which is otherwise the operation list.
 - [ ] Optional fields are passed on by one helper ^given who:claude needs:ts

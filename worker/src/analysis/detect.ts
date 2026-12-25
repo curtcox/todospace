@@ -1,7 +1,10 @@
-// What is wrong in an organization (PLAN §5.9), as a pure function over what is counted in it,
-// checked against spec/vectors/detectors.json. An alert is what a detector finds about one subject,
-// so each says as much as it can in one: every task that needs the same, or is in the same queue.
-import { capabilitiesOf, type AlertSeverity, type Detector, type DetectorPolicy, type Finding } from "@todospace/spec";
+// What is wrong in an organization (PLAN §5.9), as pure functions over what is counted in it, checked
+// against spec/vectors/detectors.json. Each detector is one record: the setting that turns it off, what
+// it looks at and what it finds. One added to DETECTORS does not compile until all of that is said here,
+// and what is read of the organization's tables (worker/src/org/facts.ts) follows from it. An alert is
+// what a detector finds about one subject, so each says as much as it can in one: every task that needs
+// the same, or is in the same queue.
+import { DETECTORS, capabilitiesOf, type AlertSeverity, type Detector, type DetectorPolicy, type Finding } from "@todospace/spec";
 import { offeredBy } from "./capabilities.ts";
 
 // These are types, not interfaces, so OrgDb reads them as rows.
@@ -14,8 +17,12 @@ export interface Facts {
   paused: boolean;
   /** What each worker about offers, and all it implies. */
   offers: readonly (readonly string[])[];
-  /** The ready tasks nothing has happened to for unassignable_h, for untaken_h and for starved_h. */
-  waited: { unassignable: readonly Waiting[]; untaken: readonly Waiting[]; starved: readonly Waiting[] };
+  /** The ready tasks nothing has happened to for unassignable_h. */
+  unassignable: readonly Waiting[];
+  /** Those nothing has happened to for untaken_h. */
+  untaken: readonly Waiting[];
+  /** And for starved_h. */
+  starved: readonly Waiting[];
   /** The tasks reported in the last starved_h that were worked on. */
   taken: readonly Waiting[];
   /** Unfinished tasks, and how many of their attempts failed or expired. */
@@ -49,6 +56,12 @@ const hours = (h: number): string => `${String(h)} hour${h === 1 ? "" : "s"}`;
 const percent = (share: number): string => `${String(Math.round(share * 100))}%`;
 const rounded = (h: number): number => (h < 10 ? Math.round(h * 10) / 10 : Math.round(h));
 
+/** Facts of an organization in which nothing is wrong. */
+export const NOTHING: Facts = {
+  paused: false, offers: [], unassignable: [], untaken: [], starved: [], taken: [], failed: [], open: { now: 0, before: null }, held: [], done: { now: 0, before: 0 },
+  due: [], after_cancelled: [], split: [], ended: [], reopened: [], steering: [], reported: [], before_revoked: [],
+};
+
 /** Those alike by a name, added up, in its order. */
 function totals<K extends string, N extends string>(rows: readonly (Record<K, string> & Record<N, number>)[], by: K, of: N): Map<string, number> {
   const sums = new Map<string, number>();
@@ -72,87 +85,186 @@ function splitLevels(split: Facts["split"]): (Named & { levels: number })[] {
   return split.flatMap(({ id, title }) => (levels.has(id) ? [{ id, title, levels: levels.get(id) ?? 0 }] : []));
 }
 
-export function detect(facts: Facts, policy: DetectorPolicy): Finding[] {
-  const { paused, offers, waited } = facts;
-  const found: Finding[] = [];
-  const find = (detector: Detector, severity: AlertSeverity, subject: string | null, explanation: string) => {
-    found.push({ detector, severity, subject, explanation });
-  };
-  const offered = ({ needs }: Waiting) => offeredBy(offers, needs);
-  const lately = `in the last ${hours(policy.recent_h)}`;
-
-  if (policy.unassignable_h > 0) {
-    for (const [needs, n] of totals(waited.unassignable.filter((w) => !offered(w)), "needs", "n")) {
-      find("unassignable", "warning", needs, `${tasks(n, "ready ")} waiting over ${hours(policy.unassignable_h)} for ${capabilitiesOf(needs).join(" and ")}, which no worker who asked in the last ${hours(policy.active_h)} offers`);
-    }
-  }
-  if (policy.failing_after > 0) {
-    for (const t of facts.failed) if (t.n >= policy.failing_after) find("failing", "warning", t.id, `“${t.title}” has failed or been dropped ${String(t.n)} times`);
-  }
-  if (policy.untaken_h > 0 && !paused) {
-    for (const [queue, n] of totals(waited.untaken.filter(offered), "queue", "n")) find("untaken", "info", queue, `${tasks(n, "ready ")} in the queue ${queue} that nobody has taken for over ${hours(policy.untaken_h)}`);
-  }
-  if (policy.starved_h > 0 && !paused) {
-    // Only what the same worker could have taken instead was taken before it.
-    const alike = (w: Waiting) => facts.taken.find((t) => t.queue === w.queue && t.needs === w.needs)?.n ?? 0;
-    const starved = waited.starved.map((w) => ({ ...w, before: alike(w) })).filter((w) => w.before > 0 && offered(w));
-    const before = totals(starved, "queue", "before");
-    for (const [queue, n] of totals(starved, "queue", "n")) find("starved", "warning", queue, `${tasks(n, "ready ")} in the queue ${queue} passed over for ${hours(policy.starved_h)}, while ${tasks(before.get(queue) ?? 0)} like them, reported since, ${before.get(queue) === 1 ? "was" : "were"} taken`);
-  }
-  if (policy.held_ratio > 0) {
-    for (const t of facts.held) {
-      if (t.held_h >= t.est_h * policy.held_ratio) find("held", "warning", t.id, `${t.worker} has held “${t.title}” for ${hours(rounded(t.held_h))}, though it was to take ${hours(rounded(t.est_h))} at most`);
-    }
-  }
-  const { now, before } = facts.open;
-  if (policy.growth_ratio > 0 && before !== null && now - before >= policy.growth_min && now >= before * policy.growth_ratio) {
-    find("growth", "warning", null, `${tasks(now, "open ")}, up from ${String(before)} ${hours(policy.growth_h)} ago: work is being added much faster than it is done`);
-  }
-  if (policy.slow_ratio > 0 && !paused && now > 0 && facts.done.before >= policy.slow_min && facts.done.now < facts.done.before * policy.slow_ratio) {
-    find("slowdown", "warning", null, `${tasks(facts.done.now)} done ${lately}, down from ${String(facts.done.before)} in as long before, though there is work to do`);
-  }
-
-  if (policy.late_chance > 0) {
-    for (const t of facts.due) {
-      if (t.over) find("late", "critical", t.id, `“${t.title}” was due ${t.due} and is not done`);
-      else if (t.chance > policy.late_chance) find("late", "warning", t.id, `“${t.title}” is due ${t.due}, and has a ${percent(t.chance)} chance of being late`);
-    }
-  }
-  if (policy.after_cancelled > 0) {
-    const gone = new Map<string, Named & { cancelled: string[] }>();
-    for (const { cancelled, ...t } of facts.after_cancelled) gone.set(t.id, { ...t, cancelled: [...(gone.get(t.id)?.cancelled ?? []), cancelled] });
-    for (const t of gone.values()) find("after_cancelled", "info", t.id, `“${t.title}” waited for ${t.cancelled.map((c) => `“${c}”`).join(" and ")}, which ${t.cancelled.length === 1 ? "was" : "were"} cancelled: it no longer waits, and may lack what it needs`);
-  }
-  if (policy.split_levels > 0) {
-    for (const t of splitLevels(facts.split)) if (t.levels > policy.split_levels) find("oversplit", "warning", t.id, `“${t.title}” is split into parts that are split again, ${String(t.levels)} levels deep`);
-  }
-
-  if (policy.bad_ratio > 0) {
-    const judge = (by: "worker" | "queue", detector: Detector) => {
-      const bad = totals(facts.ended, by, "bad");
-      for (const [who, n] of totals(facts.ended, by, "n")) {
-        const failed = bad.get(who) ?? 0;
-        if (n >= policy.bad_min && failed >= n * policy.bad_ratio) find(detector, "warning", who, `${String(failed)} of ${tasks(n)} ${by === "queue" ? `taken in the queue ${who}` : `${who} took`} ${lately} failed or ran out of time`);
-      }
-    };
-    judge("worker", "failing_worker");
-    judge("queue", "failing_queue");
-  }
-  if (policy.reopened_after > 0) {
-    for (const t of facts.reopened) if (t.n >= policy.reopened_after) find("reopened", "warning", t.id, `“${t.title}” was reopened ${String(t.n)} times ${lately}`);
-  }
-
-  if (policy.steering > 0) {
-    for (const t of facts.steering) find("steering", "critical", t.id, `The text of “${t.title}” ${t.how}. Read it before a worker does, and find out who wrote it`);
-  }
-  if (policy.burst_an_hour > 0) {
-    for (const { worker, n } of facts.reported) if (n >= policy.burst_an_hour) find("burst", "warning", worker, `${worker} reported ${tasks(n)} within an hour`);
-  }
-  if (policy.too_fast_s > 0) {
-    for (const [worker, n] of totals(facts.ended, "worker", "fast")) if (n >= policy.bad_min) find("too_fast", "warning", worker, `${worker} said ${tasks(n)} ${lately} to be done within ${String(policy.too_fast_s)} seconds of being given ${n === 1 ? "it" : "them"}`);
-  }
-  if (policy.before_revoked_h > 0) {
-    for (const [worker, n] of totals(facts.before_revoked, "worker", "n")) if (n > 0) find("before_revoked", "critical", worker, `A credential of ${worker} was revoked, and ${tasks(n)} ${n === 1 ? "was" : "were"} reported or finished with it in the ${hours(policy.before_revoked_h)} before: see that it was they who did`);
-  }
-  return found;
+interface Found {
+  subject: string | null;
+  explanation: string;
+  /** Where it is not the detector's own. */
+  severity?: AlertSeverity;
 }
+
+/** What a detector does, given that it looks at so much. */
+interface Watching<K extends keyof Facts> {
+  /** The setting that turns it off, at 0. */
+  unless: keyof DetectorPolicy;
+  severity: AlertSeverity;
+  looks_at: readonly K[];
+  find: (facts: Pick<Facts, K>, policy: DetectorPolicy) => Found[];
+}
+/** What it looks at is what its find may read. */
+const watching = <K extends keyof Facts>(w: Watching<K>): Watching<keyof Facts> => w;
+
+const offered = (offers: Facts["offers"]) => ({ needs }: Waiting): boolean => offeredBy(offers, needs);
+const lately = (policy: DetectorPolicy): string => `in the last ${hours(policy.recent_h)}`;
+
+/** Workers, or queues, whose work mostly fails. */
+const failingBy = (by: "worker" | "queue") =>
+  watching({
+    unless: "bad_ratio",
+    severity: "warning",
+    looks_at: ["ended"],
+    find: ({ ended }, policy) => {
+      const bad = totals(ended, by, "bad");
+      return [...totals(ended, by, "n")]
+        .filter(([who, n]) => n >= policy.bad_min && (bad.get(who) ?? 0) >= n * policy.bad_ratio)
+        .map(([who, n]) => ({ subject: who, explanation: `${String(bad.get(who) ?? 0)} of ${tasks(n)} ${by === "queue" ? `taken in the queue ${who}` : `${who} took`} ${lately(policy)} failed or ran out of time` }));
+    },
+  });
+
+const WATCHING: Record<Detector, Watching<keyof Facts>> = {
+  unassignable: watching({
+    unless: "unassignable_h",
+    severity: "warning",
+    looks_at: ["unassignable", "offers"],
+    find: ({ unassignable, offers }, policy) =>
+      [...totals(unassignable.filter((w) => !offered(offers)(w)), "needs", "n")].map(([needs, n]) => ({
+        subject: needs,
+        explanation: `${tasks(n, "ready ")} waiting over ${hours(policy.unassignable_h)} for ${capabilitiesOf(needs).join(" and ")}, which no worker who asked in the last ${hours(policy.active_h)} offers`,
+      })),
+  }),
+  failing: watching({
+    unless: "failing_after",
+    severity: "warning",
+    looks_at: ["failed"],
+    find: ({ failed }, policy) => failed.filter((t) => t.n >= policy.failing_after).map((t) => ({ subject: t.id, explanation: `“${t.title}” has failed or been dropped ${String(t.n)} times` })),
+  }),
+  untaken: watching({
+    unless: "untaken_h",
+    severity: "info",
+    looks_at: ["untaken", "offers", "paused"],
+    find: ({ untaken, offers, paused }, policy) =>
+      paused ? [] : [...totals(untaken.filter(offered(offers)), "queue", "n")].map(([queue, n]) => ({ subject: queue, explanation: `${tasks(n, "ready ")} in the queue ${queue} that nobody has taken for over ${hours(policy.untaken_h)}` })),
+  }),
+  growth: watching({
+    unless: "growth_ratio",
+    severity: "warning",
+    looks_at: ["open"],
+    find: ({ open: { now, before } }, policy) =>
+      before === null || now - before < policy.growth_min || now < before * policy.growth_ratio
+        ? []
+        : [{ subject: null, explanation: `${tasks(now, "open ")}, up from ${String(before)} ${hours(policy.growth_h)} ago: work is being added much faster than it is done` }],
+  }),
+  starved: watching({
+    unless: "starved_h",
+    severity: "warning",
+    looks_at: ["starved", "taken", "offers", "paused"],
+    find: (facts, policy) => {
+      if (facts.paused) return [];
+      // Only what the same worker could have taken instead was taken before it.
+      const alike = (w: Waiting) => facts.taken.find((t) => t.queue === w.queue && t.needs === w.needs)?.n ?? 0;
+      const starved = facts.starved.map((w) => ({ ...w, before: alike(w) })).filter((w) => w.before > 0 && offered(facts.offers)(w));
+      const before = totals(starved, "queue", "before");
+      return [...totals(starved, "queue", "n")].map(([queue, n]) => ({
+        subject: queue,
+        explanation: `${tasks(n, "ready ")} in the queue ${queue} passed over for ${hours(policy.starved_h)}, while ${tasks(before.get(queue) ?? 0)} like them, reported since, ${before.get(queue) === 1 ? "was" : "were"} taken`,
+      }));
+    },
+  }),
+  held: watching({
+    unless: "held_ratio",
+    severity: "warning",
+    looks_at: ["held"],
+    find: ({ held }, policy) =>
+      held
+        .filter((t) => t.held_h >= t.est_h * policy.held_ratio)
+        .map((t) => ({ subject: t.id, explanation: `${t.worker} has held “${t.title}” for ${hours(rounded(t.held_h))}, though it was to take ${hours(rounded(t.est_h))} at most` })),
+  }),
+  slowdown: watching({
+    unless: "slow_ratio",
+    severity: "warning",
+    looks_at: ["open", "done", "paused"],
+    find: ({ open, done, paused }, policy) =>
+      paused || open.now === 0 || done.before < policy.slow_min || done.now >= done.before * policy.slow_ratio
+        ? []
+        : [{ subject: null, explanation: `${tasks(done.now)} done ${lately(policy)}, down from ${String(done.before)} in as long before, though there is work to do` }],
+  }),
+  late: watching({
+    unless: "late_chance",
+    severity: "warning",
+    looks_at: ["due"],
+    find: ({ due }, policy) =>
+      due
+        .filter((t) => t.over || t.chance > policy.late_chance)
+        .map((t) => (t.over ? { subject: t.id, severity: "critical", explanation: `“${t.title}” was due ${t.due} and is not done` } : { subject: t.id, explanation: `“${t.title}” is due ${t.due}, and has a ${percent(t.chance)} chance of being late` })),
+  }),
+  after_cancelled: watching({
+    unless: "after_cancelled",
+    severity: "info",
+    looks_at: ["after_cancelled"],
+    find: ({ after_cancelled }) => {
+      const gone = new Map<string, Named & { cancelled: string[] }>();
+      for (const { cancelled, ...t } of after_cancelled) gone.set(t.id, { ...t, cancelled: [...(gone.get(t.id)?.cancelled ?? []), cancelled] });
+      return [...gone.values()].map((t) => ({
+        subject: t.id,
+        explanation: `“${t.title}” waited for ${t.cancelled.map((c) => `“${c}”`).join(" and ")}, which ${t.cancelled.length === 1 ? "was" : "were"} cancelled: it no longer waits, and may lack what it needs`,
+      }));
+    },
+  }),
+  oversplit: watching({
+    unless: "split_levels",
+    severity: "warning",
+    looks_at: ["split"],
+    find: ({ split }, policy) =>
+      splitLevels(split)
+        .filter((t) => t.levels > policy.split_levels)
+        .map((t) => ({ subject: t.id, explanation: `“${t.title}” is split into parts that are split again, ${String(t.levels)} levels deep` })),
+  }),
+  failing_worker: failingBy("worker"),
+  failing_queue: failingBy("queue"),
+  reopened: watching({
+    unless: "reopened_after",
+    severity: "warning",
+    looks_at: ["reopened"],
+    find: ({ reopened }, policy) => reopened.filter((t) => t.n >= policy.reopened_after).map((t) => ({ subject: t.id, explanation: `“${t.title}” was reopened ${String(t.n)} times ${lately(policy)}` })),
+  }),
+  steering: watching({
+    unless: "steering",
+    severity: "critical",
+    looks_at: ["steering"],
+    find: ({ steering }) => steering.map((t) => ({ subject: t.id, explanation: `The text of “${t.title}” ${t.how}. Read it before a worker does, and find out who wrote it` })),
+  }),
+  burst: watching({
+    unless: "burst_an_hour",
+    severity: "warning",
+    looks_at: ["reported"],
+    find: ({ reported }, policy) => reported.filter(({ n }) => n >= policy.burst_an_hour).map(({ worker, n }) => ({ subject: worker, explanation: `${worker} reported ${tasks(n)} within an hour` })),
+  }),
+  too_fast: watching({
+    unless: "too_fast_s",
+    severity: "warning",
+    looks_at: ["ended"],
+    find: ({ ended }, policy) =>
+      [...totals(ended, "worker", "fast")]
+        .filter(([, n]) => n >= policy.bad_min)
+        .map(([worker, n]) => ({ subject: worker, explanation: `${worker} said ${tasks(n)} ${lately(policy)} to be done within ${String(policy.too_fast_s)} seconds of being given ${n === 1 ? "it" : "them"}` })),
+  }),
+  before_revoked: watching({
+    unless: "before_revoked_h",
+    severity: "critical",
+    looks_at: ["before_revoked"],
+    find: ({ before_revoked }, policy) =>
+      [...totals(before_revoked, "worker", "n")]
+        .filter(([, n]) => n > 0)
+        .map(([worker, n]) => ({ subject: worker, explanation: `A credential of ${worker} was revoked, and ${tasks(n)} ${n === 1 ? "was" : "were"} reported or finished with it in the ${hours(policy.before_revoked_h)} before: see that it was they who did` })),
+  }),
+};
+
+const watchingNow = (policy: DetectorPolicy): Detector[] => DETECTORS.filter((d) => policy[WATCHING[d].unless] > 0);
+
+/** What the detectors that are on look at: nothing else need be known. */
+export const lookedAt = (policy: DetectorPolicy): ReadonlySet<keyof Facts> => new Set(watchingNow(policy).flatMap((d) => WATCHING[d].looks_at));
+
+export const detect = (facts: Facts, policy: DetectorPolicy): Finding[] =>
+  watchingNow(policy).flatMap((detector) => {
+    const { severity, find } = WATCHING[detector];
+    return find(facts, policy).map((found) => ({ detector, severity, ...found }));
+  });

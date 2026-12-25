@@ -118,7 +118,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   changed only by `worker/src/org/state.ts`, by the table in `worker/src/analysis/states.ts`; sets of
   states and outcomes, and what ready means in SQL, are named in `worker/src/org/sets.ts` (spec's
   `SATISFIED_STATES` aside); a rule by which the system adds tasks is one record in
-  `worker/src/analysis/rules.ts`; a limit that two places know is in `spec/src/limits.ts`.
+  `worker/src/analysis/rules.ts`, and a detector is one in `worker/src/analysis/detect.ts`; a limit that two places know is in `spec/src/limits.ts`.
 - **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in
   `reason`, never in `code`.
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization
