@@ -4,7 +4,7 @@ The work list for this repository, in [Tasklines](https://github.com/curtcox/tod
 The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check this file with
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
-- **Last updated:** 2026-12-23
+- **Last updated:** 2026-12-25
 - **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is next. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
@@ -370,6 +370,23 @@ review found".
 - [x] AGENTS.md says to change a rule where it is owned, not add a special case beside it ^owner-first who:claude needs:docs after:task-state,sql-sets done:2026-12-23
   Under Conventions: before adding a condition for one case, find what owns the rule and change it there; if nothing does, make an owner first. Name the owners of task state and of the named sets.
   Done: "Change a rule where it is owned" in AGENTS.md, naming the owners of task state, the named sets, the system's rules and shared limits.
+
+From an architecture review on 2026-12-25, at 4e6fa7c, of what was added since the one before: the
+boundaries hold and no check finds anything, but these make the next change harder than it need be.
+
+- [ ] A detector is one record ^detector-record who:claude needs:ts,tests after:detectors-more
+  A detector is in DETECTORS and DETECTOR_SUBJECTS (spec), is counted in worker/src/org/facts.ts and judged in one function of 17 parts in worker/src/analysis/detect.ts. Both of those say which setting turns it off, and one missing from either compiles and finds nothing.
+  Done when a detector added to the closed set does not compile until it is said what turns it off, what it looks at and what it finds, and the tables are read only for what the detectors that are on look at, with no second list of which those are.
+- [ ] What a policy may say is in one file of spec ^policy-file who:claude needs:ts
+  The kinds, defaults and order are in spec/src/tasks.ts, and the settings' schemas in spec/src/operations.ts, which is otherwise the operation list.
+- [ ] Optional fields are passed on by one helper ^given who:claude needs:ts
+  `...(x === undefined ? {} : { x })` is written some 35 times, most often in worker/src/org.
+- [ ] The manager page is a file for each panel, and tables are one part ^manage-parts who:claude needs:ts
+  ui/src/manage.tsx has six panels in 470 lines, and fifteen tables across the website write out the same markup.
+- [ ] The directory is a module for each thing it keeps ^directory-split who:claude needs:ts
+  worker/src/directory.ts has organizations, their deletion, members, invitations, who pays and the record of changes in 413 lines, and ^public-orgs is to add to it.
+- [ ] The tests print no warnings of their own ^quiet-tests who:claude needs:tests
+  The pretend DBA reads forms with Request.text(), of which the runtime warns each time, so a warning that matters is lost among 27 that do not.
 
 ## Phase 1. Core queue
 
