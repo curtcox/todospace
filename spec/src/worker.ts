@@ -6,7 +6,8 @@ import { LONGEST, cut } from "./limits.ts";
 import type { InputOf, OperationName, ReplyOf } from "./operations.ts";
 import type { LeaseGrant } from "./replies.ts";
 import { ASK_LIMITS, BEATS_PER_LEASE, type FailureClass, type TryAgainReason } from "./tasks.ts";
-import { HOUR_MS } from "./time.ts";
+import { HOUR_MS, pause } from "./time.ts";
+import type { Sleep } from "./wake.ts";
 
 type Given = Extract<ReplyOf<"ask_for_work">, { outcome: "task" }>;
 /** A task as ask_for_work gives it. */
@@ -36,6 +37,8 @@ export interface WorkerLog {
   gaveBack?: (task: GivenTask) => void;
   lostLease?: (task: GivenTask) => void;
   nothingReady?: (reason: TryAgainReason) => void;
+  /** It cannot sleep as it was to, and asks again and again instead. */
+  cannotSleep?: (error: unknown) => void;
   /** A call that failed, and did not end the loop. */
   callFailed?: (operation: OperationName, error: unknown, task: GivenTask | null) => void;
 }
@@ -45,6 +48,8 @@ export interface WorkerOptions {
   organization: string;
   /** What to ask with: queues, status and wait_s (default as long as an ask may be held). */
   ask?: Omit<InputOf<"ask_for_work">, "organization">;
+  /** How to sleep until there is work, where the organization wakes workers (wake.ts: listenAt), in place of asking again and again. */
+  sleep?: Sleep;
   /** Do at most one task, then stop. */
   once?: boolean;
   /** Aborted to stop: the task in hand is finished first, and no more are asked for. */
@@ -57,19 +62,6 @@ const WAITED_FOR: readonly TryAgainReason[] = ["no_ready_work", "no_matching_cap
 
 /** Why a task comes back from a worker told to stop. */
 export const WORKER_STOPPED = "the worker was stopped";
-
-/** Wait, or less if stopped. It takes its listener off the signal, which a long run waits on many times. */
-const sleep = (ms: number, stop?: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (stop?.aborted) return resolve();
-    const done = () => {
-      clearTimeout(t);
-      stop?.removeEventListener("abort", done);
-      resolve();
-    };
-    const t = setTimeout(done, ms);
-    stop?.addEventListener("abort", done);
-  });
 
 export interface Keeping {
   /** Aborted if the lease is gone. */
@@ -141,7 +133,7 @@ async function deliver({ client, organization, log }: WorkerOptions, { lease, ta
     } catch (e) {
       if (!isPassing(e) || keeping.lapsed()) throw e;
       log?.callFailed?.("report_done", e, task);
-      await sleep(ASK_LIMITS.retry_after_s * 1000);
+      await pause(ASK_LIMITS.retry_after_s * 1000);
     }
   }
 }
@@ -218,14 +210,17 @@ async function workAndReport(o: WorkerOptions, given: Given, work: Work, keeping
 export async function worker(o: WorkerOptions, work: Work): Promise<boolean> {
   const ask: InputOf<"ask_for_work"> = { wait_s: ASK_LIMITS.max_wait_s, ...o.ask, organization: o.organization };
   let reached = false;
+  let asleep = o.once ? undefined : o.sleep;
+  /** Whether it was told how to sleep: then an ask need not be held first. */
+  let sleeps = false;
   while (!o.stop?.aborted) {
     let given: ReplyOf<"ask_for_work">;
     try {
-      given = await o.client.call("ask_for_work", ask);
+      given = await o.client.call("ask_for_work", { ...ask, ...(asleep ? { wake: true } : {}), ...(sleeps ? { wait_s: 0 } : {}) });
     } catch (e) {
       if (o.once || !reached || !isPassing(e)) throw e;
       o.log?.callFailed?.("ask_for_work", e, null);
-      await sleep(ASK_LIMITS.retry_after_s * 1000, o.stop);
+      await pause(ASK_LIMITS.retry_after_s * 1000, o.stop);
       continue;
     }
     reached = true;
@@ -237,14 +232,25 @@ export async function worker(o: WorkerOptions, work: Work): Promise<boolean> {
       }
       const { ok, then } = await workOn(o, given, work);
       if (o.once || then === "stop") return ok;
-      if (then === "wait") await sleep(ASK_LIMITS.retry_after_s * 1000, o.stop);
+      if (then === "wait") await pause(ASK_LIMITS.retry_after_s * 1000, o.stop);
       continue;
     }
     o.log?.nothingReady?.(given.reason);
     if (o.once) return true;
+    const waited = !sleeps && ask.wait_s !== 0 && WAITED_FOR.includes(given.reason);
+    sleeps = asleep !== undefined && given.wake !== undefined;
+    if (asleep && given.wake) {
+      try {
+        await asleep(given.wake, o.stop);
+        continue;
+      } catch (e) {
+        o.log?.cannotSleep?.(e);
+        asleep = undefined;
+        sleeps = false;
+      }
+    }
     // Waiting for work it can do already took wait_s; anything else, wait as told.
-    const waited = ask.wait_s !== 0 && WAITED_FOR.includes(given.reason);
-    if (!waited) await sleep(given.retry_after_s * 1000, o.stop);
+    if (!waited) await pause(given.retry_after_s * 1000, o.stop);
   }
   return true;
 }

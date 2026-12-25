@@ -70,6 +70,9 @@ OPERATIONS: dict[str, Operation] = {
     "get_alert_topic": Operation("GET", "/v1/organizations/{organization}/alert-topic", bodyless=True, keyed=False),
     "set_alert_topic": Operation("PUT", "/v1/organizations/{organization}/alert-topic", bodyless=False, keyed=False),
     "remove_alert_topic": Operation("DELETE", "/v1/organizations/{organization}/alert-topic", bodyless=True, keyed=False),
+    "get_wake_topic": Operation("GET", "/v1/organizations/{organization}/wake-topic", bodyless=True, keyed=False),
+    "set_wake_topic": Operation("PUT", "/v1/organizations/{organization}/wake-topic", bodyless=False, keyed=False),
+    "remove_wake_topic": Operation("DELETE", "/v1/organizations/{organization}/wake-topic", bodyless=True, keyed=False),
     "list_policies": Operation("GET", "/v1/organizations/{organization}/policies", bodyless=True, keyed=False),
     "set_policy": Operation("POST", "/v1/organizations/{organization}/policies", bodyless=False, keyed=True),
     "list_queues": Operation("GET", "/v1/organizations/{organization}/queues", bodyless=True, keyed=False),
@@ -93,6 +96,7 @@ RATE_LIMITED = 429
 APPROVAL_RETRY_S = 5
 MAX_WAIT_S = 25
 RETRY_AFTER_S = 30
+SUBETHA_ORIGIN = "https://subetha.us"
 BEATS_PER_LEASE = 3
 LONGEST_NOTES = 20000
 LONGEST_REASON = 2000
@@ -319,6 +323,18 @@ class NewTask(TypedDict):
     tags: NotRequired[list[str]]
 
 
+# Listen at this SubEtha topic for a message with the tag, in place of asking again after retry_after_s. Only for an ask with wake, where an owner has set a topic
+class WakeUp(TypedDict):
+    # A topic at SubEtha, by its whole name: @<handle>/<name>
+    topic: str
+    # Made for this ask: a message with it says to ask again
+    tag: str
+    # Listen from this time, in seconds since the epoch, so as not to miss one sent before you began
+    since: int
+    # Ask again after this long though nothing came
+    recheck_s: int
+
+
 class WhoamiInput(TypedDict):
     pass
 
@@ -401,8 +417,18 @@ class ExportOrganizationReplyAlertTopicProblem(TypedDict):
 class ExportOrganizationReplyAlertTopic(TypedDict):
     # A topic at SubEtha, by its whole name: @<handle>/<name>
     topic: str
+    # A principal
+    set_by: str
+    set_at: str
+    # Why the last message could not be sent, or asked about; null once one is
+    problem: ExportOrganizationReplyAlertTopicProblem | None
     # Whether messages say what kind of thing is wrong and about which task, and no titles or names
     ids_only: bool
+
+
+class ExportOrganizationReplyWakeTopic(TypedDict):
+    # A topic at SubEtha, by its whole name: @<handle>/<name>
+    topic: str
     # A principal
     set_by: str
     set_at: str
@@ -668,7 +694,7 @@ class ExportOrganizationReplyEventsItem(TypedDict):
     actor: str
     # The id of the credential it was done with; null for the system
     credential: str | None
-    type: Literal["task.reported", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "alert_topic.set", "alert_topic.removed", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set"]
+    type: Literal["task.reported", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "alert_topic.set", "alert_topic.removed", "wake_topic.set", "wake_topic.removed", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set"]
     # The task it happened to, the thing outside that did, the kind of policy set, or the queue or capability declared; null for the organization itself
     subject: str | None
     # What else is known of it, by type
@@ -739,6 +765,8 @@ class ExportOrganizationReply(TypedDict):
     paused: ExportOrganizationReplyPaused | None
     # Null while alerts are sent nowhere
     alert_topic: ExportOrganizationReplyAlertTopic | None
+    # Null while idle workers are not woken, and ask again
+    wake_topic: ExportOrganizationReplyWakeTopic | None
     # The queues declared
     queues: list[ExportOrganizationReplyQueuesItem]
     # The capabilities declared
@@ -932,6 +960,8 @@ class AskForWorkInput(TypedDict):
     status: NotRequired[AskStatus]
     # Hold the request up to this long for work to become ready
     wait_s: NotRequired[int]
+    # You can listen at SubEtha: if there is nothing for you, answer with where, so that you are woken once there is
+    wake: NotRequired[bool]
 
 
 class AskForWorkReplyTaskTask(TypedDict):
@@ -983,6 +1013,8 @@ class AskForWorkReplyTryAgainLater(TypedDict):
     outcome: Literal["try_again_later"]
     retry_after_s: int
     reason: Literal["no_ready_work", "no_matching_capability", "wip_limit_reached", "outside_availability", "organization_paused", "rate_limited"]
+    # Listen at this SubEtha topic for a message with the tag, in place of asking again after retry_after_s. Only for an ask with wake, where an owner has set a topic
+    wake: NotRequired[WakeUp]
 
 
 AskForWorkReply: TypeAlias = AskForWorkReplyTask | AskForWorkReplyTryAgainLater
@@ -1838,6 +1870,30 @@ class RemoveAlertTopicInput(TypedDict):
     organization: str
 
 
+class GetWakeTopicInput(TypedDict):
+    # The organization
+    organization: str
+
+
+class GetWakeTopicReply(TypedDict):
+    # Null while idle workers are not woken, and ask again
+    sent_to: ExportOrganizationReplyWakeTopic | None
+
+
+class SetWakeTopicInput(TypedDict):
+    # The organization
+    organization: str
+    # A topic at SubEtha, by its whole name: @<handle>/<name>
+    topic: str
+    # A SubEtha API token of the topic's owner, with the scope publish on that topic and no more. Kept encrypted, and never shown. Left out, the one there is, for the same topic
+    token: NotRequired[str]
+
+
+class RemoveWakeTopicInput(TypedDict):
+    # The organization
+    organization: str
+
+
 class ListPoliciesInput(TypedDict):
     # The organization
     organization: str
@@ -2066,7 +2122,7 @@ class GetPricesInput(TypedDict):
 
 
 class GetPricesReplyPricesItem(TypedDict):
-    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "alert_call", "dba_decision", "funds", "storage_month"]
+    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "message_call", "dba_decision", "funds", "storage_month"]
     # What one is charged for
     each: str
     microdollars: int
@@ -2106,13 +2162,13 @@ class GetUsageReplyMembersItem(TypedDict):
 
 
 class GetUsageReplyBySkuItem(TypedDict):
-    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "alert_call", "dba_decision", "funds", "storage_month"]
+    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "message_call", "dba_decision", "funds", "storage_month"]
     units: int
     spent_microdollars: int
 
 
 class GetUsageReplyPricesItem(TypedDict):
-    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "alert_call", "dba_decision", "funds", "storage_month"]
+    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "message_call", "dba_decision", "funds", "storage_month"]
     microdollars: int
     # What one is charged for
     each: str
@@ -2414,6 +2470,18 @@ class Calls:
     def remove_alert_topic(self, *, idempotency_key: str | None = None, **input: Unpack[RemoveAlertTopicInput]) -> GetAlertTopicReply:
         """Send alerts nowhere, and forget the token. What was sent already goes on at SubEtha until someone acknowledges it there, or a day has passed"""
         return cast("GetAlertTopicReply", self.send("remove_alert_topic", dict(input), idempotency_key=idempotency_key))
+
+    def get_wake_topic(self, *, dry_run: bool = False, **input: Unpack[GetWakeTopicInput]) -> GetWakeTopicReply:
+        """The SubEtha topic idle workers are woken from, and what went wrong if they can't be"""
+        return cast("GetWakeTopicReply", self.send("get_wake_topic", dict(input), dry_run=dry_run))
+
+    def set_wake_topic(self, *, idempotency_key: str | None = None, **input: Unpack[SetWakeTopicInput]) -> GetWakeTopicReply:
+        """Wake idle workers from a SubEtha topic, so that they need not keep asking: those who ask for work with wake listen there, and are sent a message once there is some for them. It says nothing of the work. Sends one message at once, to see that the token works"""
+        return cast("GetWakeTopicReply", self.send("set_wake_topic", dict(input), idempotency_key=idempotency_key))
+
+    def remove_wake_topic(self, *, idempotency_key: str | None = None, **input: Unpack[RemoveWakeTopicInput]) -> GetWakeTopicReply:
+        """Wake nobody, and forget the token. Whoever sleeps asks again within an hour"""
+        return cast("GetWakeTopicReply", self.send("remove_wake_topic", dict(input), idempotency_key=idempotency_key))
 
     def list_policies(self, *, dry_run: bool = False, **input: Unpack[ListPoliciesInput]) -> ListPoliciesReply:
         """The organization's settings in force: how ready tasks are ordered (scoring), how many a worker holds (wip), how long leases last (lease), which tasks the system adds (rule), and what it alerts managers to (detector)"""

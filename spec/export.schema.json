@@ -67,9 +67,71 @@
               "pattern": "^@(?!me/)[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?/[A-Za-z0-9_-]{1,64}$",
               "description": "A topic at SubEtha, by its whole name: @<handle>/<name>"
             },
+            "set_by": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A principal"
+            },
+            "set_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "problem": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "at"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the last message could not be sent, or asked about; null once one is"
+            },
             "ids_only": {
               "type": "boolean",
               "description": "Whether messages say what kind of thing is wrong and about which task, and no titles or names"
+            }
+          },
+          "required": [
+            "topic",
+            "set_by",
+            "set_at",
+            "problem",
+            "ids_only"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null while alerts are sent nowhere"
+    },
+    "wake_topic": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string",
+              "pattern": "^@(?!me/)[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?/[A-Za-z0-9_-]{1,64}$",
+              "description": "A topic at SubEtha, by its whole name: @<handle>/<name>"
             },
             "set_by": {
               "type": "string",
@@ -110,7 +172,6 @@
           },
           "required": [
             "topic",
-            "ids_only",
             "set_by",
             "set_at",
             "problem"
@@ -121,7 +182,7 @@
           "type": "null"
         }
       ],
-      "description": "Null while alerts are sent nowhere"
+      "description": "Null while idle workers are not woken, and ask again"
     },
     "queues": {
       "type": "array",
@@ -1723,6 +1784,8 @@
               "alert.resolved",
               "alert_topic.set",
               "alert_topic.removed",
+              "wake_topic.set",
+              "wake_topic.removed",
               "organization.paused",
               "organization.resumed",
               "queue.declared",
@@ -2108,6 +2171,7 @@
     "at",
     "paused",
     "alert_topic",
+    "wake_topic",
     "queues",
     "capabilities",
     "policies",

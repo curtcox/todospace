@@ -69,11 +69,46 @@ export function localLedgerAdmin(db: D1Database): LocalLedgerAdmin {
 }
 
 /** What the stand-in records for a message, and for an acknowledgement of one. */
-const PUBLISHED = "publish";
+const PUBLISHED = "published";
 const ACKNOWLEDGED = "acknowledge";
 
 /** Acknowledge a message as someone who got it, by the way they got it. The first counts, as at SubEtha. */
 export const acknowledgeLocally = (rec: Recorder, id: string, via: string): Promise<void> => rec.record("messaging", ACKNOWLEDGED, { id, via });
+
+/** How often a stand-in's stream looks for messages, and for how long before the listener has to begin again. */
+const STREAM = { look_ms: 250, looks: 1200 } as const;
+
+/** A topic's messages as SubEtha streams them, one JSON object a line: those with any of the tags, sent since a time in seconds, then as they come. */
+export function streamLocally(rec: Recorder, topic: string, tags: readonly string[], since: number): ReadableStream<Uint8Array> {
+  const text = new TextEncoder();
+  let seen = 0;
+  let looks = 0;
+  let gone = false;
+  const isGone = () => gone;
+  return new ReadableStream({
+    start: (to) => {
+      // Something at once, so that the listener is answered.
+      to.enqueue(text.encode("\n"));
+    },
+    async pull(to) {
+      for (; looks < STREAM.looks && !isGone(); looks++) {
+        const fresh = (await rec.list("messaging")).filter((m) => m.seq > seen && m.created_at >= since * 1000 && m.action === PUBLISHED);
+        seen = fresh.at(-1)?.seq ?? seen;
+        const lines = fresh.flatMap(({ payload }) => (isRecord(payload) && payload.topic === topic && Array.isArray(payload.tags) && payload.tags.some((t) => tags.includes(String(t))) ? [`${JSON.stringify({ event: "message", ...payload })}\n`] : []));
+        if (isGone()) return;
+        if (lines.length > 0) {
+          to.enqueue(text.encode(lines.join("")));
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, STREAM.look_ms));
+      }
+      if (!isGone()) to.close();
+    },
+    cancel: () => {
+      gone = true;
+    },
+  });
+}
 
 export function localMessaging(rec: Recorder): Messaging {
   const recorded = async (action: string, id: string) => (await rec.list("messaging")).flatMap(({ action: was, payload }) => (was === action && isRecord(payload) && payload.id === id ? [payload] : []))[0];

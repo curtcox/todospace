@@ -31,6 +31,7 @@ reader makes a new version.
 | `organization` | Its id, name, who made it and when, and who pays |
 | `paused` | Since when, by whom and why, while it gives out no work |
 | `alert_topic` | Where alerts are sent, without the token |
+| `wake_topic` | Where idle workers are woken from, without the token |
 | `queues`, `capabilities` | Those declared |
 | `policies` | Every version of each kind. The highest is in force; a kind with none has the defaults |
 | `tasks` | Every task, finished ones too |

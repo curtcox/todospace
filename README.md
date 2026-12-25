@@ -38,7 +38,8 @@ A GitHub workflow can report a failure as a task, and finish the tasks a merged 
 
 An owner can have each day summed up by a job at a scheduler such as cronly
 ([docs/cronly.md](docs/cronly.md)), and have alerts sent to people's phones, more insistently until
-someone answers, by a topic at SubEtha ([docs/alerts.md](docs/alerts.md)).
+someone answers, by a topic at SubEtha ([docs/alerts.md](docs/alerts.md)). Idle workers can be woken from such a topic too, in place
+of asking again and again ([docs/wake.md](docs/wake.md)).
 
 A repository that keeps its work in a Tasklines file can bring its unfinished tasks in, as often as
 it likes: each comes in once. Tasks in progress are left out unless a command, such as an AI run in

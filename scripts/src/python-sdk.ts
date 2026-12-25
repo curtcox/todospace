@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { APPROVAL_RETRY_S, ASK_LIMITS, ASK_STATUS, ATTEMPT, BEATS_PER_LEASE, ERRORS, LEASE_GRANT, LONGEST, NEW_TASK, NO_ANSWER, OPERATIONS, RETRY_DELAYS_MS, TASK_DETAIL, TASK_VIEW, VALUE_CURVE, acceptsDryRun, acceptsIdempotencyKey, isBodyless, unlessNull, type InputOf, type JsonSchema, type Operation } from "@todospace/spec";
+import { APPROVAL_RETRY_S, ASK_LIMITS, ASK_STATUS, ATTEMPT, BEATS_PER_LEASE, ERRORS, LEASE_GRANT, LONGEST, NEW_TASK, NO_ANSWER, OPERATIONS, RETRY_DELAYS_MS, SUBETHA_ORIGIN, TASK_DETAIL, TASK_VIEW, VALUE_CURVE, WAKE_UP, acceptsDryRun, acceptsIdempotencyKey, isBodyless, unlessNull, type InputOf, type JsonSchema, type Operation } from "@todospace/spec";
 import type { Repo } from "./repo.ts";
 
 const PATH = "sdk/python/src/todospace/_operations.py";
@@ -140,7 +140,7 @@ function method(op: Operation, types: Types): string[] {
 /** The file's text. */
 export function operationsPy(): string {
   const types = new Types();
-  for (const [name, schema] of Object.entries({ ValueCurve: VALUE_CURVE, AskStatus: ASK_STATUS, LeaseGrant: LEASE_GRANT, TaskView: TASK_VIEW, TaskDetail: TASK_DETAIL, Attempt: ATTEMPT, NewTask: NEW_TASK })) types.known(name, schema);
+  for (const [name, schema] of Object.entries({ ValueCurve: VALUE_CURVE, AskStatus: ASK_STATUS, LeaseGrant: LEASE_GRANT, TaskView: TASK_VIEW, TaskDetail: TASK_DETAIL, Attempt: ATTEMPT, NewTask: NEW_TASK, WakeUp: WAKE_UP })) types.known(name, schema);
   const methods = operationsOf().flatMap((op) => method(op, types));
   const report = operationsOf().find((op) => op.name === "report_done");
   if (report === undefined) throw new Error("no report_done");
@@ -174,6 +174,7 @@ export function operationsPy(): string {
     `APPROVAL_RETRY_S = ${String(APPROVAL_RETRY_S)}`,
     `MAX_WAIT_S = ${String(ASK_LIMITS.max_wait_s)}`,
     `RETRY_AFTER_S = ${String(ASK_LIMITS.retry_after_s)}`,
+    `SUBETHA_ORIGIN = "${SUBETHA_ORIGIN}"`,
     `BEATS_PER_LEASE = ${String(BEATS_PER_LEASE)}`,
     `LONGEST_NOTES = ${String(LONGEST.notes)}`,
     `LONGEST_REASON = ${String(LONGEST.reason)}`,

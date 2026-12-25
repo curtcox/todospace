@@ -2,11 +2,11 @@
 // spec/src/operations.ts without a handler here, or a handler for the wrong input, does not
 // compile (AGENTS.md: one operation list).
 import type { KnownOperation } from "@todospace/spec";
-import { set_alert_topic } from "./alerts.ts";
 import * as billing from "./billing.ts";
 import * as directory from "./directory.ts";
 import { get_sign_in, whoami } from "./meta.ts";
 import { orgHandler } from "./org.ts";
+import { set_alert_topic, set_wake_topic } from "./topics.ts";
 import type { HandlersFor } from "./types.ts";
 
 export const HANDLERS: HandlersFor<KnownOperation> = {
@@ -53,6 +53,9 @@ export const HANDLERS: HandlersFor<KnownOperation> = {
   get_alert_topic: orgHandler("get_alert_topic"),
   set_alert_topic,
   remove_alert_topic: orgHandler("remove_alert_topic"),
+  get_wake_topic: orgHandler("get_wake_topic"),
+  set_wake_topic,
+  remove_wake_topic: orgHandler("remove_wake_topic"),
   list_capabilities: orgHandler("list_capabilities"),
   set_capability: orgHandler("set_capability"),
   remove_capability: orgHandler("remove_capability"),

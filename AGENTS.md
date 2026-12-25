@@ -17,12 +17,12 @@ spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, 
            mcp.ts (each operation as an MCP tool, the resources and prompts),
            instance file schema, typed client
            (it retries calls that get no answer, with one Idempotency-Key per write), and
-           worker.ts: the work loop, for SDK users and `todospace work`
+           worker.ts: the work loop, for SDK users and `todospace work`, with wake.ts to sleep between tasks
 worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts (the operation
            runner), src/mcp (the MCP server at /mcp), src/ops (handlers by area), src/auth (DBA credentials,
            browser sessions, sign-in's routes, local mode), src/providers (every vendor behind an
            adapter), src/durable (one Durable Object per organization, and one per account that pays; funds.ts
-           draws from the second for the first, messenger.ts sends alerts to SubEtha), vendor/ (tally's client, copied unchanged),
+           draws from the second for the first, messenger.ts sends alerts, and what wakes idle workers, to SubEtha), vendor/ (tally's client, copied unchanged),
            src/org (the code it runs: the only SQL on an organization's tables),
            src/directory (D1: organizations, memberships, invitations), src/analysis
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
@@ -57,7 +57,7 @@ scripts/   @todospace/scripts: repository checks (src/, run by check:repo), loca
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; wake.md: waking idle workers from there; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```

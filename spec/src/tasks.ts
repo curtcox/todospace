@@ -157,6 +157,8 @@ export const EVENT_TYPES = [
   "alert.resolved",
   "alert_topic.set",
   "alert_topic.removed",
+  "wake_topic.set",
+  "wake_topic.removed",
   "organization.paused",
   "organization.resumed",
   "queue.declared",

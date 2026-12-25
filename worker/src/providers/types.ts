@@ -29,7 +29,7 @@ interface Message {
   priority: 1 | 2 | 3 | 4 | 5;
   tags: readonly string[];
   /** What opens when it is tapped. */
-  click: string;
+  click?: string;
   /** In seconds since the epoch: nobody is told of it after. */
   expires: number;
 }

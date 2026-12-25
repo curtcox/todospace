@@ -3,22 +3,23 @@
 // urgent it is, and asked about until someone has acknowledged it. Once an alert is seen, muted or
 // over here, its message is acknowledged there, which stops the rest being told. This is what is kept;
 // worker/src/durable/messenger.ts does the sending, outside any transaction.
-import { ALERT_SEVERITIES, DAY_MS, DETECTOR_SUBJECTS, HOUR_MS, MINUTE_MS, MOST, cut, parseJson, s, validate, type AlertSeverity, type AlertState, type AlertView, type Infer } from "@todospace/spec";
+import { ALERT_SEVERITIES, DAY_MS, DETECTOR_SUBJECTS, MOST, cut, parseJson, s, validate, type AlertSeverity, type AlertState, type AlertView, type Infer } from "@todospace/spec";
 import type { OrgCall, OrgDb } from "./db.ts";
+import { afterFailures, between, topicFailed } from "./topics.ts";
 
 /** How long an alert's message is tried, and then asked about. SubEtha keeps a key, and tells anyone of it, no longer. */
 const TOLD_FOR = DAY_MS;
-/** How long until one that failed is tried again, doubling each time; and one nobody has acknowledged asked about, as long again as it has waited. */
-const AGAIN = { soonest: MINUTE_MS, latest: HOUR_MS } as const;
 /** The longest title sent. SubEtha takes 256. */
 const TITLE = 250;
 
 /** How urgent a message is. Its topic's subscriptions choose from these: a text or a call for 5, say. */
 const PRIORITY = { info: 2, warning: 3, critical: 5 } as const satisfies Record<AlertSeverity, number>;
 
-export type TopicRow = { topic: string; token_sealed: string; ids_only: number; set_by: string; set_at: number; problem: string | null; problem_at: number | null };
-const TOPIC_COLUMNS = "topic, token_sealed, ids_only, set_by, set_at, problem, problem_at";
-export const alertTopic = (db: OrgDb): TopicRow | undefined => db.one<TopicRow>(`SELECT ${TOPIC_COLUMNS} FROM alert_topic WHERE one = 1`);
+/** Whether messages have ids only; undefined while alerts are sent nowhere. */
+export const idsOnly = (db: OrgDb): boolean | undefined => {
+  const row = db.one<{ ids_only: number }>("SELECT ids_only FROM alert_topic WHERE one = 1");
+  return row && row.ids_only === 1;
+};
 
 const TEXT = s.obj({ title: s.str(), body: s.str(), severity: s.enum(ALERT_SEVERITIES), tags: s.arr(s.str()) });
 type Text = Infer<typeof TEXT>;
@@ -26,10 +27,10 @@ type Text = Infer<typeof TEXT>;
 type Said = Omit<Text, "severity"> & { priority: (typeof PRIORITY)[AlertSeverity] };
 
 /** What a message says of an alert: with ids only, nothing anyone in the organization wrote. */
-function textOf(org: string, a: AlertView, idsOnly: boolean): Text {
+function textOf(org: string, a: AlertView, bare: boolean): Text {
   const about = DETECTOR_SUBJECTS[a.detector] === "task" && a.subject !== null ? `, about ${a.subject}` : "";
   return {
-    title: idsOnly ? `${a.severity}: ${a.detector.replaceAll("_", " ")}` : cut(a.explanation, TITLE),
+    title: bare ? `${a.severity}: ${a.detector.replaceAll("_", " ")}` : cut(a.explanation, TITLE),
     body: `Alert ${a.id} in ${org}${about}`,
     severity: a.severity,
     tags: [a.severity, a.detector],
@@ -38,13 +39,13 @@ function textOf(org: string, a: AlertView, idsOnly: boolean): Text {
 
 /** An alert is open, or is worse than people were told: tell them. */
 export function tell(db: OrgDb, { org, now }: OrgCall, a: AlertView): void {
-  const topic = alertTopic(db);
-  if (topic === undefined) return;
+  const bare = idsOnly(db);
+  if (bare === undefined) return;
   // One sent before is acknowledged, so that nobody is called about both.
   answered(db, a.id, now);
   const waiting = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM alert_messages")?.n ?? 0;
   if (waiting >= MOST.alerts_sent && a.severity !== "critical") return;
-  db.run("INSERT OR IGNORE INTO alert_messages (key, alert, message_json, made_at, act_at) VALUES (?, ?, ?, ?, ?)", `${a.id}-${String(now)}`, a.id, JSON.stringify(textOf(org, a, topic.ids_only === 1)), now, now);
+  db.run("INSERT OR IGNORE INTO alert_messages (key, alert, message_json, made_at, act_at) VALUES (?, ?, ?, ?, ?)", `${a.id}-${String(now)}`, a.id, JSON.stringify(textOf(org, a, bare)), now, now);
 }
 
 /** An alert is seen, muted or over: see to its messages now. */
@@ -97,15 +98,13 @@ function textIn(json: string): Said {
   return { ...text, priority: PRIORITY[severity] };
 }
 
-const between = (ms: number): number => Math.min(Math.max(ms, AGAIN.soonest), AGAIN.latest);
-
 /** A message was sent: ask about it soon, or see to it at once if its alert was answered meanwhile. */
 export function messageSent(db: OrgDb, key: string, id: string, now: number): void {
   db.run("UPDATE alert_messages SET sent_id = ?, sent_at = ?, failures = 0 WHERE key = ?", id, now, key);
   askLater(db, key, now);
 }
 
-/** Nobody has acknowledged it yet. */
+/** Nobody has acknowledged it yet: ask again after as long again as it has waited. */
 export function askLater(db: OrgDb, key: string, now: number): void {
   const m = db.one<MessageRow>(`${DUE} WHERE m.key = ?`, key);
   if (m === undefined) return;
@@ -121,11 +120,6 @@ export const messageOver = (db: OrgDb, key: string): void => {
 export function messageFailed(db: OrgDb, key: string, why: string, now: number): void {
   const m = db.one<{ failures: number }>("UPDATE alert_messages SET failures = failures + 1 WHERE key = ? RETURNING failures", key);
   if (m === undefined) return;
-  db.run("UPDATE alert_messages SET act_at = ? WHERE key = ?", now + between(AGAIN.soonest * 2 ** (m.failures - 1)), key);
-  db.run("UPDATE alert_topic SET problem = ?, problem_at = ? WHERE one = 1", why, now);
+  db.run("UPDATE alert_messages SET act_at = ? WHERE key = ?", now + afterFailures(m.failures), key);
+  topicFailed(db, "alert_topic", why, now);
 }
-
-/** SubEtha did what it was asked: whatever was wrong is not. */
-export const topicWorks = (db: OrgDb): void => {
-  db.run("UPDATE alert_topic SET problem = NULL, problem_at = NULL WHERE one = 1 AND problem IS NOT NULL");
-};

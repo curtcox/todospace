@@ -1,7 +1,8 @@
 // An owner's settings (ui/src/settings.tsx), and what they change for everyone else.
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import { agent, newOrg, panel, said, signIn, uniqueName } from "./helpers.ts";
+import { listenAt, worker } from "@todospace/spec";
+import { agent, baseUrl, newOrg, panel, said, signIn, uniqueName } from "./helpers.ts";
 
 test("renames, pauses, declares queues and changes a policy", async ({ page }) => {
   const org = await newOrg(["bot"]);
@@ -176,4 +177,44 @@ test("sets where alerts are sent, trying the token, and stops", async ({ page })
   await where.getByRole("button", { name: "Stop sending" }).click();
   await expect(said(page)).toHaveText("Alerts are sent nowhere now.");
   await expect(where.getByRole("button", { name: "Stop sending" })).toHaveCount(0);
+});
+
+test("sets where idle workers are woken from, and one asleep there is woken by new work", async ({ page }) => {
+  const org = await newOrg();
+  await signIn(page, "ana", org, "/settings");
+  const where = panel(page, "Where idle workers are woken from");
+  await where.getByLabel("Topic").fill(`@ana/${org.id.slice(-20)}`);
+  await where.getByLabel("Token").fill("se_e2e");
+  await where.getByRole("button", { name: "Save" }).click();
+  await expect(said(page)).toHaveText(`Idle workers are woken from @ana/${org.id.slice(-20)} now. A message there says so.`);
+
+  // The worker's first ask is held no time; then it listens, and asks nothing until it is woken.
+  const stop = new AbortController();
+  let sleeps = () => undefined as void;
+  const asleep = new Promise<void>((resolve) => (sleeps = resolve));
+  const listen = listenAt({ token: "se_worker", origin: `${baseUrl()}/dev/subetha` });
+  const done: string[] = [];
+  const working = worker(
+    {
+      client: agent("ana"),
+      organization: org.id,
+      ask: { wait_s: 0 },
+      stop: stop.signal,
+      sleep: (wake, stopped) => {
+        sleeps();
+        return listen(wake, stopped);
+      },
+    },
+    async (task) => {
+      done.push(task.title);
+      stop.abort();
+      return { outcome: "done" };
+    },
+  );
+  await asleep;
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Wake up" }] });
+  expect(await working).toBe(true);
+  expect(done).toEqual(["Wake up"]);
+  await where.getByRole("button", { name: "Stop sending" }).click();
+  await expect(said(page)).toHaveText("Idle workers are not woken now: they ask again themselves.");
 });

@@ -23,6 +23,7 @@ export async function readExport(client: Pick<TodospaceClient, "call">, organiza
     for (const list of ALL_EXPORT_LISTS) items += append(whole, page, list);
     whole.paused = page.paused;
     whole.alert_topic = page.alert_topic;
+    whole.wake_topic = page.wake_topic;
     of ??= page.organization;
     after = page.next;
     told(items);

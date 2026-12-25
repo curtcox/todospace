@@ -87,7 +87,7 @@ describe("an alert's message", () => {
     expect((await reply(org, "mia", "list_events", { limit: 1 })).events[0]?.data).toEqual({ via: "sms" });
     expect(await next(org)).toBeNull();
     // Every call to SubEtha is owed for.
-    expect(await inOrg(org, (db) => dueAtOnce(db).lines)).toContainEqual(["alert_call", 4]);
+    expect(await inOrg(org, (db) => dueAtOnce(db).lines)).toContainEqual(["message_call", 4]);
   });
 
   it("is acknowledged there when the alert is seen, muted or over here, so that nobody else is called", async () => {
@@ -239,7 +239,7 @@ describe("through the app, with local mode's stand-in", () => {
     const res = await SELF.fetch(`https://todospace.test${path}`, { method, headers: { authorization: `LocalDev ${who}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: res.status, body: (await res.json()) as any };
   };
-  const sent = async () => ((await as("ana")("GET", "/dev/recordings?provider=messaging")).body.recordings as { action: string; payload: { id: string; title?: string; topic?: string } }[]).filter((r) => r.action === "publish");
+  const sent = async () => ((await as("ana")("GET", "/dev/recordings?provider=messaging")).body.recordings as { action: string; payload: { id: string; title?: string; topic?: string } }[]).filter((r) => r.action === "published");
 
   it("tries the token with a message, keeps it sealed, and carries an acknowledgement each way", async () => {
     const ana = as("ana");

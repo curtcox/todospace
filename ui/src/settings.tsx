@@ -1,15 +1,15 @@
 // An owner's settings (PLAN §7): the organization's name, whether it gives out work, the queues and
 // capabilities it declares, and the policies that decide the order of work, limits and leases.
 import { useSignal } from "@preact/signals";
-import { DELETED_KEPT_DAYS, LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, validate, type AlertTopicView, type CapabilityView, type PauseReply, type PolicyView, type QueueView, type Usage } from "@todospace/spec";
-import { AlertTopic } from "./alert-topic.tsx";
+import { DELETED_KEPT_DAYS, LONGEST, POLICY_SETTINGS, SET_POLICY_INPUT, keysOf, list, problemsText, validate, type AlertTopicView, type CapabilityView, type PauseReply, type PolicyView, type QueueView, type Usage, type WakeTopicView } from "@todospace/spec";
 import { Money } from "./billing.tsx";
 import { ExportButton } from "./export.tsx";
 import { attempt, num, present, relative } from "./forms.ts";
 import { useChanges, typed, useMessage, Table, SAVED, type Change } from "./parts.tsx";
+import { AlertTopic, WakeTopic } from "./topics.tsx";
 import { client, current, leaveOrganization, loadOrganizations, org } from "./session.ts";
 
-type Shown = { capabilities: CapabilityView[]; queues: QueueView[]; policies: PolicyView[]; paused: PauseReply["paused"]; sentTo: AlertTopicView | null };
+type Shown = { capabilities: CapabilityView[]; queues: QueueView[]; policies: PolicyView[]; paused: PauseReply["paused"]; alertsTo: AlertTopicView | null; wakesFrom: WakeTopicView | null };
 
 export function Settings() {
   const usage = useSignal<Usage | null>(null);
@@ -18,8 +18,8 @@ export function Settings() {
     const call = { organization: org.value };
     // First, and on its own: it is free, and what follows is refused while nobody can pay, which is put right there.
     usage.value = await client.value.call("get_usage", call);
-    const [{ queues }, { capabilities }, { policies }, { paused }, { sent_to }] = await Promise.all([client.value.call("list_queues", call), client.value.call("list_capabilities", call), client.value.call("list_policies", call), client.value.call("get_outstanding", call), client.value.call("get_alert_topic", call)]);
-    shown.value = { queues, capabilities, policies, paused, sentTo: sent_to };
+    const [{ queues }, { capabilities }, { policies }, { paused }, alertTopic, wakeTopic] = await Promise.all([client.value.call("list_queues", call), client.value.call("list_capabilities", call), client.value.call("list_policies", call), client.value.call("get_outstanding", call), client.value.call("get_alert_topic", call), client.value.call("get_wake_topic", call)]);
+    shown.value = { queues, capabilities, policies, paused, alertsTo: alertTopic.sent_to, wakesFrom: wakeTopic.sent_to };
   };
   const { change, message } = useChanges(load);
   const s = shown.value;
@@ -32,7 +32,8 @@ export function Settings() {
       {s && (
         <>
           <Pause paused={s.paused} change={change} />
-          <AlertTopic key={s.sentTo?.topic} sentTo={s.sentTo} change={change} />
+          <AlertTopic key={s.alertsTo?.topic} sentTo={s.alertsTo} change={change} />
+          <WakeTopic key={s.wakesFrom?.topic} sentTo={s.wakesFrom} change={change} />
           <Queues queues={s.queues} change={change} />
           <Capabilities capabilities={s.capabilities} change={change} />
           {s.policies.map((p) => (

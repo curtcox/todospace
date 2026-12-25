@@ -31,5 +31,6 @@ export * from "./schema.ts";
 export * from "./tasks.ts";
 export * from "./text.ts";
 export * from "./time.ts";
+export * from "./wake.ts";
 export * from "./wire.ts";
 export * from "./worker.ts";

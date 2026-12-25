@@ -3,7 +3,7 @@
 // stdin, and reports what the exit code says (WORK_EXIT): done, decomposed into the parts the
 // command printed, or failed. Stopped (Ctrl-C, or SIGTERM), it asks for no more, and gives back a task it
 // was stopped in the middle of rather than failing it.
-import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORKER_STOPPED, WORK_EXIT, explain, list, parts, validate, worker, type FailureClass, type InputOf, type OperationName, type Outcome, type TodospaceClient, type Work, type WorkerLog } from "@todospace/spec";
+import { ASK_LIMITS, ORGANIZATION_FIELD, QUEUES_FIELD, WAIT_FIELD, WORKER_STOPPED, WORK_EXIT, explain, list, listenAt, parts, validate, worker, type FailureClass, type InputOf, type OperationName, type Outcome, type TodospaceClient, type Work, type WorkerLog } from "@todospace/spec";
 import { CONNECTION_FLAGS, CONNECTION_USAGE, ENV, commandOperation, connect, definedIn, refusal, requireValid } from "./call.ts";
 import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import { runnerOf, type Io, type Runner } from "./io.ts";
@@ -18,6 +18,7 @@ export const WORK_USAGE = [
   `  Exit ${String(WORK_EXIT.done)}: done. Exit ${String(WORK_EXIT.decomposed)}: decomposed into the parts it printed, one per line ("[a] First", "Then after: a"); " !urgent" after a title keeps the task's deadline or urgency. Other: failed.`,
   `  --wait-s  How long each ask waits for work to become ready (default ${String(ASK_LIMITS.max_wait_s)}).`,
   "  --once  Work at most one task, then stop.",
+  `  $${ENV.wakeToken}  A SubEtha token that may subscribe to the organization's wake topic: with nothing to do, sleep until woken there. $${ENV.wakeUrl} names another SubEtha.`,
   ...CONNECTION_USAGE.lines,
 ];
 
@@ -65,6 +66,7 @@ const logTo = (io: Io): WorkerLog => ({
   gaveBack: (task) => io.err(`gave ${task.id} back`),
   lostLease: (task) => io.err(`lost the lease on ${task.id}: it was not reported`),
   nothingReady: (reason) => io.err(`no task: ${reason}`),
+  cannotSleep: (e) => io.err(`asking again and again instead: ${explain(e)}`),
   callFailed: (operation, e, task) => io.err(`${operation}${task ? ` ${task.id}` : ""}: ${refusal(e)}`),
 });
 
@@ -104,8 +106,11 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
     return 2;
   }
   const stop = io.stop?.();
+  const token = io.env?.[ENV.wakeToken];
+  const origin = io.env?.[ENV.wakeUrl];
+  const sleep = token ? { sleep: listenAt({ token, ...(io.fetch ? { fetch: io.fetch } : {}), ...(origin ? { origin } : {}) }) } : {};
   try {
-    return (await worker({ client, organization, ask: how, once, log: logTo(io), ...(stop ? { stop } : {}) }, running(command, run, io, stop))) ? 0 : 1;
+    return (await worker({ client, organization, ask: how, once, log: logTo(io), ...sleep, ...(stop ? { stop } : {}) }, running(command, run, io, stop))) ? 0 : 1;
   } catch (e) {
     io.err(`${asking}: ${refusal(e)}`);
     return 1;

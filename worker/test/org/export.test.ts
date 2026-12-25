@@ -16,12 +16,14 @@ const LEFT_OUT: Record<string, string | Record<string, string>> = {
   task_tags: "an index of tags, which tasks have",
   worker_attempts: "counts of attempts, by what tasks need",
   open_counts: "counts of open tasks, for the detectors",
+  sleepers: "workers asleep, for an hour at most",
   alert_messages: "messages on their way, forgotten in a day",
   funds: "money held for minutes, and then given back",
   owed: "parts of units not yet charged",
   ended_credentials: "kept for 30 days, for the detectors",
   organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next", erase_at: "when to ask whether it is deleted" },
   alert_topic: { one: "there is one", token_sealed: "a credential, which its owner has" },
+  wake_topic: { one: "there is one", token_sealed: "a credential, which its owner has", ready: "for sleepers", act_at: "for sleepers", failures: "for sleepers" },
   tasks: { open_parts: "counted from tasks", fence: "for leases only", version: "for changes only", score_key: "worked out", rescore_at: "worked out", title_key: "from the title", steering: "from the title and body" },
   edges: { kind: "there is one" },
   leases: { fence: "for calls on the lease only" },
@@ -58,6 +60,7 @@ async function busy(): Promise<string> {
   await reply(org, "bot", "ask_for_work", {});
   await reply(org, "ana", "pause_organization", { reason: "a while" });
   await reply(org, "ana", "system_run", {});
+  for (const set of ["set_alert_topic", "set_wake_topic"] as const) await reply(org, "ana", set, { topic: "@ana/todospace", token: "sealed" });
   await inOrg(org, (db) => {
     db.run("INSERT INTO spending (month, member, sku, units, microdollars) VALUES ('2026-12', 'ana', 'read_call', 2, 8), ('2026-12', 'ana', 'gone', 1, 1), ('2026-12', 'bot', 'read_call', 1, 4)");
     db.run("INSERT INTO alerts (id, detector, severity, dedup_key, state, first_seen, last_seen) VALUES ('alr_1', 'growth', 'info', 'k', 'resolved', 0, 0)");

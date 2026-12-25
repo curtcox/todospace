@@ -227,7 +227,7 @@ take an `Idempotency-Key`.
 |---|---|---|
 | `task`: work to do | 200 | `{outcome:"task", lease:{id, fence, expires, heartbeat_every_s}, task:{…, why}, resumed: bool}`. `resumed: true` means a task the worker already holds (§5.7): an existing lease comes back **before** any new one. `why` explains the choice (§5.3). |
 | `auth_failure` | 401 / 403 | `code` ∈ `unauthenticated`, `credential_revoked`, `not_a_member`, `forbidden_queue`, `step_up_required` (who is to approve, §7), `workload_refused` |
-| `try_again_later` | 200 (`outcome`) | `{outcome:"try_again_later", retry_after_s, reason, wake}`. `reason` ∈ `no_ready_work`, `no_matching_capability`, `wip_limit_reached`, `outside_availability`, `organization_paused`, `rate_limited`. `wake` names a SubEtha topic and filter to subscribe to instead of polling (§8.6). |
+| `try_again_later` | 200 (`outcome`) | `{outcome:"try_again_later", retry_after_s, reason, wake}`. `reason` ∈ `no_ready_work`, `no_matching_capability`, `wip_limit_reached`, `outside_availability`, `organization_paused`, `rate_limited`. `wake`, for an ask that said it can listen, is `{topic, tag, since, recheck_s}`: a SubEtha topic and tag to listen for instead of polling (§8.6). |
 | `payment_required` | 402 | The organization payer's allowance is exhausted. Carries tally's `topup_url`. |
 | `unavailable` | 503 | Fail closed (ledger or dependency down). Carries `retry_after_s`. |
 
@@ -350,7 +350,7 @@ For a task, a subtree, a tag or a whole queue:
 
 `list_alerts` / `ack_alert` / `mute_alert`, `list_workers` (load, WIP, last seen, reliability),
 `get_task` / `explain_task`, `get_graph` (the tasks around one), `get_worker` (one worker, what it holds and its latest attempts), `list_events` (event log), `get_alert_topic` / `set_alert_topic` /
-`remove_alert_topic` (§5.10), and `export` (§8.9).
+`remove_alert_topic` (§5.10), the same three for the `wake_topic` (§8.6), and `export` (§8.9).
 
 ---
 
@@ -782,7 +782,7 @@ Nothing is kept for one: its id says who asked what, and until when, and each po
 caller, all of them under one idempotency key, so a poll whose answer was lost gets the same lease
 from the next. Work is given only to a poll, so a client that has gone or cancelled holds none.
 
-A worker may also idle on a SubEtha wake topic (§8.6). A client without a credential gets a 401 naming the protected-resource metadata
+A worker may also idle on a SubEtha wake topic (§8.6), by asking with `ask_for_work` and `wake`; an MCP poll never names one. A client without a credential gets a 401 naming the protected-resource metadata
 (RFC 9728), which sends it to DBA's connector OAuth.
 
 The protocol's own conformance suite runs against it before each release (`pnpm run conformance`),
@@ -813,10 +813,12 @@ and it is checked with real clients (docs/release.md).
 
 ### 8.6 Events out
 
-- Organization events go to outgoing webhooks (Standard Webhooks signatures) and to optional SubEtha
-  topics: alerts (§5.10), and **work-available** topics per queue or capability signature
-  (`…_work_<queue>`). These carry wake-up hints only, never task bodies, so a worker idles on a
-  cheap subscription and then calls `ask_for_work`.
+- Organization events go to outgoing webhooks (Standard Webhooks signatures), and alerts to a SubEtha topic (§5.10).
+- **Wake topic** ([docs/wake.md](docs/wake.md)): one SubEtha topic for an organization, named by an owner. A worker
+  that asks with `wake`, and gets nothing, is told a tag made for that ask, and listens for it in place of polling.
+  When work becomes ready each sleeper is put to the same choice as an ask, and only those who would get a task are
+  woken, one for each task. One topic does, since the tag is the filter: a topic for each queue or capability would wake
+  everyone in it, and tell which there are. A message says nothing of the work. Whoever isn't woken asks again within the hour.
 - SSE stream for dashboards.
 
 ### 8.7 Agent and automation kits
@@ -936,7 +938,7 @@ organization. Edits to tasks come from reporters, owners and the system.
   organization, so each price covers a number of rows and a call that uses more pays for them.
   - `read_call` and `write_call` for each call; beside it `task_report` (per task created) and `work_lease`
     (per lease issued); `more_read`, `more_written`; `waiting`; `funds`; `dba_decision`;
-    `alert_call` (per call to SubEtha about an alert; its owner pays SubEtha for the messages);
+    `message_call` (per call to SubEtha about an alert; its owner pays SubEtha for the messages);
     `forecast` (per simulation: fewer runs of more tasks keep its cost bounded, and `more_read` pays for a large graph).
   - `storage_month`: rent for what an organization keeps, by the megabyte, finished tasks too
     (PRINCIPLES §4.1.4). It took the place of a price per open task, since that would not

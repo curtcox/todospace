@@ -69,6 +69,8 @@ const READIES: Record<EventType, boolean> = {
   "alert.resolved": false,
   "alert_topic.set": false,
   "alert_topic.removed": false,
+  "wake_topic.set": false,
+  "wake_topic.removed": false,
   "organization.paused": false,
   "organization.resumed": true,
   "queue.declared": false,
@@ -161,6 +163,11 @@ export class OrgDb {
   /** Whether the transaction under way has changed anything but how long a lease lasts. */
   get changing(): boolean {
     return this.pending.changed;
+  }
+
+  /** Whether it may have made work ready. */
+  get readying(): boolean {
+    return this.pending.readied;
   }
 
   /** The transaction is over: count what it did if it was kept. Answers whether it changed anything but how long a lease lasts, and may have made work ready. */

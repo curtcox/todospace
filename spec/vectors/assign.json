@@ -6,7 +6,7 @@
       "ask": { "now": 1000000, "offered": [], "limit": 2, "paused": true },
       "held": [{ "lease": "ls_1", "issued_at": 5, "reachable": true }],
       "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": null }],
-      "choice": { "kind": "wait", "reason": "organization_paused", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "organization_paused", "retry_after_s": 30, "next_at": null }
     },
     {
       "name": "what is held comes back at the limit, paused or not",
@@ -20,7 +20,7 @@
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [],
       "candidates": [],
-      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30, "next_at": null }
     },
     {
       "name": "the highest score, then the oldest",
@@ -48,7 +48,7 @@
       "ask": { "now": 1000000, "offered": ["ts"], "limit": 1 },
       "held": [],
       "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": null }],
-      "choice": { "kind": "wait", "reason": "no_matching_capability", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "no_matching_capability", "retry_after_s": 30, "next_at": null }
     },
     {
       "name": "only the queues asked for",
@@ -75,7 +75,7 @@
       "ask": { "now": 1000000, "offered": [], "max_effort_h": 2, "limit": 1 },
       "held": [],
       "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": 3, "not_before": null }],
-      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30, "next_at": null }
     },
     {
       "name": "retry when the next task becomes ready",
@@ -85,14 +85,14 @@
         { "id": "tsk_a", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": 1012500 },
         { "id": "tsk_b", "queue": "default", "needs": "", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": 1020000 }
       ],
-      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 13 }
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 13, "next_at": 1012500 }
     },
     {
       "name": "a later task this worker can't do sets no retry time",
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [],
       "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "gpu", "score_key": 3, "created_at": 10, "est_p50_h": null, "not_before": 1005000 }],
-      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30, "next_at": null }
     },
     {
       "name": "a task ready at now itself is ready",
@@ -126,7 +126,7 @@
       "ask": { "now": 1000000, "offered": [], "limit": 1 },
       "held": [{ "lease": "ls_a", "issued_at": 40, "reachable": false }],
       "candidates": [{ "id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null }],
-      "choice": { "kind": "wait", "reason": "wip_limit_reached", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "wip_limit_reached", "retry_after_s": 30, "next_at": null }
     },
     {
       "name": "queues by a prefix",
@@ -150,7 +150,7 @@
       "ask": { "now": 1000000, "offered": [], "available_until": 1000000, "limit": 1 },
       "held": [{ "lease": "ls_a", "issued_at": 40, "reachable": true }],
       "candidates": [],
-      "choice": { "kind": "wait", "reason": "outside_availability", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "outside_availability", "retry_after_s": 30, "next_at": null }
     },
     {
       "name": "one that suits the worker goes before a better one",
@@ -189,7 +189,7 @@
       "candidates": [
         {"id": "tsk_a", "queue": "default", "needs": "", "score_key": 5, "created_at": 10, "est_p50_h": null, "not_before": null, "avoid": true}
       ],
-      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30 }
+      "choice": { "kind": "wait", "reason": "no_ready_work", "retry_after_s": 30, "next_at": null }
     }
   ]
 }

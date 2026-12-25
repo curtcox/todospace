@@ -86,8 +86,10 @@ describe("what calls use", () => {
       const lease = { lease: asked.reply.lease.id, fence: asked.reply.lease.fence };
       only("heartbeat", op("heartbeat", "bot", { ...lease, progress: 0.5 }).charged, { write_call: 1 });
       only("an ask for nothing", op("ask_for_work", "eve", { queues: ["none"] }).charged, { read_call: 1 });
+      op("set_wake_topic", "ana", { topic: "@ana/work", token: "sealed" });
+      only("an ask that sleeps", op("ask_for_work", "eve", { queues: ["none"], wake: true }).charged, { read_call: 1 });
       const task = reply.created[1].id as string;
-      for (const [name, input] of Object.entries({ list_tasks: {}, get_task: { task }, explain_task: { task }, search_tasks: { text: "plain" }, get_outstanding: {}, get_flow: {}, get_graph: { task }, list_workers: {}, list_events: {}, list_alerts: {}, get_alert_topic: {}, list_policies: {}, list_queues: {}, list_my_leases: {} })) {
+      for (const [name, input] of Object.entries({ list_tasks: {}, get_task: { task }, explain_task: { task }, search_tasks: { text: "plain" }, get_outstanding: {}, get_flow: {}, get_graph: { task }, list_workers: {}, list_events: {}, list_alerts: {}, get_alert_topic: {}, get_wake_topic: {}, list_policies: {}, list_queues: {}, list_my_leases: {} })) {
         only(name, op(name as "list_tasks", "bot", input as Body<"list_tasks">).charged, { read_call: 1 });
       }
       only("finish_task", op("finish_task", "ci", { task, notes: "Merged", evidence: [{ kind: "commit", ref: "0f1e2d" }] }).charged, { write_call: 1, more_written: 1 });

@@ -7,10 +7,9 @@ import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { fitFor } from "./fit.ts";
 import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { readyTasks, scoreNow } from "./order.ts";
-import { pausedNow } from "./pause.ts";
-import { wipPolicy } from "./policies.ts";
 import { taskView } from "./views.ts";
-import { allOf, requireGranted } from "./vocabulary.ts";
+import { requireGranted } from "./vocabulary.ts";
+import { askOf, sleep } from "./waking.ts";
 import { noteAsk } from "./workers.ts";
 
 export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_work">): AskReply {
@@ -19,26 +18,19 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
   requireGranted(db, call, status.capabilities ?? []);
   const queues = input.queues ?? call.queues;
   noteAsk(db, call, input.status);
-  const policy = wipPolicy(db);
   const held = heldBy(db, call.actor, call.now);
   const { fit, why: suits } = fitFor(db, call);
   const choice = chooseWork(
-    {
-      now: call.now,
-      paused: pausedNow(db) !== null,
-      offered: allOf(db, status.capabilities ?? []),
-      ...(queues !== null ? { queues } : {}),
-      ...defined({ max_effort_h: status.max_effort_h }),
-      ...(status.available_until !== undefined ? { available_until: Date.parse(status.available_until) } : {}),
-      limit: Math.min(status.max_tasks ?? policy.per_worker, policy.per_worker_max),
-    },
+    askOf(db, { status, queues }, call.now),
     held.map((l) => ({ lease: l.id, issued_at: l.issued_at, reachable: allowsQueue(call.queues, l.queue) })),
     readyTasks(db, call.now),
     fit,
   );
   switch (choice.kind) {
-    case "wait":
-      return { outcome: "try_again_later", retry_after_s: choice.retry_after_s, reason: choice.reason };
+    case "wait": {
+      const wake = input.wake === true ? sleep(db, call, { status, queues }, choice) : undefined;
+      return { outcome: "try_again_later", retry_after_s: choice.retry_after_s, reason: choice.reason, ...defined({ wake }) };
+    }
     case "resume": {
       const lease = held.find((l) => l.id === choice.lease);
       if (lease === undefined) throw new Error(`chose a lease ${choice.lease} the worker does not hold`);

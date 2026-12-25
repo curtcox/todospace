@@ -84,7 +84,7 @@ describe("the other stand-ins", () => {
     expect(await p.content.publish(bytes, { retentionMonths: 1 })).toEqual({ cid: await computeCid(bytes) });
     const res = await SELF.fetch("https://todospace.test/dev/recordings");
     const { recordings } = (await res.json()) as { recordings: { provider: string; action: string }[] };
-    expect(recordings.map((r) => `${r.provider}:${r.action}`)).toEqual(["messaging:publish", "content:publish"]);
+    expect(recordings.map((r) => `${r.provider}:${r.action}`)).toEqual(["messaging:published", "content:publish"]);
   });
 });
 

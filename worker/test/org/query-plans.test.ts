@@ -11,11 +11,15 @@ import { eraseAt } from "../../src/org/erase.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
 import { FundsShort, chargeFor, covers, dueAtOnce, expectFunds, forgetRent, fundsSettled, fundsToSettle, nextRent, nextSettling, openFunds, oweRent, refund, settleLater } from "../../src/org/spending.ts";
-import { askLater, dueSteps, messageFailed, messageOver, messageSent, nextMessage, topicWorks } from "../../src/org/telling.ts";
+import { askLater, dueSteps, messageFailed, messageOver, messageSent, nextMessage } from "../../src/org/telling.ts";
+import { topicWorks } from "../../src/org/topics.ts";
+import { dueToWake, notWoken, wakeSoon, woken } from "../../src/org/waking.ts";
 import { stubOf, type Body } from "./harness.ts";
 
 /** Queries that read every row of a table, and why that is what they are for. */
 const WHOLE_TABLE: Record<string, string> = {
+  "EXISTS (SELECT 1 FROM sleepers)": "one sleeper is enough, whichever it is",
+  "DELETE FROM sleepers WHERE slept_at": "the workers asleep are few, and forgotten in an hour",
   "SELECT id FROM organization": "the organization table has one row",
   "FROM organization WHERE paused_at IS NOT NULL": "the organization table has one row",
   "SELECT watch_at FROM organization": "the organization table has one row",
@@ -121,7 +125,7 @@ describe("query plans", () => {
       messageFailed(db, step!.key, "Why", now);
       messageSent(db, step!.key, "01", now);
       askLater(db, step!.key, now);
-      topicWorks(db);
+      topicWorks(db, "alert_topic");
       expect(nextMessage(db)).not.toBeNull();
       op("mute_alert", "mia", { alert: wrong.id, until: new Date(now).toISOString() });
       op("ack_alert", "mia", { alert: wrong.id });
@@ -162,6 +166,17 @@ describe("query plans", () => {
       expect(op("system_run", "ana", {}).already).toBe(false);
       expect(op("system_run", "ana", {}).already).toBe(true);
       expect(op("list_digests", "mia", { limit: 1 }).digests.length).toBe(1);
+      // Asleep, and woken.
+      op("set_wake_topic", "ana", { topic: "@ana/work", token: "sealed" });
+      expect(op("ask_for_work", "zed", { queues: ["naps"], wake: true }).wake.topic).toBe("@ana/work");
+      op("report_needed", "ana", { tasks: [{ title: "Nap", queue: "naps" }] });
+      wakeSoon(db, now);
+      notWoken(db, "Why", now);
+      expect(dueToWake(db, now + 3_600_000).length).toBe(1);
+      woken(db, [{ worker: "zed", tag: "w_" }], now);
+      op("ask_for_work", "zed", { queues: ["naps"], wake: true });
+      op("get_wake_topic", "mia", {});
+      op("remove_wake_topic", "ana", {});
       // Every read, with every filter.
       op("get_outstanding", "mia", {});
       expect(op("get_outstanding", "mia", { queue: "split", tag: "x", within: split, reported_by: "ana", worker: "sam" }).by_state.length).toBe(TASK_STATES.length);

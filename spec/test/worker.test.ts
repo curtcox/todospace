@@ -175,4 +175,31 @@ describe("a worker", () => {
     const { client } = standIn({ ask_for_work: [refused(403, "not_a_member")] });
     await expect(worker({ client, organization }, done)).rejects.toMatchObject({ code: "not_a_member" });
   });
+
+  it("sleeps until woken where it is told how, and then holds no ask", async () => {
+    const stop = new AbortController();
+    const wake = { topic: "@ana/work", tag: "w_1", since: 1, recheck_s: 600 };
+    const { client, of } = standIn({ ask_for_work: [{ ...NOTHING, wake }, { ...NOTHING, wake }, NOTHING, { ...NOTHING, wake }] });
+    let slept = 0;
+    const sleep = async () => {
+      if (++slept === 3) stop.abort();
+      await new Promise((r) => setTimeout(r, 100_000));
+    };
+    const ended = worker({ client, organization, sleep, stop: stop.signal }, done);
+    await vi.advanceTimersByTimeAsync(400_000);
+    expect(await ended).toBe(true);
+    const held = ASK_LIMITS.max_wait_s;
+    // Told nothing of a topic, it holds its asks again.
+    expect(of("ask_for_work").map((s) => [s.at, (s.input as InputOf<"ask_for_work">).wait_s, (s.input as InputOf<"ask_for_work">).wake])).toEqual([[0, held, true], [100, 0, true], [200, 0, true], [207, held, true]]);
+  });
+
+  it("asks again and again once it cannot sleep", async () => {
+    const stop = new AbortController();
+    const wake = { topic: "@ana/work", tag: "w_1", since: 1, recheck_s: 600 };
+    const { client, of } = standIn({ ask_for_work: [{ ...NOTHING, wake }, NOTHING, refused(403, "not_a_member")] });
+    const told: unknown[] = [];
+    await expect(worker({ client, organization, sleep: () => Promise.reject(new Error("HTTP 403")), stop: stop.signal, log: { cannotSleep: (e) => told.push(e) } }, done)).rejects.toThrow("not_a_member");
+    expect(told).toEqual([new Error("HTTP 403")]);
+    expect(of("ask_for_work").map((s) => (s.input as InputOf<"ask_for_work">).wake)).toEqual([true, undefined, undefined]);
+  });
 });

@@ -15,6 +15,7 @@ from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, cast
 
 from ._operations import BEATS_PER_LEASE, LONGEST_NOTES, LONGEST_REASON, MAX_WAIT_S, RETRY_AFTER_S, AskForWorkReplyTask, AskForWorkReplyTaskTask, AskStatus, Calls, LeaseGrant, Outcome, OutcomeFailed
 from .client import NoAnswer, TodospaceError, is_lease_lost, is_passing
+from .wake import CannotListen, Sleep
 
 log = logging.getLogger("todospace")
 
@@ -171,12 +172,13 @@ class _Worker:
             return False, "ask" if is_lease_lost(e) else "wait"
 
 
-def worker(client: Calls, organization: str, work: Work, *, ask: Ask | None = None, once: bool = False, stop: threading.Event | None = None) -> bool:
+def worker(client: Calls, organization: str, work: Work, *, ask: Ask | None = None, once: bool = False, stop: threading.Event | None = None, sleep: Sleep | None = None) -> bool:
     """Work until told to stop, one task at a time.
 
     After an outage it asks again; it raises what an ask was refused with, or why the first one got no answer, since a
     wrong address is likelier than an outage. ask: which queues to ask, and what this worker can do. once: do at most one
-    task. stop: set it to stop: the task in hand is finished first, and no more are asked for.
+    task. stop: set it to stop: the task in hand is finished first, and no more are asked for. sleep: how
+    to sleep until there is work, where the organization wakes workers (listen_at), in place of asking again and again.
 
     Answers whether it ended well: False when its last task was given back with stop, or, with once, was not reported
     done or decomposed.
@@ -185,9 +187,13 @@ def worker(client: Calls, organization: str, work: Work, *, ask: Ask | None = No
     asking: Ask = {"wait_s": MAX_WAIT_S, **(ask or {})}
     loop = _Worker(client, organization, work, stopped)
     reached = False
+    asleep = None if once else sleep
+    # Whether it was told how to sleep: then an ask need not be held first.
+    sleeps = False
     while not stopped.is_set():
         try:
-            given = client.ask_for_work(organization=organization, **asking)
+            now: Ask = {**asking, "wait_s": 0} if sleeps else asking
+            given = client.ask_for_work(organization=organization, wake=True, **now) if asleep else client.ask_for_work(organization=organization, **now)
         except (TodospaceError, NoAnswer) as e:
             if once or not reached or not is_passing(e):
                 raise
@@ -209,7 +215,17 @@ def worker(client: Calls, organization: str, work: Work, *, ask: Ask | None = No
         log.debug("nothing to do: %s", given["reason"])
         if once:
             return True
+        waited = not sleeps and asking["wait_s"] != 0 and given["reason"] in _WAITED_FOR
+        wake = given.get("wake")
+        sleeps = asleep is not None and wake is not None
+        if asleep is not None and wake is not None:
+            try:
+                asleep(wake, stopped)
+                continue
+            except CannotListen as e:
+                log.warning("asking again and again instead: %s", e)
+                asleep, sleeps = None, False
         # Waiting for work it can do already took wait_s; anything else, wait as told.
-        if asking["wait_s"] == 0 or given["reason"] not in _WAITED_FOR:
+        if not waited:
             stopped.wait(given["retry_after_s"])
     return True

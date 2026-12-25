@@ -15,6 +15,7 @@ import { noteRevoked } from "../org/facts.ts";
 import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
 import { eraseAt, nextErasure } from "../org/erase.ts";
 import { watchSoon } from "../org/alerts.ts";
+import { wakeSoon } from "../org/waking.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm, organizationId, refusal, type OrgRefusal, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
 import { FundsShort, chargeFor, forgetRent, nextRent, oweRent, refund } from "../org/spending.ts";
@@ -186,6 +187,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
         this.db.begin();
         const answered = change();
         if (this.db.changing) watchSoon(this.db, Date.now());
+        if (this.db.readying) wakeSoon(this.db, Date.now());
         return answered;
       });
       kept = true;
@@ -273,7 +275,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     return false;
   }
 
-  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), telling people of it, and erasing what was deleted. */
+  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), telling people of it, waking idle workers, and erasing what was deleted. */
   override async alarm(): Promise<void> {
     if (nextErasure(this.db) !== null) await this.funds.settle();
     if (await this.eraseIfDue()) return;

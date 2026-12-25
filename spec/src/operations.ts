@@ -4,8 +4,8 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ALERT_ID, ALERT_TOPIC_NAME, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, ALERT_TOPIC_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, DIGESTS_REPLY, SYSTEM_RUN_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT_ID, TOPIC_NAME, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ALERT, ALERTS_REPLY, ALERT_TOPIC_REPLY, WAKE_TOPIC_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, DIGESTS_REPLY, SYSTEM_RUN_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { EXPORT_LIMITS, EXPORT_PAGE } from "./export.ts";
 import { DELETED_KEPT_DAYS, DIGESTS, LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, TASK_STATES, type ReportOutcome } from "./tasks.ts";
@@ -25,6 +25,7 @@ const EDGE = s.obj({ organization, task, after: PREREQUISITE_ID });
 const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
 /** Without the name, which may hold what a path may not (".." is one). */
 const CAPABILITIES_PATH = "/v1/organizations/{organization}/capabilities";
+const WAKE_TOPIC_PATH = "/v1/organizations/{organization}/wake-topic";
 const ALERT_TOPIC_PATH = "/v1/organizations/{organization}/alert-topic";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
@@ -53,6 +54,10 @@ export const INVITATION_LIMITS = { default_h: 168, max_h: 720 } as const;
 /** How many items a list operation returns. */
 export const LIST_LIMITS = { default: 50, max: 200 } as const;
 const listLimit = s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` });
+
+/** A credential for a topic, with the scopes it is to have. */
+const topicToken = (scopes: string) =>
+  s.str({ minLength: 1, maxLength: 1000, pattern: PRINTABLE, description: `A SubEtha API token of the topic's owner, with ${scopes} on that topic and no more. Kept encrypted, and never shown. Left out, the one there is, for the same topic` });
 
 /** What set_policy takes: a kind, and its settings. */
 export const SET_POLICY_INPUT = s.tagged("kind", { organization }, POLICY_SETTINGS);
@@ -352,6 +357,7 @@ export const OPERATIONS = [
       "queues?": s.arr(queue, { minItems: 1, maxItems: 50, description: "Only tasks in these queues" }),
       "status?": ASK_STATUS,
       "wait_s?": s.int({ minimum: 0, maximum: ASK_LIMITS.max_wait_s, description: "Hold the request up to this long for work to become ready" }),
+      "wake?": s.bool({ description: "You can listen at SubEtha: if there is nothing for you, answer with where, so that you are woken once there is" }),
     }),
     reply: ASK_REPLY,
     links: { heartbeat: ON_LEASE, release: ON_LEASE, report_done: ON_LEASE },
@@ -867,8 +873,8 @@ export const OPERATIONS = [
     scope: "admin:policies",
     input: s.obj({
       organization,
-      topic: ALERT_TOPIC_NAME,
-      "token?": s.str({ minLength: 1, maxLength: 1000, pattern: PRINTABLE, description: "A SubEtha API token of the topic's owner, with the scopes publish and subscribe on that topic and no more. Kept encrypted, and never shown. Left out, the one there is, for the same topic" }),
+      topic: TOPIC_NAME,
+      "token?": topicToken("the scopes publish and subscribe"),
       "ids_only?": s.bool({ description: "Send no titles or names: only what kind of thing is wrong, and the ids of the alert and its task. Default false" }),
     }),
     reply: ALERT_TOPIC_REPLY,
@@ -886,6 +892,47 @@ export const OPERATIONS = [
     scope: "admin:policies",
     input: s.obj({ organization }),
     reply: ALERT_TOPIC_REPLY,
+    repeatable: true,
+    runsIn: "organization",
+    free: FREE.owner,
+    tags: ["admin"],
+  }),
+
+  op({
+    name: "get_wake_topic",
+    method: "GET",
+    path: WAKE_TOPIC_PATH,
+    summary: "The SubEtha topic idle workers are woken from, and what went wrong if they can't be",
+    scope: "tasks:read",
+    input: s.obj({ organization }),
+    reply: WAKE_TOPIC_REPLY,
+    runsIn: "organization",
+    charge: READ,
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "set_wake_topic",
+    method: "PUT",
+    path: WAKE_TOPIC_PATH,
+    summary: "Wake idle workers from a SubEtha topic, so that they need not keep asking: those who ask for work with wake listen there, and are sent a message once there is some for them. It says nothing of the work. Sends one message at once, to see that the token works",
+    scope: "admin:policies",
+    input: s.obj({ organization, topic: TOPIC_NAME, "token?": topicToken("the scope publish") }),
+    reply: WAKE_TOPIC_REPLY,
+    links: { get_wake_topic: {}, remove_wake_topic: {} },
+    repeatable: true,
+    runsIn: "organization",
+    charge: WRITE,
+    tags: ["admin"],
+  }),
+  op({
+    name: "remove_wake_topic",
+    method: "DELETE",
+    path: WAKE_TOPIC_PATH,
+    summary: "Wake nobody, and forget the token. Whoever sleeps asks again within an hour",
+    scope: "admin:policies",
+    input: s.obj({ organization }),
+    reply: WAKE_TOPIC_REPLY,
     repeatable: true,
     runsIn: "organization",
     free: FREE.owner,

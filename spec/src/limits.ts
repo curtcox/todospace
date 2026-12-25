@@ -33,6 +33,9 @@ export const MOST = {
 /** For how many days a deleted organization can be brought back, before it is erased. */
 export const DELETED_KEPT_DAYS = 30;
 
+/** Waking idle workers (ask_for_work's wake): one sleeps no longer than so many seconds before it asks again, and one message wakes no more than so many. SubEtha takes 16 tags. */
+export const WAKE = { recheck_s: 3600, tags: 16 } as const;
+
 /** An organization's digests (system_run): at most one in so many hours, kept for so many days, and one covers no more than so many. */
 export const DIGESTS = { every_h: 12, kept_days: 90, longest_days: 7 } as const;
 

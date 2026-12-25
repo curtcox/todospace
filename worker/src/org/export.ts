@@ -17,6 +17,7 @@ import { POLICY_COLUMNS, toPolicy, type PolicyRow } from "./policies.ts";
 import { QUEUE_COLUMNS, toQueue, type QueueRow } from "./queues.ts";
 import { EVERYONE } from "./spending.ts";
 import { LEASE_COLUMNS, TASK_COLUMNS, toCounted, toLease, type LeaseRow, type TaskRow } from "./views.ts";
+import { getWakeTopic } from "./wake-topic.ts";
 import { CAPABILITY_COLUMNS, toCapability, type CapabilityRow } from "./vocabulary.ts";
 import { saidIn, type WorkerRow } from "./workers.ts";
 
@@ -106,7 +107,7 @@ function fill<L extends ExportList>(db: OrgDb, call: OrgCall, page: { [K in L]: 
 
 /** export_organization, as far as the organization's object can: its last page's next is where the directory's begin. */
 export function exportLists(db: OrgDb, call: OrgCall, { limit = EXPORT_LIMITS.default, after }: InputOf<"export_organization">): ReplyOf<"export_organization"> {
-  const page = { ...emptyPage(iso(call.now)), paused: pausedNow(db), alert_topic: sentTo(db) };
+  const page = { ...emptyPage(iso(call.now)), paused: pausedNow(db), alert_topic: sentTo(db), wake_topic: getWakeTopic(db).sent_to };
   const from = after === undefined ? null : placeIn(EXPORT_PLACES, after);
   if (after !== undefined && from?.list === IN_DIRECTORY) {
     if (from.key.length > 1 || typeof from.key[0] === "string") throw wrongPlace();

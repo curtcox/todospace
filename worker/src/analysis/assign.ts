@@ -73,18 +73,18 @@ export interface Ask {
 export type Choice =
   | { kind: "resume"; lease: string }
   | { kind: "lease"; task: string }
-  | { kind: "wait"; reason: TryAgainReason; retry_after_s: number };
+  | { kind: "wait"; reason: TryAgainReason; retry_after_s: number; /** When the next task this worker could do becomes ready, if that is known. */ next_at: number | null };
 
 export const byBest = (a: Candidate, b: Candidate) => b.score_key - a.score_key || a.created_at - b.created_at || (a.id < b.id ? -1 : 1);
 
 export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks, fit: Fit = NO_FIT): Choice {
-  if (ask.available_until !== undefined && ask.available_until <= ask.now) return { kind: "wait", reason: "outside_availability", retry_after_s: ASK_LIMITS.retry_after_s };
+  if (ask.available_until !== undefined && ask.available_until <= ask.now) return { kind: "wait", reason: "outside_availability", retry_after_s: ASK_LIMITS.retry_after_s, next_at: null };
   // At the limit, the worker gets back what it holds, longest held first, instead of anything new.
   if (held.length > 0 && held.length >= ask.limit) {
     const oldest = held.filter((h) => h.reachable).sort((a, b) => a.issued_at - b.issued_at || (a.lease < b.lease ? -1 : 1))[0];
-    return oldest === undefined ? { kind: "wait", reason: "wip_limit_reached", retry_after_s: ASK_LIMITS.retry_after_s } : { kind: "resume", lease: oldest.lease };
+    return oldest === undefined ? { kind: "wait", reason: "wip_limit_reached", retry_after_s: ASK_LIMITS.retry_after_s, next_at: null } : { kind: "resume", lease: oldest.lease };
   }
-  if (ask.paused === true) return { kind: "wait", reason: "organization_paused", retry_after_s: ASK_LIMITS.retry_after_s };
+  if (ask.paused === true) return { kind: "wait", reason: "organization_paused", retry_after_s: ASK_LIMITS.retry_after_s, next_at: null };
 
   const offered = new Set(ask.offered.map((n) => n.trim().toLowerCase()));
   const able = ({ needs }: Group) => capabilitiesOf(needs).every((n) => offered.has(n));
@@ -119,5 +119,5 @@ export function chooseWork(ask: Ask, held: readonly Held[], tasks: ReadyTasks, f
   const soonest = Math.min(...looks.map((l) => l.soonest));
   const retry_after_s = Math.max(1, Math.min(ASK_LIMITS.retry_after_s, Math.ceil((soonest - ask.now) / 1000)));
   const reason: TryAgainReason = groups.some((g) => !able(g) && look(g).ready.length > 0) ? "no_matching_capability" : "no_ready_work";
-  return { kind: "wait", reason, retry_after_s };
+  return { kind: "wait", reason, retry_after_s, next_at: soonest === Infinity ? null : soonest };
 }

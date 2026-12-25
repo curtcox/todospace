@@ -355,6 +355,31 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX alert_messages_alert ON alert_messages (alert, key);
   CREATE INDEX alert_messages_act ON alert_messages (act_at);
   `,
+  `
+  -- Where idle workers are woken from, at most one row, and those who sleep (worker/src/org/waking.ts).
+  CREATE TABLE wake_topic (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    topic TEXT NOT NULL,
+    token_sealed TEXT NOT NULL,     -- encrypted: worker/src/sealed.ts
+    set_by TEXT NOT NULL,
+    set_at INTEGER NOT NULL,
+    problem TEXT,                   -- why the last message could not be sent
+    problem_at INTEGER,
+    ready INTEGER NOT NULL DEFAULT 0, -- the latest event that may have made work ready
+    act_at INTEGER,                 -- when to look for sleepers to wake; null when there is no need
+    failures INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE sleepers (
+    worker TEXT NOT NULL,
+    tag TEXT NOT NULL,              -- what a message to it has
+    status_json TEXT NOT NULL,      -- what it asked with
+    queues_json TEXT NOT NULL,
+    seen INTEGER NOT NULL,          -- the latest event when it was told there was nothing
+    slept_at INTEGER NOT NULL,
+    PRIMARY KEY (worker, tag)
+  ) WITHOUT ROWID;
+  CREATE INDEX sleepers_seen ON sleepers (seen);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

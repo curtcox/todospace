@@ -12,7 +12,7 @@ export const PRICES = {
   more_read: { microdollars: 10, cost: 6.08, margin: 0.337, read: 0, written: 0, each: "5000 rows, or part of them, read beyond those a call covers: in organizations with thousands of open tasks" },
   more_written: { microdollars: 18, cost: 11, margin: 0.333, read: 0, written: 0, each: "10 rows, or part of them, written beyond those a call covers" },
   forecast: { microdollars: 10, cost: 5.69, margin: 0.38, read: 0, written: 0, each: "forecast worked out, beside the call" },
-  alert_call: { microdollars: 18, cost: 10.81, margin: 0.345, read: 100, written: 8, each: "alert sent to SubEtha, and each time it is asked whether someone acknowledged one, or told that they did" },
+  message_call: { microdollars: 18, cost: 10.81, margin: 0.345, read: 100, written: 8, each: "message sent to SubEtha, about an alert or to wake idle workers, and each time it is asked whether someone acknowledged an alert, or told that they did" },
   dba_decision: { microdollars: 34, cost: 20.31, margin: 0.348, read: 0, written: 0, each: "time devicebasedauth.org is asked to decide a use of a credential, each look while an approval is waited for included" },
   funds: { microdollars: 37, cost: 22.26, margin: 0.344, read: 0, written: 0, each: "time money is set aside for the organization: at most every five minutes, while it is used" },
   storage_month: { microdollars: 362, cost: 220.91, margin: 0.334, read: 0, written: 0, each: "megabyte the organization keeps for a month, its finished tasks and history included" },

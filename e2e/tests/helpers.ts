@@ -7,7 +7,7 @@ import { ROOT } from "@todospace/scripts/src/local-worker.ts";
 import { LOCALDEV_SCHEME, createClient, type Role, type TodospaceClient } from "@todospace/spec";
 
 /** The server global-setup.ts started. */
-function baseUrl(): string {
+export function baseUrl(): string {
   const url = process.env.E2E_BASE_URL;
   if (!url) throw new Error("E2E_BASE_URL is not set: run the tests with pnpm run e2e");
   return url;

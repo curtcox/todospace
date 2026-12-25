@@ -23,6 +23,9 @@ worker(client, "org_…", do, ask={"status": {"capabilities": ["py"]}})
   stop: nothing more is reported.
 - **Stopping**: pass `stop=threading.Event()` and set it, and the task in hand is finished first. Ctrl-C
   gives the task in hand back. `once=True` does at most one task.
+- **With nothing to do** it asks again and again. Where an owner has set a wake topic, pass
+  `sleep=listen_at(token)`, with a SubEtha token that may subscribe to it, and it sleeps until there is work
+  ([docs/wake.md](../../docs/wake.md)).
 - **When the instance is away**, finished work is reported again, under one idempotency key, for as long
   as its lease may last.
 - **What it does** is in the log named `todospace`.

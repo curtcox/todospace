@@ -27,6 +27,8 @@ import { getForecast } from "./forecast.ts";
 import { outstanding } from "./outstanding.ts";
 import { searchTasks } from "./search.ts";
 import { nextMessage } from "./telling.ts";
+import { getWakeTopic, removeWakeTopic, setWakeTopic } from "./wake-topic.ts";
+import { nextWaking } from "./waking.ts";
 import { askForWork } from "./work.ts";
 import { listWorkers } from "./workers.ts";
 import { getGraph, getWorker } from "./managers.ts";
@@ -81,6 +83,9 @@ const ORG_HANDLERS: OrgHandlers = {
   get_alert_topic: (db) => getAlertTopic(db),
   set_alert_topic: setAlertTopic,
   remove_alert_topic: removeAlertTopic,
+  get_wake_topic: (db) => getWakeTopic(db),
+  set_wake_topic: setWakeTopic,
+  remove_wake_topic: removeWakeTopic,
   list_policies: (db) => ({ policies: policies(db) }),
   set_policy: setPolicy,
   list_queues: (db) => listQueues(db),
@@ -108,9 +113,9 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
   db.run("INSERT OR IGNORE INTO organization (id, created_at, rent_from) VALUES (?, ?, ?)", call.org, call.now, call.payment?.payer == null ? null : call.now);
 }
 
-/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong, or to see to a message about it, or the organization is to be erased. */
+/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong, to see to a message about it or to wake idle workers, or the organization is to be erased. */
 export function nextAlarm(db: OrgDb): number | null {
-  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db)].filter((t) => t !== null);
+  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db), nextWaking(db)].filter((t) => t !== null);
   return times.length === 0 ? null : Math.min(...times);
 }
 

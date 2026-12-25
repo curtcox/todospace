@@ -5,7 +5,7 @@ import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 /** Where the CLI finds its instance, who it calls as, and the organization it works in by default. */
-export const ENV = { url: "TODOSPACE_URL", as: "TODOSPACE_AS", token: "TODOSPACE_TOKEN", dba: "TODOSPACE_DBA", organization: "TODOSPACE_ORG" } as const;
+export const ENV = { url: "TODOSPACE_URL", as: "TODOSPACE_AS", token: "TODOSPACE_TOKEN", dba: "TODOSPACE_DBA", organization: "TODOSPACE_ORG", wakeToken: "TODOSPACE_WAKE_TOKEN", wakeUrl: "TODOSPACE_WAKE_URL" } as const;
 
 /** Flags every operation takes, beside its own fields. */
 const GLOBAL_FLAGS = {

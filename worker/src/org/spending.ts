@@ -126,10 +126,10 @@ export function oweForAlarm(db: OrgDb, also: readonly Line[]): void {
   owe(db, [...lines, ...moreThan(lines, used)]);
 }
 
-/** Owe for a call to SubEtha about an alert, and for keeping what came of it. */
+/** Owe for a call to SubEtha, and for keeping what came of it. */
 export function oweForMessage(db: OrgDb): void {
   if (rentFrom(db) === null) return;
-  const lines: Line[] = [["alert_call", 1]];
+  const lines: Line[] = [["message_call", 1]];
   owe(db, [...lines, ...moreThan(lines, db.used)]);
 }
 

@@ -78,7 +78,7 @@ export const COSTS = {
   // At most: some two seconds were measured for 10,000 tasks, the most it takes, and under one for a thousand (worker/src/analysis/forecast.ts plays out fewer runs of more tasks).
   forecast: { each: "forecast worked out, beside the call", uses: [LINE, { object_second: 3 }] },
   // The object works while SubEtha answers, which is at most a second as a rule.
-  alert_call: { each: "alert sent to SubEtha, and each time it is asked whether someone acknowledged one, or told that they did", uses: [LINE, { object_request: 1, object_second: 1 }], rows: { read: 100, written: 8 } },
+  message_call: { each: "message sent to SubEtha, about an alert or to wake idle workers, and each time it is asked whether someone acknowledged an alert, or told that they did", uses: [LINE, { object_request: 1, object_second: 1 }], rows: { read: 100, written: 8 } },
   dba_decision: { each: "time devicebasedauth.org is asked to decide a use of a credential, each look while an approval is waited for included", uses: [{ dba_decision: 1, object_request: 2, row_written: 2, row_read: 10 }] },
   // Here: the reservation written, opened, closed and removed, an alarm, what is owed cleared. At the
   // payer's meter: reserving, settling and sending on, each some rows and an alarm.

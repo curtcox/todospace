@@ -2,12 +2,12 @@
 // pretend balance. Answer 404 outside local and test environments. These are developer tools, not
 // operations: nothing an agent needs in a deployment.
 import type { Hono } from "hono";
-import { PROVIDER_KINDS, isProviderKind, isRecord } from "@todospace/spec";
+import { CONTENT_TYPE_HEADER, PROVIDER_KINDS, isProviderKind, isRecord } from "@todospace/spec";
 import { allowsLocalDev } from "./env.ts";
 import { ApiError, errorResponse, noRoute } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
 import { answerLocally } from "./providers/dba-local.ts";
-import { acknowledgeLocally, localLedgerAdmin } from "./providers/local.ts";
+import { acknowledgeLocally, localLedgerAdmin, streamLocally } from "./providers/local.ts";
 import { d1Recorder } from "./providers/recorder.ts";
 import { apiJson } from "./respond.ts";
 
@@ -39,6 +39,12 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
   app.post("/dev/messages/:id/ack", async (c) => {
     await acknowledgeLocally(d1Recorder(c.env.DB), c.req.param("id"), c.req.query("via") ?? "sms");
     return apiJson({ acked: true });
+  });
+
+  // Listen at a topic, as at SubEtha's own address for it.
+  app.get("/dev/subetha/:handle/:name/json", (c) => {
+    const topic = `${c.req.param("handle")}/${c.req.param("name")}`;
+    return new Response(streamLocally(d1Recorder(c.env.DB), topic, (c.req.query("tags_any") ?? "").split(","), Number(c.req.query("since") ?? 0)), { headers: { [CONTENT_TYPE_HEADER]: "application/x-ndjson" } });
   });
 
   app.put("/dev/ledger/:payer", async (c) => {

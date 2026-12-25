@@ -40,8 +40,11 @@ export function approvalOf(e: unknown): Approval | null {
 /** Whether a call was refused until the person signs in again. */
 export const mustSignInAgain = (e: unknown): boolean => stepUpReason(e) === ("sign_in_again" satisfies StepUpReason);
 
+/** Whether an HTTP status says that the same may work later. */
+export const isPassingStatus = (status: number): boolean => status >= 500 || status === ERRORS.rate_limited.status;
+
 /** Whether a call failed for want of an answer, or of an approval, or because the instance could not serve it now: the same call may work later. */
-export const isPassing = (e: unknown): boolean => !(e instanceof TodospaceError) || e.status >= 500 || e.status === ERRORS.rate_limited.status || approvalOf(e) !== null;
+export const isPassing = (e: unknown): boolean => !(e instanceof TodospaceError) || isPassingStatus(e.status) || approvalOf(e) !== null;
 
 /** What went wrong, for a person: the message, with the problems the server listed unless it already names them. */
 export function explain(e: unknown): string {

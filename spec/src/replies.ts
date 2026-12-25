@@ -6,8 +6,8 @@ import { keysOf, s, type Infer, type Schema } from "./schema.ts";
 import { SKUS } from "./prices.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
-import { DIGESTS } from "./limits.ts";
-import { ALERT_ID, ALERT_TOPIC_NAME, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { DIGESTS, WAKE } from "./limits.ts";
+import { ALERT_ID, TOPIC_NAME, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, DETECTOR_SUBJECTS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome, FORECAST_NOTES, FORECAST_TIMES } from "./tasks.ts";
 import { POLICY_DEFAULTS } from "./policies.ts";
 
@@ -74,13 +74,25 @@ const TASK_FIELDS = {
 export const TASK_VIEW = s.obj(TASK_FIELDS);
 export type TaskView = Infer<typeof TASK_VIEW>;
 
+/** How to sleep until there is work, for an ask that said it can. */
+export const WAKE_UP = s.obj(
+  {
+    topic: TOPIC_NAME,
+    tag: s.str({ description: "Made for this ask: a message with it says to ask again" }),
+    since: s.int({ description: "Listen from this time, in seconds since the epoch, so as not to miss one sent before you began" }),
+    recheck_s: s.int({ minimum: 1, maximum: WAKE.recheck_s, description: "Ask again after this long though nothing came" }),
+  },
+  { description: "Listen at this SubEtha topic for a message with the tag, in place of asking again after retry_after_s. Only for an ask with wake, where an owner has set a topic" },
+);
+export type WakeUp = Infer<typeof WAKE_UP>;
+
 export const ASK_REPLY = s.tagged("outcome", {}, {
   task: {
     lease: LEASE_GRANT,
     task: s.obj({ ...TASK_FIELDS, why: s.str({ description: "Why this task was chosen" }) }),
     resumed: s.bool({ description: "A lease you already held, given back at your WIP limit" }),
   },
-  try_again_later: { retry_after_s: s.int({ minimum: 0 }), reason: s.enum(TRY_AGAIN_REASONS) },
+  try_again_later: { retry_after_s: s.int({ minimum: 0 }), reason: s.enum(TRY_AGAIN_REASONS), "wake?": WAKE_UP },
 } satisfies Record<AskOutcome, unknown>);
 export type AskReply = Infer<typeof ASK_REPLY>;
 
@@ -231,17 +243,27 @@ export const ALERT = s.obj({
 export type AlertView = Infer<typeof ALERT>;
 export const ALERTS_REPLY = s.obj({ alerts: s.arr(ALERT, { description: "Newest first" }), next: s.nullable(ALERT_ID, { description: "Pass as after for the next page; null on the last" }) });
 
-/** Where alerts are sent (PLAN §5.10). The token they are sent with is never shown. */
-const ALERT_TOPIC = s.obj({
-  topic: ALERT_TOPIC_NAME,
-  ids_only: s.bool({ description: "Whether messages say what kind of thing is wrong and about which task, and no titles or names" }),
+/** A topic at SubEtha that an owner set. The token it is used with is never shown. */
+const TOPIC_FIELDS = {
+  topic: TOPIC_NAME,
   set_by: principalId,
   set_at: s.time(),
   problem: s.nullable(s.obj({ message: s.str(), at: s.time() }), { description: "Why the last message could not be sent, or asked about; null once one is" }),
+};
+/** Where alerts are sent (PLAN §5.10). */
+const ALERT_TOPIC = s.obj({
+  ...TOPIC_FIELDS,
+  ids_only: s.bool({ description: "Whether messages say what kind of thing is wrong and about which task, and no titles or names" }),
 });
 export type AlertTopicView = Infer<typeof ALERT_TOPIC>;
 export const ALERT_TOPIC_OR_NONE = s.nullable(ALERT_TOPIC, { description: "Null while alerts are sent nowhere" });
 export const ALERT_TOPIC_REPLY = s.obj({ sent_to: ALERT_TOPIC_OR_NONE });
+
+/** Where idle workers are woken from (PLAN §8.6). */
+const WAKE_TOPIC = s.obj(TOPIC_FIELDS);
+export type WakeTopicView = Infer<typeof WAKE_TOPIC>;
+export const WAKE_TOPIC_OR_NONE = s.nullable(WAKE_TOPIC, { description: "Null while idle workers are not woken, and ask again" });
+export const WAKE_TOPIC_REPLY = s.obj({ sent_to: WAKE_TOPIC_OR_NONE });
 
 export const SET_POLICY_REPLY = s.obj({
   ...POLICY_FIELDS,

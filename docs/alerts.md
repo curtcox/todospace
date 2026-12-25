@@ -65,7 +65,7 @@ answered. The Manage page lists them all. Nothing is sent while nobody pays for 
 ## What it costs
 
 SubEtha charges the token's account for messages and for telling people. todospace charges the organization's
-payer an `alert_call` ([prices](../pricing/prices.md)) for each message sent, and each time it asks about or
+payer a `message_call` ([prices](../pricing/prices.md)) for each message sent, and each time it asks about or
 acknowledges one: at most about 30 a day for an alert nobody answers.
 
 ## For whoever runs the instance

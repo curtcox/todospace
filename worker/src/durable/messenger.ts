@@ -1,12 +1,16 @@
-// Sending an organization's alerts to its SubEtha topic, and hearing what became of them (PLAN §5.10).
+// Sending an organization's alerts to its SubEtha topic, and hearing what became of them (PLAN §5.10), and
+// waking its idle workers from another (§8.6).
 // Run by the organization's object on its alarm, outside its transactions, since SubEtha is elsewhere:
-// what to do and what came of it are kept (worker/src/org/telling.ts), so one cut short is done again,
+// what to do and what came of it are kept (worker/src/org/telling.ts, waking.ts), so one cut short is done again,
 // and a message sent twice is one at SubEtha, by its key.
+import { WAKE } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { ackedOutside } from "../org/alerts.ts";
 import type { OrgDb } from "../org/db.ts";
 import { oweForMessage } from "../org/spending.ts";
-import { alertTopic, askLater, dueSteps, messageFailed, messageOver, messageSent, topicWorks, type Step } from "../org/telling.ts";
+import { askLater, dueSteps, messageFailed, messageOver, messageSent, type Step } from "../org/telling.ts";
+import { topicOf, topicWorks, type TopicRow } from "../org/topics.ts";
+import { dueToWake, notWoken, woken, type Sleeper } from "../org/waking.ts";
 import type { Messaging, MessageTopic } from "../providers/types.ts";
 
 /** What the messenger needs of the object it runs in. */
@@ -21,6 +25,13 @@ export interface Post {
   transaction: (what: () => void) => void;
 }
 
+/** Why something failed, for owners to see. */
+function whyOf(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  console.error("could not see to a message", e);
+  return "todospace could not send it";
+}
+
 export class Messenger {
   private readonly db: OrgDb;
   private readonly post: Post;
@@ -32,11 +43,39 @@ export class Messenger {
 
   /** Do all that is due. What fails is tried again later, so this never does. */
   async run(now: number = Date.now()): Promise<void> {
+    await Promise.all([this.alerts(now), this.wake(now)]);
+  }
+
+  /** Wake the workers there is work for, with one message. A second would do no harm, so it is not kept until sent. */
+  private async wake(now: number): Promise<void> {
+    let due: Sleeper[] = [];
+    this.post.transaction(() => (due = dueToWake(this.db, now)));
+    const topic = topicOf(this.db, "wake_topic");
+    if (due.length === 0 || topic === undefined) return;
+    let keep = () => {
+      woken(this.db, due, now);
+    };
+    try {
+      const { messaging, to } = await this.ready(topic);
+      await messaging.publish(to, { title: "There is work", body: "Ask for it", priority: 1, tags: due.map((s) => s.tag), expires: Math.floor(now / 1000) + WAKE.recheck_s }, `wake-${crypto.randomUUID()}`);
+    } catch (e) {
+      const why = whyOf(e);
+      keep = () => {
+        notWoken(this.db, why, now);
+      };
+    }
+    this.post.transaction(() => {
+      if (topicOf(this.db, "wake_topic")?.topic === topic.topic) keep();
+      oweForMessage(this.db);
+    });
+  }
+
+  private async alerts(now: number): Promise<void> {
     let steps: Step[] = [];
     this.post.transaction(() => (steps = dueSteps(this.db, now)));
-    const topic = alertTopic(this.db);
+    const topic = topicOf(this.db, "alert_topic");
     if (steps.length === 0 || topic === undefined) return;
-    const ready = this.ready(topic.topic, topic.token_sealed);
+    const ready = this.ready(topic);
     await Promise.all(
       steps.map(async (step) => {
         let keep: () => void;
@@ -44,24 +83,23 @@ export class Messenger {
           const { messaging, to } = await ready;
           keep = await this.take(step, messaging, to, now);
         } catch (e) {
-          const why = e instanceof ApiError ? e.message : "todospace could not send it";
-          if (!(e instanceof ApiError)) console.error("could not see to an alert's message", e);
+          const why = whyOf(e);
           keep = () => {
             messageFailed(this.db, step.key, why, now);
           };
         }
         this.post.transaction(() => {
           // A topic set meanwhile has messages of its own, and this was about none of them.
-          if (alertTopic(this.db)?.topic === topic.topic) keep();
+          if (topicOf(this.db, "alert_topic")?.topic === topic.topic) keep();
           oweForMessage(this.db);
         });
       }),
     );
   }
 
-  private async ready(topic: string, sealed: string): Promise<{ messaging: Messaging; to: MessageTopic }> {
-    if (!(await this.post.isPaidFor())) throw new ApiError("payment_required", "nobody pays for this organization, so its alerts are not sent");
-    return { messaging: this.post.messaging(), to: { topic, token: await this.post.unseal(sealed) } };
+  private async ready({ topic, token_sealed }: TopicRow): Promise<{ messaging: Messaging; to: MessageTopic }> {
+    if (!(await this.post.isPaidFor())) throw new ApiError("payment_required", "nobody pays for this organization, so nothing is sent");
+    return { messaging: this.post.messaging(), to: { topic, token: await this.post.unseal(token_sealed) } };
   }
 
   /** Do one thing at SubEtha. Answers how to keep what came of it. */
@@ -69,13 +107,13 @@ export class Messenger {
     const { db } = this;
     const over = () => {
       messageOver(db, step.key);
-      topicWorks(db);
+      topicWorks(db, "alert_topic");
     };
     if (step.do === "send") {
       const id = await messaging.publish(to, { ...step.text, click: this.post.click, expires: Math.floor(step.expires / 1000) }, step.key);
       return () => {
         messageSent(db, step.key, id, now);
-        topicWorks(db);
+        topicWorks(db, "alert_topic");
       };
     }
     if (step.do === "acknowledge") {
@@ -86,7 +124,7 @@ export class Messenger {
     if (ack === null) {
       return () => {
         askLater(db, step.key, now);
-        topicWorks(db);
+        topicWorks(db, "alert_topic");
       };
     }
     return () => {
