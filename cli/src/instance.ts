@@ -7,7 +7,7 @@ import { parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const WORKER = join(REPO_ROOT, "worker");
+const WORKER = fileURLToPath(new URL("../../worker/", import.meta.url));
 export const INSTANCE_SCHEMA_PATH = join(REPO_ROOT, "spec", "instance.schema.json");
 
 function readInstance(file: string): Instance {
@@ -39,8 +39,9 @@ function renderToDir(file: string, env: string, out = defaultOut(env)): string {
   const instance = readInstance(file);
   const dir = resolve(out);
   const rel = (p: string) => relative(dir, p) || ".";
-  const paths: RenderPaths = { main: rel(join(WORKER, "src/index.ts")), migrations: rel(join(WORKER, "migrations")), assets: rel(join(WORKER, "public")) };
-  const config = renderWrangler(instance, env, readBase(), paths);
+  const base = readBase();
+  const paths: RenderPaths = { main: rel(join(WORKER, "src/index.ts")), migrations: rel(join(WORKER, "migrations")), assets: rel(join(WORKER, base.assets?.directory ?? ".")) };
+  const config = renderWrangler(instance, env, base, paths);
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "wrangler.jsonc");
   writeFileSync(path, `// Rendered from ${basename(file)} (environment ${env}) by \`todospace instance render\`.\n// Don't edit it: change the instance file and render again.\n${JSON.stringify(config, null, 2)}\n`);

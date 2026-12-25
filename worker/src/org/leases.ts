@@ -166,6 +166,8 @@ export function releaseLease(db: OrgDb, call: OrgCall, id: string, fence: number
 /** One worker, by its principal's id; or a member with every agent on its account, whose ids are the member's, a slash and their own. */
 export type Workers = { principal: string } | { member: string };
 
+/** The member a principal is, or works for. */
+export const memberOf = (principal: string): string => principal.split("/", 1)[0] ?? principal;
 const isUnder = (member: string, worker: string): boolean => worker === member || worker.startsWith(`${member}/`);
 export const isAmong = (whose: Workers, worker: string): boolean => ("member" in whose ? isUnder(whose.member, worker) : worker === whose.principal);
 

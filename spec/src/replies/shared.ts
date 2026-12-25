@@ -43,6 +43,7 @@ export const TASK_FIELDS = {
   attempts: { ...count, description: "How many times a worker has been given it; list_attempts says how each ended" },
   notes: { ...count, description: "How many notes there are on it, in list_notes" },
   reported_by: PRINCIPAL_ID,
+  by_outsider: s.bool({ description: "Whether whoever reported it was no member of the organization, which was public: nobody there vouches for what it says" }),
   created_at: s.time(),
 } satisfies Record<string, Schema>;
 export const TASK_VIEW = s.obj(TASK_FIELDS);

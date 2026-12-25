@@ -9,6 +9,7 @@ import { iso, isoOrNull } from "../time.ts";
 import { sentTo } from "./alert-topic.ts";
 import { ALERT_COLUMNS, toAlert, type AlertRow } from "./alerts.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
+import { BLOCKED_COLUMNS, toBlocked, type BlockedRow } from "./outsiders.ts";
 import { toDigest, type DigestRow } from "./digest.ts";
 import { toEvent, type EventRow } from "./events.ts";
 import { ATTEMPT_COLUMNS, NOTE_COLUMNS, toAttempt, toNote, type AttemptRow, type NoteRow } from "./notes.ts";
@@ -80,6 +81,7 @@ const SOURCES: { [L in ExportList]: Source<Item<L>> } = {
   queues: byKey<QueueRow, Item<"queues">>(QUEUE_COLUMNS, ["name"], toQueue),
   capabilities: byKey<CapabilityRow, Item<"capabilities">>(CAPABILITY_COLUMNS, ["name"], toCapability),
   policies: byRowid<Placed<PolicyRow & { kind: SettingsKind }>, Item<"policies">>(`kind, ${POLICY_COLUMNS}`, (r) => toPolicy(r.kind, r)),
+  blocked_reporters: byKey<BlockedRow, Item<"blocked_reporters">>(BLOCKED_COLUMNS, ["reporter"], toBlocked),
   tasks: byRowid<Placed<TaskRow & { starts: number | null; updated_at: number }>, Item<"tasks">>(`${TASK_COLUMNS}, starts, updated_at`, (r, call) => ({ ...toCounted(r, call.now), starts: isoOrNull(r.starts), updated_at: iso(r.updated_at) })),
   edges: byRowid<Placed<Item<"edges">>, Item<"edges">>("task_id AS task, after_id AS after, via", (r) => r),
   externals: byKey<{ id: string; source: string; external_id: string; happened_at: number | null }, Item<"externals">>("id, source, external_id, happened_at", ["id"], (x) => ({

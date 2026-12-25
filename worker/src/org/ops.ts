@@ -12,6 +12,7 @@ import { getAlertTopic, removeAlertTopic, setAlertTopic } from "./alert-topic.ts
 import { Kept, Waiting, type Answer } from "./answers.ts";
 import { firstReply, keepReply } from "./replies.ts";
 import { cancelTask, dependOn, dependOnOutside, editTask, reopenTask, stopDepending } from "./upkeep.ts";
+import { blockReporter, listBlockedReporters, unblockReporter } from "./outsiders.ts";
 import { satisfyExternal } from "./outside.ts";
 import { addNote, listAttempts, listNotes } from "./notes.ts";
 import { afterBadEnd } from "./rules.ts";
@@ -99,6 +100,9 @@ const ORG_HANDLERS: OrgHandlers = {
   remove_capability: removeCapability,
   pause_organization: pauseOrganization,
   resume_organization: resumeOrganization,
+  list_blocked_reporters: (db) => listBlockedReporters(db),
+  block_reporter: blockReporter,
+  unblock_reporter: unblockReporter,
   get_usage: usage,
   set_budget: setBudget,
 };

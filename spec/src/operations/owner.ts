@@ -1,8 +1,8 @@
 // Owner (PLAN §2.1): policies, which are data. One area of the operation list (spec/src/operations.ts).
-import { CAPABILITY_NAME, shownText } from "../fields.ts";
+import { CAPABILITY_NAME, PRINCIPAL_ID, shownText } from "../fields.ts";
 import { LONGEST } from "../limits.ts";
 import { POLICY_SETTINGS } from "../policies.ts";
-import { CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, REMOVE_QUEUE_REPLY } from "../replies.ts";
+import { BLOCKED_REPORTER, BLOCKED_REPORTERS_REPLY, UNBLOCK_REPORTER_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, REMOVE_QUEUE_REPLY } from "../replies.ts";
 import { s } from "../schema.ts";
 import { op, organization, queue, FREE, READ, WRITE } from "./shared.ts";
 
@@ -11,6 +11,8 @@ const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
 const CAPABILITIES_PATH = "/v1/organizations/{organization}/capabilities";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
+/** What blocking someone makes, and unblocking takes away. */
+const BLOCKED_PATH = "/v1/organizations/{organization}/blocked-reporters";
 /** What set_policy takes: a kind, and its settings. */
 export const SET_POLICY_INPUT = s.tagged("kind", { organization }, POLICY_SETTINGS);
 
@@ -47,6 +49,7 @@ export const OWNER_OPERATIONS = [
     path: "/v1/organizations/{organization}/queues",
     summary: "The queues the organization has declared. While there are any, tasks go only in those and in default",
     scope: "tasks:read",
+    outsiders: true,
     input: s.obj({ organization }),
     reply: QUEUES_REPLY,
     runsIn: "organization",
@@ -94,6 +97,7 @@ export const OWNER_OPERATIONS = [
     path: CAPABILITIES_PATH,
     summary: "The capabilities the organization has declared: what else each is called, and what it implies",
     scope: "tasks:read",
+    outsiders: true,
     input: s.obj({ organization }),
     reply: CAPABILITIES_REPLY,
     runsIn: "organization",
@@ -158,6 +162,45 @@ export const OWNER_OPERATIONS = [
     input: s.obj({ organization }),
     reply: PAUSE_REPLY,
     repeatable: true,
+    runsIn: "organization",
+    free: FREE.owner,
+    tags: ["admin"],
+  }),
+  op({
+    name: "list_blocked_reporters",
+    method: "GET",
+    path: BLOCKED_PATH,
+    summary: "Those who may not report work to the organization, though it is public, and why",
+    scope: "members:read",
+    input: s.obj({ organization }),
+    reply: BLOCKED_REPORTERS_REPLY,
+    runsIn: "organization",
+    free: FREE.owner,
+    tags: ["admin"],
+    readOnly: true,
+  }),
+  op({
+    name: "block_reporter",
+    method: "PUT",
+    path: `${BLOCKED_PATH}/{reporter}`,
+    summary: "Take no more work from someone who is no member of a public organization, nor from any of their agents. What they have reported stays, for cancel_task. How much anyone may report is in the rule policy (outsider_a_day)",
+    scope: "admin:members",
+    input: s.obj({ organization, reporter: { ...PRINCIPAL_ID, description: "Who reported it, as a task's reported_by has them" }, "reason?": shownText(LONGEST.remark, "Why, for other owners and for them") }),
+    reply: BLOCKED_REPORTER,
+    links: { list_blocked_reporters: {}, unblock_reporter: { reporter: "/reporter" } },
+    repeatable: true,
+    runsIn: "organization",
+    free: FREE.owner,
+    tags: ["admin"],
+  }),
+  op({
+    name: "unblock_reporter",
+    method: "DELETE",
+    path: `${BLOCKED_PATH}/{reporter}`,
+    summary: "Take back block_reporter",
+    scope: "admin:members",
+    input: s.obj({ organization, reporter: PRINCIPAL_ID }),
+    reply: UNBLOCK_REPORTER_REPLY,
     runsIn: "organization",
     free: FREE.owner,
     tags: ["admin"],

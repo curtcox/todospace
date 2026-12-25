@@ -1,5 +1,5 @@
 // Organizations, their members and invitations, and the record of changes to them.
-import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES } from "../actions.ts";
+import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, VISIBILITIES } from "../actions.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, memberCapabilities, memberQueues, ORGANIZATION_ID, PRINCIPAL_ID } from "../fields.ts";
 import { type Infer, s } from "../schema.ts";
 import { nextBefore } from "./shared.ts";
@@ -11,8 +11,11 @@ const queues = s.nullable(memberQueues("Queues they may ask for work in and repo
 /** The capabilities a member is limited to. */
 const capabilities = s.nullable(memberCapabilities("Capabilities they may offer when they ask for work; null for any"));
 
+/** Who may see an organization. */
+export const visibility = s.enum(VISIBILITIES, { description: "private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves" });
+
 /** An organization, as one of its members sees it: with the caller's own roles and limits. */
-export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), roles, queues, capabilities, created_at: s.time() });
+export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), visibility, roles, queues, capabilities, created_at: s.time() });
 export type OrganizationView = Infer<typeof ORGANIZATION_VIEW>;
 
 /** An organization that was deleted, and can still be brought back. */
@@ -60,6 +63,7 @@ export const MEMBER_CHANGE = s.obj({
   type: s.enum(DIRECTORY_EVENT_TYPES),
   subject: s.str({ description: "The member, invitation or organization changed" }),
   "name?": s.str({ description: "What the organization was called from then on" }),
+  "visibility?": visibility,
   "roles?": roles,
   "queues?": queues,
   "capabilities?": capabilities,

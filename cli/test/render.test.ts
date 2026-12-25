@@ -8,10 +8,10 @@ const AT = "2026-12-24T10:00:00.000Z";
 type Task = OrganizationExport["tasks"][number];
 const task = (n: number, more: Partial<Task> = {}): Task => ({
   id: `tsk_${String(n)}`, queue: "default", title: `Task ${String(n)}`, body: "", state: "open", view: "ready", needs: [], importance: 3, tags: [], est: null, value_curve: { kind: "standard" },
-  not_before: null, due: null, every: null, next: null, parent: null, related_to: null, origin: null, external: null, attempts: 0, notes: 0, reported_by: "ana", created_at: AT, unmet: 0, starts: null, updated_at: AT, ...more,
+  not_before: null, due: null, every: null, next: null, parent: null, related_to: null, origin: null, external: null, attempts: 0, notes: 0, reported_by: "ana", by_outsider: false, created_at: AT, unmet: 0, starts: null, updated_at: AT, ...more,
 });
 const { next: _next, ...page } = emptyPage(AT);
-const exported = (tasks: Task[], more: Partial<OrganizationExport> = {}): OrganizationExport => ({ ...page, organization: { id: "org_1", name: "Garden", created_by: "ana", created_at: AT, payer: null }, tasks, ...more });
+const exported = (tasks: Task[], more: Partial<OrganizationExport> = {}): OrganizationExport => ({ ...page, organization: { id: "org_1", name: "Garden", visibility: "private", created_by: "ana", created_at: AT, payer: null }, tasks, ...more });
 const read = (whole: OrganizationExport) => readTasklines(tasklinesOf(whole), "2026-12-24");
 const saidOf = (notes: string): Record<string, unknown> => JSON.parse(notes.split("\n").at(-1)?.replace(/^todospace: /, "") ?? "");
 

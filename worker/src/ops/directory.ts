@@ -2,7 +2,7 @@
 // (worker/src/directory). The runner has checked membership and roles for those naming an
 // organization.
 import { EXPORT_LIMITS, EXPORT_PLACES, HOUR_MS, IN_DIRECTORY, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
-import { aboutOrganization, countMadeBy, createOrganization, organizationsOf, renameOrganization, type Joiner } from "../directory/organizations.ts";
+import { aboutOrganization, countMadeBy, createOrganization, organizationsOf, renameOrganization, setVisibility, type Joiner } from "../directory/organizations.ts";
 import { accept, invite, openInvitations, revokeInvitation } from "../directory/invitations.ts";
 import { changeOf, changesAfter, memberChanges } from "../directory/record.ts";
 import { deleteOrganization, deletedOf, erasedAt, requireNamed, restoreOrganization } from "../directory/deletion.ts";
@@ -23,6 +23,8 @@ export const create_organization: HandlerOf<"create_organization"> = async (ctx,
 
 export const update_organization: HandlerOf<"update_organization"> = async (ctx, { organization, name }) =>
   renameOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, name.trim(), changeOf(ctx));
+
+export const set_visibility: HandlerOf<"set_visibility"> = async (ctx, { organization, visibility }) => setVisibility(ctx.env.DB, ctx.write, organization, ctx.principal.member, visibility, changeOf(ctx));
 
 /** The organization's object is told first when to erase it, and asks the directory then: so a deletion that was made is always finished. */
 export const delete_organization: HandlerOf<"delete_organization"> = async (ctx, { organization, name }) => {

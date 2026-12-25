@@ -133,7 +133,9 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization
   (PLAN §1, rule 4). An operation that runs in one is marked `runsIn: "organization"` and takes
   it as a path parameter; the runner checks membership, and that a role gives the scope, before
-  the handler runs (worker/src/directory/access.ts `requireAccess`). The queues a member is limited to go
+  the handler runs (worker/src/directory/access.ts `requireAccess`). One that is open to people who are
+  no members of a public organization says so (`outsiders`, PLAN §2.5), and its handler, if it changes
+  anything, asks `call.outsider`. The queues a member is limited to go
   along in the call, and code that takes a queue from the caller checks it with `requireQueue`
   (worker/src/org/db.ts). An operation on what its caller reported names the scope that reaches what
   others did in `forOthers`, and its handler asks `call.others`.

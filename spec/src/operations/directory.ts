@@ -4,7 +4,7 @@ import { EXPORT_LIMITS, EXPORT_PAGE } from "../export.ts";
 import { INVITATION_CODE_SCHEMA, INVITATION_ID, PRINCIPAL_ID, memberCapabilities, memberQueues, shownText } from "../fields.ts";
 import { DELETED_KEPT_DAYS, LONGEST } from "../limits.ts";
 import type { Charge } from "../operation.ts";
-import { DELETED_ORGANIZATION, INVITATIONS_REPLY, INVITATION_REPLY, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW } from "../replies.ts";
+import { DELETED_ORGANIZATION, INVITATIONS_REPLY, INVITATION_REPLY, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, MY_ORGANIZATIONS_REPLY, ORGANIZATION_VIEW, visibility } from "../replies.ts";
 import { s } from "../schema.ts";
 import { op, organization, FREE, READ, listLimit } from "./shared.ts";
 
@@ -36,6 +36,18 @@ export const DIRECTORY_OPERATIONS = [
     scope: "admin:policies",
     input: s.obj({ organization, name: organizationName }),
     reply: ORGANIZATION_VIEW,
+    free: FREE.owner,
+    tags: ["directory"],
+  }),
+  op({
+    name: "set_visibility",
+    method: "PUT",
+    path: "/v1/organizations/{organization}/visibility",
+    summary: "Say who may see an organization. Once it is public, anyone signed in may read its tasks, with their notes and attempts, and report work to it, and pays for that themselves. Only members work, and see its members, workers, events, alerts and spending. What was read while it was public cannot be taken back",
+    scope: "admin:policies",
+    input: s.obj({ organization, visibility }),
+    reply: ORGANIZATION_VIEW,
+    repeatable: true,
     free: FREE.owner,
     tags: ["directory"],
   }),

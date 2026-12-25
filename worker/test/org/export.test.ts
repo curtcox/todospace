@@ -24,7 +24,7 @@ const LEFT_OUT: Record<string, string | Record<string, string>> = {
   organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next", erase_at: "when to ask whether it is deleted" },
   alert_topic: { one: "there is one", token_sealed: "a credential, which its owner has" },
   wake_topic: { one: "there is one", token_sealed: "a credential, which its owner has", ready: "for sleepers", act_at: "for sleepers", failures: "for sleepers" },
-  tasks: { open_parts: "counted from tasks", fence: "for leases only", version: "for changes only", score_key: "worked out", rescore_at: "worked out", title_key: "from the title", steering: "from the title and body" },
+  tasks: { open_parts: "counted from tasks", fence: "for leases only", version: "for changes only", score_key: "worked out", rescore_at: "worked out", title_key: "from the title", steering: "from the title and body", outsider: "by_outsider says whether, and reported_by who" },
   edges: { kind: "there is one" },
   leases: { fence: "for calls on the lease only" },
   attempts: { fence: "for leases only" },
@@ -48,6 +48,7 @@ async function busy(): Promise<string> {
   const org = newOrg();
   await reply(org, "ana", "create_queue", { queue: "docs" });
   await reply(org, "ana", "set_capability", { capability: "ts", implies: ["js"] });
+  await reply(org, "ana", "block_reporter", { reporter: "cy/laptop", reason: "Spam" });
   await reply(org, "ana", "set_policy", { kind: "wip", per_worker: 2 });
   await reply(org, "ana", "set_policy", { kind: "detector", failing_after: 1 });
   await reply(org, "ana", "set_budget", { monthly_microdollars: 5_000_000 });

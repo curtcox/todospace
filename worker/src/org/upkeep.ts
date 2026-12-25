@@ -9,6 +9,7 @@ import { addEdge, removeEdge, unknownTask } from "./graph.ts";
 import { isAmong, leaseOn, takeBack } from "./leases.ts";
 import { requireApproval, requireDeclared } from "./queues.ts";
 import { externalId } from "./outside.ts";
+import { DECIDES } from "./sets.ts";
 import { changeState, changeStates, updateTask } from "./state.ts";
 import { reindexTask } from "./texts.ts";
 import { taskDetail } from "./views.ts";
@@ -31,6 +32,10 @@ function findUnder(db: OrgDb, task: Reported): Reported | undefined {
   const above = under(task);
   return above === null ? undefined : find(db, above);
 }
+
+/** Whether the caller holds the task by which it is decided whether this one is to be done. */
+const decidesOn = (db: OrgDb, call: OrgCall, id: string): boolean =>
+  db.one(`SELECT 1 AS yes FROM tasks t CROSS JOIN leases l ON l.task_id = t.id WHERE t.related_to = ? AND t.${DECIDES} AND l.worker = ?`, id, call.actor) !== undefined;
 
 /** Refuse a change to a task that someone else reported, unless the caller may act on those (an owner). */
 function requireReporter(db: OrgDb, call: OrgCall, task: Reported): void {
@@ -96,7 +101,7 @@ export function withdraw(db: OrgDb, call: OrgCall, id: string): void {
 
 /** cancel_task */
 export function cancelTask(db: OrgDb, call: OrgCall, { task: id, reason }: InputOf<"cancel_task">): ReplyOf<"cancel_task"> {
-  requireUnfinished(db, call, id);
+  requireUnfinished(db, decidesOn(db, call, id) ? { ...call, others: true } : call, id);
   return { cancelled: cancel(db, call, withIts(db, id, defined({ reason }))) };
 }
 

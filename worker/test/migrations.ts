@@ -15,7 +15,7 @@ export const TABLES = statements.flatMap((q) => [...q.matchAll(/CREATE TABLE (?:
 export function checkedSets(): Map<string, string[]> {
   const sets = new Map<string, string[]>();
   for (const q of [...statements, ...orgStatements]) {
-    const table = /CREATE TABLE (?:IF NOT EXISTS )?(\w+)/i.exec(q)?.[1];
+    const table = /(?:CREATE|ALTER) TABLE (?:IF NOT EXISTS )?(\w+)/i.exec(q)?.[1];
     for (const m of q.matchAll(/CHECK\s*\(\s*(\w+)\s+IN\s*\(([^)]*)\)\s*\)/gi)) {
       sets.set(`${table ?? "?"}.${m[1]!}`, m[2]!.split(",").map((v) => v.trim().replace(/^'|'$/g, "")));
     }

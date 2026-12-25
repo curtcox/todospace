@@ -18,5 +18,5 @@ describe("rule vectors", () => {
 });
 
 it("each rule has something that makes it act", () => {
-  expect(SYSTEM_RULES.filter((r) => RULES[r].failures === null && RULES[r].longer_than === null && RULES[r].tagged === null)).toEqual([]);
+  expect(SYSTEM_RULES.filter((r) => RULES[r].failures === null && RULES[r].longer_than === null && RULES[r].outsiders === null && RULES[r].tagged === null)).toEqual([]);
 });

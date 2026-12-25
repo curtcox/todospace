@@ -20,6 +20,7 @@ OPERATIONS: dict[str, Operation] = {
     "get_sign_in": Operation("GET", "/v1/sign-in", bodyless=True, keyed=False),
     "create_organization": Operation("POST", "/v1/organizations", bodyless=False, keyed=True),
     "update_organization": Operation("PATCH", "/v1/organizations/{organization}", bodyless=False, keyed=True),
+    "set_visibility": Operation("PUT", "/v1/organizations/{organization}/visibility", bodyless=False, keyed=False),
     "export_organization": Operation("GET", "/v1/organizations/{organization}/export", bodyless=True, keyed=False),
     "delete_organization": Operation("PUT", "/v1/organizations/{organization}/deletion", bodyless=False, keyed=True),
     "restore_organization": Operation("DELETE", "/v1/organizations/{organization}/deletion", bodyless=True, keyed=True),
@@ -83,6 +84,9 @@ OPERATIONS: dict[str, Operation] = {
     "remove_capability": Operation("DELETE", "/v1/organizations/{organization}/capabilities", bodyless=True, keyed=True),
     "pause_organization": Operation("PUT", "/v1/organizations/{organization}/pause", bodyless=False, keyed=False),
     "resume_organization": Operation("DELETE", "/v1/organizations/{organization}/pause", bodyless=True, keyed=False),
+    "list_blocked_reporters": Operation("GET", "/v1/organizations/{organization}/blocked-reporters", bodyless=True, keyed=False),
+    "block_reporter": Operation("PUT", "/v1/organizations/{organization}/blocked-reporters/{reporter}", bodyless=False, keyed=False),
+    "unblock_reporter": Operation("DELETE", "/v1/organizations/{organization}/blocked-reporters/{reporter}", bodyless=True, keyed=True),
     "get_prices": Operation("GET", "/v1/prices", bodyless=True, keyed=False),
     "get_usage": Operation("GET", "/v1/organizations/{organization}/usage", bodyless=True, keyed=False),
     "set_budget": Operation("PUT", "/v1/organizations/{organization}/budget", bodyless=False, keyed=False),
@@ -195,7 +199,7 @@ class TaskView(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -204,6 +208,8 @@ class TaskView(TypedDict):
     notes: int
     # A principal
     reported_by: str
+    # Whether whoever reported it was no member of the organization, which was public: nobody there vouches for what it says
+    by_outsider: bool
     created_at: str
 
 
@@ -230,7 +236,7 @@ class TaskDetail(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -239,6 +245,8 @@ class TaskDetail(TypedDict):
     notes: int
     # A principal
     reported_by: str
+    # Whether whoever reported it was no member of the organization, which was public: nobody there vouches for what it says
+    by_outsider: bool
     created_at: str
     # Prerequisites not yet done
     unmet: int
@@ -380,6 +388,8 @@ class CreateOrganizationReply(TypedDict):
     # The organization
     id: str
     name: str
+    # private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves
+    visibility: Literal["private", "public"]
     roles: list[Literal["owner", "manager", "worker"]]
     queues: list[str] | None
     capabilities: list[str] | None
@@ -391,6 +401,13 @@ class UpdateOrganizationInput(TypedDict):
     organization: str
     # What members see it called
     name: str
+
+
+class SetVisibilityInput(TypedDict):
+    # The organization
+    organization: str
+    # private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves
+    visibility: Literal["private", "public"]
 
 
 class ExportOrganizationInput(TypedDict):
@@ -468,6 +485,15 @@ class ExportOrganizationReplyPoliciesItem(TypedDict):
     set_at: str | None
 
 
+class ExportOrganizationReplyBlockedReportersItem(TypedDict):
+    # A principal
+    reporter: str
+    reason: str | None
+    # A principal
+    blocked_by: str
+    blocked_at: str
+
+
 class ExportOrganizationReplyTasksItem(TypedDict):
     # A task
     id: str
@@ -491,7 +517,7 @@ class ExportOrganizationReplyTasksItem(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -500,6 +526,8 @@ class ExportOrganizationReplyTasksItem(TypedDict):
     notes: int
     # A principal
     reported_by: str
+    # Whether whoever reported it was no member of the organization, which was public: nobody there vouches for what it says
+    by_outsider: bool
     created_at: str
     # Prerequisites not yet done
     unmet: int
@@ -694,7 +722,7 @@ class ExportOrganizationReplyEventsItem(TypedDict):
     actor: str
     # The id of the credential it was done with; null for the system
     credential: str | None
-    type: Literal["task.reported", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "alert_topic.set", "alert_topic.removed", "wake_topic.set", "wake_topic.removed", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set"]
+    type: Literal["task.reported", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "alert_topic.set", "alert_topic.removed", "wake_topic.set", "wake_topic.removed", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set", "reporter.blocked", "reporter.unblocked"]
     # The task it happened to, the thing outside that did, the kind of policy set, or the queue or capability declared; null for the organization itself
     subject: str | None
     # What else is known of it, by type
@@ -731,11 +759,13 @@ class ExportOrganizationReplyMemberChangesItem(TypedDict):
     actor: str
     # The id of the credential it was made with
     credential: str
-    type: Literal["organization.created", "organization.renamed", "organization.deleted", "organization.restored", "invitation.made", "invitation.revoked", "member.joined", "member.roles_set", "member.queues_set", "member.capabilities_set", "member.removed", "payer.set", "payer.cleared"]
+    type: Literal["organization.created", "organization.renamed", "organization.visibility_set", "organization.deleted", "organization.restored", "invitation.made", "invitation.revoked", "member.joined", "member.roles_set", "member.queues_set", "member.capabilities_set", "member.removed", "payer.set", "payer.cleared"]
     # The member, invitation or organization changed
     subject: str
     # What the organization was called from then on
     name: NotRequired[str]
+    # private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves
+    visibility: NotRequired[Literal["private", "public"]]
     roles: NotRequired[list[Literal["owner", "manager", "worker"]]]
     queues: NotRequired[list[str] | None]
     capabilities: NotRequired[list[str] | None]
@@ -749,6 +779,8 @@ class ExportOrganizationReplyOrganization(TypedDict):
     # The organization
     id: str
     name: str
+    # private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves
+    visibility: Literal["private", "public"]
     # A principal
     created_by: str
     created_at: str
@@ -773,6 +805,8 @@ class ExportOrganizationReply(TypedDict):
     capabilities: list[ExportOrganizationReplyCapabilitiesItem]
     # Every version of each kind of policy: the highest is in force, and a kind with none has the defaults
     policies: list[ExportOrganizationReplyPoliciesItem]
+    # Those who may not report work, though the organization is public
+    blocked_reporters: list[ExportOrganizationReplyBlockedReportersItem]
     # Every task, finished ones too
     tasks: list[ExportOrganizationReplyTasksItem]
     # What each task waits for: a task, or something in externals
@@ -987,7 +1021,7 @@ class AskForWorkReplyTaskTask(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -996,6 +1030,8 @@ class AskForWorkReplyTaskTask(TypedDict):
     notes: int
     # A principal
     reported_by: str
+    # Whether whoever reported it was no member of the organization, which was public: nobody there vouches for what it says
+    by_outsider: bool
     created_at: str
     # Why this task was chosen
     why: str
@@ -1096,7 +1132,7 @@ class ReportDoneReplyDecomposed(TypedDict):
 class ReportDoneReplyFailedAddedItem(TypedDict):
     # A task
     id: str
-    rule: Literal["decompose", "research", "experiment", "review", "root_cause"]
+    rule: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"]
 
 
 class ReportDoneReplyFailed(TypedDict):
@@ -1949,8 +1985,14 @@ class SetPolicyInput(TypedDict):
     max_task_h: NotRequired[float]
     # rule: 1 to change a failed task as its worker's report says in retry, before it is tried again
     change_retries: NotRequired[int]
-    # rule: the most tasks the system adds in a day
+    # rule: the most tasks the system adds in a day, but for vet_outsiders
     a_day: NotRequired[int]
+    # rule: in a public organization, the most tasks one person who is no member may report in a day, with all their agents; 0 for none
+    outsider_a_day: NotRequired[int]
+    # rule: and the most that all such people may
+    outsiders_a_day: NotRequired[int]
+    # rule: 1 to add a task, for someone who offers review, to decide whether what such a person reported is to be done; it waits for that, and whoever decides against it cancels it
+    vet_outsiders: NotRequired[int]
     # detector: a worker counts as about for this many hours after it asks for work
     active_h: NotRequired[float]
     # detector: alert once ready tasks have waited this many hours for capabilities no worker about offers; 0 for never
@@ -2016,7 +2058,7 @@ class SetPolicyReplyWouldAddItem(TypedDict):
     # A task
     id: str
     title: str
-    rule: Literal["decompose", "research", "experiment", "review", "root_cause"]
+    rule: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"]
 
 
 class SetPolicyReply(TypedDict):
@@ -2115,6 +2157,37 @@ class PauseOrganizationReply(TypedDict):
 class ResumeOrganizationInput(TypedDict):
     # The organization
     organization: str
+
+
+class ListBlockedReportersInput(TypedDict):
+    # The organization
+    organization: str
+
+
+class ListBlockedReportersReply(TypedDict):
+    # By their ids
+    blocked: list[ExportOrganizationReplyBlockedReportersItem]
+
+
+class BlockReporterInput(TypedDict):
+    # The organization
+    organization: str
+    # Who reported it, as a task's reported_by has them
+    reporter: str
+    # Why, for other owners and for them
+    reason: NotRequired[str]
+
+
+class UnblockReporterInput(TypedDict):
+    # The organization
+    organization: str
+    # A principal
+    reporter: str
+
+
+class UnblockReporterReply(TypedDict):
+    # A principal
+    unblocked: str
 
 
 class GetPricesInput(TypedDict):
@@ -2271,6 +2344,10 @@ class Calls:
         """Change what an organization is called. Its id stays"""
         return cast("CreateOrganizationReply", self.send("update_organization", dict(input), idempotency_key=idempotency_key))
 
+    def set_visibility(self, *, idempotency_key: str | None = None, **input: Unpack[SetVisibilityInput]) -> CreateOrganizationReply:
+        """Say who may see an organization. Once it is public, anyone signed in may read its tasks, with their notes and attempts, and report work to it, and pays for that themselves. Only members work, and see its members, workers, events, alerts and spending. What was read while it was public cannot be taken back"""
+        return cast("CreateOrganizationReply", self.send("set_visibility", dict(input), idempotency_key=idempotency_key))
+
     def export_organization(self, *, dry_run: bool = False, **input: Unpack[ExportOrganizationInput]) -> ExportOrganizationReply:
         """Everything held for the organization, a page at a time, as one JSON document: its tasks, attempts, notes, events, policies, alerts, spending and members. To keep a copy; for one thing, use the operation that lists it. todospace export writes it to a file"""
         return cast("ExportOrganizationReply", self.send("export_organization", dict(input), dry_run=dry_run))
@@ -2336,7 +2413,7 @@ class Calls:
         return cast("ReportDoneReply", self.send("report_done", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def report_needed(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[ReportNeededInput]) -> ReportNeededReply:
-        """Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task"""
+        """Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task. In a public organization anyone may, and pays for it: what you report there everyone can read, and only members may give importance, value_curve, every, parent or external"""
         return cast("ReportNeededReply", self.send("report_needed", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def finish_task(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[FinishTaskInput]) -> FinishTaskReply:
@@ -2522,6 +2599,18 @@ class Calls:
     def resume_organization(self, *, idempotency_key: str | None = None, **input: Unpack[ResumeOrganizationInput]) -> PauseOrganizationReply:
         """Give out work again after pause_organization, to those who are waiting first"""
         return cast("PauseOrganizationReply", self.send("resume_organization", dict(input), idempotency_key=idempotency_key))
+
+    def list_blocked_reporters(self, *, dry_run: bool = False, **input: Unpack[ListBlockedReportersInput]) -> ListBlockedReportersReply:
+        """Those who may not report work to the organization, though it is public, and why"""
+        return cast("ListBlockedReportersReply", self.send("list_blocked_reporters", dict(input), dry_run=dry_run))
+
+    def block_reporter(self, *, idempotency_key: str | None = None, **input: Unpack[BlockReporterInput]) -> ExportOrganizationReplyBlockedReportersItem:
+        """Take no more work from someone who is no member of a public organization, nor from any of their agents. What they have reported stays, for cancel_task. How much anyone may report is in the rule policy (outsider_a_day)"""
+        return cast("ExportOrganizationReplyBlockedReportersItem", self.send("block_reporter", dict(input), idempotency_key=idempotency_key))
+
+    def unblock_reporter(self, *, idempotency_key: str | None = None, **input: Unpack[UnblockReporterInput]) -> UnblockReporterReply:
+        """Take back block_reporter"""
+        return cast("UnblockReporterReply", self.send("unblock_reporter", dict(input), idempotency_key=idempotency_key))
 
     def get_prices(self, *, dry_run: bool = False, **input: Unpack[GetPricesInput]) -> GetPricesReply:
         """What calls cost on this instance, with what each price covers, the most it costs to provide and the margin left"""

@@ -218,3 +218,30 @@ test("sets where idle workers are woken from, and one asleep there is woken by n
   await where.getByRole("button", { name: "Stop sending" }).click();
   await expect(said(page)).toHaveText("Idle workers are not woken now: they ask again themselves.");
 });
+
+test("makes an organization public, and blocks someone who reports to it", async ({ page }) => {
+  const org = await newOrg();
+  const [ana, eve] = [agent("ana"), agent("eve")];
+  await expect(eve.call("list_tasks", { organization: org.id })).rejects.toThrow("is not a member");
+  await signIn(page, "ana", org, "/settings");
+  const seen = panel(page, "Who can see it");
+  await expect(panel(page, "Blocked reporters")).toHaveCount(0);
+  await seen.getByLabel("may be read by anyone").check();
+  await seen.getByRole("button", { name: "Make it public" }).click();
+  await expect(said(page)).toContainText("Public: anyone signed in");
+  const { created } = await eve.call("report_needed", { organization: org.id, tasks: [{ title: "Odd" }] });
+  const blocked = panel(page, "Blocked reporters");
+  await blocked.getByLabel("Who").fill("local:eve");
+  await blocked.getByLabel("Why").fill("Spam");
+  await blocked.getByRole("button", { name: "Block" }).click();
+  await expect(blocked.getByRole("row", { name: "local:eve Spam" })).toBeVisible();
+  await expect(eve.call("report_needed", { organization: org.id, tasks: [{ title: "Odder" }] })).rejects.toThrow("Spam");
+  await blocked.getByRole("button", { name: "Unblock" }).click();
+  await expect(said(page)).toHaveText("local:eve may report work again.");
+  await page.goto(`/manage?task=${created[0]?.id ?? ""}`);
+  await expect(page.getByText("by local:eve, who is no member")).toBeVisible();
+  await page.goto("/settings");
+  await seen.getByRole("button", { name: "Make it private" }).click();
+  await expect(said(page)).toHaveText("Private: only its members can see it.");
+  expect((await ana.call("list_my_organizations", {})).organizations.find((o) => o.id === org.id)?.visibility).toBe("private");
+});

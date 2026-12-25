@@ -81,11 +81,11 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   refuseProblems(v.problems);
   const value = safeText(op, v.value);
 
-  // An operation naming an organization is open only to its members (PLAN §1, rule 4).
+  // An operation naming an organization is open to its members (PLAN §1, rule 4), and some to anyone when it is public (§2.5).
   const organization = organizationOf(op, value);
   const accessNow = async () => (organization !== null && principal ? requireAccess(o.env.DB, organization, principal, op) : null);
   const access = await accessNow();
-  if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization);
+  if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization, access?.payment.outsider === true);
 
   const key = o.idempotencyKey;
   // A malformed key is refused even where it would not be used (a dry run), so a client finds out.

@@ -9,7 +9,7 @@ import { main } from "../src/cli.ts";
 const AT = "2026-12-24T10:00:00.000Z";
 const task = (n: number, more: Partial<TaskDetail> = {}): TaskDetail => ({
   id: `tsk_0000000000000000000000000${String(n)}`, queue: "default", title: `Task ${String(n)}`, body: "", state: "open", view: "ready", needs: [], importance: 3, tags: [], est: null, value_curve: { kind: "standard" },
-  not_before: null, due: null, every: null, next: null, parent: null, related_to: null, origin: null, external: { source: "x", id: `^t${String(n)}` }, attempts: 0, notes: 0, reported_by: "ana", created_at: AT, unmet: 0, after: [], ...more,
+  not_before: null, due: null, every: null, next: null, parent: null, related_to: null, origin: null, external: { source: "x", id: `^t${String(n)}` }, attempts: 0, notes: 0, reported_by: "ana", by_outsider: false, created_at: AT, unmet: 0, after: [], ...more,
 });
 
 let dir: string;

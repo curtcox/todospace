@@ -384,6 +384,18 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- 1 when the payer is no member, and pays for their own calls only (worker/src/org/money/funds.ts): one row is open for each of them, beside the organization's own.
   ALTER TABLE funds ADD COLUMN outsider INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  -- For a task whose reporter was no member (PLAN §2.5): who they are, without the agent.
+  ALTER TABLE tasks ADD COLUMN outsider TEXT;
+  CREATE INDEX tasks_outsider ON tasks (created_at, outsider) WHERE outsider IS NOT NULL;
+  -- Those who may not report, by the same id.
+  CREATE TABLE blocked_reporters (
+    reporter TEXT PRIMARY KEY,
+    reason TEXT,
+    blocked_by TEXT NOT NULL,
+    blocked_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

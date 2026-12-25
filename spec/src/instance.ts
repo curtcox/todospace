@@ -75,7 +75,12 @@ export function validateInstance(value: unknown): SchemaProblem[] {
       if (isRenderedVar(k)) problems.push({ path: at(`vars.${k}`), message: "is set from the instance file's own fields" });
     }
     // Two environments in one account must not share a Worker, resources or a host.
-    for (const [key, what] of [[`${e.account_id}/worker/${e.worker}`, "worker"], [`${e.account_id}/prefix/${e.prefix}`, "prefix"], [`host/${e.host}`, "host"]] as const) {
+    const own: readonly { what: "worker" | "prefix" | "host"; key: string }[] = [
+      { what: "worker", key: `${e.account_id}/worker/${e.worker}` },
+      { what: "prefix", key: `${e.account_id}/prefix/${e.prefix}` },
+      { what: "host", key: `host/${e.host}` },
+    ];
+    for (const { what, key } of own) {
       const other = seen.get(key);
       if (other) problems.push({ path: at(what), message: `is the same as ${other}'s` });
       else seen.set(key, envName);

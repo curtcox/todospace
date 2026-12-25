@@ -52,6 +52,7 @@ export function About({ task: t, why }: Shown) {
         )}
         <Fact name="Reported">
           {relative(t.created_at, now)} by {t.reported_by}
+          {t.by_outsider && ", who is no member"}
         </Fact>
         <Fact name="Id">
           <span class="id">{t.id}</span>

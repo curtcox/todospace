@@ -25,6 +25,8 @@ export const NEW_TASK_FIELDS = {
   "external?": { ...EXTERNAL_REF, description: "The task's reference outside todospace. report_needed answers one it already has a task for with that task, unchanged, so reporting it again adds nothing" },
   "tags?": s.arr(tag, { maxItems: 20 }),
 };
+/** What only members may say of a task they report: how much it matters, that it comes again, that another task waits for it, and which outside reference is its own (PLAN §2.5). */
+export const FOR_MEMBERS = ["importance", "value_curve", "every", "parent", "external"] as const satisfies readonly (keyof NewTaskInput)[];
 /** What edit_task may change: a field left out stays as it is, and null takes away one a task need not have. */
 export const EDIT_FIELDS = {
   "title?": NEW_TASK_FIELDS.title,

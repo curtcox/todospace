@@ -192,7 +192,13 @@ for outsiders.
 
 - Paying to report is also the main spam control: it costs a little to report, and nothing to read.
 - Outsider reports go through the same intake rules (§5.8). They are workable at once by default.
-  An owner can add a rule with the trigger `reporter: outsider` that adds a review task first.
+  With `vet_outsiders` in the rule policy, each waits for a task by which someone decides whether it is
+  to be done, who may cancel it.
+- An outsider may not say how much a task matters (`importance`, `value_curve`), that it repeats, that
+  another task has it as a part, or that it is the one for an outside reference: for a few micro-dollars
+  they could go before everyone else's work, or hold it up. Tasks show that an outsider reported them.
+- The caps are in the rule policy too: `outsider_a_day` for each reporter with their agents, 20 by
+  default, and `outsiders_a_day` for all, 200. `block_reporter` stops one altogether.
 - Everything in a public organization is visible, so the report form and API warn before
   submitting, and credential-shaped text is refused (§11).
 
@@ -487,6 +493,7 @@ turns one off. What a rule adds is an ordinary task, workable at once, beside th
 
 | Trigger | Creates | Edge |
 |---|---|---|
+| Reported by someone who is no member, with `vet_outsiders` (off by default) | **Vet** task (`needs: review`) | The original waits `after:` it, and whoever has it may cancel the original. |
 | Reported with an estimate above `max_task_h` (off by default) | **Decompose** task (`needs: decompose` plus the original's needs) | The original waits `after:` it. When it is reported decomposed, its parts become the original's. |
 | Failed as `too_large` | The same | None: the original is open for another try, until the parts take its place. |
 | Failed as `blocked_by_missing_info` | **Research** task (`needs: research`) | None. Its notes are added to the original. |
@@ -508,7 +515,7 @@ A failed task may also be **changed** before it is tried again: `report_done`'s 
 details and needs, or gives it another estimate, unless the policy says not to (`change_retries`).
 
 Guards against runaway generation: no rule adds a task about one that a rule added; never two
-unfinished by one rule about one task; at most `a_day` in a day; and a dry run of `set_policy` says
+unfinished by one rule about one task; at most `a_day` in a day, but for vetting, which outsiders' own cap limits; and a dry run of `set_policy` says
 what the rules would add for the tasks there are.
 
 ### 5.9 Monitoring (detectors)
@@ -907,7 +914,7 @@ First cut. Each operation has a name, method, path, scope, input schema, flags (
 |---|---|
 | Worker | `ask_for_work`, `heartbeat`, `release`, `report_done`, `finish_task`, `report_needed`, `add_note`, `list_notes`, `list_attempts`, `list_my_leases`, `get_task`, `explain_task` |
 | Manager | `get_outstanding`, `get_flow`, `forecast`, `list_tasks`, `search_tasks`, `get_graph`, `list_workers`, `get_worker`, `list_events`, `list_alerts`, `ack_alert`, `mute_alert`, `list_digests`, `subscribe_alerts` |
-| Owner | `create_organization`, `update_organization`, `export_organization`, `delete_organization`, `restore_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `set_reporter_limits`, `block_reporter`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
+| Owner | `create_organization`, `update_organization`, `export_organization`, `delete_organization`, `restore_organization`, `invite_member`, `set_member_roles`, `set_member_queues`, `set_member_capabilities`, `remove_member`, `create_queue`, `remove_queue`, `list_queues`, `set_capability`, `remove_capability`, `list_capabilities`, `set_visibility`, `block_reporter`, `unblock_reporter`, `list_blocked_reporters`, `set_policy` (dry-run), `list_policies`, `pause_organization`, `resume_organization`, `get_usage`, `set_budget`, `start_paying`, `stop_paying`, `export_organization`, `import_tasks`, `delete_organization` |
 | Task maintenance (owner, or by policy) | `cancel_task`, `reopen_task`, `edit_task` (title, body, fields, by reporter or owner), `add_edge`, `add_external_edge`, `remove_edge`, `satisfy_external` |
 | System | `system_run` (cronly-triggered), `ingest_event` (signed integrations) |
 | Meta | `whoami`, `get_prices`, `health` |

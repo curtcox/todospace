@@ -9,6 +9,7 @@ import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
 import { columnsOf, requireSound, withDefaults } from "./fields.ts";
 import { connect, isTask, unknownTask } from "./graph.ts";
 import { requireDeclared } from "./queues.ts";
+import { memberOf } from "./leases.ts";
 import { externalId } from "./outside.ts";
 import { UNFINISHED_STATES, stateIn } from "./sets.ts";
 import { changeState, insertTask } from "./state.ts";
@@ -103,6 +104,7 @@ function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
     origin: t.origin ?? null,
     starts: t.not_before ?? null,
     reported_by: t.follows?.reported_by ?? call.actor,
+    outsider: call.outsider === true ? memberOf(call.actor) : null,
     external_source: t.external?.source ?? null,
     external_id: t.external?.id ?? null,
   });

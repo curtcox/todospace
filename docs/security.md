@@ -8,11 +8,12 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 | Boundary | How it is kept |
 |---|---|
 | Who is calling | `worker/src/auth/`: devicebasedauth.org credentials verified offline (DPoP proofs work once), a browser session, or in local mode a name. Local mode's names, its pretend issuer and `/dev/*` answer only in local and test environments. |
-| Which organization | `requireAccess` (`worker/src/directory/access.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
+| Which organization | `requireAccess` (`worker/src/directory/access.ts`), called by the one operation runner for every operation that names an organization, on every surface. An organization is private unless an owner makes it public (`set_visibility`). |
+| Public organizations | Anyone signed in may read a public organization's tasks, notes, attempts and views, and report work to it, with the operations marked `outsiders` in the operation list and no other, as far as their own credential allows. They pay for that themselves, and their calls are counted apart from its members'. What they report says that no member vouches for it (`by_outsider`), may not say how much it matters or hold up another task, and is limited by the day; an owner can block them, or have someone decide on it first (`vet_outsiders`): `worker/src/org/outsiders.ts`. |
 | What there | The member's roles, queues and the capabilities they may offer, the first two intersected with the credential's grants: `reachIn` (`worker/src/auth/principal.ts`). |
 | An owner's changes | Each needs a fresh approval (step-up): the scopes marked `stepUp` in `spec/src/actions.ts`, asked for in one place by the operation runner (`worker/src/run.ts`). A device's comes from devicebasedauth.org, for that exact call and once; a grant that names nobody to approve is refused. In a browser, signing in within the last 10 minutes is one. So a stolen session or device key alone cannot change members or policies. |
 | Finishing sensitive work | An owner can mark a queue so that reporting a task there done or decomposed, or moving it out, needs such an approval too (`requireApproval`, `worker/src/org/queues.ts`). |
-| Others' tasks | Cancelling, reopening or changing a task, or what it waits for, is for whoever reported it. The scope `admin:tasks`, from an owner's role and their credential both, reaches the rest, and alone may say that something outside has happened, which frees every task waiting for it (`forOthers` in the operation list; `worker/src/org/upkeep.ts`). |
+| Others' tasks | Cancelling, reopening or changing a task, or what it waits for, is for whoever reported it. The scope `admin:tasks`, from an owner's role and their credential both, reaches the rest, and alone may say that something outside has happened, which frees every task waiting for it. Whoever is given the task of deciding on what an outsider reported may cancel that one too (`forOthers` in the operation list; `worker/src/org/upkeep.ts`). |
 | Whose money | An owner can have only their own account pay (`start_paying`), with a fresh approval, and it stops when they are no longer an owner. Only they are told what is left of their allowance. Budgets, for the organization and each member, are checked with every charge (`worker/src/org/money/`). When the ledger cannot be asked, what costs is refused. |
 | Someone who leaves | Removing a member or revoking a credential takes back its leases and ends its held calls and streams. Invitations stop working when whoever made them may no longer invite. |
 
@@ -43,6 +44,8 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 
 ## Not there yet
 
+- What was read while an organization was public cannot be taken back. Making it public shows what was written while it was private, ids of those who worked there included.
+- A credential with a scope on every organization (`*`) may spend its account's allowance in any public one. Its allowance in tally is the limit; grant an agent only the organizations it is for.
 - An approval comes from the account that holds the credential, so an account whose owner approves everything is no safer. Local mode asks nobody.
 - A question to devicebasedauth.org for an organization nobody pays for, or whose payer has no money left, costs the instance's owner when the operation asked about is free. The limit on calls a minute bounds it.
 - An organization nobody pays for keeps what it has, at the instance's cost. It cannot add to it.

@@ -4,7 +4,7 @@
 // read-export.ts does that. spec/export.schema.json is its schema on its own, and docs/export.md says how to read it.
 import { SERVICE_NAME } from "./about.ts";
 import { AWAITED, MONTH, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, idOf, ASK_STATUS } from "./fields.ts";
-import { ALERT, ALERT_TOPIC_OR_NONE, ATTEMPT_FIELDS, BUDGET_VIEW, CAPABILITY_VIEW, DIGEST, EXTERNAL_ID, INVITATION_VIEW, LEASE_VIEW, MEMBER, MEMBER_CHANGE, NOTE_FIELDS, ORGANIZATION_EVENT, PAUSED, POLICY, QUEUE_VIEW, TASK_DETAIL_FIELDS, WAKE_TOPIC_OR_NONE, payer } from "./replies.ts";
+import { ALERT, ALERT_TOPIC_OR_NONE, ATTEMPT_FIELDS, BLOCKED_REPORTER, BUDGET_VIEW, CAPABILITY_VIEW, DIGEST, EXTERNAL_ID, INVITATION_VIEW, LEASE_VIEW, MEMBER, MEMBER_CHANGE, NOTE_FIELDS, ORGANIZATION_EVENT, PAUSED, POLICY, QUEUE_VIEW, TASK_DETAIL_FIELDS, WAKE_TOPIC_OR_NONE, payer, visibility } from "./replies.ts";
 import { JSON_SCHEMA_DIALECT, keysOf, s, type Infer, type JsonSchema } from "./schema.ts";
 
 /** The format's name and version. A list or a field may be added to a version; a change that would mislead a reader of it makes another. */
@@ -18,6 +18,7 @@ const HELD_THERE = {
   queues: s.arr(QUEUE_VIEW, { description: "The queues declared" }),
   capabilities: s.arr(CAPABILITY_VIEW, { description: "The capabilities declared" }),
   policies: s.arr(POLICY, { description: "Every version of each kind of policy: the highest is in force, and a kind with none has the defaults" }),
+  blocked_reporters: s.arr(BLOCKED_REPORTER, { description: "Those who may not report work, though the organization is public" }),
   tasks: s.arr(
     s.obj({
       ...TASK_DETAIL_FIELDS,
@@ -49,7 +50,7 @@ const HELD_IN_DIRECTORY = {
   invitations: s.arr(INVITATION_VIEW, { description: "Those still open, without their codes" }),
   member_changes: s.arr(MEMBER_CHANGE, { description: "What was done to the organization, its members and its invitations, oldest first" }),
 };
-const ORGANIZATION = s.obj({ id: ORGANIZATION_ID, name: s.str(), created_by: PRINCIPAL_ID, created_at: s.time(), payer });
+const ORGANIZATION = s.obj({ id: ORGANIZATION_ID, name: s.str(), visibility, created_by: PRINCIPAL_ID, created_at: s.time(), payer });
 
 const FIELDS = {
   format: s.lit(FORMAT.name),
@@ -87,6 +88,7 @@ export const emptyPage = (at: string): ExportPage => ({
   queues: [],
   capabilities: [],
   policies: [],
+  blocked_reporters: [],
   tasks: [],
   edges: [],
   externals: [],

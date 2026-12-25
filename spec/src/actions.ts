@@ -26,7 +26,7 @@ export const SCOPE_DEFINITIONS = [
   { name: "members:read", summary: "Read an organization's members, open invitations and the record of changes to them" },
   { name: "admin:members", summary: "Manage members, roles and invitations", stepUp: true },
   { name: "admin:tasks", summary: "Cancel, reopen or change tasks that others reported, and say that something outside which tasks wait for has happened" },
-  { name: "admin:policies", summary: "Change an organization's name and policies, and pause it", stepUp: true },
+  { name: "admin:policies", summary: "Change an organization's name, who may see it, its policies and who may report to it, and pause it", stepUp: true },
   { name: "admin:delete", summary: "Delete an organization, and bring it back", stepUp: true },
   { name: "export:read", summary: "Read everything an organization holds, to keep a copy: its work, its members, what they did and what they spent" },
   { name: "billing:read", summary: "Read what an organization has spent, on what, and its budgets" },
@@ -56,8 +56,12 @@ export const rolesGive = (roles: readonly Role[], scope: Scope): boolean => role
 export const PRINCIPAL_KINDS = ["human", "agent", "workload"] as const;
 export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
+/** Who may read an organization's tasks and report work to it (PLAN §2.5): its members, or anyone signed in. */
+export const VISIBILITIES = ["private", "public"] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
+
 /** What the directory's record of changes holds (PLAN §11): what was done to an organization, its members and its invitations. */
-export const DIRECTORY_EVENT_TYPES = ["organization.created", "organization.renamed", "organization.deleted", "organization.restored", "invitation.made", "invitation.revoked", "member.joined", "member.roles_set", "member.queues_set", "member.capabilities_set", "member.removed", "payer.set", "payer.cleared"] as const;
+export const DIRECTORY_EVENT_TYPES = ["organization.created", "organization.renamed", "organization.visibility_set", "organization.deleted", "organization.restored", "invitation.made", "invitation.revoked", "member.joined", "member.roles_set", "member.queues_set", "member.capabilities_set", "member.removed", "payer.set", "payer.cleared"] as const;
 export type DirectoryEventType = (typeof DIRECTORY_EVENT_TYPES)[number];
 
 /** Who events name for what no caller did: a lease expiring, a credential revoked. */

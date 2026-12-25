@@ -33,7 +33,7 @@ async function join(owner: string, org: string, who: string, roles: string[]): P
 describe("organizations", () => {
   it("are made by create_organization, with the caller as owner, and listed for their members only", async () => {
     const r = await call("ana", "POST", "/v1/organizations", { name: "Acme" });
-    expect(r.body).toEqual({ id: expect.stringMatching(/^org_[0-9A-Z]{26}$/), name: "Acme", roles: ["owner"], queues: null, capabilities: null, created_at: expect.any(String) });
+    expect(r.body).toEqual({ id: expect.stringMatching(/^org_[0-9A-Z]{26}$/), name: "Acme", visibility: "private", roles: ["owner"], queues: null, capabilities: null, created_at: expect.any(String) });
     const second = await newOrg("ana", "Beta");
     expect((await call("ana", "GET", "/v1/organizations")).body.organizations.map((o: { id: string }) => o.id)).toEqual([r.body.id, second]);
     expect((await call("bo", "GET", "/v1/organizations")).body).toEqual({ organizations: [], deleted: [] });

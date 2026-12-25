@@ -54,7 +54,7 @@ export const run = ({ op, handler }: Served, c: McpCall, raw: Record<string, unk
   runOperation(op, handler, raw, { env: c.env, principal: c.principal, via: "mcp", req: c.req, reserved, idempotencyKey: key, uncounted });
 
 /** How long a client may keep an answer, for itself alone: what the server offers, what it offers this caller, and data. */
-const fresh = (ms: number) => ({ ttlMs: ms, cacheScope: "private" }) as const;
+const fresh = (ms: number): { ttlMs: number; cacheScope: "public" | "private" } => ({ ttlMs: ms, cacheScope: "private" });
 export const FRESH = { server: fresh(HOUR_MS), caller: fresh(60_000), data: fresh(0) } as const;
 
 /** Whether a member's roles and their credential both give a scope in the organization. */

@@ -29,8 +29,8 @@ async function count(env: Env, limiter: RateLimit, who: string): Promise<void> {
 /** Count a request by a caller, on any surface. Throws rate_limited when there were too many. */
 export const countCaller = (env: Env, principal: Principal): Promise<void> => count(env, env.CALLER_RATE, principal.id);
 
-/** Count a call to an organization, whoever makes it. */
-export const countOrganization = (env: Env, organization: string): Promise<void> => count(env, env.ORGANIZATION_RATE, organization);
+/** Count a call to an organization, whoever makes it: those by people who are no members apart, so that they cannot use up what members have. */
+export const countOrganization = (env: Env, organization: string, outsider: boolean): Promise<void> => count(env, env.ORGANIZATION_RATE, outsider ? `those who are no members of ${organization}` : organization);
 
 /** Refuse one more of something there may be only so many of. `have` is asked only where quotas apply. */
 export async function requireRoom(env: Env, what: keyof typeof QUOTAS, have: () => Promise<number>): Promise<void> {

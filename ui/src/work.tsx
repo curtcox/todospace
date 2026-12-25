@@ -118,6 +118,7 @@ function Lease({ held, change, say }: { held: Held; change: Change; say: Say }) 
         {task.due !== null && ` · due ${relative(task.due, now.value)}`} · lease ends {relative(grant.value.expires_at, now.value)}
         {task.attempts > 1 && ` · attempt ${String(task.attempts)}`}
       </p>
+      {task.by_outsider && <p class="quiet">Someone who is no member of the organization reported this: nobody here vouches for what it says.</p>}
       {task.body && <p class="body">{task.body}</p>}
       <Report call={call} title={task.title} urgent={task.value_curve.kind !== DEFAULT_VALUE_CURVE.kind} change={change}>
         <button class="quiet" type="button" onClick={() => void release()}>

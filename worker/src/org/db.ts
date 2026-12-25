@@ -23,6 +23,8 @@ export interface OrgCall extends WorkLimits {
   credential: string | null;
   /** Whether the caller may act on what others reported, where an operation asks; left out, not. */
   others?: boolean;
+  /** Whether the caller is no member, and may report only what outsiders.ts allows; left out, they are one. A dry run has no payment to say so. */
+  outsider?: boolean;
   /** Whether someone approved this call just now, where a queue needs it (worker/src/org/queues.ts); left out, not. */
   approved?: boolean;
   /** Left out, the call is not charged for: the system's own. */
@@ -81,6 +83,8 @@ const READIES: Record<EventType, boolean> = {
   "capability.declared": true,
   "capability.removed": false,
   "budget.set": false,
+  "reporter.blocked": false,
+  "reporter.unblocked": false,
 };
 
 /** The event that says only that a lease goes on. They come all day, and change nothing anyone watches for. */

@@ -56,6 +56,8 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   scope: Scope | null;
   /** For an operation on what the caller reported: the scope that, beside its own, lets it reach what others did. */
   forOthers?: Scope;
+  /** In a public organization, anyone signed in may call it whose credential holds the scope there, and pays for it themselves (PLAN §2.5). */
+  outsiders?: boolean;
   /** Answers anonymous callers too (scope must be null). */
   public?: P;
   input: Schema<I>;
@@ -85,7 +87,7 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   /**
    * Served by the organization's Durable Object, in one transaction (PLAN §6.1). Otherwise the
    * Worker serves it. Either way, an operation whose input names an organization is open only to
-   * its members, with the scopes their roles give (the runner checks).
+   * its members, with the scopes their roles give, unless it says outsiders (the runner checks).
    */
   runsIn?: "organization";
 }
@@ -111,6 +113,7 @@ export function checkOperations(ops: readonly Operation[]): string[] {
     for (const p of pathParams(o.path)) if (o.input.oneOf?.some((v) => v.properties?.[p]?.const !== undefined)) problems.push(`${o.name}: ${p} says which other fields there are, so it goes with them in the body, not in the path`);
     if (o.public && o.scope !== null) problems.push(`${o.name}: a public operation has no scope`);
     if (o.forOthers !== undefined && (o.scope === null || o.runsIn !== "organization")) problems.push(`${o.name}: forOthers goes with a scope, on an operation its organization serves`);
+    if (o.outsiders && (o.scope === null || o.charge === undefined || o.charge.evenUnpaid)) problems.push(`${o.name}: outsiders pay for what they do, so it has a scope and a charge that is never waived`);
     if (o.readOnly && o.scope !== null && isStepUp(o.scope)) problems.push(`${o.name}: only reads, so it must not need an approval each time, as ${o.scope} does`);
     if ((o.charge === undefined) === (o.free === undefined) && o.input.properties?.[ORGANIZATION_FIELD]) problems.push(`${o.name}: an operation on an organization says either what it costs (charge) or why it is free`);
     if (o.charge !== undefined && o.runsIn !== "organization") problems.push(`${o.name}: only an operation its organization serves is charged for`);

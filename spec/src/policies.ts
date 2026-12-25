@@ -40,8 +40,9 @@ export type LeasePolicy = { -readonly [K in keyof typeof LEASE_POLICY_DEFAULTS]:
 /**
  * An organization's rule policy: after how many failures of the kind each answers a rule adds its
  * task, the estimate past which a task is split first, and the most tasks rules add in a day. 0 is never.
+ * In a public organization (PLAN §2.5) it also has how much people who are no members may report, and whether that is looked at first.
  */
-export const RULE_POLICY_DEFAULTS = { decompose_after: 1, research_after: 1, experiment_after: 2, root_cause_after: 5, review: 1, max_task_h: 0, change_retries: 1, a_day: 100 } as const;
+export const RULE_POLICY_DEFAULTS = { decompose_after: 1, research_after: 1, experiment_after: 2, root_cause_after: 5, review: 1, max_task_h: 0, change_retries: 1, a_day: 100, outsider_a_day: 20, outsiders_a_day: 200, vet_outsiders: 0 } as const;
 export type RulePolicy = { -readonly [K in keyof typeof RULE_POLICY_DEFAULTS]: number };
 
 /** An organization's detector policy: how far each goes before it is an alert. 0 turns a detector off, for the settings that allow it. */
@@ -106,7 +107,10 @@ export const POLICY_SETTINGS = {
     "review?": s.int({ minimum: 0, maximum: 1, description: `rule: 1 to add a review once a task tagged ${REVIEWED_TAGS.join(", ")} is done, by someone else who offers review; what waits for the task waits for the review too` }),
     "max_task_h?": s.num({ minimum: 0, maximum: 10_000, description: "rule: a task reported with a longer estimate, in hours, waits for one to split it; 0 for no such limit" }),
     "change_retries?": s.int({ minimum: 0, maximum: 1, description: "rule: 1 to change a failed task as its worker's report says in retry, before it is tried again" }),
-    "a_day?": s.int({ minimum: 0, maximum: 10_000, description: "rule: the most tasks the system adds in a day" }),
+    "a_day?": s.int({ minimum: 0, maximum: 10_000, description: "rule: the most tasks the system adds in a day, but for vet_outsiders" }),
+    "outsider_a_day?": s.int({ minimum: 0, maximum: 10_000, description: "rule: in a public organization, the most tasks one person who is no member may report in a day, with all their agents; 0 for none" }),
+    "outsiders_a_day?": s.int({ minimum: 0, maximum: 10_000, description: "rule: and the most that all such people may" }),
+    "vet_outsiders?": s.int({ minimum: 0, maximum: 1, description: "rule: 1 to add a task, for someone who offers review, to decide whether what such a person reported is to be done; it waits for that, and whoever decides against it cancels it" }),
   },
   detector: {
     "active_h?": s.num({ minimum: 0.25, maximum: 720, description: "detector: a worker counts as about for this many hours after it asks for work" }),

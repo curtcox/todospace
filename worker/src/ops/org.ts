@@ -17,7 +17,7 @@ import { nextChange, runWaiting, type Watch } from "./waiting.ts";
 function callOf({ principal, access, approved, now }: Pick<OpCtx<Principal>, "principal" | "access" | "approved" | "now">, org: string): OrgCall {
   if (access === null) throw new Error(`a call to ${org} came without the runner's word on what its caller may do there`);
   const { queues, capabilities, others, payment } = access;
-  return { org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, approved, payment, now };
+  return { org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, outsider: payment.outsider === true, approved, payment, now };
 }
 
 /** The Durable Object that is this organization. */

@@ -43,5 +43,10 @@ export const CAPABILITY_VIEW = s.obj({
 export type CapabilityView = Infer<typeof CAPABILITY_VIEW>;
 export const CAPABILITIES_REPLY = s.obj({ capabilities: s.arr(CAPABILITY_VIEW, { description: "By name. A name not declared means only itself" }) });
 export const REMOVE_CAPABILITY_REPLY = s.obj({ removed: CAPABILITY_NAME });
+/** Someone who may not report work to a public organization (PLAN §2.5). */
+export const BLOCKED_REPORTER = s.obj({ reporter: PRINCIPAL_ID, reason: s.nullable(s.str()), blocked_by: PRINCIPAL_ID, blocked_at: s.time() });
+export type BlockedReporter = Infer<typeof BLOCKED_REPORTER>;
+export const BLOCKED_REPORTERS_REPLY = s.obj({ blocked: s.arr(BLOCKED_REPORTER, { description: "By their ids" }) });
+export const UNBLOCK_REPORTER_REPLY = s.obj({ unblocked: PRINCIPAL_ID });
 export const PAUSE_REPLY = s.obj({ paused: PAUSED });
 export type PauseReply = Infer<typeof PAUSE_REPLY>;

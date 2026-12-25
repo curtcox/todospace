@@ -12,7 +12,7 @@ import { addEdge, parentOf } from "./graph.ts";
 import { leaseOn, takeBack, type Lease } from "./leases.ts";
 import { addNote } from "./notes.ts";
 import { rulePolicy } from "./policies.ts";
-import { BAD_ENDS, WORKABLE_STATES, isWorkable, outcomeIn, stateIn, stateIs } from "./sets.ts";
+import { BAD_ENDS, DECIDES, WORKABLE_STATES, isWorkable, outcomeIn, stateIn, stateIs } from "./sets.ts";
 import { changeState } from "./state.ts";
 import { changeTask, withdraw } from "./upkeep.ts";
 import { taskView } from "./views.ts";
@@ -23,11 +23,16 @@ const find = (db: OrgDb, id: string): Subject | undefined => db.one<Subject>("SE
 /** The system, in the call that made it act. */
 export const asSystem = (call: OrgCall): OrgCall => ({ org: call.org, actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now: call.now });
 
+/** Whether rules may add another task now. Those that decide count for nothing, or outsiders could keep the rest from being added. */
+function mayAdd(db: OrgDb, now: number): boolean {
+  const today = db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE origin IS NOT NULL AND created_at > ? AND NOT (${DECIDES})`, now - DAY_MS)?.n ?? 0;
+  return today < rulePolicy(db).a_day && db.hasRoom(1, now);
+}
+
 /** Add a rule's task about another, unless the system has added too many: then it is left out, and what made it act goes on. */
 function add(db: OrgDb, call: OrgCall, rule: SystemRule, about: Subject, place: { parent?: string; after?: readonly string[] } = {}): string | null {
-  const today = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM tasks WHERE origin IS NOT NULL AND created_at > ?", call.now - DAY_MS)?.n ?? 0;
-  if (today >= rulePolicy(db).a_day || !db.hasRoom(1, call.now)) return null;
-  const { title, body, needs, by_another, tags } = RULES[rule];
+  const { title, body, needs, by_another, tags, decides } = RULES[rule];
+  if (!decides && !mayAdd(db, call.now)) return null;
   const task = {
     title: cut(`${title}: ${about.title}`, LONGEST.title),
     body: body(about.id),
@@ -87,17 +92,21 @@ export function changeForRetry(db: OrgDb, call: OrgCall, id: string, retry: Retr
   return (["body", "needs", "est"] as const).filter((f) => JSON.stringify(now[f]) !== JSON.stringify(was[f]));
 }
 
-/** Tasks were reported: one estimated to take too long waits for what the rules add. A part does not, so that splitting ends. */
+/** Tasks were reported: one that takes too long, or that an outsider reported, waits for what the rules add. A part does not, so that splitting ends. */
 export function afterReport(db: OrgDb, call: OrgCall, ids: readonly string[]): void {
   const policy = rulePolicy(db);
-  if (rulesOnReport(Infinity, policy).length === 0) return;
+  if (rulesOnReport({ est_h: Infinity, outsider: true }, policy).length === 0) return;
   for (const id of ids) {
-    const est = db.one<{ h: number }>("SELECT est_p50_h AS h FROM tasks WHERE id = ? AND est_p50_h IS NOT NULL AND parent IS NULL", id);
-    const task = est && find(db, id);
-    if (task === undefined) continue;
-    for (const rule of rulesOnReport(est?.h ?? 0, policy)) {
-      const added = add(db, call, rule, task);
-      if (added !== null) addEdge(db, asSystem(call), id, added);
+    const row = db.one<{ est_h: number; outsider: number }>("SELECT COALESCE(est_p50_h, 0) AS est_h, outsider IS NOT NULL AS outsider FROM tasks WHERE id = ? AND parent IS NULL", id);
+    const task = row && find(db, id);
+    if (row === undefined || task === undefined) continue;
+    // Nobody splits a task that may not be done at all.
+    const first: string[] = [];
+    for (const rule of rulesOnReport({ est_h: row.est_h, outsider: row.outsider === 1 }, policy)) {
+      const added = add(db, call, rule, task, { after: first });
+      if (added === null) continue;
+      addEdge(db, asSystem(call), id, added);
+      if (RULES[rule].decides) first.push(added);
     }
   }
 }
@@ -174,7 +183,10 @@ export function wouldAdd(db: OrgDb): ReplyOf<"set_policy">["would_add"] {
   );
   for (const t of failed) for (const rule of due(db, t.id)) show(rule, [t]);
   for (const rule of SYSTEM_RULES) {
-    const { longer_than, tagged } = RULES[rule];
+    const { longer_than, outsiders, tagged } = RULES[rule];
+    if (outsiders !== null && policy[outsiders] === 1) {
+      show(rule, db.all<Named>(`SELECT id, title FROM tasks INDEXED BY tasks_outsider WHERE outsider IS NOT NULL AND ${stateIs("open")} ORDER BY created_at LIMIT ?`, TRIED.tasks));
+    }
     if (longer_than !== null && policy[longer_than] > 0) {
       show(rule, db.all<Named>(`SELECT id, title FROM tasks WHERE ${stateIs("open")} AND est_p50_h > ? AND parent IS NULL AND origin IS NULL ORDER BY id LIMIT ?`, policy[longer_than], TRIED.tasks));
     }

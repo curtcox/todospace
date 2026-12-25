@@ -8,7 +8,7 @@ import { iso } from "../time.ts";
 import { recorded, type Change } from "./record.ts";
 import { MEMBER_ROLES, toTerms, fromTerms, holdsRole, type TermsRow, type Terms } from "./terms.ts";
 import { toView, type Joiner, type OrgRow } from "./organizations.ts";
-import { membership } from "./members.ts";
+import { standingIn } from "./members.ts";
 
 /** The roles whose holders may invite. */
 const INVITERS = ROLES.filter((r) => rolesGive([r], "admin:members"));
@@ -47,11 +47,11 @@ export async function accept(db: D1Database, write: Write, code: string, who: Jo
   const { now } = change;
   const hash = await sha256Hex(code);
   const offered = await db
-    .prepare(`SELECT o.id, o.name, i.roles, i.queues, i.capabilities, o.created_at, i.id AS invitation FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND o.deleted_at IS NULL AND ${IS_OPEN}`)
+    .prepare(`SELECT o.id, o.name, o.visibility, i.roles, i.queues, i.capabilities, o.created_at, i.id AS invitation FROM invitations i JOIN organizations o ON o.id = i.organization WHERE i.code_hash = ? AND o.deleted_at IS NULL AND ${IS_OPEN}`)
     .bind(hash, now)
     .first<OrgRow & { invitation: string }>();
   if (offered === null) throw unknown();
-  if ((await membership(db, offered.id, who.id)) !== null) {
+  if ((await standingIn(db, offered.id, who.id))?.terms != null) {
     throw new ApiError("conflict", `you are already a member of ${offered.id}`, { reason: "already_member", organization: offered.id });
   }
   const joined = toView(offered);

@@ -12,7 +12,7 @@ const AT = "2026-12-24T00:00:00.000Z";
 const budget = (principal: string) => ({ principal, monthly_microdollars: 1 });
 const PAGES: Record<string, ExportPage> = {
   "": { ...emptyPage(AT), budgets: [budget("a")], next: "two" },
-  two: { ...emptyPage("2026-12-24T00:00:09.000Z"), budgets: [budget("b")], organization: { id: ORG, name: "Garden", created_by: "a", created_at: AT, payer: null } },
+  two: { ...emptyPage("2026-12-24T00:00:09.000Z"), budgets: [budget("b")], organization: { id: ORG, name: "Garden", visibility: "private", created_by: "a", created_at: AT, payer: null } },
 };
 
 async function cli(args: string[], pages = PAGES, env: Record<string, string> = { TODOSPACE_ORG: ORG }) {

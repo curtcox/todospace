@@ -1,6 +1,6 @@
 // Members in the directory (PLAN §7): who belongs to an organization, and on what terms. What that lets a
 // caller do is access.ts.
-import { isPrincipalKind, type Member, type PrincipalKind, type ReplyOf, type Role } from "@todospace/spec";
+import { isPrincipalKind, type Member, type PrincipalKind, type ReplyOf, type Role, type Visibility } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import type { Write } from "../idempotency.ts";
 import { iso } from "../time.ts";
@@ -11,13 +11,25 @@ import { PAYER } from "./organizations.ts";
 /** SQL, binding organization and principal: whether someone else in the organization is an owner. */
 const ANOTHER_OWNER = `EXISTS (SELECT 1 FROM memberships o WHERE o.organization = ? AND o.principal <> ? AND ${holdsOwner("o.roles")})`;
 
-/** What a principal may do in an organization, who pays there, and when it was deleted if it was; or null when it is not a member (or there is no such organization). */
-export async function membership(db: D1Database, organization: string, principal: string): Promise<(Terms & { payer: string | null; deletedAt: number | null }) | null> {
+/** An organization, as the check on a call to it finds it. */
+export interface Asked {
+  /** What the caller's membership gives; null for someone who is no member. */
+  terms: Terms | null;
+  visibility: Visibility;
+  payer: string | null;
+  /** When it was deleted, if it was. */
+  deletedAt: number | null;
+}
+
+/** An organization and a principal's place in it, or null when there is no such organization. */
+export async function standingIn(db: D1Database, organization: string, principal: string): Promise<Asked | null> {
   const row = await db
-    .prepare(`SELECT m.roles, m.queues, m.capabilities, ${PAYER}, o.deleted_at FROM memberships m JOIN organizations o ON o.id = m.organization WHERE m.organization = ? AND m.principal = ?`)
+    .prepare(`SELECT m.roles, m.queues, m.capabilities, o.visibility, ${PAYER}, o.deleted_at FROM organizations o LEFT JOIN memberships m ON m.organization = o.id AND m.principal = ?2 WHERE o.id = ?1`)
     .bind(organization, principal)
-    .first<TermsRow & { payer: string | null; deleted_at: number | null }>();
-  return row && { ...toTerms(row), payer: row.payer, deletedAt: row.deleted_at };
+    .first<Omit<TermsRow, "roles"> & { roles: string | null; visibility: Visibility; payer: string | null; deleted_at: number | null }>();
+  if (row === null) return null;
+  const { roles, visibility, payer, deleted_at } = row;
+  return { terms: roles === null ? null : toTerms({ ...row, roles }), visibility, payer, deletedAt: deleted_at };
 }
 
 type MemberRow = TermsRow & { principal: string; display_name: string; kind: string; joined_at: number };
@@ -43,9 +55,7 @@ export async function requireMemberRow(db: D1Database, organization: string, pri
 
 /** Why a change to a member wrote nothing: there is no such member, or it would leave no owner. */
 async function refuseChange(db: D1Database, organization: string, principal: string): Promise<never> {
-  if ((await membership(db, organization, principal)) === null) {
-    throw noSuchMember(organization, principal);
-  }
+  await requireMemberRow(db, organization, principal);
   throw new ApiError("conflict", `${organization} would have no ${OWNER}: make someone else one first`, { reason: "last_owner" });
 }
 

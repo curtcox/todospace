@@ -345,6 +345,47 @@
       },
       "description": "Every version of each kind of policy: the highest is in force, and a kind with none has the defaults"
     },
+    "blocked_reporters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "reporter": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocked_by": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A principal"
+          },
+          "blocked_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        },
+        "required": [
+          "reporter",
+          "reason",
+          "blocked_by",
+          "blocked_at"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Those who may not report work, though the organization is public"
+    },
     "tasks": {
       "type": "array",
       "items": {
@@ -674,6 +715,7 @@
               {
                 "type": "string",
                 "enum": [
+                  "vet",
                   "decompose",
                   "research",
                   "experiment",
@@ -734,6 +776,10 @@
             "minLength": 1,
             "description": "A principal"
           },
+          "by_outsider": {
+            "type": "boolean",
+            "description": "Whether whoever reported it was no member of the organization, which was public: nobody there vouches for what it says"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -786,6 +832,7 @@
           "attempts",
           "notes",
           "reported_by",
+          "by_outsider",
           "created_at",
           "unmet",
           "starts",
@@ -1792,7 +1839,9 @@
               "queue.removed",
               "capability.declared",
               "capability.removed",
-              "budget.set"
+              "budget.set",
+              "reporter.blocked",
+              "reporter.unblocked"
             ]
           },
           "subject": {
@@ -2027,6 +2076,7 @@
             "enum": [
               "organization.created",
               "organization.renamed",
+              "organization.visibility_set",
               "organization.deleted",
               "organization.restored",
               "invitation.made",
@@ -2047,6 +2097,14 @@
           "name": {
             "type": "string",
             "description": "What the organization was called from then on"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "public"
+            ],
+            "description": "private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves"
           },
           "roles": {
             "type": "array",
@@ -2131,6 +2189,14 @@
         "name": {
           "type": "string"
         },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "private",
+            "public"
+          ],
+          "description": "private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves"
+        },
         "created_by": {
           "type": "string",
           "minLength": 1,
@@ -2158,6 +2224,7 @@
       "required": [
         "id",
         "name",
+        "visibility",
         "created_by",
         "created_at",
         "payer"
@@ -2175,6 +2242,7 @@
     "queues",
     "capabilities",
     "policies",
+    "blocked_reporters",
     "tasks",
     "edges",
     "externals",
