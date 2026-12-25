@@ -378,16 +378,19 @@ boundaries hold and no check finds anything, but these make the next change hard
   A detector is in DETECTORS and DETECTOR_SUBJECTS (spec), is counted in worker/src/org/facts.ts and judged in one function of 17 parts in worker/src/analysis/detect.ts. Both of those say which setting turns it off, and one missing from either compiles and finds nothing.
   Done when a detector added to the closed set does not compile until it is said what turns it off, what it looks at and what it finds, and the tables are read only for what the detectors that are on look at, with no second list of which those are.
   Done: WATCHING in worker/src/analysis/detect.ts is one record for each detector: the setting that turns it off, how bad it is, what it looks at and what it finds, which may read only that. findings (worker/src/org/facts.ts) says how each fact is read, and reads those lookedAt names. The compiler asks for every detector and every fact. The vectors pass with the same findings in the same order, but for waited, which is three facts now; a test asks that only what the detectors that are on look at is read.
-- [ ] What a policy may say is in one file of spec ^policy-file who:claude needs:ts
+- [x] What a policy may say is in one file of spec ^policy-file who:claude needs:ts done:2026-12-25
   The kinds, defaults and order are in spec/src/tasks.ts, and the settings' schemas in spec/src/operations.ts, which is otherwise the operation list.
-- [ ] Optional fields are passed on by one helper ^given who:claude needs:ts
+  Done: spec/src/policies.ts has the kinds, the defaults, the order and the settings' schemas; the last do not compile unless they are of the settings that have defaults.
+- [x] Optional fields are passed on by one helper ^given who:claude needs:ts done:2026-12-25
   `...(x === undefined ? {} : { x })` is written some 35 times, most often in worker/src/org.
+  Done: defined (spec/src/schema.ts), used wherever a field was passed on as it was. Those that change the value on the way, such as a time read from text, still say so themselves.
 - [ ] The manager page is a file for each panel, and tables are one part ^manage-parts who:claude needs:ts
   ui/src/manage.tsx has six panels in 470 lines, and fifteen tables across the website write out the same markup.
 - [ ] The directory is a module for each thing it keeps ^directory-split who:claude needs:ts
   worker/src/directory.ts has organizations, their deletion, members, invitations, who pays and the record of changes in 413 lines, and ^public-orgs is to add to it.
-- [ ] The tests print no warnings of their own ^quiet-tests who:claude needs:tests
+- [x] The tests print no warnings of their own ^quiet-tests who:claude needs:tests done:2026-12-25
   The pretend DBA reads forms with Request.text(), of which the runtime warns each time, so a warning that matters is lost among 27 that do not.
+  Done: the pretend DBA reads its forms with readText (worker/src/body.ts), as the Worker reads every other body, up to a size.
 
 ## Phase 1. Core queue
 

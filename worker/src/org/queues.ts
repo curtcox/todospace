@@ -1,7 +1,7 @@
 // The queues an organization declares (PLAN §9). It need declare none, and then a queue is there once
 // a task names it. Once it declares any, a name not declared is refused, so that a mistyped one does
 // not make a queue nobody asks for work from.
-import { DEFAULT_QUEUE, type InputOf, type QueueView, type ReplyOf } from "@todospace/spec";
+import { DEFAULT_QUEUE, defined, type InputOf, type QueueView, type ReplyOf } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -46,7 +46,7 @@ export function createQueue(db: OrgDb, call: OrgCall, { queue, description, need
     call.now,
   );
   if (row === undefined) throw new Error("a queue was not kept");
-  db.event(call, "queue.declared", queue, { ...(description === undefined ? {} : { description }), ...(needs_approval === undefined ? {} : { needs_approval }) });
+  db.event(call, "queue.declared", queue, defined({ description, needs_approval }));
   return toQueue(row);
 }
 

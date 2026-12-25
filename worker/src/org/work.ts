@@ -1,6 +1,6 @@
 // ask_for_work inside the organization (PLAN §3.1, §5.7): what the worker holds and what is ready,
 // handed to the pure choice (worker/src/analysis/assign.ts), then a lease issued or resumed.
-import type { AskReply, InputOf } from "@todospace/spec";
+import { defined, type AskReply, type InputOf } from "@todospace/spec";
 import { chooseWork } from "../analysis/assign.ts";
 import { allowsQueue } from "../analysis/queues.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
@@ -28,7 +28,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
       paused: pausedNow(db) !== null,
       offered: allOf(db, status.capabilities ?? []),
       ...(queues !== null ? { queues } : {}),
-      ...(status.max_effort_h !== undefined ? { max_effort_h: status.max_effort_h } : {}),
+      ...defined({ max_effort_h: status.max_effort_h }),
       ...(status.available_until !== undefined ? { available_until: Date.parse(status.available_until) } : {}),
       limit: Math.min(status.max_tasks ?? policy.per_worker, policy.per_worker_max),
     },

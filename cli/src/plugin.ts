@@ -2,7 +2,7 @@
 // kind of client. The repository names no instance, so what is made does: whoever runs one publishes it.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { DISCOVERY_PATHS, HTTPS_ADDRESS, LOCALDEV_SCHEME, LONGEST, isLoopback, isPrivate, parseJsonc, problemsText, s, validate, type Infer } from "@todospace/spec";
+import { DISCOVERY_PATHS, HTTPS_ADDRESS, LOCALDEV_SCHEME, LONGEST, isLoopback, isPrivate, parseJsonc, problemsText, s, validate, defined, type Infer } from "@todospace/spec";
 import { ENV, type GlobalFlag } from "./call.ts";
 import { BadFlags, flagName, parseFlags, textFlag } from "./flags.ts";
 import { REPO_ROOT } from "./instance.ts";
@@ -95,7 +95,7 @@ const AGENT_PLUGINS = "https://agent-plugins.org/schemas/1.0.0";
 /** ChatGPT and Codex. */
 function openai(m: Made): Files {
   const p = m.publisher;
-  const shown = { display_name: m.about.title, ...(p ? { privacy_policy_url: p.privacy_url, terms_of_service_url: p.terms_url, ...(p.support_url === undefined ? {} : { support_url: p.support_url }) } : {}) };
+  const shown = { display_name: m.about.title, ...(p ? { privacy_policy_url: p.privacy_url, terms_of_service_url: p.terms_url, ...defined({ support_url: p.support_url }) } : {}) };
   return {
     "plugin.json": json({ $schema: `${AGENT_PLUGINS}/plugin.schema.json`, ...manifest(m), extensions: { "com.openai": shown } }),
     "mcp.json": json({ $schema: `${AGENT_PLUGINS}/mcp.schema.json`, mcpServers: { [m.about.name]: { type: "streamable-http", url: m.mcp } } }),

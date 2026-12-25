@@ -1,6 +1,6 @@
 // Field schemas that operations' inputs and replies share, so an id or a queue name is described
 // the same way wherever it appears.
-import { s, type Infer, type Schema } from "./schema.ts";
+import { s, defined, type Infer, type Schema } from "./schema.ts";
 import { LONGEST } from "./limits.ts";
 import { EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, type IdKind, type ValueCurveKind } from "./tasks.ts";
 
@@ -33,7 +33,7 @@ export const ASK_STATUS = s.obj({
 const CONTROL = "\\x00-\\x1f\\x7f-\\x9f";
 /** A name or title for people to read, on one line: some text, not only spaces. */
 export const shownText = (maxLength: number, description?: string): Schema<string> =>
-  s.str({ minLength: 1, maxLength, pattern: `^[^${CONTROL}]*[^\\s${CONTROL}][^${CONTROL}]*$`, ...(description !== undefined ? { description } : {}) });
+  s.str({ minLength: 1, maxLength, pattern: `^[^${CONTROL}]*[^\\s${CONTROL}][^${CONTROL}]*$`, ...defined({ description }) });
 
 /** How a task's value changes with time. */
 export const VALUE_CURVE = s.tagged("kind", {}, {

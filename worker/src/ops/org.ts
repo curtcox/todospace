@@ -1,7 +1,7 @@
 // Handlers for operations on one organization: each forwards to that organization's Durable
 // Object, which runs it in one transaction (worker/src/org/ops.ts). The runner has already
 // authenticated, checked the scope and validated the input.
-import { DEFAULT_QUEUE, isRecord, parseJson, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
+import { DEFAULT_QUEUE, isRecord, parseJson, defined, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
 import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
 import { payerOf } from "../directory.ts";
@@ -14,7 +14,7 @@ import type { Handler, OpCtx } from "./types.ts";
 import { nextChange, runWaiting, type Watch } from "./waiting.ts";
 
 /** Who is calling the organization, and when, as its object is told. */
-const callOf = ({ principal, queues, capabilities, others, approved, payment, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, approved, ...(payment === undefined ? {} : { payment }), now });
+const callOf = ({ principal, queues, capabilities, others, approved, payment, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, approved, ...defined({ payment }), now });
 
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));

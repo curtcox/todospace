@@ -2,7 +2,7 @@
 // spec/vectors/import-map.json: each unfinished task becomes one to report, by rule alone, and what
 // the file leaves open becomes a question on the task it is about. The same file always gives the
 // same result. Nothing is sent here, and task text is only copied, never read as instructions.
-import { DAY_MS, EVERY, IMPORTANCE, NEW_TASK, validate, type NewTaskInput, type SchemaProblem } from "@todospace/spec";
+import { DAY_MS, EVERY, IMPORTANCE, NEW_TASK, validate, defined, type NewTaskInput, type SchemaProblem } from "@todospace/spec";
 import { findCycles } from "../vendor/todo-v0.1.0/src/analyze/cycles.js";
 import { workOutNeeds, type Capability, type Doubt } from "./needs.ts";
 import type { ListedTask, TaskList } from "./tasklines.ts";
@@ -132,7 +132,7 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
         ...(t.priority !== null ? { importance: PRIORITY[t.priority] } : {}),
         // A due date includes all of its day.
         ...(due !== null ? { value_curve: { kind: "deadline", due: dayStart(due, 1) } } : {}),
-        ...(start !== undefined ? { not_before: start } : {}),
+        ...defined({ not_before: start }),
         ...(t.recurrence !== null && repeats ? { every: t.recurrence } : {}),
         ...(t.estimate !== null ? { est: { p50: t.estimate } } : {}),
         ...(t.tags.length > 0 ? { tags: t.tags } : {}),

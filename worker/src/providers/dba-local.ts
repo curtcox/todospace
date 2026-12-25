@@ -3,8 +3,9 @@
 // made on first use. So the real verifier and sign-in run in local mode and tests without an
 // account. It answers only in local and test environments (worker/src/dev.ts). This file owns the
 // dev_issuer, dev_credentials and dev_approvals tables.
-import { actionCatalog, HOUR_MS, CONTENT_TYPE_HEADER, NAMESPACE, audienceOf, isRecord, parseJson, type ErrorCode, type PrincipalKind } from "@todospace/spec";
+import { actionCatalog, HOUR_MS, CONTENT_TYPE_HEADER, NAMESPACE, audienceOf, isRecord, parseJson, defined, type ErrorCode, type PrincipalKind } from "@todospace/spec";
 import { ACCESS_TYP, CONNECTOR_TYP, CREDENTIAL_TYP, EVENT_TYP, deviceKeyId, evaluateGrants, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, sha256b64u, signCredential, signJws, signStatusList, verifyJws, type Signer } from "@devicebasedauth/verify";
+import { BODY_LIMIT, readText } from "../body.ts";
 import type { Env } from "../env.ts";
 import { ApiError, noRoute } from "../errors.ts";
 import { randomDigits } from "../ids.ts";
@@ -113,7 +114,7 @@ async function issue(env: Env, body: unknown): Promise<Response> {
     ...(jkt === null ? {} : { dk: deviceKeyId(jkt), ...(type === "device" ? { cnf: { jkt } } : {}) }),
     ...(type === "connector" ? { svc: "connector", client_id: "https://client.example/metadata.json" } : {}),
     device: { name: typeof body.name === "string" ? body.name : "", kind: typeof body.kind === "string" ? body.kind : ("agent" satisfies PrincipalKind), key_protection: "software" },
-    grants: body.grants ?? [{ actions: body.actions ?? [`${NAMESPACE}:*`], ...(body.resources === undefined ? {} : { resources: body.resources }) }],
+    grants: body.grants ?? [{ actions: body.actions ?? [`${NAMESPACE}:*`], ...defined({ resources: body.resources }) }],
     status: { status_list: { idx: row?.idx ?? 0, uri: `${localIssuer(env)}/status` } },
   };
   const credential = await signCredential(payload, signer, typ).catch((e: unknown) => {
@@ -133,7 +134,7 @@ async function decide(env: Env, body: unknown): Promise<Response> {
   if (!isRecord(payload) || typeof payload.cid !== "string") return apiJson({ allow: false, code: "invalid_signature", cost_microdollars: 0 });
   const resource = typeof body.resource === "string" ? body.resource : undefined;
   const policy = actionCatalog().find((a) => a.action === body.action);
-  const { allow, reasons, online } = evaluateGrants(payload.grants, { now: nowS(), action: body.action, online: true, ...(policy === undefined ? {} : { policy }), ...(resource === undefined ? {} : { resource }) });
+  const { allow, reasons, online } = evaluateGrants(payload.grants, { now: nowS(), action: body.action, online: true, ...defined({ policy, resource }) });
   const refused = (code: string, more: Record<string, unknown> = {}) => apiJson({ allow: false, code, reasons: reasons.flat(), cost_microdollars: 0, ...more });
   if (!allow) return refused(NOT_ALLOWED);
   const gated = online.step_up === true || online.gates !== undefined;
@@ -184,6 +185,9 @@ async function statusList(env: Env): Promise<Response> {
   return new Response(await signStatusList({ uri: `${localIssuer(env)}/status`, bytes, issuer: localIssuer(env) }, signer));
 }
 
+/** A form as sent. Request.text() has the runtime warn of it. */
+const formOf = async (request: Request): Promise<URLSearchParams> => new URLSearchParams(await readText(request, BODY_LIMIT.event));
+
 /** Answer a request to the stand-in, whether a browser's or the Worker's own. */
 export async function answerLocally(env: Env, request: Request): Promise<Response> {
   const url = new URL(request.url);
@@ -201,7 +205,7 @@ export async function answerLocally(env: Env, request: Request): Promise<Respons
     case "GET /oauth/authorize":
       return authorize(env, url.searchParams);
     case "POST /oauth/token":
-      return token(env, new URLSearchParams(await request.text()));
+      return token(env, await formOf(request));
     case "POST /credentials":
       return issue(env, await request.json().catch(() => null));
     case "DELETE /credentials/{id}":
@@ -211,7 +215,7 @@ export async function answerLocally(env: Env, request: Request): Promise<Respons
     case "GET /approvals/{id}":
       return approval(env, id, null);
     case "POST /approvals/{id}":
-      return approval(env, id, new URLSearchParams(await request.text()).get("answer"));
+      return approval(env, id, (await formOf(request)).get("answer"));
     default:
       throw noRoute(`the pretend devicebasedauth.org has no ${request.method} ${path}`);
   }

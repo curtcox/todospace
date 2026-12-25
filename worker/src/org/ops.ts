@@ -1,7 +1,7 @@
 // The operations an organization's Durable Object runs, by name, typed from the operation list:
 // every operation whose input names an organization has a handler here, or this does not compile.
 import type { ErrorCode, InputOf, OrgOperationName, ReplyOf } from "@todospace/spec";
-import { OPERATION_BY_NAME, SYSTEM_ACTOR } from "@todospace/spec";
+import { OPERATION_BY_NAME, SYSTEM_ACTOR, defined } from "@todospace/spec";
 import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { ApiError } from "../errors.ts";
 import type { KeyedRequest } from "../replay.ts";
@@ -43,7 +43,7 @@ const ORG_HANDLERS: OrgHandlers = {
     const reply = askForWork(db, call, i);
     return reply.outcome === "try_again_later" ? new Waiting(reply, i.wait_s ?? 0, reply.retry_after_s) : reply;
   },
-  heartbeat: (db, call, i) => heartbeat(db, call, i.lease, i.fence, { ...(i.progress !== undefined ? { progress: i.progress } : {}), ...(i.note !== undefined ? { note: i.note } : {}) }),
+  heartbeat: (db, call, i) => heartbeat(db, call, i.lease, i.fence, defined({ progress: i.progress, note: i.note })),
   release: (db, call, i) => releaseLease(db, call, i.lease, i.fence, i.reason),
   report_done: reportDone,
   finish_task: finishTask,

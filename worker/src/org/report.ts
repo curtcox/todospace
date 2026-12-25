@@ -1,6 +1,6 @@
 // Reports inside the organization (PLAN §3.3, §3.4): a worker reports its leased task done,
 // decomposed or failed; anyone with the scope reports work that needs doing.
-import type { InputOf, ReplyOf, ReportDoneReply } from "@todospace/spec";
+import { defined, type InputOf, type ReplyOf, type ReportDoneReply } from "@todospace/spec";
 import { allowsTask } from "../analysis/capabilities.ts";
 import { ApiError } from "../errors.ts";
 import { isoOrNull } from "../time.ts";
@@ -28,7 +28,7 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
   const { lease } = checked;
   // Failing needs none: the task is still to be done.
   if (i.outcome !== "failed") requireApproval(db, call, lease.queue);
-  const attempt = { ...(i.effort_h !== undefined ? { effort_h: i.effort_h } : {}), ...(i.notes !== undefined ? { notes: i.notes } : {}), ...(i.evidence !== undefined ? { evidence: i.evidence } : {}) };
+  const attempt = defined({ effort_h: i.effort_h, notes: i.notes, evidence: i.evidence });
   endLease(db, call, lease, i.outcome, { ...attempt, ...(i.outcome === "failed" ? { failure: i.failure } : {}) });
 
   switch (i.outcome) {
@@ -68,7 +68,7 @@ export function finishTask(db: OrgDb, call: OrgCall, { task: id, notes, evidence
   requireApproval(db, call, queue);
   const lease = held ?? findLease(db, issueLease(db, call, id, true).id);
   if (lease === null) throw new Error(`no lease on ${id}`);
-  const report = { ...(notes === undefined ? {} : { notes }), ...(evidence === undefined ? {} : { evidence }) };
+  const report = defined({ notes, evidence });
   endLease(db, call, lease, "done", report);
   complete(db, call, lease, report);
   return { finished: id };

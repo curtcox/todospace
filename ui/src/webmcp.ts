@@ -3,7 +3,7 @@
 // The API is a draft. It says window.toolManager, with what describes a tool to agents under
 // naturalLanguageProperties; browsers so far have document.modelContext, with the same fields on
 // the tool itself. Each ignores fields it does not know, so one tool serves both.
-import { ERROR_BODY_SCHEMA, IDEMPOTENCY_ARGUMENT, OPERATIONS, TodospaceError, acceptsIdempotencyKey, explain, toolOf, type ErrorBody, type ErrorCode, type JsonSchema, type Operation, type TodospaceClient } from "@todospace/spec";
+import { ERROR_BODY_SCHEMA, IDEMPOTENCY_ARGUMENT, OPERATIONS, TodospaceError, acceptsIdempotencyKey, explain, toolOf, defined, type ErrorBody, type ErrorCode, type JsonSchema, type Operation, type TodospaceClient } from "@todospace/spec";
 
 interface Described {
   title: string;
@@ -65,7 +65,7 @@ export function webMcpToolOf(op: Operation, client: () => TodospaceClient): WebM
       // Values of the wrong type stay in the input, where the server refuses them.
       const dryRun = dry_run === true;
       const keyed = typeof key === "string" && acceptsIdempotencyKey(op);
-      const rest = { ...input, ...(dryRun || dry_run === undefined ? {} : { dry_run }), ...(keyed || key === undefined ? {} : { [IDEMPOTENCY_ARGUMENT]: key }) };
+      const rest = { ...input, ...(dryRun ? {} : defined({ dry_run })), ...(keyed || key === undefined ? {} : { [IDEMPOTENCY_ARGUMENT]: key }) };
       try {
         return await client().send(op, rest, { dryRun, ...(keyed ? { idempotencyKey: key } : {}) });
       } catch (e) {

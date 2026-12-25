@@ -1,6 +1,6 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, type Approval, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, defined, type Approval, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
 
@@ -158,7 +158,7 @@ export async function callCommand(op: Operation, argv: readonly string[], io: Io
   let oneLine: boolean;
   try {
     const key = textFlag(flags, IDEMPOTENCY_ARGUMENT);
-    options = { dryRun: bareFlag(flags, "dry_run" satisfies GlobalFlag), ...(key === undefined ? {} : { idempotencyKey: key }) };
+    options = { dryRun: bareFlag(flags, "dry_run" satisfies GlobalFlag), ...defined({ idempotencyKey: key }) };
     oneLine = bareFlag(flags, "json" satisfies GlobalFlag);
     input = inputFrom(op, flags, io, defaults);
     client = connect(flags, io);

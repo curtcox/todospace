@@ -1,7 +1,7 @@
 // One task (PLAN §8.1): what it says, why it is or is not ready, what was noted and tried, and what
 // may be done to it. The server decides who may: the page offers changes to those whose role can report.
 import { useSignal } from "@preact/signals";
-import { LONGEST, IMPORTANCE, isSatisfied, list, rolesGive, type ReplyOf } from "@todospace/spec";
+import { LONGEST, IMPORTANCE, isSatisfied, list, rolesGive, defined, type ReplyOf } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { ForecastPanel } from "./forecast.tsx";
 import { num, pagesOf, present, relative, typedOver } from "./forms.ts";
@@ -333,7 +333,7 @@ function Edit({ task, change }: { task: Task; change: Change }) {
         organization: org.value,
         task: task.id,
         ...(title === undefined ? {} : { title: title.trim() }),
-        ...(body === undefined ? {} : { body }),
+        ...defined({ body }),
         ...(queue === undefined ? {} : { queue: queue.trim() }),
         ...(needs === undefined ? {} : { needs: list(needs) }),
         ...(importance === undefined ? {} : { importance: num(importance) ?? task.importance }),

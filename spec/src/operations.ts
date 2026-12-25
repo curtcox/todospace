@@ -2,13 +2,14 @@
 // and (unless restOnly) as an MCP tool; the website registers the WebMCP-marked ones; the CLI and
 // the OpenAPI document are generated from this list. The Worker's handler table is typed by
 // OperationName, so an operation without a handler does not compile.
-import { s, type Infer, type JsonValue, type Schema } from "./schema.ts";
+import { s, type Infer, type JsonValue } from "./schema.ts";
 import { ROLES } from "./actions.ts";
 import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
 import { ALERT, ALERTS_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, DIGESTS_REPLY, SYSTEM_RUN_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { EXPORT_LIMITS, EXPORT_PAGE } from "./export.ts";
 import { DELETED_KEPT_DAYS, DIGESTS, LONGEST, MOST } from "./limits.ts";
-import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, POLICY_DEFAULTS, REVIEWED_TAGS, TASK_STATES, type ReportOutcome, type SettingsKind } from "./tasks.ts";
+import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, TASK_STATES, type ReportOutcome } from "./tasks.ts";
+import { POLICY_SETTINGS } from "./policies.ts";
 import { defineOperation, type Charge, type Operation } from "./operation.ts";
 
 const op = defineOperation;
@@ -50,69 +51,6 @@ export const INVITATION_LIMITS = { default_h: 168, max_h: 720 } as const;
 /** How many items a list operation returns. */
 export const LIST_LIMITS = { default: 50, max: 200 } as const;
 const listLimit = s.int({ minimum: 1, maximum: LIST_LIMITS.max, description: `At most this many; default ${String(LIST_LIMITS.default)}` });
-
-/** A policy's settings, with the values they may have. One left out is its default. */
-const DAYS_S = 86_400;
-const seconds = (minimum: number, maximum: number, description: string) => s.int({ minimum, maximum, description });
-const times = (what: string) => s.int({ minimum: 0, maximum: 100, description: `rule: once this many times ${what}; 0 for never` });
-const hours = (what: string) => s.num({ minimum: 0, maximum: 8760, description: `detector: alert once ${what}; 0 for never` });
-const once = (when: string) => s.int({ minimum: 0, maximum: 1, description: `detector: 1 to alert when ${when}; 0 for never` });
-export const POLICY_SETTINGS = {
-  scoring: {
-    "aging_days?": s.num({ minimum: 1, maximum: 3650, description: "scoring: a score doubles each time a task has waited this many days more" }),
-    "per_waiting?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for each task waiting for it" }),
-    "default_p50_h?": s.num({ minimum: 0.25, maximum: 1000, description: "scoring: the hours assumed of a task with no estimate" }),
-    "affinity?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for a worker who did another part of the same task" }),
-    "rare?": s.num({ minimum: 0, maximum: 100, description: "scoring: how much of itself a score gains for a worker when nobody else who asked in the last hour offers what the task needs" }),
-    "avoid_failed_h?": s.num({ minimum: 0, maximum: 8760, description: "scoring: for this many hours a task goes to another worker who could take it, not back to one who failed it or let it expire; alone, they may try again at once" }),
-  },
-  wip: {
-    "per_worker?": s.int({ minimum: 1, maximum: 100, description: "wip: how many tasks a worker holds at once, unless its ask says max_tasks; at most per_worker_max" }),
-    "per_worker_max?": s.int({ minimum: 1, maximum: 100, description: "wip: the most max_tasks may ask for" }),
-  },
-  lease: {
-    "factor?": s.num({ minimum: 0.1, maximum: 100, description: "lease: a lease lasts the estimate's p90 times this" }),
-    "min_s?": seconds(60, 7 * DAYS_S, "lease: but at least this many seconds"),
-    "max_s?": seconds(60, 7 * DAYS_S, "lease: and at most this many"),
-    "default_s?": seconds(60, 7 * DAYS_S, "lease: how long with no estimate"),
-    "backoff_base_s?": seconds(0, 7 * DAYS_S, "lease: how long a task waits after its first expiry or failure, doubling with each"),
-    "backoff_max_s?": seconds(0, 7 * DAYS_S, "lease: the longest it waits"),
-  },
-  rule: {
-    "decompose_after?": times("a task has failed as too_large, the system adds one to split it"),
-    "research_after?": times("a task has failed as blocked_by_missing_info, the system adds one to find it out"),
-    "experiment_after?": times("a task has failed for a bug, its environment or another reason, the system adds one to try out what would work"),
-    "root_cause_after?": times("a task has failed or its lease expired, the system adds one to find why"),
-    "review?": s.int({ minimum: 0, maximum: 1, description: `rule: 1 to add a review once a task tagged ${REVIEWED_TAGS.join(", ")} is done, by someone else who offers review; what waits for the task waits for the review too` }),
-    "max_task_h?": s.num({ minimum: 0, maximum: 10_000, description: "rule: a task reported with a longer estimate, in hours, waits for one to split it; 0 for no such limit" }),
-    "change_retries?": s.int({ minimum: 0, maximum: 1, description: "rule: 1 to change a failed task as its worker's report says in retry, before it is tried again" }),
-    "a_day?": s.int({ minimum: 0, maximum: 10_000, description: "rule: the most tasks the system adds in a day" }),
-  },
-  detector: {
-    "active_h?": s.num({ minimum: 0.25, maximum: 720, description: "detector: a worker counts as about for this many hours after it asks for work" }),
-    "unassignable_h?": hours("ready tasks have waited this many hours for capabilities no worker about offers"),
-    "failing_after?": s.int({ minimum: 0, maximum: 100, description: "detector: alert once a task has failed or its lease expired this many times; 0 for never" }),
-    "untaken_h?": hours("ready tasks that workers could do have waited this many hours for one"),
-    "growth_ratio?": s.num({ minimum: 0, maximum: 1000, description: "detector: alert when there are this many times as many open tasks as growth_h ago; 0 for never" }),
-    "growth_min?": s.int({ minimum: 1, maximum: 1_000_000, description: "detector: and at least this many more" }),
-    "growth_h?": s.num({ minimum: 1, maximum: 720, description: "detector: the hours growth is measured over" }),
-    "recent_h?": s.num({ minimum: 1, maximum: 720, description: "detector: the hours that count as lately, for slow_ratio, after_cancelled, bad_ratio, reopened_after, too_fast_s and before_revoked_h" }),
-    "starved_h?": hours("ready tasks have waited this many hours while newer ones like them were taken"),
-    "held_ratio?": s.num({ minimum: 0, maximum: 1000, description: "detector: alert when a task has been held this many times as long as its estimate's p90; 0 for never" }),
-    "slow_ratio?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when fewer than this share of the tasks done in the recent_h before were done in the last recent_h, though there is work; 0 for never" }),
-    "slow_min?": s.int({ minimum: 1, maximum: 1_000_000, description: "detector: if at least this many were done before" }),
-    "late_chance?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when the chance that a task misses its deadline, by forecast, is over this, or it has; 0 for never" }),
-    "after_cancelled?": once("a task waited for one that was cancelled lately, and so may go ahead without what it needed"),
-    "split_levels?": s.int({ minimum: 0, maximum: 100, description: "detector: alert when a task is split into parts that are split, over this many levels deep; 0 for never" }),
-    "bad_ratio?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when at least this share of what a worker took lately, or was taken in a queue, failed or expired; 0 for never" }),
-    "bad_min?": s.int({ minimum: 1, maximum: 10_000, description: "detector: the attempts lately that it takes to judge a worker or a queue by, for bad_ratio and too_fast_s" }),
-    "reopened_after?": s.int({ minimum: 0, maximum: 100, description: "detector: alert once a task was reopened this many times lately; 0 for never" }),
-    "steering?": once("a task's text tries to steer whoever is given it, as by telling them to ignore other instructions"),
-    "burst_an_hour?": s.int({ minimum: 0, maximum: 1_000_000, description: "detector: alert when someone has reported this many tasks in an hour; 0 for never" }),
-    "too_fast_s?": s.num({ minimum: 0, maximum: 3600, description: "detector: alert when a worker did bad_min tasks lately in under this many seconds each; 0 for never" }),
-    "before_revoked_h?": s.num({ minimum: 0, maximum: 720, description: "detector: alert to what a credential reported or finished in this many hours before it was revoked; 0 for never" }),
-  },
-} satisfies { [K in SettingsKind]: { [F in `${keyof (typeof POLICY_DEFAULTS)[K] & string}?`]: Schema<number> } };
 
 /** What set_policy takes: a kind, and its settings. */
 export const SET_POLICY_INPUT = s.tagged("kind", { organization }, POLICY_SETTINGS);

@@ -1,6 +1,6 @@
 // Adding tasks to the organization (PLAN §3.3, §3.4): those reported, and the parts of one that is
 // decomposed. What they wait for, and the counts of it, are graph.ts's.
-import { DEFAULT_QUEUE, capabilitiesOf, type ExternalRef, type NewTaskInput, type PartInput, type SystemRule, type TaskState } from "@todospace/spec";
+import { DEFAULT_QUEUE, capabilitiesOf, defined, type ExternalRef, type NewTaskInput, type PartInput, type SystemRule, type TaskState } from "@todospace/spec";
 import { titleKey } from "../analysis/words.ts";
 import { ApiError } from "../errors.ts";
 import { newId } from "../ids.ts";
@@ -146,7 +146,7 @@ export function reportTasks(db: OrgDb, call: OrgCall, tasks: readonly NewTask[],
 
   connect(db, rows.map(({ id, task }) => ({ id, parent: task.parent })), declared);
   for (const { id, task } of rows) {
-    db.event(call, "task.reported", id, { ...(task.key !== undefined ? { key: task.key } : {}), ...(task.parent !== undefined ? { parent: task.parent } : {}), ...(task.origin !== undefined ? { rule: task.origin, about: task.related_to } : {}), ...(task.follows !== undefined ? { follows: task.follows.task } : {}) });
+    db.event(call, "task.reported", id, { ...defined({ key: task.key, parent: task.parent }), ...(task.origin !== undefined ? { rule: task.origin, about: task.related_to } : {}), ...(task.follows !== undefined ? { follows: task.follows.task } : {}) });
   }
   return reported;
 }

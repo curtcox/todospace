@@ -176,6 +176,14 @@ export const oneOf =
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Object.keys of our own literals has exactly their keys
 export const keysOf = <T extends object>(o: T): (keyof T & string)[] => Object.keys(o) as (keyof T & string)[];
 
+/** Only the fields that have a value: optional input passed on stays absent rather than undefined. */
+export function defined<T extends object>(fields: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  const out: { [K in keyof T]?: Exclude<T[K], undefined> } = {};
+  for (const k of keysOf(fields)) if (hasValue(fields, k)) out[k] = fields[k];
+  return out;
+}
+const hasValue = <T extends object, K extends keyof T>(o: T, k: K): o is T & Record<K, Exclude<T[K], undefined>> => o[k] !== undefined;
+
 /**
  * A value that arrived as text (a query or path parameter) in the type its schema declares:
  * numbers, booleans, and comma-separated lists. Anything else is returned unchanged for

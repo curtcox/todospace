@@ -1,6 +1,6 @@
 // Pausing the organization (PLAN §9): while it is, asks for work are told so and given nothing new.
 // Leases go on, and work is still reported, so nothing that was under way is lost.
-import type { InputOf, PauseReply } from "@todospace/spec";
+import { defined, type InputOf, type PauseReply } from "@todospace/spec";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 
@@ -13,7 +13,7 @@ export function pausedNow(db: OrgDb): PauseReply["paused"] {
 /** pause_organization. Paused already, it is from now on for the reason given last. */
 export function pauseOrganization(db: OrgDb, call: OrgCall, { reason }: InputOf<"pause_organization">): PauseReply {
   db.run("UPDATE organization SET paused_at = ?, paused_by = ?, paused_reason = ? WHERE id = ?", call.now, call.actor, reason ?? null, call.org);
-  db.event(call, "organization.paused", null, reason === undefined ? {} : { reason });
+  db.event(call, "organization.paused", null, defined({ reason }));
   return { paused: pausedNow(db) };
 }
 

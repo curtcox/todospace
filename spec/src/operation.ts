@@ -4,7 +4,7 @@
 import { isStepUp, type Scope } from "./actions.ts";
 import { ORGANIZATION_FIELD } from "./fields.ts";
 import type { Sku } from "./prices.ts";
-import { isRecord, type JsonSchema, type Schema } from "./schema.ts";
+import { isRecord, defined, type JsonSchema, type Schema } from "./schema.ts";
 import { IDEMPOTENCY_ARGUMENT, RESERVED_PARAM_NAMES, pathParams, routeShape, type HttpMethod } from "./wire.ts";
 
 /**
@@ -160,7 +160,7 @@ export function undoOf({ undo }: Operation, input: Record<string, unknown>, repl
   return Object.entries(undo.calls).flatMap(([operation, fields]) => {
     const from = Object.entries(fields).map(([field, pointer]) => [field, valueAt(reply, pointer)] as const);
     if (from.some(([, v]) => v === undefined)) return [];
-    return [{ operation, input: { ...(organization === undefined ? {} : { [ORGANIZATION_FIELD]: organization }), ...Object.fromEntries(from) } }];
+    return [{ operation, input: { ...defined({ [ORGANIZATION_FIELD]: organization }), ...Object.fromEntries(from) } }];
   });
 }
 

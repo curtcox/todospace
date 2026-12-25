@@ -2,7 +2,7 @@
 // needs, to review it, or to find why it keeps failing. Each is an ordinary task, given out like any
 // other, and the one it is about goes on meanwhile. What each rule is, when and with what words, is one
 // record in worker/src/analysis/rules.ts. No rule adds a task about one that a rule added.
-import { DAY_MS, LONGEST, MOST, SYSTEM_ACTOR, SYSTEM_RULES, capabilitiesOf, capabilitySignature, characters, cut, isRecord, isSatisfied, parseJson, FAILURE_CLASSES, type AttemptOutcome, type FailureClass, type InputOf, type ReplyOf, type SystemRule, type TaskState } from "@todospace/spec";
+import { DAY_MS, LONGEST, MOST, SYSTEM_ACTOR, SYSTEM_RULES, capabilitiesOf, capabilitySignature, characters, cut, isRecord, isSatisfied, parseJson, FAILURE_CLASSES, defined, type AttemptOutcome, type FailureClass, type InputOf, type ReplyOf, type SystemRule, type TaskState } from "@todospace/spec";
 import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { RULES, rulesDue, rulesOnDone, rulesOnReport, type Added, type BadEnd } from "../analysis/rules.ts";
 import { ApiError } from "../errors.ts";
@@ -83,7 +83,7 @@ export function changeForRetry(db: OrgDb, call: OrgCall, id: string, retry: Retr
   const needs = capabilitiesOf(capabilitySignature([...was.needs, ...(add_needs ?? [])]));
   if (characters(body) > LONGEST.body) throw new ApiError("validation_failed", "retry.add_details: the task's details would be too long; say it in notes", { reason: "too_long" });
   if (needs.length > MOST.needs) throw new ApiError("validation_failed", `retry.add_needs: a task needs ${String(MOST.needs)} capabilities at most`, { reason: "too_many" });
-  const now = changeTask(db, call, id, { body, needs, ...(est === undefined ? {} : { est }) }, false);
+  const now = changeTask(db, call, id, { body, needs, ...defined({ est }) }, false);
   return (["body", "needs", "est"] as const).filter((f) => JSON.stringify(now[f]) !== JSON.stringify(was[f]));
 }
 
@@ -132,7 +132,7 @@ export function complete(db: OrgDb, call: OrgCall, lease: Lease, report: Pick<In
   // What was found out about a task goes with it.
   if (task.origin === null || task.related_to === null || (report.notes === undefined && report.evidence === undefined)) return;
   const { notes = "Done.", evidence } = report;
-  addNote(db, call, { organization: call.org, task: task.related_to, text: `${task.title} (${task.id})\n\n${notes}`, ...(evidence === undefined ? {} : { evidence }) });
+  addNote(db, call, { organization: call.org, task: task.related_to, text: `${task.title} (${task.id})\n\n${notes}`, ...defined({ evidence }) });
 }
 
 /**

@@ -4,7 +4,7 @@
 import { APPROVAL_RETRY_S, ERRORS, type ErrorCode, type StepUpReason } from "./errors.ts";
 import type { Operation } from "./operation.ts";
 import { OPERATION_BY_NAME, type InputOf, type OperationName, type ReplyOf } from "./operations.ts";
-import { isRecord } from "./schema.ts";
+import { isRecord, defined } from "./schema.ts";
 import { CONTENT_TYPE_HEADER, IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
@@ -139,7 +139,7 @@ export function createClient(opts: ClientOptions) {
         method: req.method,
         headers: {
           ...(req.body ? { [CONTENT_TYPE_HEADER]: JSON_MEDIA_TYPE } : {}),
-          ...(key !== undefined ? { [IDEMPOTENCY_HEADER]: key } : {}),
+          ...defined({ [IDEMPOTENCY_HEADER]: key }),
           ...auth,
         },
         ...(req.body ? { body: req.body } : {}),

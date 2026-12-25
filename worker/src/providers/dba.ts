@@ -1,7 +1,7 @@
 // devicebasedauth.org (PLAN §7): verifies its credentials offline with its own library, signs
 // people in from a browser, and reads its events. The rest of the Worker sees only what this file
 // exports; in local mode, unless DBA_ISSUER names a real issuer, dba-local.ts answers for it.
-import { APPROVAL_RETRY_S, DBA_ISSUER, ERRORS, SIGN_IN_PATHS, audienceOf, type ErrorCode, type SignInProblem, type StepUpReason } from "@todospace/spec";
+import { APPROVAL_RETRY_S, DBA_ISSUER, ERRORS, SIGN_IN_PATHS, audienceOf, defined, type ErrorCode, type SignInProblem, type StepUpReason } from "@todospace/spec";
 import { VerificationError, createOidcClient, createVerifier, credentialDeviceKeyId, durableReplayCache, isWorkload, sha256b64u, type CredentialPayload, type OidcState, type OnlineAnswer, type StatusEntry, type Verifier } from "@devicebasedauth/verify";
 import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
@@ -126,7 +126,7 @@ function decided(r: OnlineAnswer, action: string): Allowed {
     throw new ApiError("step_up_required", "this waits for an approval, which devicebasedauth.org has asked for: make the same call again until it is given", {
       reason: "approval_pending" satisfies StepUpReason,
       retry_after_s: Math.max(APPROVAL_RETRY_S, r.gate_request.retry_after ?? 0),
-      ...(approve_url === undefined ? {} : { approve_url }),
+      ...defined({ approve_url }),
     });
   }
   if (r.gate_request === undefined && (r.code === "gate_required" || r.reasons?.includes("gate_required"))) throw noApprover(action);

@@ -1,6 +1,6 @@
 // Putting right what was reported (PLAN §2.2): cancelling a task that is not to be done, opening one
 // again, and changing what one says and waits for. For whoever reported it, or someone who may act on what others did (an owner).
-import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, type InputOf, type ReplyOf, type SATISFIED_STATES, type TaskDetail, type TaskState } from "@todospace/spec";
+import { capabilitiesOf, capabilitySignature, isSatisfied, keysOf, defined, type InputOf, type ReplyOf, type SATISFIED_STATES, type TaskDetail, type TaskState } from "@todospace/spec";
 import { rulesThat } from "../analysis/rules.ts";
 import { ApiError } from "../errors.ts";
 import { requireQueue, type OrgCall, type OrgDb } from "./db.ts";
@@ -97,7 +97,7 @@ export function withdraw(db: OrgDb, call: OrgCall, id: string): void {
 /** cancel_task */
 export function cancelTask(db: OrgDb, call: OrgCall, { task: id, reason }: InputOf<"cancel_task">): ReplyOf<"cancel_task"> {
   requireUnfinished(db, call, id);
-  return { cancelled: cancel(db, call, withIts(db, id, reason === undefined ? {} : { reason })) };
+  return { cancelled: cancel(db, call, withIts(db, id, defined({ reason }))) };
 }
 
 /** The tasks this one is a part of that reopening it opens again: those finished, up to the first that is not. */
@@ -126,7 +126,7 @@ export function editTask(db: OrgDb, call: OrgCall, { organization: _org, task: i
     requireDeclared(db, given.queue, from);
     if (given.queue !== from) requireApproval(db, call, from);
   }
-  return changeTask(db, call, id, { ...given, ...(needs === undefined ? {} : { needs }), ...(not_before === undefined ? {} : { not_before }) }, state === "leased");
+  return changeTask(db, call, id, { ...given, ...defined({ needs, not_before }) }, state === "leased");
 }
 
 /** Change what a task says, but not who may be given it, nor when, while a worker holds it. */
