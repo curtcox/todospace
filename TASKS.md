@@ -402,6 +402,12 @@ boundaries hold and no check finds anything, but these make the next change hard
 - [x] The forecast is a file for each thing it does ^forecast-split who:claude needs:ts,tests after:forecast done:2026-12-25
   worker/src/analysis/forecast.ts is one file of over 500 lines, and forecast() in it one function of nearly 200: what past attempts say, a heap, the graph, each task's plan, one run played out, and what is counted over the runs. Done when each is apart, and the same facts give exactly the same answers as before.
   Done: worker/src/analysis/forecast/ has the facts and what waits for what, what past attempts say, the heap, what each run starts from, and one run (a class, whose steps are methods, not functions made anew in each run); forecast.ts, 137 lines, counts over the runs. Checked against the old code on 1,500 organizations made at random, with chains, deadlines, parts, leases, history, and tasks nobody can do: the same answers to the last digit, in the same time.
+- [x] The operation list is a file for each area ^operations-split who:claude needs:ts done:2026-12-25
+  spec/src/operations.ts has 72 operations in 1,179 lines, twice the next largest file, and every feature adds to it. Done when each area is apart, and the list is the same.
+  Done: spec/src/operations/ has a file for each area (meta, directory, worker, manager, alerts, owner, money), what a new task is, and what they share; operations.ts, 38 lines, joins them and has the types. The largest is 292 lines. The list, as JSON, is the same to the byte. What an operation is listed under in the OpenAPI document is now a closed set, so a misspelled one does not compile.
+- [x] The hooks' tests pass on a busy computer ^hook-tests who:claude needs:tests done:2026-12-25
+  One test in cli/test/plugin.test.ts started Node.js 16 times, and failed at its 5 s limit twice on 2026-12-25 with other work running.
+  Done: each way a lease ends is a test of its own, so none starts Node.js more than a few times. They check what they did.
 
 ## Phase 1. Core queue
 

@@ -10,7 +10,7 @@ comes from devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md) and th
 ## Map
 
 ```
-spec/      @todospace/spec: the operation list (one list → REST, MCP, WebMCP, CLI, OpenAPI),
+spec/      @todospace/spec: the operation list (operations/, a file for each area → REST, MCP, WebMCP, CLI, OpenAPI),
            operation.ts (what an operation is, and the checks on the list),
            replies.ts (what each operation answers, as schemas), wire.ts (how a call travels over
            HTTP: paths, query, body, reserved params), schema helpers, closed sets, errors.json,
@@ -106,7 +106,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   resource names; use `example.com` and `.test`. The todospace.org instance file is kept by the
   owner outside this repository (PLAN §6.4). `worker/wrangler.jsonc` is local mode only, and
   `cli/test/generic.test.ts` fails on other hosts outside examples and tests.
-- **One operation list.** A new capability is an entry in `spec/src/operations.ts`, with its input
+- **One operation list.** A new capability is an entry in its area's file in `spec/src/operations/`, which `spec/src/operations.ts` joins into the list, with its input
   and reply schemas, plus a handler in `worker/src/ops/`; a handler without its operation, or one
   answering another type, does not compile. The runner checks every reply against its schema and
   never sends one the schema does not allow. Declare `links` where a reply's fields feed another

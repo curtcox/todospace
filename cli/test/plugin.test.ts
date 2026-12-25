@@ -153,19 +153,19 @@ describe("Claude Code's hooks", () => {
     expect(stop()).toBeNull();
   });
 
-  it("forget a lease that is reported, released, lost or run out", () => {
-    const over: (() => unknown)[] = [
-      () => call("report_done", { lease: LEASE }, asText({ outcome: "done", task: "tsk_1" })),
-      () => call("release", { lease: LEASE }, { released: true }),
-      () => hook({ hook_event_name: "PostToolUseFailure", tool_name: "mcp__todospace__heartbeat", tool_input: { organization: "org_1", lease: LEASE }, error: '{"error":{"code":"lease_lost"}}' }),
-      () => later(3700),
-    ];
-    for (const end of over) {
-      call("ask_for_work", {}, asked());
-      end();
-      expect(stop()).toBeNull();
-    }
-    // A refused report leaves it held, and one that keeps the first part holds that.
+  // A test for each: every call of the hook starts Node.js, and many in one test take too long on a busy computer.
+  it.each<[string, () => unknown]>([
+    ["reported", () => call("report_done", { lease: LEASE }, asText({ outcome: "done", task: "tsk_1" }))],
+    ["released", () => call("release", { lease: LEASE }, { released: true })],
+    ["lost", () => hook({ hook_event_name: "PostToolUseFailure", tool_name: "mcp__todospace__heartbeat", tool_input: { organization: "org_1", lease: LEASE }, error: '{"error":{"code":"lease_lost"}}' })],
+    ["run out", () => later(3700)],
+  ])("forget a lease that is %s", (_how, end) => {
+    call("ask_for_work", {}, asked());
+    end();
+    expect(stop()).toBeNull();
+  });
+
+  it("keep a lease whose report is refused, and hold the first part when a report keeps it", () => {
     call("ask_for_work", {}, asked());
     call("report_done", { lease: LEASE }, asText({ error: { code: "validation_failed" } }));
     call("report_done", { lease: LEASE }, { outcome: "decomposed", task: "tsk_1", parts: ["tsk_2"], lease: grant("lea_2") });

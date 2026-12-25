@@ -24,7 +24,7 @@ const sample: Operation = {
   scope: "tasks:read",
   input: s.obj({ org: s.str(), task: s.str(), "fields?": s.arr(s.str()) }),
   reply: s.obj({ id: s.str(), lease: s.nullable(s.obj({ id: s.str(), fence: s.int() })) }),
-  tags: ["tasks"],
+  tags: ["work"],
   readOnly: true,
 };
 

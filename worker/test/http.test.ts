@@ -11,11 +11,11 @@ import { REPLAY_TTL_MS } from "../src/replay.ts";
 import type { HandlersFor } from "../src/ops/types.ts";
 
 const ops = [
-  op({ name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), reply: s.json(), tags: ["t"], readOnly: true }),
-  op({ name: "make_thing", method: "POST", path: "/v1/things", summary: "Make a thing", scope: "tasks:report", input: s.obj({ title: s.str({ minLength: 1 }), "count?": s.int() }), reply: s.json(), tags: ["t"], dryRun: true }),
-  op({ name: "rename_thing", method: "PATCH", path: "/v1/things/{id}", summary: "Rename", scope: "tasks:report", input: s.obj({ id: s.str(), title: s.str() }), reply: s.json(), tags: ["t"] }),
-  op({ name: "bump", method: "POST", path: "/v1/counters/{n}", summary: "Bump", scope: "tasks:report", input: s.obj({ n: s.int(), "by?": s.int() }), reply: s.json(), tags: ["t"], dryRun: true }),
-  op({ name: "ping", method: "GET", path: "/v1/ping", summary: "Ping", scope: null, public: true, input: s.obj({}), reply: s.obj({ pong: s.lit(true), who: s.nullable(s.str()) }), tags: ["t"], readOnly: true }),
+  op({ name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), reply: s.json(), tags: ["work"], readOnly: true }),
+  op({ name: "make_thing", method: "POST", path: "/v1/things", summary: "Make a thing", scope: "tasks:report", input: s.obj({ title: s.str({ minLength: 1 }), "count?": s.int() }), reply: s.json(), tags: ["work"], dryRun: true }),
+  op({ name: "rename_thing", method: "PATCH", path: "/v1/things/{id}", summary: "Rename", scope: "tasks:report", input: s.obj({ id: s.str(), title: s.str() }), reply: s.json(), tags: ["work"] }),
+  op({ name: "bump", method: "POST", path: "/v1/counters/{n}", summary: "Bump", scope: "tasks:report", input: s.obj({ n: s.int(), "by?": s.int() }), reply: s.json(), tags: ["work"], dryRun: true }),
+  op({ name: "ping", method: "GET", path: "/v1/ping", summary: "Ping", scope: null, public: true, input: s.obj({}), reply: s.obj({ pong: s.lit(true), who: s.nullable(s.str()) }), tags: ["work"], readOnly: true }),
 ] as const;
 type SampleOp = (typeof ops)[number];
 

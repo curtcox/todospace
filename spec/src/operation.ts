@@ -42,6 +42,9 @@ export interface Charge {
   evenUnpaid?: boolean;
 }
 
+/** What operations are listed under in the OpenAPI document. */
+type Area = "account" | "admin" | "billing" | "directory" | "manage" | "work";
+
 /** One operation. I is its input's type and R its reply's, read from their schemas; P whether it is public. */
 export interface Operation<N extends string = string, I = unknown, P extends boolean = boolean, R = unknown> {
   name: N;
@@ -64,7 +67,8 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   /** Every operation on an organization says what it costs, or why it is free. */
   charge?: Charge;
   free?: string;
-  tags: readonly string[];
+  /** What it is listed under. */
+  tags: readonly Area[];
   readOnly?: boolean;
   /** Still answered for an organization that was deleted and is not yet erased; any other operation on it is refused. */
   whenDeleted?: boolean;
