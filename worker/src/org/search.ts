@@ -11,6 +11,7 @@ export function searchTasks(db: OrgDb, call: OrgCall, { text, state, queue, limi
   const filters = [...(state === undefined ? [] : [["state", state] as const]), ...(queue === undefined ? [] : [["queue", queue] as const])];
   const columns = TASK_COLUMNS.split(", ").map((c) => `t.${c}`).join(", ");
   const matches = db.each<DetailRow>(
+    limit,
     `SELECT ${columns}, ${afterColumn("t")} FROM task_search s CROSS JOIN task_texts x ON x.id = s.rowid CROSS JOIN tasks t ON t.id = x.task_id
      WHERE s.task_search MATCH ? ${filters.map(([column]) => `AND t.${column} = ?`).join(" ")} ORDER BY s.rank`,
     query,

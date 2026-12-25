@@ -57,10 +57,6 @@ class RecordingDb extends OrgDb {
     this.seen.set(query, args);
     return super.all<T>(query, ...args);
   }
-  override each<T extends Record<string, SqlStorageValue>>(query: string, ...args: SqlStorageValue[]): Iterable<T> {
-    this.seen.set(query, args);
-    return super.each<T>(query, ...args);
-  }
   override run(query: string, ...args: SqlStorageValue[]): void {
     this.seen.set(query, args);
     super.run(query, ...args);

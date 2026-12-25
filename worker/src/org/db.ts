@@ -119,11 +119,17 @@ export class OrgDb {
     this.pending.tasks += n;
   }
 
-  /** Rows one at a time, for a reader that may stop early. Write nothing until it has. */
-  each<T extends Row>(query: string, ...args: SqlStorageValue[]): Iterable<T> {
-    const rows = this.sql.exec<T>(query, ...args);
-    this.queries.push(rows);
-    return rows;
+  /**
+   * Rows for a reader that may stop early: so many at first, then four times as many each time, so
+   * that the rows passed over again stay few. Write nothing until it has stopped. A query half read would
+   * stay open after its transaction, and slow every call until it is collected; so each page is read whole.
+   */
+  *each<T extends Row>(first: number, query: string, ...args: SqlStorageValue[]): Iterable<T> {
+    for (let from = 0, size = first; ; from += size, size *= 4) {
+      const page = this.all<T>(`${query} LIMIT ? OFFSET ?`, ...args, size, from);
+      yield* page;
+      if (page.length < size) return;
+    }
   }
 
   /** A transaction begins. */
@@ -142,7 +148,9 @@ export class OrgDb {
   }
 
   all<T extends Row>(query: string, ...args: SqlStorageValue[]): T[] {
-    return [...this.each<T>(query, ...args)];
+    const rows = this.sql.exec<T>(query, ...args);
+    this.queries.push(rows);
+    return rows.toArray();
   }
 
   one<T extends Row>(query: string, ...args: SqlStorageValue[]): T | undefined {

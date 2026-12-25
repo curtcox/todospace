@@ -11,6 +11,9 @@ import { READY, WORKABLE_STATES, stateIn, stateIs } from "./sets.ts";
 /** Tasks counted as waiting for one, and tasks marked at once: past this the order is near enough. */
 export const REACH = 1000;
 
+/** How many of a group an ask reads at first: most need only the best, and the next to see that it is. */
+const FIRST_READ = 4;
+
 export type OrderRow = { id: string; importance: number; value_curve_json: string; est_p50_h: number | null; created_at: number };
 export const ORDER_COLUMNS = "id, importance, value_curve_json, est_p50_h, created_at";
 
@@ -100,6 +103,7 @@ export function readyTasks(db: OrgDb, now: number): ReadyTasks {
     },
     bestFirst: ({ queue, needs }) =>
       db.each<Candidate>(
+        FIRST_READ,
         `SELECT id, score_key, created_at, est_p50_h, not_before, parent, origin FROM tasks INDEXED BY tasks_order
          WHERE ${READY} AND queue = ? AND needs = ? ORDER BY score_key DESC, created_at, id`,
         queue,

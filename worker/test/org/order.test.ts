@@ -4,6 +4,7 @@ import type { InputOf, NewTaskInput } from "@todospace/spec";
 import { OrgDb } from "../../src/org/db.ts";
 import { readyTasks, scoreNow } from "../../src/org/order.ts";
 import { addRepeats } from "../../src/org/repeat.ts";
+import { searchTasks } from "../../src/org/search.ts";
 import { askForWork } from "../../src/org/work.ts";
 import { inOrg, newOrg, reply, run } from "./harness.ts";
 
@@ -128,6 +129,23 @@ describe("the stored order", () => {
     expect(many.next.outcome).toBe("try_again_later");
     expect(many.next.rows).toBeLessThanOrEqual(few.next.rows + 5);
     expect(many.next.rows).toBeLessThan(60);
+  });
+
+  it("leaves no query half read, which would slow every call after it", async () => {
+    const org = newOrg();
+    await report(org, Array.from({ length: 60 }, (_, i) => ({ title: `Same ${String(i)}`, queue: `q${String(i % 3)}` })));
+    await inOrg(org, (_db, call, state) => {
+      const cursors: SqlStorageCursor<Record<string, SqlStorageValue>>[] = [];
+      const exec = (query: string, ...args: SqlStorageValue[]) => {
+        const cursor = state.storage.sql.exec(query, ...args);
+        cursors.push(cursor);
+        return cursor;
+      };
+      const db = new OrgDb({ exec } as unknown as SqlStorage);
+      expect(askForWork(db, call, { organization: org }).outcome).toBe("task");
+      expect(searchTasks(db, call, { organization: org, text: "same", limit: 5 }).tasks.length).toBe(5);
+      expect(cursors.filter((c) => c.next().done !== true).length).toBe(0);
+    });
   });
 
   it("is what ask_for_work follows", async () => {

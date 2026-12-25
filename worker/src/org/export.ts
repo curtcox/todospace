@@ -36,6 +36,22 @@ interface Source<T> {
   read: (table: ExportList, db: OrgDb, call: OrgCall, after: Key, limit: number) => Iterable<{ key: Key; item: T }>;
 }
 
+/** How many rows are read at once: a page of the export may end after any, when its texts are long. */
+const READ_AT_ONCE = 32;
+
+/** Up to `limit` items after a key, read a few at a time, each time from the last. */
+function* inPages<T>(after: Key, limit: number, read: (after: Key, size: number) => { key: Key; item: T }[]): Iterable<{ key: Key; item: T }> {
+  let from = after;
+  for (let left = limit; left > 0; left -= READ_AT_ONCE) {
+    const size = Math.min(left, READ_AT_ONCE);
+    const page = read(from, size);
+    yield* page;
+    const last = page.at(-1);
+    if (last === undefined || page.length < size) return;
+    from = last.key;
+  }
+}
+
 /** A row with its rowid. */
 type Placed<R extends Row> = R & { place: number };
 
@@ -43,9 +59,9 @@ type Placed<R extends Row> = R & { place: number };
 const byRowid = <R extends Placed<Row>, T>(columns: string, show: (row: Omit<R, "place">, call: OrgCall) => T, joined = "", rowid = "rowid"): Source<T> => ({
   start: [0],
   *read(table, db, call, after, limit) {
-    for (const { place, ...row } of db.each<R>(`SELECT ${rowid} AS place, ${columns} FROM ${table} ${joined} WHERE ${rowid} > ? ORDER BY ${rowid} LIMIT ?`, ...after, limit)) {
-      yield { key: [place], item: show(row, call) };
-    }
+    yield* inPages(after, limit, (from, size) =>
+      db.all<R>(`SELECT ${rowid} AS place, ${columns} FROM ${table} ${joined} WHERE ${rowid} > ? ORDER BY ${rowid} LIMIT ?`, ...from, size).map(({ place, ...row }) => ({ key: [place], item: show(row, call) })),
+    );
   },
 });
 
@@ -54,9 +70,9 @@ const byKey = <R extends Row, T>(columns: string, key: readonly (keyof R & strin
   start: key.map(() => ""),
   *read(table, db, _call, after, limit) {
     const names = key.join(", ");
-    for (const row of db.each<R>(`SELECT ${columns} FROM ${table} WHERE (${names}) > (${key.map(() => "?").join(", ")}) ORDER BY ${names} LIMIT ?`, ...after, limit)) {
-      yield { key: key.map((k) => String(row[k])), item: show(row) };
-    }
+    yield* inPages(after, limit, (from, size) =>
+      db.all<R>(`SELECT ${columns} FROM ${table} WHERE (${names}) > (${key.map(() => "?").join(", ")}) ORDER BY ${names} LIMIT ?`, ...from, size).map((row) => ({ key: key.map((k) => String(row[k])), item: show(row) })),
+    );
   },
 });
 

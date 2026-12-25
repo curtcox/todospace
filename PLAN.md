@@ -604,7 +604,14 @@ never an action by itself. See [§16](#16-decisions-and-open-questions).
   order of 500–1,000 writes a second, and DO SQLite up to 10 GB). Plenty for teams and agent
   fleets of hundreds.
 - **When an organization outgrows one DO** (gap, phase 7): shard by queue (`OrgDO` becomes a
-  coordinator plus `QueueDO`s), with cross-queue edges as external edges.
+  coordinator plus `QueueDO`s), with cross-queue edges as external edges. Not before it is needed. Measured on
+  2026-12-25 on a laptop, the object alone takes about 0.5 ms a call with 10,000 ready tasks in 1 queue or 10
+  (some 1,900 calls a second, not counting storage's own delays), while the rate limit (§11) lets an organization make 100 a
+  second. A task with 1 KB of text takes about 2.2 KB before its history, so 10 GB is some 4 million of them.
+  It is worth it when an organization needs well over 100 calls a second, once the limit is raised and a
+  deployment shows the object to be what is slow, or when one nears 10 GB; for room alone, moving old events to
+  the archive (§6.1) comes first. It costs: an ask for any queue looks in every shard, the WIP limit still needs
+  one place to count, and the order of events, dependencies, forecasts and exports would span shards.
 - Long-polling: for `ask_for_work` with `wait_s` the Worker sleeps, looks in on the DO once a second,
   and asks again after a change that may have made work ready, once it has checked that the caller may still. A
   look reads memory only. A call held in the DO, or a timer there, would be billed for all its time (about $4
