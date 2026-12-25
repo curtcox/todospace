@@ -1,7 +1,7 @@
 // Handlers for operations on one organization: each forwards to that organization's Durable
 // Object, which runs it in one transaction (worker/src/org/ops.ts). The runner has already
 // authenticated, checked the scope and validated the input.
-import { DEFAULT_QUEUE, isRecord, parseJson, defined, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
+import { DEFAULT_QUEUE, ORGANIZATION_FIELD, isRecord, parseJson, defined, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
 import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
 import { payerOf } from "../directory/organizations.ts";
@@ -10,7 +10,7 @@ import { ApiError } from "../errors.ts";
 import type { OrgCall, Payment } from "../org/db.ts";
 import type { Workers } from "../org/leases.ts";
 import type { OrgRefusal } from "../org/ops.ts";
-import type { Handler, OpCtx } from "./types.ts";
+import type { ErasedHandler, Handler, OpCtx } from "./types.ts";
 import { nextChange, runWaiting, type Watch } from "./waiting.ts";
 
 /** Who is calling the organization, and when, as its object is told. */
@@ -68,24 +68,38 @@ export async function charged<T>(env: Env, org: string, payment: Payment, sku: S
   }
 }
 
-/** Checked where it is used: each table entry must match its own operation's handler type. */
-export function orgHandler<N extends OrgOperationName>(name: N): Handler<InputOf<N> & { organization: string }, OpCtx<Principal>, ReplyOf<N>> {
-  return async (ctx, input) => {
-    const org = input.organization;
-    const run = (approved: boolean) =>
-      runWaiting(objectOf(ctx.env, org), { name, call: callOf({ ...ctx, approved }, org), input, dryRun: ctx.dryRun, keyed: ctx.keyed }, async () => {
-        const now = await ctx.standing();
-        return now && callOf({ ...ctx, ...now, approved, now: Date.now() }, org);
-      });
-    let reply = await run(ctx.approved);
-    // Only the organization knows which queues need an approval. It has changed nothing yet.
-    if (!reply.ok && !ctx.approved && reply.error.code === "step_up_required") {
-      const about = parseJson(reply.error.detail_json);
-      await ctx.approve(isRecord(about) && typeof about.queue === "string" ? about.queue : DEFAULT_QUEUE);
-      reply = await run(true);
-    }
-    if (!reply.ok) throw refusedBy(reply);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the object ran ORG_HANDLERS[name], which is typed to answer ReplyOf<N> (worker/src/org/ops.ts); RPC keeps only its JSON
-    return JSON.parse(reply.json) as ReplyOf<N>;
-  };
+/** Have the organization the input names run an operation. Answers its reply as the object sent it, as JSON. */
+async function forward(name: OrgOperationName, ctx: OpCtx<Principal>, input: { organization: string }): Promise<string> {
+  const org = input.organization;
+  const run = (approved: boolean) =>
+    runWaiting(objectOf(ctx.env, org), { name, call: callOf({ ...ctx, approved }, org), input, dryRun: ctx.dryRun, keyed: ctx.keyed }, async () => {
+      const now = await ctx.standing();
+      return now && callOf({ ...ctx, ...now, approved, now: Date.now() }, org);
+    });
+  let reply = await run(ctx.approved);
+  // Only the organization knows which queues need an approval. It has changed nothing yet.
+  if (!reply.ok && !ctx.approved && reply.error.code === "step_up_required") {
+    const about = parseJson(reply.error.detail_json);
+    await ctx.approve(isRecord(about) && typeof about.queue === "string" ? about.queue : DEFAULT_QUEUE);
+    reply = await run(true);
+  }
+  if (!reply.ok) throw refusedBy(reply);
+  return reply.json;
 }
+
+/** For the Worker's own handlers, which add something to what the organization does. */
+export const orgHandler =
+  <N extends OrgOperationName>(name: N): Handler<InputOf<N> & { organization: string }, OpCtx<Principal>, ReplyOf<N>> =>
+  async (ctx, input) =>
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the object ran ORG_HANDLERS[name], which is typed to answer ReplyOf<N> (worker/src/org/ops.ts); RPC keeps only its JSON
+    JSON.parse(await forward(name, ctx, input)) as ReplyOf<N>;
+
+const namesOne = (input: unknown): input is { organization: string } => isRecord(input) && typeof input[ORGANIZATION_FIELD] === "string";
+
+/** For an operation passed on as it is. The runner has checked that there is a principal, and an organization in the input. */
+export const forwarded =
+  (name: OrgOperationName): ErasedHandler =>
+  async ({ principal, ...ctx }, input) => {
+    if (principal === null || !namesOne(input)) throw new Error(`${name} came to no organization, or from nobody`);
+    return JSON.parse(await forward(name, { ...ctx, principal }, input));
+  };

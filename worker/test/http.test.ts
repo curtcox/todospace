@@ -8,7 +8,7 @@ import type { Env } from "../src/env.ts";
 import { createApp } from "../src/http.ts";
 import { keyedWrite, replay } from "../src/idempotency.ts";
 import { REPLAY_TTL_MS } from "../src/replay.ts";
-import type { HandlersFor } from "../src/ops/types.ts";
+import { eraseHandlers, type HandlersFor } from "../src/ops/types.ts";
 
 const ops = [
   op({ name: "get_thing", method: "GET", path: "/v1/things/{id}", summary: "A thing", scope: "tasks:read", input: s.obj({ id: s.str(), "n?": s.int({ minimum: 1 }), "tags?": s.arr(s.str()) }), reply: s.json(), tags: ["work"], readOnly: true }),
@@ -43,7 +43,7 @@ function setup(beforeWrite: BeforeWrite = async () => {}) {
     bump: async (_ctx, input) => input,
     ping: async (ctx) => ({ pong: true, who: ctx.principal?.id ?? null }),
   };
-  const app = createApp({ operations: ops, handlers });
+  const app = createApp({ operations: ops, handlers: eraseHandlers<SampleOp>(handlers) });
   const call = async (path: string, init: RequestInit & { as?: string; scopes?: string; envOverride?: Partial<Env> } = {}) => {
     const headers = new Headers(init.headers);
     if (init.as) headers.set("authorization", `LocalDev ${init.as}`);
@@ -86,7 +86,8 @@ describe("replies", () => {
   it("are checked against the operation's reply schema: a reply it does not allow is never sent", async () => {
     const ping = ops.find((o) => o.name === "ping")!;
     // @ts-expect-error pong must be true: the reply's type comes from its schema
-    const app = createApp({ operations: [ping], handlers: { ping: async () => ({ pong: false, who: null }) } });
+    const handlers = eraseHandlers<typeof ping>({ ping: async () => ({ pong: false, who: null }) });
+    const app = createApp({ operations: [ping], handlers });
     const res = await app.fetch(new Request("https://todospace.test/v1/ping"), env as unknown as Env, createExecutionContext());
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: Record<string, unknown> };
@@ -310,7 +311,7 @@ describe("the client and the REST surface agree (spec/src/wire.ts)", () => {
   // Every handler echoes its input, so these operations are untyped and any reply is allowed.
   const echoOps: Operation[] = ops.map((o) => ({ ...o, reply: s.json() }));
   const echoHandlers: HandlersFor<Operation> = Object.fromEntries(ops.map((o) => [o.name, async (ctx: { dryRun: boolean }, input: unknown) => ({ input, dry_run: ctx.dryRun })]));
-  const echo = createApp({ operations: echoOps, handlers: echoHandlers });
+  const echo = createApp({ operations: echoOps, handlers: eraseHandlers(echoHandlers) });
   const cases: [string, Record<string, unknown>][] = [
     ["get_thing", { id: "a b/c?", n: 3, tags: ["x", "y"] }],
     ["get_thing", { id: "1" }],

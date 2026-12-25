@@ -415,8 +415,9 @@ anything, and what follows is where the next features would add to files that al
 - [ ] What a caller may do in an organization is one record ^access-record who:claude needs:ts
   The queues, capabilities, others, online and payer that requireMember answers are taken apart in worker/src/run.ts, passed on one by one in OpCtx, compared as JSON text for a call that waits, and put together again in worker/src/ops/org.ts. ^public-orgs adds a caller who is no member, who would be a condition in each of those.
   Done when one type holds it from the check to the organization's object, one place says who pays, and a caller of another kind is made in one place.
-- [ ] An operation its organization serves needs no entry in worker/src/ops/index.ts ^forwarded who:claude needs:ts
+- [x] An operation its organization serves needs no entry in worker/src/ops/index.ts ^forwarded who:claude needs:ts done:2026-12-25
   Some fifty lines there only repeat a name: each new operation is listed there as well as in ORG_HANDLERS. Done when an operation with nothing for the Worker to add has its handler from the list, and one that needs its own still does not compile without it.
+  Done: worker/src/ops/index.ts passes every operation an organization serves on to its object, from the list, but for the five to which the Worker adds something, which are named in a type: without its own handler, one of those does not compile (tried with set_alert_topic). createApp takes handlers with their types erased, so they are erased in one place. No type assertion was added.
 - [ ] What operations answer is a file for each area, as the operations are ^replies-split who:claude needs:ts after:operations-split
   spec/src/replies.ts is 566 lines, the largest file written by hand, and every feature adds to it. Done when each area is apart, and the operation list, as JSON, is the same to the byte.
 - [ ] An organization's money is a file for each thing it does ^spending-split who:claude needs:ts

@@ -10,13 +10,14 @@ import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv } from "./env.ts";
 import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
 import { createMcp } from "./mcp/server.ts";
-import { eraseHandlers, type HandlersFor } from "./ops/types.ts";
+import type { ErasedHandlers } from "./ops/types.ts";
 import { apiJson } from "./respond.ts";
 import { runOperation } from "./run.ts";
 
-export interface AppOptions<O extends Operation> {
-  operations: readonly O[];
-  handlers: HandlersFor<O>;
+export interface AppOptions {
+  operations: readonly Operation[];
+  /** One for each operation. */
+  handlers: ErasedHandlers;
 }
 
 export type { AppEnv } from "./env.ts";
@@ -62,7 +63,7 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
 /** A fetched response, whose headers can't be set, as one of ours. */
 const copied = (res: Response): Response => new Response(res.body, res);
 
-export function createApp<O extends Operation>(opts: AppOptions<O>) {
+export function createApp({ operations, handlers }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Every refusal below is thrown, and answered here.
@@ -78,15 +79,14 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
   });
 
   app.get(DISCOVERY_PATHS.health, (c) => c.json({ ok: true, spec: SPEC_VERSION, environment: c.env.ENVIRONMENT }));
-  app.get(DISCOVERY_PATHS.openapi, (c) => c.json(openApi(opts.operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
-  app.get(DISCOVERY_PATHS.llms, (c) => c.text(llmsTxt(opts.operations, c.env.PUBLIC_URL)));
+  app.get(DISCOVERY_PATHS.openapi, (c) => c.json(openApi(operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
+  app.get(DISCOVERY_PATHS.llms, (c) => c.text(llmsTxt(operations, c.env.PUBLIC_URL)));
   // Public, and read by other sites' pages.
   app.get(DISCOVERY_PATHS.app, (c) => c.json(appManifest(c.env.PUBLIC_URL), 200, { "access-control-allow-origin": "*" }));
   registerAuthRoutes(app);
   registerDevRoutes(app);
 
-  const handlers = eraseHandlers(opts.handlers);
-  for (const op of opts.operations) {
+  for (const op of operations) {
     const handler = handlers[op.name];
     if (!handler) throw new Error(`no handler for operation ${op.name}`);
     app.on(op.method, routerPath(op.path), async (c) => {
@@ -104,11 +104,11 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
     });
   }
 
-  const mcp = createMcp(opts.operations, handlers);
+  const mcp = createMcp(operations, handlers);
   app.all(DISCOVERY_PATHS.mcp, (c) => mcp(c.env, c.req.raw, (work) => c.executionCtx.waitUntil(work)));
 
   // After every operation, so a path's own methods match first.
-  for (const route of routesOf(opts.operations)) {
+  for (const route of routesOf(operations)) {
     app.all(routerPath(route.path), (c) => methodNotAllowed(c.req.method, route.path, route.allow));
   }
   // Where nothing is a page: a client looking for a document must not be given the website.

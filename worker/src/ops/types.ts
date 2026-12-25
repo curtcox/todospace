@@ -56,6 +56,8 @@ export type HandlerOf<N extends OperationName> = HandlersFor<KnownOperation>[N];
 
 /** A handler with its operation's types erased, as the runner calls it. */
 export type ErasedHandler = (ctx: OpCtx, input: unknown) => Promise<unknown>;
+/** Handlers by their operation's name. */
+export type ErasedHandlers = Readonly<Partial<Record<string, ErasedHandler>>>;
 
 /**
  * The one place handler types are erased. Sound because the runner validates the input against
@@ -63,6 +65,6 @@ export type ErasedHandler = (ctx: OpCtx, input: unknown) => Promise<unknown>;
  * it calls a handler: exactly what HandlersFor promises each one. It checks the reply against the
  * reply schema after.
  */
-export const eraseHandlers = <O extends Operation>(handlers: HandlersFor<O>): Readonly<Partial<Record<string, ErasedHandler>>> =>
+export const eraseHandlers = <O extends Operation>(handlers: HandlersFor<O>): ErasedHandlers =>
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the documented erasure point above
-  handlers as unknown as Readonly<Partial<Record<string, ErasedHandler>>>;
+  handlers as unknown as ErasedHandlers;

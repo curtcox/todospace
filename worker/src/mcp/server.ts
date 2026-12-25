@@ -13,7 +13,7 @@ import { organizationsOf } from "../directory/organizations.ts";
 import type { Env } from "../env.ts";
 import { ApiError, NOT_JSON, methodNotAllowed, noCredential, toApiError } from "../errors.ts";
 import { changesIn } from "../ops/org.ts";
-import type { ErasedHandler } from "../ops/types.ts";
+import type { ErasedHandler, ErasedHandlers } from "../ops/types.ts";
 import { apiJson } from "../respond.ts";
 import { randomDigits } from "../ids.ts";
 import { runOperation } from "../run.ts";
@@ -89,7 +89,7 @@ const recordArgument = (params: Record<string, unknown>, name: string): Record<s
   return v;
 };
 
-export function createMcp(operations: readonly Operation[], handlers: Readonly<Partial<Record<string, ErasedHandler>>>) {
+export function createMcp(operations: readonly Operation[], handlers: ErasedHandlers) {
   const served = new Map<string, Served>();
   for (const op of operations) {
     const handler = handlers[op.name];
