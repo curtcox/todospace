@@ -268,7 +268,7 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX attempts_ended ON attempts (ended_at);
   `,
   `
-  -- Money (worker/src/org/spending.ts), in micro-dollars. Funds drawn from the payer: one row is open, for charges.
+  -- Money (worker/src/org/money/funds.ts), in micro-dollars. Funds drawn from the payer: one row is open, for charges.
   CREATE TABLE funds (
     id TEXT PRIMARY KEY,            -- the reservation's, in the payer's ledger
     payer TEXT NOT NULL,
@@ -381,7 +381,7 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX sleepers_seen ON sleepers (seen);
   `,
   `
-  -- 1 when the payer is no member, and pays for their own calls only (worker/src/org/spending.ts): one row is open for each of them, beside the organization's own.
+  -- 1 when the payer is no member, and pays for their own calls only (worker/src/org/money/funds.ts): one row is open for each of them, beside the organization's own.
   ALTER TABLE funds ADD COLUMN outsider INTEGER NOT NULL DEFAULT 0;
   `,
 ];

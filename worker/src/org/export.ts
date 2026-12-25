@@ -15,7 +15,7 @@ import { ATTEMPT_COLUMNS, NOTE_COLUMNS, toAttempt, toNote, type AttemptRow, type
 import { pausedNow } from "./pause.ts";
 import { POLICY_COLUMNS, toPolicy, type PolicyRow } from "./policies.ts";
 import { QUEUE_COLUMNS, toQueue, type QueueRow } from "./queues.ts";
-import { EVERYONE } from "./spending.ts";
+import { EVERYONE } from "./money/budgets.ts";
 import { LEASE_COLUMNS, TASK_COLUMNS, toCounted, toLease, type LeaseRow, type TaskRow } from "./views.ts";
 import { getWakeTopic } from "./wake-topic.ts";
 import { CAPABILITY_COLUMNS, toCapability, type CapabilityRow } from "./vocabulary.ts";

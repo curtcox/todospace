@@ -9,7 +9,7 @@ import type { Env } from "../../src/env.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { OrgDb } from "../../src/org/db.ts";
 import { answer, ensureOrganization, onAlarm } from "../../src/org/ops.ts";
-import { dueAtOnce, expectFunds, fundsSettled, fundsToSettle, openFunds } from "../../src/org/spending.ts";
+import { dueAtOnce, expectFunds, fundsSettled, fundsToSettle, openFunds } from "../../src/org/money/funds.ts";
 import { meterOf } from "../../src/providers/tally.ts";
 import { fakeTally } from "../tally.ts";
 import { ANA } from "./funds.ts";

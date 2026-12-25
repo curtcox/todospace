@@ -7,7 +7,7 @@ import { Messenger } from "../../src/durable/messenger.ts";
 import type { Env } from "../../src/env.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { nextAlarm, onAlarm } from "../../src/org/ops.ts";
-import { dueAtOnce } from "../../src/org/spending.ts";
+import { dueAtOnce } from "../../src/org/money/funds.ts";
 import { nextMessage } from "../../src/org/telling.ts";
 import { subethaMessaging } from "../../src/providers/subetha.ts";
 import { TOKEN, TOPIC, fakeSubetha } from "../subetha.ts";

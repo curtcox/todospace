@@ -37,7 +37,10 @@ import { pauseOrganization, resumeOrganization } from "./pause.ts";
 import { createQueue, listQueues, removeQueue } from "./queues.ts";
 import { listCapabilities, removeCapability, setCapability } from "./vocabulary.ts";
 import { policies } from "./policies.ts";
-import { chargeCall, nextRent, nextSettling, oweForAlarm, setBudget, usage } from "./spending.ts";
+import { setBudget, usage } from "./money/budgets.ts";
+import { chargeCall } from "./money/charging.ts";
+import { nextSettling } from "./money/funds.ts";
+import { nextRent, oweForAlarm } from "./money/owing.ts";
 
 /** Each handler answers its operation's reply (spec/src/replies.ts), one that may wait for a better one, or a kept refusal. */
 type OrgHandlers = { [N in OrgOperationName]: (db: OrgDb, call: OrgCall, input: InputOf<N>) => ReplyOf<N> | Waiting<ReplyOf<N>> | Kept };

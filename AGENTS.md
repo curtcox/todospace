@@ -12,7 +12,7 @@ comes from devicebasedauth.org (DBA). The design is in [PLAN.md](PLAN.md) and th
 ```
 spec/      @todospace/spec: the operation list (operations/, a file for each area → REST, MCP, WebMCP, CLI, OpenAPI),
            operation.ts (what an operation is, and the checks on the list),
-           replies.ts (what each operation answers, as schemas), wire.ts (how a call travels over
+           replies.ts (what each operation answers, as schemas, joined from replies/, a file for each area), wire.ts (how a call travels over
            HTTP: paths, query, body, reserved params), schema helpers, closed sets, errors.json,
            mcp.ts (each operation as an MCP tool, the resources and prompts),
            instance file schema, typed client
@@ -133,7 +133,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization
   (PLAN §1, rule 4). An operation that runs in one is marked `runsIn: "organization"` and takes
   it as a path parameter; the runner checks membership, and that a role gives the scope, before
-  the handler runs (worker/src/directory/members.ts `requireMember`). The queues a member is limited to go
+  the handler runs (worker/src/directory/access.ts `requireAccess`). The queues a member is limited to go
   along in the call, and code that takes a queue from the caller checks it with `requireQueue`
   (worker/src/org/db.ts). An operation on what its caller reported names the scope that reaches what
   others did in `forOthers`, and its handler asks `call.others`.
@@ -144,7 +144,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   `worker/src/org/queues.ts`); the Worker gets it and calls again.
 - **Every operation in an organization has a price or a reason to be free** (PLAN §10): `charge` or
   `free` in its entry in the operation list. The organization's object charges for it, by its reply, in the
-  transaction that does it (`worker/src/org/spending.ts`), so handlers never do. What the Worker
+  transaction that does it (`worker/src/org/money/`), so handlers never do. What the Worker
   itself pays others for on an organization's behalf goes through `charged` (`worker/src/ops/org.ts`).
 - **What an organization keeps is in its export** (docs/export.md): a new table or column is read by
   `worker/src/org/export.ts`, or listed with why not in `worker/test/org/export.test.ts`, which fails otherwise.

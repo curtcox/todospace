@@ -7,7 +7,7 @@ import { WAKE } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { ackedOutside } from "../org/alerts.ts";
 import type { OrgDb } from "../org/db.ts";
-import { oweForMessage } from "../org/spending.ts";
+import { oweForMessage } from "../org/money/owing.ts";
 import { askLater, dueSteps, messageFailed, messageOver, messageSent, type Step } from "../org/telling.ts";
 import { topicOf, topicWorks, type TopicRow } from "../org/topics.ts";
 import { dueToWake, notWoken, woken, type Sleeper } from "../org/waking.ts";

@@ -419,10 +419,12 @@ anything, and what follows is where the next features would add to files that al
 - [x] An operation its organization serves needs no entry in worker/src/ops/index.ts ^forwarded who:claude needs:ts done:2026-12-25
   Some fifty lines there only repeat a name: each new operation is listed there as well as in ORG_HANDLERS. Done when an operation with nothing for the Worker to add has its handler from the list, and one that needs its own still does not compile without it.
   Done: worker/src/ops/index.ts passes every operation an organization serves on to its object, from the list, but for the five to which the Worker adds something, which are named in a type: without its own handler, one of those does not compile (tried with set_alert_topic). createApp takes handlers with their types erased, so they are erased in one place. No type assertion was added.
-- [ ] What operations answer is a file for each area, as the operations are ^replies-split who:claude needs:ts after:operations-split
+- [x] What operations answer is a file for each area, as the operations are ^replies-split who:claude needs:ts after:operations-split done:2026-12-25
   spec/src/replies.ts is 566 lines, the largest file written by hand, and every feature adds to it. Done when each area is apart, and the operation list, as JSON, is the same to the byte.
-- [ ] An organization's money is a file for each thing it does ^spending-split who:claude needs:ts
+  Done: spec/src/replies/ has a file for each area (meta, shared, worker, manager, alerts, owner, directory, money), the largest 164 lines; replies.ts, 12 lines, joins them. The operation list, as JSON, is the same to the byte.
+- [x] An organization's money is a file for each thing it does ^spending-split who:claude needs:ts done:2026-12-25
   worker/src/org/spending.ts charges calls, keeps funds and what is to be settled, keeps what is owed for what nobody called for, and answers what owners see and set. Done when each is apart, with the same tables and queries.
+  Done: worker/src/org/money/ has a file for each: charging (what a call is charged), prices (what it comes to), budgets (what was spent, by month, and the limits on it), funds (the reservations) and owing (what nobody called for), the largest 80 lines. Each table's SQL is now in one of them. The queries and the tests are as they were.
 - [ ] The MCP server is a module for each thing it serves ^mcp-split who:claude needs:ts
   createMcp (worker/src/mcp/server.ts) is one function of 258 lines, whose parts share its variables: tools, calls held on a stream, waits as tasks, resources, prompts, and the endpoint. Done when each is apart, and the conformance run finds the same.
 - [ ] A task's page and the settings are a file for each panel ^page-parts who:claude needs:ts after:manage-parts

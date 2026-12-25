@@ -1,4 +1,4 @@
-// An organization's funds (worker/src/org/spending.ts), looked at and settled from outside it.
+// An organization's funds (worker/src/org/money/funds.ts), looked at and settled from outside it.
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { DAY_MS } from "@todospace/spec";
 import type { Env } from "../../src/env.ts";

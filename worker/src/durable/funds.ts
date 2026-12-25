@@ -1,10 +1,11 @@
 // Drawing an organization's funds from its payer's ledger, and settling them (PLAN §10). Run by the
 // organization's object, outside its transactions, since the ledger is elsewhere: every step is kept
-// before it is asked for (worker/src/org/spending.ts), so one cut short is put right by the next.
+// before it is asked for (worker/src/org/money/funds.ts), so one cut short is put right by the next.
 import type { ApiError } from "../errors.ts";
 import { randomDigits } from "../ids.ts";
 import type { OrgDb } from "../org/db.ts";
-import { covers, dueAtOnce, expectFunds, fundsSettled, fundsToSettle, openFunds, settleLater, unpaid, FundsShort, type Purse } from "../org/spending.ts";
+import { unpaid } from "../org/money/budgets.ts";
+import { covers, dueAtOnce, expectFunds, fundsSettled, fundsToSettle, openFunds, settleLater, FundsShort, type Purse } from "../org/money/funds.ts";
 import type { Ledger } from "../providers/types.ts";
 
 /** How much is drawn at once, if the payer has it: some hundred calls. */
