@@ -1,6 +1,6 @@
 {
   "about": "Which tasks the system adds about one that failed (PLAN §5.8). ends are its attempts that failed, with their class, or whose lease expired (class null). A rule adds a task once as many as its setting says of the ends it answers came after it last added one, unless that one is unfinished; 0 is never. decompose answers too_large; research blocked_by_missing_info; experiment bug, environment and other; root_cause every end; nothing but root_cause answers wrong_capability or an expiry.",
-  "policy": { "decompose_after": 1, "research_after": 1, "experiment_after": 2, "root_cause_after": 5, "review": 1, "max_task_h": 0, "change_retries": 1, "a_day": 100, "outsider_a_day": 20, "outsiders_a_day": 200, "vet_outsiders": 0 },
+  "policy": { "decompose_after": 1, "research_after": 1, "experiment_after": 2, "root_cause_after": 5, "review": 1, "max_task_h": 0, "change_retries": 1, "a_day": 100, "outsider_a_day": 5, "outsiders_a_day": 50 },
   "cases": [
     { "name": "too large is split at once", "ends": [{ "class": "too_large", "at": 1 }], "last": {}, "due": ["decompose"] },
     { "name": "missing information is looked for at once", "ends": [{ "class": "blocked_by_missing_info", "at": 1 }], "last": {}, "due": ["research"] },

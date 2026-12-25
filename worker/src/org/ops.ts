@@ -11,8 +11,8 @@ import { ackAlert, listAlerts, muteAlert, nextWatch, watchIfDue } from "./alerts
 import { getAlertTopic, removeAlertTopic, setAlertTopic } from "./alert-topic.ts";
 import { Kept, Waiting, type Answer } from "./answers.ts";
 import { firstReply, keepReply } from "./replies.ts";
-import { cancelTask, dependOn, dependOnOutside, editTask, reopenTask, stopDepending } from "./upkeep.ts";
-import { blockReporter, listBlockedReporters, unblockReporter } from "./outsiders.ts";
+import { acceptTask, cancelTask, dependOn, dependOnOutside, editTask, reopenTask, stopDepending } from "./upkeep.ts";
+import { blockReporter, listBlockedReporters, requireOwn, unblockReporter } from "./outsiders.ts";
 import { satisfyExternal } from "./outside.ts";
 import { addNote, listAttempts, listNotes } from "./notes.ts";
 import { afterBadEnd } from "./rules.ts";
@@ -56,6 +56,7 @@ const ORG_HANDLERS: OrgHandlers = {
   report_done: reportDone,
   finish_task: finishTask,
   report_needed: reportNeeded,
+  accept_task: acceptTask,
   cancel_task: cancelTask,
   reopen_task: reopenTask,
   edit_task: editTask,
@@ -69,7 +70,10 @@ const ORG_HANDLERS: OrgHandlers = {
   list_my_leases: (db, call) => myLeases(db, call),
   list_tasks: listTasks,
   search_tasks: searchTasks,
-  get_task: (db, call, i) => taskDetail(db, i.task, call.now),
+  get_task: (db, call, i) => {
+    requireOwn(db, call, i.task);
+    return taskDetail(db, i.task, call.now);
+  },
   get_outstanding: outstanding,
   get_flow: getFlow,
   forecast: getForecast,

@@ -396,6 +396,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
     blocked_at INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  `
+  -- 1 when people who are no members may report work here, for an owner to accept.
+  ALTER TABLE queues ADD COLUMN outsiders INTEGER NOT NULL DEFAULT 0;
+  -- What each of them reported, the newest last.
+  CREATE INDEX tasks_of_outsider ON tasks (outsider, id) WHERE outsider IS NOT NULL;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

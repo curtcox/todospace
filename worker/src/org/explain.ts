@@ -32,7 +32,7 @@ function because(db: OrgDb, t: TaskView, waiting: { tasks: number; outside: numb
     case "decomposed":
       return "its work is in its parts: it is done when they all are";
     case "reported":
-      return "it has been reported, and is not open yet";
+      return "someone who is no member reported it, and an owner is yet to accept it";
     case "done":
     case "failed":
     case "cancelled":

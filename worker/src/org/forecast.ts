@@ -14,7 +14,7 @@ import { ORDER_COLUMNS, REACH, scoredAs, type OrderRow } from "./order.ts";
 import { pausedNow } from "./pause.ts";
 import { detectorPolicy, scoringPolicy, wipPolicy } from "./policies.ts";
 import { scopeSql, type InScope } from "./scope.ts";
-import { BAD_ENDS, UNFINISHED_STATES, outcomeIn, stateIn } from "./sets.ts";
+import { ACCEPTED_STATES, BAD_ENDS, outcomeIn, stateIn } from "./sets.ts";
 import { taskNamed } from "./views.ts";
 import { askedSince } from "./workers.ts";
 
@@ -36,7 +36,7 @@ const tasksText = (n: number): string => `${String(n)} task${n === 1 ? "" : "s"}
 function factsFor(db: OrgDb, now: number, asked: InScope): ForecastFacts | null {
   // Those alike in all else are taken in the order they were reported in.
   const found = db.all<Row>(
-    `SELECT ${ORDER_COLUMNS}, state, parent, queue, needs, not_before, est_p90_h, due, ${asked.sql} AS asked, worker, since FROM tasks LEFT JOIN (SELECT task_id, worker, issued_at AS since FROM leases) l ON l.task_id = tasks.id WHERE ${stateIn(UNFINISHED_STATES)} LIMIT ${String(MOST_TASKS + 1)}`,
+    `SELECT ${ORDER_COLUMNS}, state, parent, queue, needs, not_before, est_p90_h, due, ${asked.sql} AS asked, worker, since FROM tasks LEFT JOIN (SELECT task_id, worker, issued_at AS since FROM leases) l ON l.task_id = tasks.id WHERE ${stateIn(ACCEPTED_STATES)} LIMIT ${String(MOST_TASKS + 1)}`,
     ...asked.args,
   );
   if (found.length > MOST_TASKS) return null;

@@ -8,17 +8,17 @@ import { client, current, loadOrganizations, org } from "../session.ts";
 /** What each means, and what the button to change it says. */
 const ABOUT: Record<Visibility, { now: string; change: string; to: Visibility }> = {
   private: { now: "Private: only its members can see it.", change: "Make it public", to: "public" },
-  public: { now: "Public: anyone signed in can read its tasks, notes and attempts and report work to it, and pays for that themselves.", change: "Make it private", to: "private" },
+  public: { now: "Public: anyone signed in can report work to the queues opened to them below, at their own cost, for an owner to accept.", change: "Make it private", to: "private" },
 };
 
 export function Visible({ change }: { change: Change }) {
   const about = ABOUT[current.value?.visibility ?? "private"];
-  const sure = useSignal(false);
+  const name = useSignal("");
+  const called = current.value?.name ?? "";
   const submit = async (e: Event) => {
     e.preventDefault();
     await change(async () => {
-      const { visibility } = await client.value.call("set_visibility", { organization: org.value, visibility: about.to });
-      sure.value = false;
+      const { visibility } = await client.value.call("set_visibility", { organization: org.value, visibility: about.to, ...present({ name: name.value.trim() }) });
       await loadOrganizations();
       return ABOUT[visibility].now;
     });
@@ -29,12 +29,13 @@ export function Visible({ change }: { change: Change }) {
       <p class="quiet">{about.now}</p>
       <div class="fields">
         {about.to === "public" && (
-          <label class="check">
-            <input type="checkbox" required checked={sure.value} onChange={(e) => (sure.value = e.currentTarget.checked)} /> Everything in its tasks, from before too, may be read by anyone, and what they have read can't be taken back
+          <label>
+            Type its name, {called}, to make it public <input required autocomplete="off" maxLength={LONGEST.organization_name} {...typed(name)} />
           </label>
         )}
-        <button>{about.change}</button>
+        <button disabled={about.to === "public" && name.value.trim() !== called}>{about.change}</button>
       </div>
+      {about.to === "public" && <p class="quiet">Anyone may then read its tasks, those from before too, and what they have read can't be taken back.</p>}
     </form>
   );
 }
@@ -60,7 +61,7 @@ export function Blocked({ blocked, change }: { blocked: readonly BlockedReporter
     <section class="panel">
       <h2>Blocked reporters</h2>
       {blocked.length === 0 ? (
-        <p class="quiet">Nobody. Someone who is no member and is blocked can still read what is public, but reports nothing more.</p>
+        <p class="quiet">Nobody. Someone who is no member and is blocked can report nothing more.</p>
       ) : (
         <Table>
           {blocked.map((b) => (

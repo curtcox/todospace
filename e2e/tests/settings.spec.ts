@@ -219,23 +219,42 @@ test("sets where idle workers are woken from, and one asleep there is woken by n
   await expect(said(page)).toHaveText("Idle workers are not woken now: they ask again themselves.");
 });
 
-test("makes an organization public, and blocks someone who reports to it", async ({ page }) => {
+test("makes an organization public, accepts what someone reports to it, and blocks them", async ({ page }) => {
   const org = await newOrg();
   const [ana, eve] = [agent("ana"), agent("eve")];
   await expect(eve.call("list_tasks", { organization: org.id })).rejects.toThrow("is not a member");
   await signIn(page, "ana", org, "/settings");
   const seen = panel(page, "Who can see it");
   await expect(panel(page, "Blocked reporters")).toHaveCount(0);
-  await seen.getByLabel("may be read by anyone").check();
+  await expect(seen.getByRole("button", { name: "Make it public" })).toBeDisabled();
+  await seen.getByLabel("Type its name").fill(org.name);
   await seen.getByRole("button", { name: "Make it public" }).click();
   await expect(said(page)).toContainText("Public: anyone signed in");
-  const { created } = await eve.call("report_needed", { organization: org.id, tasks: [{ title: "Odd" }] });
+  const report = (title: string) => eve.call("report_needed", { organization: org.id, tasks: [{ title, body: "It says so" }] });
+  await expect(report("Odd")).rejects.toThrow("takes no reports");
+  const queues = panel(page, "Declared queues");
+  await queues.getByLabel("Queue", { exact: true }).fill("default");
+  await queues.getByLabel("people who are no members may report").check();
+  await queues.getByRole("button", { name: "Declare" }).click();
+  await expect(queues.getByRole("row", { name: "default people who are no members may report here" })).toBeVisible();
+  const { created } = await report("Odd");
+  await report("Odder");
+  await page.goto("/manage");
+  const offered = panel(page, "Reported by people who are no members");
+  await offered.getByRole("listitem").filter({ hasText: "Odder" }).getByRole("button", { name: "Decline" }).click();
+  await expect(said(page)).toHaveText("Not accepted: Odder");
+  await expect(offered.getByRole("listitem")).toHaveCount(1);
+  await expect(offered).toContainText("It says so");
+  await offered.getByRole("button", { name: "Accept" }).click();
+  await expect(offered).toHaveCount(0);
+  expect(await ana.call("get_task", { organization: org.id, task: created[0]?.id ?? "" })).toMatchObject({ view: "ready", by_outsider: true });
+  await page.goto("/settings");
   const blocked = panel(page, "Blocked reporters");
   await blocked.getByLabel("Who").fill("local:eve");
   await blocked.getByLabel("Why").fill("Spam");
   await blocked.getByRole("button", { name: "Block" }).click();
   await expect(blocked.getByRole("row", { name: "local:eve Spam" })).toBeVisible();
-  await expect(eve.call("report_needed", { organization: org.id, tasks: [{ title: "Odder" }] })).rejects.toThrow("Spam");
+  await expect(report("Oddest")).rejects.toThrow("Spam");
   await blocked.getByRole("button", { name: "Unblock" }).click();
   await expect(said(page)).toHaveText("local:eve may report work again.");
   await page.goto(`/manage?task=${created[0]?.id ?? ""}`);

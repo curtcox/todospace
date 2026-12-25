@@ -9,7 +9,8 @@ import { inOrg, newOrg } from "./harness.ts";
 
 /** The pairs that may follow each other, written out: a change to the table is a change here. */
 const ALLOWED = [
-  "open leased", "open decomposed", "open cancelled",
+  "open leased",
+  "reported open", "reported cancelled", "open decomposed", "open cancelled",
   "leased open", "leased done", "leased decomposed", "leased cancelled",
   "decomposed done", "decomposed cancelled",
   "done open", "done decomposed",

@@ -7,6 +7,7 @@ import { Alerts } from "./alerts.tsx";
 import { DigestPanel } from "./digest.tsx";
 import { FlowPanel, type FlowOf } from "./flow.tsx";
 import { ForecastPanel } from "./forecast.tsx";
+import { Offered } from "./offered.tsx";
 import { attempt } from "./forms.ts";
 import { OutstandingPanels } from "./outstanding.tsx";
 import { useChanges } from "./parts.tsx";
@@ -76,6 +77,7 @@ function Overview() {
     <>
       {message}
       <Alerts alerts={alerts.value} now={now.value} change={change} />
+      <Offered count={o?.by_state.find((s) => s.state === "reported")?.count ?? 0} change={change} />
       <DigestPanel />
       <Filter which={which} show={show} />
       {o && <OutstandingPanels of={o} now={now.value} />}

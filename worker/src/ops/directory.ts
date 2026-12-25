@@ -24,7 +24,11 @@ export const create_organization: HandlerOf<"create_organization"> = async (ctx,
 export const update_organization: HandlerOf<"update_organization"> = async (ctx, { organization, name }) =>
   renameOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, name.trim(), changeOf(ctx));
 
-export const set_visibility: HandlerOf<"set_visibility"> = async (ctx, { organization, visibility }) => setVisibility(ctx.env.DB, ctx.write, organization, ctx.principal.member, visibility, changeOf(ctx));
+export const set_visibility: HandlerOf<"set_visibility"> = async (ctx, { organization, visibility, name }) => {
+  // Shown to everyone at once, and not to be taken back.
+  if (visibility === "public") await requireNamed(ctx.env.DB, organization, name?.trim() ?? "");
+  return setVisibility(ctx.env.DB, ctx.write, organization, ctx.principal.member, visibility, changeOf(ctx));
+};
 
 /** The organization's object is told first when to erase it, and asks the directory then: so a deletion that was made is always finished. */
 export const delete_organization: HandlerOf<"delete_organization"> = async (ctx, { organization, name }) => {

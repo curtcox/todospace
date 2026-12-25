@@ -9,14 +9,15 @@ interface Declared {
   rescores?: true;
 }
 
+const ACCEPTED = { event: "task.accepted" } as const satisfies Declared;
 const DONE = { event: "task.done" } as const satisfies Declared;
 const SPLIT = { event: "task.decomposed" } as const satisfies Declared;
 const CANCELLED = { event: "task.cancelled", rescores: true } as const satisfies Declared;
 const AGAIN = { event: "task.reopened", rescores: true } as const satisfies Declared;
 
-/** Nothing leaves a state no task is in yet: reported tasks are open at once, and a failed attempt leaves its task open. */
+/** What an outsider reported waits in reported to be accepted; any other task is open at once. Nothing is in failed yet: a failed attempt leaves its task open. */
 const CHANGES: Record<TaskState, Partial<Record<TaskState, Declared>>> = {
-  reported: {},
+  reported: { open: ACCEPTED, cancelled: CANCELLED },
   open: { leased: {}, decomposed: SPLIT, cancelled: CANCELLED },
   leased: { open: {}, done: DONE, decomposed: SPLIT, cancelled: CANCELLED },
   // Done once its parts are.

@@ -87,8 +87,8 @@ export type ReportOutcome = (typeof REPORT_OUTCOMES)[number];
 export const FAILURE_CLASSES = ["blocked_by_missing_info", "environment", "too_large", "wrong_capability", "bug", "other"] as const;
 export type FailureClass = (typeof FAILURE_CLASSES)[number];
 
-/** The rules by which the system adds a task about another (PLAN §5.8): to decide whether it is to be done at all, to split it, find out what it lacks, try something out, check it once done, or find why it keeps failing. */
-export const SYSTEM_RULES = ["vet", "decompose", "research", "experiment", "review", "root_cause"] as const;
+/** The rules by which the system adds a task about another (PLAN §5.8): to split it, find out what it lacks, try something out, check it once done, or find why it keeps failing. */
+export const SYSTEM_RULES = ["decompose", "research", "experiment", "review", "root_cause"] as const;
 export type SystemRule = (typeof SYSTEM_RULES)[number];
 
 /** A task with one of these tags, with or without a # before it, is reviewed once it is done. */
@@ -134,6 +134,7 @@ export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
 /** What the append-only event log records (PLAN §2.1): the source of every view, webhook and export. */
 export const EVENT_TYPES = [
   "task.reported",
+  "task.accepted",
   "task.done",
   "task.decomposed",
   "task.failed",

@@ -10,9 +10,9 @@ import { markPrerequisites } from "./order.ts";
 /** Columns of a task and their values: any but those only this module writes. */
 type Columns = Readonly<Record<string, SqlStorageValue>> & { readonly state?: never; readonly version?: never; readonly updated_at?: never };
 
-/** A new task's row. It is open at once. */
-export function insertTask(db: OrgDb, call: OrgCall, id: string, columns: Columns): void {
-  const row = { id, state: "open" satisfies TaskState, ...columns, created_at: call.now, updated_at: call.now };
+/** A new task's row. It is open at once, unless it is still to be accepted. */
+export function insertTask(db: OrgDb, call: OrgCall, id: string, columns: Columns, state: "open" | "reported" = "open"): void {
+  const row = { id, state, ...columns, created_at: call.now, updated_at: call.now };
   db.run(`INSERT INTO tasks (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`, ...Object.values(row));
 }
 

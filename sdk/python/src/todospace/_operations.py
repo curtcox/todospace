@@ -39,6 +39,7 @@ OPERATIONS: dict[str, Operation] = {
     "report_done": Operation("POST", "/v1/organizations/{organization}/leases/{lease}/report", bodyless=False, keyed=True),
     "report_needed": Operation("POST", "/v1/organizations/{organization}/tasks", bodyless=False, keyed=True),
     "finish_task": Operation("POST", "/v1/organizations/{organization}/tasks/{task}/done", bodyless=False, keyed=True),
+    "accept_task": Operation("POST", "/v1/organizations/{organization}/tasks/{task}/accept", bodyless=False, keyed=True),
     "cancel_task": Operation("POST", "/v1/organizations/{organization}/tasks/{task}/cancel", bodyless=False, keyed=True),
     "reopen_task": Operation("POST", "/v1/organizations/{organization}/tasks/{task}/reopen", bodyless=False, keyed=True),
     "edit_task": Operation("PATCH", "/v1/organizations/{organization}/tasks/{task}", bodyless=False, keyed=False),
@@ -199,7 +200,7 @@ class TaskView(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -236,7 +237,7 @@ class TaskDetail(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -408,6 +409,8 @@ class SetVisibilityInput(TypedDict):
     organization: str
     # private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves
     visibility: Literal["private", "public"]
+    # What it is called now, to show that this is the one meant: needed to make it public
+    name: NotRequired[str]
 
 
 class ExportOrganizationInput(TypedDict):
@@ -459,6 +462,8 @@ class ExportOrganizationReplyQueuesItem(TypedDict):
     description: str | None
     # Whether finishing a task here, or moving it out, needs a fresh approval from the person behind the credential
     needs_approval: bool
+    # Whether people who are no members may report work here while the organization is public
+    outsiders: bool
     # A principal
     declared_by: str
     declared_at: str
@@ -517,7 +522,7 @@ class ExportOrganizationReplyTasksItem(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -722,7 +727,7 @@ class ExportOrganizationReplyEventsItem(TypedDict):
     actor: str
     # The id of the credential it was done with; null for the system
     credential: str | None
-    type: Literal["task.reported", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "alert_topic.set", "alert_topic.removed", "wake_topic.set", "wake_topic.removed", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set", "reporter.blocked", "reporter.unblocked"]
+    type: Literal["task.reported", "task.accepted", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "alert_topic.set", "alert_topic.removed", "wake_topic.set", "wake_topic.removed", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set", "reporter.blocked", "reporter.unblocked"]
     # The task it happened to, the thing outside that did, the kind of policy set, or the queue or capability declared; null for the organization itself
     subject: str | None
     # What else is known of it, by type
@@ -1021,7 +1026,7 @@ class AskForWorkReplyTaskTask(TypedDict):
     parent: str | None
     related_to: str | None
     # For a task the system added, the rule that did; related_to is the task it is about
-    origin: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"] | None
+    origin: Literal["decompose", "research", "experiment", "review", "root_cause"] | None
     # Its reference outside todospace, as its reporter gave it
     external: TaskViewExternal | None
     # How many times a worker has been given it; list_attempts says how each ended
@@ -1132,7 +1137,7 @@ class ReportDoneReplyDecomposed(TypedDict):
 class ReportDoneReplyFailedAddedItem(TypedDict):
     # A task
     id: str
-    rule: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"]
+    rule: Literal["decompose", "research", "experiment", "review", "root_cause"]
 
 
 class ReportDoneReplyFailed(TypedDict):
@@ -1184,6 +1189,14 @@ class FinishTaskInput(TypedDict):
 class FinishTaskReply(TypedDict):
     # A task
     finished: str
+
+
+class AcceptTaskInput(TypedDict):
+    # The organization
+    organization: str
+    # A task
+    task: str
+    importance: NotRequired[int]
 
 
 class CancelTaskInput(TypedDict):
@@ -1985,14 +1998,12 @@ class SetPolicyInput(TypedDict):
     max_task_h: NotRequired[float]
     # rule: 1 to change a failed task as its worker's report says in retry, before it is tried again
     change_retries: NotRequired[int]
-    # rule: the most tasks the system adds in a day, but for vet_outsiders
+    # rule: the most tasks the system adds in a day
     a_day: NotRequired[int]
     # rule: in a public organization, the most tasks one person who is no member may report in a day, with all their agents; 0 for none
     outsider_a_day: NotRequired[int]
     # rule: and the most that all such people may
     outsiders_a_day: NotRequired[int]
-    # rule: 1 to add a task, for someone who offers review, to decide whether what such a person reported is to be done; it waits for that, and whoever decides against it cancels it
-    vet_outsiders: NotRequired[int]
     # detector: a worker counts as about for this many hours after it asks for work
     active_h: NotRequired[float]
     # detector: alert once ready tasks have waited this many hours for capabilities no worker about offers; 0 for never
@@ -2058,7 +2069,7 @@ class SetPolicyReplyWouldAddItem(TypedDict):
     # A task
     id: str
     title: str
-    rule: Literal["vet", "decompose", "research", "experiment", "review", "root_cause"]
+    rule: Literal["decompose", "research", "experiment", "review", "root_cause"]
 
 
 class SetPolicyReply(TypedDict):
@@ -2095,6 +2106,8 @@ class CreateQueueInput(TypedDict):
     description: NotRequired[str]
     # Whether reporting a task here done or decomposed, or moving it to another queue, needs a fresh approval from the person behind the credential; left out, as it was
     needs_approval: NotRequired[bool]
+    # Whether, while the organization is public, people who are no members may report work here, for an owner to accept; left out, as it was. For default too, which need not be declared otherwise
+    outsiders: NotRequired[bool]
 
 
 class RemoveQueueInput(TypedDict):
@@ -2345,7 +2358,7 @@ class Calls:
         return cast("CreateOrganizationReply", self.send("update_organization", dict(input), idempotency_key=idempotency_key))
 
     def set_visibility(self, *, idempotency_key: str | None = None, **input: Unpack[SetVisibilityInput]) -> CreateOrganizationReply:
-        """Say who may see an organization. Once it is public, anyone signed in may read its tasks, with their notes and attempts, and report work to it, and pays for that themselves. Only members work, and see its members, workers, events, alerts and spending. What was read while it was public cannot be taken back"""
+        """Say who may see an organization. Once it is public, anyone signed in may report work to the queues an owner has opened to them (create_queue), at their own cost, for an owner to accept. Only members work, read all there is on a task, and see its members, workers, events, alerts and spending. What was read while it was public cannot be taken back"""
         return cast("CreateOrganizationReply", self.send("set_visibility", dict(input), idempotency_key=idempotency_key))
 
     def export_organization(self, *, dry_run: bool = False, **input: Unpack[ExportOrganizationInput]) -> ExportOrganizationReply:
@@ -2413,12 +2426,16 @@ class Calls:
         return cast("ReportDoneReply", self.send("report_done", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def report_needed(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[ReportNeededInput]) -> ReportNeededReply:
-        """Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task. In a public organization anyone may, and pays for it: what you report there everyone can read, and only members may give importance, value_curve, every, parent or external"""
+        """Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task. In a public organization that you are no member of, you may report one task at a time, by its title, body and a queue open for that; it waits for an owner to accept it, and then anyone may read it"""
         return cast("ReportNeededReply", self.send("report_needed", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def finish_task(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[FinishTaskInput]) -> FinishTaskReply:
         """Say that a task is done whose work was done elsewhere, such as in a pull request that has merged, without being given it. For a task you hold, use report_done. One that a worker on another account holds is for them or an owner to finish, and one that still waits for something can't be"""
         return cast("FinishTaskReply", self.send("finish_task", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
+
+    def accept_task(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[AcceptTaskInput]) -> TaskDetail:
+        """Have a task done that someone who is no member reported (its state is reported): from now on it is given out like any other, and shown to everyone with the public organization. Read it first, since nobody in the organization vouches for what it says. One that is not to be done is for cancel_task, and what else it is to say for edit_task"""
+        return cast("TaskDetail", self.send("accept_task", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def cancel_task(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[CancelTaskInput]) -> CancelTaskReply:
         """Cancel a task that is not to be done, with its unfinished parts and what the system added for it. Whoever holds one loses the lease, and what waited for it no longer does. For its reporter, or an owner"""
@@ -2473,7 +2490,7 @@ class Calls:
         return cast("ReleaseReply", self.send("release", dict(input), idempotency_key=idempotency_key))
 
     def list_tasks(self, *, dry_run: bool = False, **input: Unpack[ListTasksInput]) -> ListTasksReply:
-        """Tasks, newest first, filtered by state, open view (ready, blocked, later), queue, tag or reporter; or those due before a time, soonest first"""
+        """Tasks, newest first, filtered by state, open view (ready, blocked, later), queue, tag or reporter; or those due before a time, soonest first. Someone who is no member of a public organization is shown those they reported"""
         return cast("ListTasksReply", self.send("list_tasks", dict(input), dry_run=dry_run))
 
     def search_tasks(self, *, dry_run: bool = False, **input: Unpack[SearchTasksInput]) -> SearchTasksReply:
@@ -2573,7 +2590,7 @@ class Calls:
         return cast("ListQueuesReply", self.send("list_queues", dict(input), dry_run=dry_run))
 
     def create_queue(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[CreateQueueInput]) -> ExportOrganizationReplyQueuesItem:
-        """Declare a queue, or describe one again. Declaring the first means that new tasks in any queue not declared, but for default, are refused; tasks there already stay"""
+        """Declare a queue, or describe one again. Declaring the first means that new tasks in any queue not declared, but for default, are refused; tasks there already stay. Declaring default alone changes nothing for the rest"""
         return cast("ExportOrganizationReplyQueuesItem", self.send("create_queue", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def remove_queue(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[RemoveQueueInput]) -> RemoveQueueReply:

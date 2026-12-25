@@ -56,8 +56,8 @@ export interface Operation<N extends string = string, I = unknown, P extends boo
   scope: Scope | null;
   /** For an operation on what the caller reported: the scope that, beside its own, lets it reach what others did. */
   forOthers?: Scope;
-  /** In a public organization, anyone signed in may call it whose credential holds the scope there, and pays for it themselves (PLAN §2.5). */
-  outsiders?: boolean;
+  /** In a public organization, anyone signed in may call it whose credential holds the scope there, and pays for it themselves (PLAN §2.5): to add to it, or on what they themselves reported. */
+  outsiders?: "report" | "own";
   /** Answers anonymous callers too (scope must be null). */
   public?: P;
   input: Schema<I>;

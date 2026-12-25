@@ -5,14 +5,13 @@
 // Which tasks satisfy what waits for them is spec's to say (SATISFIED_STATES).
 import { SATISFIED_STATES, type AttemptOutcome, type TaskState } from "@todospace/spec";
 import type { FlowEvent } from "../analysis/flow.ts";
-import { rulesThat } from "../analysis/rules.ts";
 
 /** Work someone may be given or has: not in parts, nor finished. */
 export const WORKABLE_STATES = ["open", "leased"] as const satisfies readonly TaskState[];
-/** Work not done yet, each piece counted once: a decomposed task is counted as its parts. */
-export const OUTSTANDING_STATES = ["reported", ...WORKABLE_STATES] as const satisfies readonly TaskState[];
-/** Tasks that are not finished, whole ones included. */
-export const UNFINISHED_STATES = [...OUTSTANDING_STATES, "decomposed"] as const satisfies readonly TaskState[];
+/** Work that is to be done, whole tasks beside their parts. */
+export const ACCEPTED_STATES = [...WORKABLE_STATES, "decomposed"] as const satisfies readonly TaskState[];
+/** Tasks that are not finished, those still to be accepted included. */
+export const UNFINISHED_STATES = ["reported", ...ACCEPTED_STATES] as const satisfies readonly TaskState[];
 /** An attempt that got nowhere: it counts against its worker, and towards a longer wait, alerts and what the rules add. */
 export const BAD_ENDS = ["failed", "expired"] as const satisfies readonly AttemptOutcome[];
 /** An attempt that did its task, or split it: its worker knows the task. */
@@ -38,9 +37,6 @@ export const unsatisfied = (table = ""): string => `${of(table)}state NOT IN (${
 /** In SQL, whether an attempt ended so. */
 export const outcomeIs = (outcome: AttemptOutcome, table = ""): string => `${of(table)}outcome = ${quoted([outcome])}`;
 export const outcomeIn = (outcomes: readonly AttemptOutcome[], table = ""): string => `${of(table)}outcome IN (${quoted(outcomes)})`;
-
-/** In SQL, whether a task was added by a rule whose tasks decide on another: whoever holds one may cancel that. */
-export const DECIDES = `origin IN (${quoted(rulesThat((r) => r.decides))})`;
 
 /** In SQL, whether an event is one of FLOW_EVENTS. */
 export const inFlow = (table: string): string => `${of(table)}type IN (${quoted(FLOW_EVENTS)})`;

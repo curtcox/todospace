@@ -1,11 +1,14 @@
 // People who are no members of a public organization (PLAN §2.5): what they may report to it, how much, and
 // those an owner has blocked. Whether they may call at all is decided in worker/src/directory/access.ts.
-import { DAY_MS, FOR_MEMBERS, defined, type BlockedReporter, type InputOf, type NewTaskInput, type ReplyOf } from "@todospace/spec";
+import { DAY_MS, DEFAULT_QUEUE, FROM_OUTSIDERS, defined, keysOf, type BlockedReporter, type InputOf, type NewTaskInput, type ReplyOf } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { memberOf } from "./leases.ts";
+import { ACCEPTED_STATES, stateIn } from "./sets.ts";
+import { unknownTask } from "./graph.ts";
 import { rulePolicy } from "./policies.ts";
+import { openToOutsiders } from "./queues.ts";
 
 export type BlockedRow = { reporter: string; reason: string | null; blocked_by: string; blocked_at: number };
 export const BLOCKED_COLUMNS = "reporter, reason, blocked_by, blocked_at";
@@ -32,14 +35,30 @@ export function requireMayReport(db: OrgDb, call: OrgCall, tasks: readonly NewTa
   const reporter = memberOf(call.actor);
   const blocked = db.one<{ reason: string | null }>("SELECT reason FROM blocked_reporters WHERE reporter = ?", reporter);
   if (blocked !== undefined) throw new ApiError("forbidden", `an owner has blocked ${reporter} from reporting work here${blocked.reason === null ? "" : `: ${blocked.reason}`}`, { reason: "reporter_blocked" });
-  tasks.forEach((t, i) => {
-    const given = FOR_MEMBERS.filter((f) => t[f] !== undefined);
-    if (given.length > 0) throw new ApiError("validation_failed", `tasks[${String(i)}]: only members may give ${given.join(", ")}: leave it out`, { reason: "fields_for_members", fields: given });
-  });
+  const [task, more] = tasks;
+  if (task === undefined || more !== undefined) throw new ApiError("validation_failed", "someone who is no member reports one task at a time", { reason: "one_at_a_time" });
+  const given = keysOf(defined(task)).filter((f) => !FROM_OUTSIDERS.some((may) => may === f));
+  if (given.length > 0) throw new ApiError("validation_failed", `only members may give a task's ${given.join(", ")}: leave it out`, { reason: "fields_for_members", fields: given });
+  const open = openToOutsiders(db);
+  const { queue = DEFAULT_QUEUE } = task;
+  if (!open.includes(queue)) throw new ApiError("forbidden_queue", open.length === 0 ? "this organization takes no reports from people who are no members" : `people who are no members may report work only to ${open.join(", ")}`, { queue, queues: open });
   const { outsider_a_day, outsiders_a_day } = rulePolicy(db);
   const lately = db.all<{ outsider: string; n: number; since: number }>("SELECT outsider, COUNT(*) AS n, MIN(created_at) AS since FROM tasks WHERE outsider IS NOT NULL AND created_at > ? GROUP BY outsider", call.now - DAY_MS);
   requireUnder(outsider_a_day, "one person who is no member", lately.filter((l) => l.outsider === reporter), tasks.length, call.now);
   requireUnder(outsiders_a_day, "people who are no members", lately, tasks.length, call.now);
+}
+
+/** Refuse an outsider a task they did not report. They are not told whether there is one. */
+export function requireOwn(db: OrgDb, call: OrgCall, id: string): void {
+  if (call.outsider !== true || db.one("SELECT 1 AS yes FROM tasks WHERE id = ? AND outsider = ?", id, memberOf(call.actor)) !== undefined) return;
+  throw unknownTask(`no task ${id} that you reported`, id);
+}
+
+/** An outsider's call to cancel what they, with whichever agent, reported, which they may until it is accepted. */
+export function asWaiting(db: OrgDb, call: OrgCall, id: string): OrgCall {
+  requireOwn(db, call, id);
+  if (db.one(`SELECT 1 AS yes FROM tasks WHERE id = ? AND ${stateIn(ACCEPTED_STATES)}`, id) !== undefined) throw new ApiError("conflict", `an owner has accepted ${id}: it is theirs to cancel now`, { reason: "accepted" });
+  return { ...call, others: true };
 }
 
 /** list_blocked_reporters */

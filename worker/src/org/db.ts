@@ -48,6 +48,7 @@ export function requireQueue(call: OrgCall, queue: string): void {
  */
 const READIES: Record<EventType, boolean> = {
   "task.reported": true,
+  "task.accepted": true,
   "task.done": true,
   "task.decomposed": true,
   "task.failed": true,

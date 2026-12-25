@@ -208,6 +208,10 @@
             "type": "boolean",
             "description": "Whether finishing a task here, or moving it out, needs a fresh approval from the person behind the credential"
           },
+          "outsiders": {
+            "type": "boolean",
+            "description": "Whether people who are no members may report work here while the organization is public"
+          },
           "declared_by": {
             "type": "string",
             "minLength": 1,
@@ -223,6 +227,7 @@
           "queue",
           "description",
           "needs_approval",
+          "outsiders",
           "declared_by",
           "declared_at"
         ],
@@ -715,7 +720,6 @@
               {
                 "type": "string",
                 "enum": [
-                  "vet",
                   "decompose",
                   "research",
                   "experiment",
@@ -1808,6 +1812,7 @@
             "type": "string",
             "enum": [
               "task.reported",
+              "task.accepted",
               "task.done",
               "task.decomposed",
               "task.failed",

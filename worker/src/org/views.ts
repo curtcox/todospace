@@ -8,7 +8,7 @@ import { pageOf, wrongPlace } from "../page.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
 import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
-import { grantFor, heldBy } from "./leases.ts";
+import { grantFor, heldBy, memberOf } from "./leases.ts";
 import { READY, startsBy, stateIs } from "./sets.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
@@ -142,6 +142,7 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
   if (i.state !== undefined) filter("state = ?", i.state);
   if (i.view !== undefined) filter(viewSql(i.view, call.now));
   if (i.queue !== undefined) filter("queue = ?", i.queue);
+  if (call.outsider === true) filter("outsider = ?", memberOf(call.actor));
   if (i.reported_by !== undefined) filter("reported_by = ?", i.reported_by);
   const place = i.after === undefined ? null : placeOf(i.after, i.due_before !== undefined);
   let [from, order] = ["tasks", "id DESC"];

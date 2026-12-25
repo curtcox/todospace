@@ -27,7 +27,7 @@ export const SET_POLICY_REPLY = s.obj({
 });
 
 /** A queue the organization has declared. */
-export const QUEUE_VIEW = s.obj({ queue: queueName(), description: s.nullable(s.str()), needs_approval: s.bool({ description: "Whether finishing a task here, or moving it out, needs a fresh approval from the person behind the credential" }), declared_by: PRINCIPAL_ID, declared_at: s.time() });
+export const QUEUE_VIEW = s.obj({ queue: queueName(), description: s.nullable(s.str()), needs_approval: s.bool({ description: "Whether finishing a task here, or moving it out, needs a fresh approval from the person behind the credential" }), outsiders: s.bool({ description: "Whether people who are no members may report work here while the organization is public" }), declared_by: PRINCIPAL_ID, declared_at: s.time() });
 export type QueueView = Infer<typeof QUEUE_VIEW>;
 export const QUEUES_REPLY = s.obj({ queues: s.arr(QUEUE_VIEW, { description: "By name; none while any name will do" }) });
 export const REMOVE_QUEUE_REPLY = s.obj({ removed: queueName() });

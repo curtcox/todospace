@@ -4,7 +4,7 @@ import { LONGEST, MOST } from "../limits.ts";
 import type { Charge } from "../operation.ts";
 import { ASK_REPLY, ATTEMPTS_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, TASK_DETAIL, MY_LEASES_REPLY, NOTE, NOTES_REPLY, RELEASE_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY } from "../replies.ts";
 import { s } from "../schema.ts";
-import { ASK_LIMITS, type ReportOutcome } from "../tasks.ts";
+import { ASK_LIMITS, IMPORTANCE, type ReportOutcome } from "../tasks.ts";
 import { NEW_TASK_FIELDS, EDIT_FIELDS, NEW_TASK, PART } from "./new-task.ts";
 import { TASKS_PATH, TASK_PATH, op, organization, task, queue, READ, WRITE, listLimit } from "./shared.ts";
 
@@ -81,9 +81,9 @@ export const WORKER_OPERATIONS = [
     name: "report_needed",
     method: "POST",
     path: TASKS_PATH,
-    summary: "Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task. In a public organization anyone may, and pays for it: what you report there everyone can read, and only members may give importance, value_curve, every, parent or external",
+    summary: "Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task. In a public organization that you are no member of, you may report one task at a time, by its title, body and a queue open for that; it waits for an owner to accept it, and then anyone may read it",
     scope: "tasks:report",
-    outsiders: true,
+    outsiders: "report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),
     reply: REPORT_NEEDED_REPLY,
     links: { ask_for_work: {}, get_task: { task: "/created/0/id" }, add_note: { task: "/created/0/id" }, cancel_task: { task: "/created/0/id" }, finish_task: { task: "/created/0/id" }, explain_task: { task: "/created/0/id" }, get_graph: { task: "/created/0/id" } },
@@ -109,12 +109,26 @@ export const WORKER_OPERATIONS = [
     dryRun: true,
   }),
   op({
+    name: "accept_task",
+    method: "POST",
+    path: "/v1/organizations/{organization}/tasks/{task}/accept",
+    summary: "Have a task done that someone who is no member reported (its state is reported): from now on it is given out like any other, and shown to everyone with the public organization. Read it first, since nobody in the organization vouches for what it says. One that is not to be done is for cancel_task, and what else it is to say for edit_task",
+    scope: "admin:tasks",
+    input: s.obj({ organization, task, "importance?": s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }) }),
+    reply: TASK_DETAIL,
+    runsIn: "organization",
+    charge: WRITE,
+    tags: ["work"],
+    dryRun: true,
+  }),
+  op({
     name: "cancel_task",
     method: "POST",
     path: "/v1/organizations/{organization}/tasks/{task}/cancel",
     summary: "Cancel a task that is not to be done, with its unfinished parts and what the system added for it. Whoever holds one loses the lease, and what waited for it no longer does. For its reporter, or an owner",
     scope: "tasks:report",
     forOthers: "admin:tasks",
+    outsiders: "own",
     input: s.obj({ organization, task, "reason?": s.str({ maxLength: LONGEST.reason, description: "Why, for the task's events" }) }),
     reply: CANCEL_REPLY,
     links: { reopen_task: { task: "/cancelled/0" } },
@@ -230,7 +244,6 @@ export const WORKER_OPERATIONS = [
     path: "/v1/organizations/{organization}/tasks/{task}/notes",
     summary: "The notes on a task, newest first. What its workers reported is in list_attempts",
     scope: "tasks:read",
-    outsiders: true,
     input: s.obj({ organization, task, "limit?": listLimit, "before?": s.int({ minimum: 1, description: "The last page's next: only notes before this one" }) }),
     reply: NOTES_REPLY,
     runsIn: "organization",
@@ -245,7 +258,6 @@ export const WORKER_OPERATIONS = [
     path: "/v1/organizations/{organization}/tasks/{task}/attempts",
     summary: "The attempts at a task, newest first: who made each, how it ended, and what they reported. Read it before trying a task again",
     scope: "tasks:read",
-    outsiders: true,
     input: s.obj({ organization, task, "limit?": listLimit, "before?": s.int({ minimum: 1, description: "The last page's next: only attempts before this one" }) }),
     reply: ATTEMPTS_REPLY,
     runsIn: "organization",

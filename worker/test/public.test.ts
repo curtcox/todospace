@@ -21,7 +21,8 @@ async function open() {
   const { id: org } = (await ana("POST", "/v1/organizations", { name: "Garden" })).body as { id: string };
   const at = (path: string) => `/v1/organizations/${org}/${path}`;
   const { created } = (await ana("POST", at("tasks"), { tasks: [{ title: "Mow" }] })).body as { created: { id: string }[] };
-  const set = (visibility: string) => ana("PUT", at("visibility"), { visibility });
+  expect((await ana("PUT", at("queues/default"), { outsiders: true })).status).toBe(200);
+  const set = (visibility: string, name = "Garden") => ana("PUT", at("visibility"), { visibility, name });
   expect((await set("public")).body).toMatchObject({ id: org, visibility: "public", roles: ["owner"] });
   return { org, at, task: created[0]!.id, set };
 }
@@ -30,11 +31,13 @@ describe("a public organization", () => {
   it("answers anyone signed in what is open to outsiders, and nothing else", async () => {
     const { org, at, task } = await open();
     const open_to = OPERATIONS.filter((o) => "outsiders" in o).map((o) => o.name).sort();
-    expect(open_to).toEqual(["explain_task", "forecast", "get_flow", "get_graph", "get_outstanding", "get_task", "list_attempts", "list_capabilities", "list_notes", "list_queues", "list_tasks", "report_needed", "search_tasks"]);
-    for (const path of ["tasks", `tasks/${task}`, `tasks/${task}/notes`, `tasks/${task}/attempts`, `tasks/${task}/explanation`, `tasks/${task}/graph`, "outstanding", "flow", "forecast", "queues", "capabilities", "search?text=mow"]) expect((await cy("GET", at(path))).status, path).toBe(200);
-    for (const path of ["members", "workers", "events", "alerts", "usage", "policies", "export", "blocked-reporters", "alert-topic"]) expect((await cy("GET", at(path))).body.error, path).toMatchObject({ code: "not_a_member", reason: "for_members", organization: org });
+    expect(open_to).toEqual(["cancel_task", "get_task", "list_tasks", "report_needed"]);
+    // Of the tasks there are, they see those they reported.
+    expect((await cy("GET", at("tasks"))).body).toEqual({ tasks: [], next: null });
+    expect((await cy("GET", at(`tasks/${task}`))).status).toBe(404);
+    for (const path of ["members", "workers", "events", "alerts", "usage", "policies", "export", "blocked-reporters", "alert-topic", "outstanding", "flow", "forecast", "queues", "capabilities", "search?text=mow", `tasks/${task}/notes`, `tasks/${task}/attempts`, `tasks/${task}/explanation`, `tasks/${task}/graph`]) expect((await cy("GET", at(path))).body.error, path).toMatchObject({ code: "not_a_member", reason: "for_members", organization: org });
     expect((await cy("POST", at("work/ask"), {})).status).toBe(403);
-    expect((await cy("PUT", at("visibility"), { visibility: "private" })).status).toBe(403);
+    for (const [method, path] of [["PUT", "visibility"], ["POST", `tasks/${task}/accept`], ["PATCH", `tasks/${task}`], ["POST", `tasks/${task}/done`], ["POST", `tasks/${task}/reopen`]] as const) expect((await cy(method, at(path), path === "visibility" ? { visibility: "private" } : {})).body.error, path).toMatchObject({ code: "not_a_member" });
     expect((await SELF.fetch(`https://todospace.test${at("tasks")}`)).status).toBe(401);
   });
 
@@ -48,6 +51,13 @@ describe("a public organization", () => {
     await set("private");
     expect((await cy("GET", at("tasks"))).body.error).toEqual(refused);
     expect(((await ana("GET", at("member-changes"))).body.changes as { type: string; visibility?: string }[]).filter((c) => c.type === "organization.visibility_set").map((c) => c.visibility)).toEqual(["private", "public"]);
+  });
+
+  it("is made public only by its name", async () => {
+    const { set } = await open();
+    await set("private");
+    expect((await set("public", "Yard")).body.error).toMatchObject({ code: "conflict", reason: "wrong_name" });
+    expect((await set("public", "Garden")).body).toMatchObject({ visibility: "public" });
   });
 
   it("lets outsiders do what their credential allows, and no more", async () => {
@@ -68,9 +78,10 @@ describe("a public organization", () => {
     await settled(org);
     expect(await money.balance("local:cy")).toBe(100_000 - PRICES.funds.microdollars - PRICES.write_call.microdollars - PRICES.task_report.microdollars - PRICES.read_call.microdollars);
     expect((await ana("GET", at("usage"))).body.by_sku).toEqual(before);
-    // With nobody to pay for the organization, they still may.
+    // Nothing is kept that nobody pays for keeping; what they reported is still theirs to take back.
     await ana("DELETE", at("payer"));
-    expect((await cy("POST", at("tasks"), { tasks: [{ title: "Dig" }] })).status).toBe(200);
+    expect((await cy("POST", at("tasks"), { tasks: [{ title: "Dig" }] })).body.error).toMatchObject({ code: "payment_required", reason: "no_payer" });
+    expect((await cy("POST", at(`tasks/${created[0]!.id}/cancel`), {})).status).toBe(200);
   });
 
   it("counts outsiders' calls apart from its members'", async () => {

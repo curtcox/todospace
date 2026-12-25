@@ -1,7 +1,7 @@
 // The tenant boundary (PLAN §1, rule 4): what a caller may do in an organization, and whose money it
 // is done with. The runner asks for each call that names one (worker/src/run.ts), and what is answered goes with the
 // call, whole, to the organization's object, which applies it.
-import { qualify, rolesGive, type Operation } from "@todospace/spec";
+import { qualify, rolesGive, type Operation, type PaymentReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { bothAllow } from "../analysis/queues.ts";
 import { reachIn, resourcesHeld, type Principal } from "../auth/principal.ts";
@@ -43,9 +43,11 @@ export async function requireAccess(db: D1Database, organization: string, princi
   const outsider = asked?.terms === null;
   // One that is not public is not told apart from one that does not exist.
   if (asked === null || (outsider && !isPublic)) throw notAMember(member, organization);
-  if (outsider && outsiders !== true) throw new ApiError("not_a_member", `anyone may read the tasks of ${organization} and report work to it, but this is for its members, and ${member} is not one`, { reason: "for_members", organization });
+  if (outsider && outsiders === undefined) throw new ApiError("not_a_member", `anyone may report work to ${organization}, but this is for its members, and ${member} is not one`, { reason: "for_members", organization });
   const { roles, queues, capabilities } = asked.terms ?? OUTSIDER;
   const { payer, deletedAt } = asked;
+  // What is reported is kept at the organization's cost.
+  if (outsider && outsiders === "report" && payer === null) throw new ApiError("payment_required", `nobody pays for ${organization}, so it takes no reports`, { reason: "no_payer" satisfies PaymentReason });
   if (deletedAt !== null && whenDeleted !== true) {
     const until = iso(erasedAt(deletedAt));
     throw new ApiError("not_found", `${organization} was deleted; an owner can bring it back until ${until}`, { reason: "organization_deleted", organization, erased_at: until });

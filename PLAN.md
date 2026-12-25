@@ -191,14 +191,16 @@ for outsiders.
 | Storage rent of reported tasks | Payer | Payer: the tasks are in its queues. Owners can cap outsider reports per reporter and per day, and block reporters. |
 
 - Paying to report is also the main spam control: it costs a little to report, and nothing to read.
-- Outsider reports go through the same intake rules (§5.8). They are workable at once by default.
-  With `vet_outsiders` in the rule policy, each waits for a task by which someone decides whether it is
-  to be done, who may cancel it.
-- An outsider may not say how much a task matters (`importance`, `value_curve`), that it repeats, that
-  another task has it as a part, or that it is the one for an outside reference: for a few micro-dollars
-  they could go before everyone else's work, or hold it up. Tasks show that an outsider reported them.
-- The caps are in the rule policy too: `outsider_a_day` for each reporter with their agents, 20 by
-  default, and `outsiders_a_day` for all, 200. `block_reporter` stops one altogether.
+- An outsider's report waits in the state `reported` until an owner accepts it (`accept_task`, which can
+  set its importance) or cancels it (owner decision 2026-12-25). Until then it is given to nobody,
+  counts in no forecast or alert about untaken work, and only members and its reporter can read it.
+- An outsider reports one task at a time, with its title, body and queue and nothing else, and only to
+  a queue an owner has opened (`create_queue`'s `outsiders`); none is at first. When nobody pays for the
+  organization it takes no reports, since it could not pay to keep them.
+- Of an organization's tasks, an outsider's calls reach those they reported, with whichever of their
+  agents: to read them, and to cancel them until they are accepted.
+- The caps are in the rule policy: `outsider_a_day` for each reporter with their agents, 5 by
+  default, and `outsiders_a_day` for all, 50. `block_reporter` stops one altogether.
 - Everything in a public organization is visible, so the report form and API warn before
   submitting, and credential-shaped text is refused (§11).
 
@@ -493,7 +495,6 @@ turns one off. What a rule adds is an ordinary task, workable at once, beside th
 
 | Trigger | Creates | Edge |
 |---|---|---|
-| Reported by someone who is no member, with `vet_outsiders` (off by default) | **Vet** task (`needs: review`) | The original waits `after:` it, and whoever has it may cancel the original. |
 | Reported with an estimate above `max_task_h` (off by default) | **Decompose** task (`needs: decompose` plus the original's needs) | The original waits `after:` it. When it is reported decomposed, its parts become the original's. |
 | Failed as `too_large` | The same | None: the original is open for another try, until the parts take its place. |
 | Failed as `blocked_by_missing_info` | **Research** task (`needs: research`) | None. Its notes are added to the original. |
@@ -515,7 +516,7 @@ A failed task may also be **changed** before it is tried again: `report_done`'s 
 details and needs, or gives it another estimate, unless the policy says not to (`change_retries`).
 
 Guards against runaway generation: no rule adds a task about one that a rule added; never two
-unfinished by one rule about one task; at most `a_day` in a day, but for vetting, which outsiders' own cap limits; and a dry run of `set_policy` says
+unfinished by one rule about one task; at most `a_day` in a day; and a dry run of `set_policy` says
 what the rules would add for the tasks there are.
 
 ### 5.9 Monitoring (detectors)

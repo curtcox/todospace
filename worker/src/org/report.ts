@@ -62,6 +62,7 @@ export function finishTask(db: OrgDb, call: OrgCall, { task: id, notes, evidence
   requireQueue(call, queue);
   requireGranted(db, call, needs);
   requireNotFinished({ id, state });
+  if (state === "reported") throw new ApiError("conflict", `${id} is not accepted yet: accept_task does that`, { reason: "not_accepted" });
   if (!isWorkable(state)) throw wasSplit(id, "it is done once they are");
   if (view === "blocked") throw new ApiError("conflict", `${id} still waits for something: explain_task says what`, { reason: "task_waits" });
   const held = leaseOn(db, id);
@@ -79,5 +80,5 @@ export function reportNeeded(db: OrgDb, call: OrgCall, i: InputOf<"report_needed
   requireMayReport(db, call, i.tasks);
   const reported = reportTasks(db, call, i.tasks.map(newTaskFrom));
   afterReport(db, call, reported.filter((r) => !r.existing).map((r) => r.id));
-  return { created: reported.map(({ id, task, existing, state }) => ({ id, key: task.key ?? null, existing, state, possible_duplicate_of: existing ? null : possibleDuplicate(db, id, task.title) })) };
+  return { created: reported.map(({ id, task, existing, state }) => ({ id, key: task.key ?? null, existing, state, possible_duplicate_of: existing || call.outsider === true ? null : possibleDuplicate(db, id, task.title) })) };
 }

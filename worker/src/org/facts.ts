@@ -7,13 +7,13 @@ import type { OrgCall, OrgDb } from "./db.ts";
 import { chancesMissed } from "./forecast.ts";
 import { pausedNow } from "./pause.ts";
 import { detectorPolicy, scoringPolicy } from "./policies.ts";
-import { BAD_ENDS, OUTSTANDING_STATES, READY, UNFINISHED_STATES, WORKABLE_STATES, flowIs, inFlow, outcomeIn, outcomeIs, startsBy, stateIn, stateIs } from "./sets.ts";
+import { BAD_ENDS, READY, UNFINISHED_STATES, WORKABLE_STATES, flowIs, inFlow, outcomeIn, outcomeIs, startsBy, stateIn, stateIs } from "./sets.ts";
 import { askedSince } from "./workers.ts";
 
 /** How many tasks a detector has alerts of their own for, the worst first. */
 const SHOWN = 100;
 
-export const countOpen = (db: OrgDb): number => db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE ${stateIn(OUTSTANDING_STATES)}`)?.n ?? 0;
+export const countOpen = (db: OrgDb): number => db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM tasks WHERE ${stateIn(WORKABLE_STATES)}`)?.n ?? 0;
 type Count = { at: number; n: number };
 /** The last count from then or before. */
 export const countAt = (db: OrgDb, at: number): Count | undefined => db.one<Count>("SELECT at, n FROM open_counts WHERE at <= ? ORDER BY at DESC LIMIT 1", at);

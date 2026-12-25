@@ -15,7 +15,7 @@ import { MONEY_OPERATIONS } from "./operations/money.ts";
 export { INVITATION_LIMITS } from "./operations/directory.ts";
 export { LIST_LIMITS } from "./operations/shared.ts";
 export { SET_POLICY_INPUT } from "./operations/owner.ts";
-export { FOR_MEMBERS, NEW_TASK, type NewTaskInput, type PartInput } from "./operations/new-task.ts";
+export { FROM_OUTSIDERS, NEW_TASK, type NewTaskInput, type PartInput } from "./operations/new-task.ts";
 
 export const OPERATIONS = [...META_OPERATIONS, ...DIRECTORY_OPERATIONS, ...WORKER_OPERATIONS, ...MANAGER_OPERATIONS, ...ALERTS_OPERATIONS, ...OWNER_OPERATIONS, ...MONEY_OPERATIONS] as const;
 

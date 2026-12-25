@@ -82,7 +82,7 @@ function identify(db: OrgDb, call: OrgCall, tasks: readonly NewTask[], field: st
       if (byKey.has(task.key)) throw new ApiError("validation_failed", `the key ${task.key} is used twice`, { reason: "duplicate_key", key: task.key });
       byKey.set(task.key, id);
     }
-    return { id, task, existing: known !== undefined, state: known?.state ?? "open" };
+    return { id, task, existing: known !== undefined, state: known?.state ?? newStateOf(call) };
   });
   return { rows, byKey };
 }
@@ -95,7 +95,10 @@ function requireDecomposed(db: OrgDb, parent: string): string {
   return row.queue;
 }
 
-/** One task's row, open, its unmet count still to be worked out. */
+/** What a new task is: open, unless its reporter is no member. Then an owner is to accept it first (PLAN §2.5). */
+const newStateOf = (call: OrgCall) => (call.outsider === true ? "reported" : "open") satisfies TaskState;
+
+/** One task's row, its unmet count still to be worked out. */
 function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
   insertTask(db, call, id, {
     ...columnsOf(withDefaults(t)),
@@ -107,7 +110,7 @@ function insertRow(db: OrgDb, call: OrgCall, { id, task: t }: Reported): void {
     outsider: call.outsider === true ? memberOf(call.actor) : null,
     external_source: t.external?.source ?? null,
     external_id: t.external?.id ?? null,
-  });
+  }, newStateOf(call));
   indexTask(db, id, t);
 }
 

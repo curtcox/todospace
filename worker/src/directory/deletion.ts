@@ -31,7 +31,7 @@ const deletionOf = (db: D1Database, organization: string) =>
 export async function requireNamed(db: D1Database, organization: string, name: string): Promise<void> {
   const row = await deletionOf(db, organization);
   if (row === null || row.deleted_at !== null) throw new ApiError("conflict", `${organization} is deleted already`, { reason: "already_deleted" });
-  if (row.name !== name) throw new ApiError("conflict", `${organization} is not called ${name}: give the name of the one to delete`, { reason: "wrong_name" });
+  if (row.name !== name) throw new ApiError("conflict", `${organization} is not called ${name}: give the name of the one you mean`, { reason: "wrong_name" });
 }
 
 /** Delete an organization. Its rows stay until its object has them erased (eraseDeleted). */
