@@ -43,3 +43,6 @@ the checkout, says what remains of them (`pnpm todospace help import`):
 ```bash
 pnpm todospace import TASKS.md --dry-run
 ```
+
+To go on working in both, `pnpm todospace sync TASKS.md` copies later changes each way
+([docs/sync.md](docs/sync.md)).

@@ -1,6 +1,9 @@
 // What the end-to-end tests share: a fresh organization each, signing in through the page, the
 // page's regions, and a client for setting up work the way an agent would.
+import { execFile } from "node:child_process";
+import { join } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { ROOT } from "@todospace/scripts/src/local-worker.ts";
 import { LOCALDEV_SCHEME, createClient, type Role, type TodospaceClient } from "@todospace/spec";
 
 /** The server global-setup.ts started. */
@@ -27,6 +30,16 @@ export async function newOrg(others: readonly string[] = [], roles: Role[] = ["w
     await agent(other).call("accept_invitation", { code });
   }
   return { id, name };
+}
+
+/** Run the CLI as ana in the organization, in a directory if one is named; answers its exit code and output. */
+export function todospace(org: Org, args: string[], cwd?: string): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const env = { ...process.env, TODOSPACE_URL: baseUrl(), TODOSPACE_AS: "ana", TODOSPACE_ORG: org.id };
+    execFile(process.execPath, ["--experimental-strip-types", "--no-warnings", join(ROOT, "cli/src/bin.ts"), ...args], { env, cwd }, (error, stdout, stderr) => {
+      resolve({ code: typeof error?.code === "number" ? error.code : error ? 1 : 0, stdout, stderr });
+    });
+  });
 }
 
 /** Sign in through the page and choose the organization, landing on the path. */

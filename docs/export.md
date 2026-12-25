@@ -54,6 +54,18 @@ may be in one list as it was and in another as it is. The events come after the 
 they tell of every change made while those were read. For a copy of one moment, first pause the
 organization (`pause_organization`), and have nobody report work until it is done.
 
+## As a Tasklines file
+
+`todospace export garden.md --tasklines` writes the tasks as a
+[Tasklines](https://github.com/curtcox/todo) file, to read or to open in Todo: a section for each
+queue, parts under the task they are part of, and each task's `^id` its id here. `who:` is whoever
+holds it now. What a line can't say (attempts with their evidence, notes, leases, value curves, how
+sure an estimate is, references) is under the task as one line of JSON after `todospace:`. That line
+also has the title or text if Tasklines can't give it back exactly. Members, settings, events and
+money are only in the JSON document.
+
+To work in a file and in todospace at once, use `todospace sync` instead ([sync.md](sync.md)).
+
 A deleted organization can be exported until it is erased, 30 days after.
 
 There is no import of this format yet.

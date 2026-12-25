@@ -800,7 +800,8 @@ and it is checked with real clients (docs/release.md).
 - `todospace mcp`: a stdio MCP bridge for clients that can't do remote MCP.
 - `todospace import [TASKS.md] -- <command>`: reports a Tasklines file's unfinished tasks, the
   command reviewing the ones in doubt (§8.9).
-  `todospace export [<file>]` writes a copy of an organization.
+  `todospace export [<file>]` writes a copy of an organization, or with `--tasklines` its tasks as a
+  Tasklines file; `todospace sync [TASKS.md]` keeps such a file and an organization in step.
 
 ### 8.5 SDKs
 
@@ -860,10 +861,16 @@ and it is checked with real clients (docs/release.md).
   history, evidence) is exported as a structured note block. Unknown fields would become title
   text in older parsers, so they go in notes rather than new inline fields until the format
   grows them (§13).
+- **Sync** (`todospace sync`, [docs/sync.md](docs/sync.md)) copies later changes both ways between a
+  Tasklines file and an organization. It runs in the checkout, as the import does, so the server needs
+  no access to it. A record of what the two last agreed on, committed beside the file, says which side
+  has changed; what both changed is left and told of, unless `--prefer` says whose word to take. It
+  changes only the words it must in the file, reads the result again, and refuses one where anything
+  else would read differently. It never cancels a task because its line is gone.
 - **Importing a repository's open tasks** (owner decisions 2026-12-22): `todospace import` reads a
   Tasklines file in a checkout, so the server needs no access to the repository. Each task keeps an
   external reference (repository, file and `^id`), so importing again adds only new tasks; copying
-  later changes is sync's job. Assignees are not imported: `who:` usually stands for the
+  later changes is sync's job, above. Assignees are not imported: `who:` usually stands for the
   capabilities a task takes, so the import works those out and adds them to `needs`, shows why, and
   asks when it can't tell. In export, `who:` is the lease holder, as above. It works in passes:
   1. **By rule:** the clear cases are settled, always the same way, and the rest become questions.

@@ -6,6 +6,12 @@ export interface RawModel {
   tasks: readonly { after: readonly { key: string; lag: number }[] }[];
 }
 
+/** A stretch of the text, by its offsets. */
+export interface Span {
+  from: number;
+  to: number;
+}
+
 export interface ModelTask {
   /** t and its place in the file, from 0. */
   id: string;
@@ -35,7 +41,18 @@ export interface ModelTask {
   assignees: string[];
   tags: string[];
   images: { url: string; alt: string }[];
-  source: { /** From 1. */ line: number; endLine: number };
+  source: {
+    /** From 1. */
+    line: number;
+    endLine: number;
+    /** Where its [ ] begins, what is in that, where its title ends, and its last field. */
+    from: number;
+    box: number;
+    titleEnd: number;
+    end: number;
+    /** Its fields by name (a tag by itself, with its #); the first, of one written twice. */
+    fields: Partial<Record<string, Span>>;
+  };
 }
 
 export interface ModelPerson {
@@ -54,7 +71,7 @@ export interface Diagnostic {
 
 export interface Model<T extends ModelTask = ModelTask> {
   title: string | null;
-  sections: { title: string }[];
+  sections: { title: string; level: number; line: number }[];
   tasks: T[];
   people: ModelPerson[];
   diagnostics: Diagnostic[];

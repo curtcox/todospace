@@ -1,12 +1,11 @@
 // `todospace import` on a real checkout, into the real thing: what is left of a task in progress
 // comes in, importing again adds nothing, and no worker is given what it can't do.
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { ROOT } from "@todospace/scripts/src/local-worker.ts";
-import { agent, newOrg } from "./helpers.ts";
+import { agent, newOrg, todospace } from "./helpers.ts";
 
 const TASKS = `- @ana can:ts,docs
 - @ops can:ops
@@ -30,14 +29,7 @@ test("imports a checkout's unfinished tasks once, with only what remains of one 
     writeFileSync(join(dir, "answers.json"), JSON.stringify(answers));
 
     const org = await newOrg(["bot", "cat"]);
-    const run = (): Promise<{ code: number; stdout: string; stderr: string }> =>
-      new Promise((resolve) => {
-        const env = { ...process.env, TODOSPACE_URL: process.env.E2E_BASE_URL, TODOSPACE_AS: "ana", TODOSPACE_ORG: org.id };
-        const args = ["--experimental-strip-types", "--no-warnings", join(ROOT, "cli/src/bin.ts"), "import", "--", "sh", "-c", "grep -q '\"ref\":\"^shop\"' && cat answers.json"];
-        execFile(process.execPath, args, { env, cwd: dir }, (error, stdout, stderr) => {
-          resolve({ code: typeof error?.code === "number" ? error.code : error ? 1 : 0, stdout, stderr });
-        });
-      });
+    const run = () => todospace(org, ["import", "--", "sh", "-c", "grep -q '\"ref\":\"^shop\"' && cat answers.json"], dir);
 
     const first = await run();
     expect(first.stderr).toContain("3 created, 0 already there, 0 left out.");

@@ -118,9 +118,9 @@ export const RELEASE_REPLY = s.obj({ released: s.lit(true) });
 
 export const MY_LEASES_REPLY = s.obj({ leases: s.arr(s.obj({ lease: LEASE_GRANT, task: TASK_VIEW })) });
 
-/** A task with how much it still waits for: get_task's answer, and each of list_tasks's. */
+/** A task with what it waits for, and how much of it is left: get_task's answer, and each of list_tasks's. */
 export const TASK_DETAIL_FIELDS = { ...TASK_FIELDS, unmet: s.int({ minimum: 0, description: "Prerequisites not yet done" }) };
-export const TASK_DETAIL = s.obj(TASK_DETAIL_FIELDS);
+export const TASK_DETAIL = s.obj({ ...TASK_DETAIL_FIELDS, after: s.arr(PREREQUISITE_ID, { description: "What it was said to wait for, finished or not: tasks, or things outside. It also waits for its parts, and for what a task it is a part of does" }) });
 export type TaskDetail = Infer<typeof TASK_DETAIL>;
 
 export const TASK_LIST_REPLY = s.obj({

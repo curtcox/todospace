@@ -51,10 +51,15 @@ export interface MappedTask {
   questions: Question[];
 }
 
+/** What goes before those at the end of a body. */
+const KEPT = "In the file, but with no field here:";
+/** A body without them. */
+export const withoutKept = (body: string): string => body.replace(new RegExp(`(^|\\n\\n)${KEPT} .*$`), "");
+
 const DONE_NOTE = /^(?:• )?done\s*(?::|\.|\d{4}-)/i;
 const PRIORITY: Record<NonNullable<ListedTask["priority"]>, number> = { high: IMPORTANCE.default + 1, low: IMPORTANCE.default - 1 };
 
-const isFinished = (t: ListedTask) => t.status === "done" || t.status === "cancelled";
+export const isFinished = (t: Pick<ListedTask, "status">) => t.status === "done" || t.status === "cancelled";
 /** The start of a day, or of one some days later. The file gives no time zone, so it is UTC's. */
 const dayStart = (date: string, later = 0): string => new Date(Date.parse(`${date}T00:00:00Z`) + later * DAY_MS).toISOString();
 const latest = (times: readonly string[]): string | undefined => [...times].sort().at(-1);
@@ -64,10 +69,24 @@ const parentsIn = (tasks: readonly ListedTask[]) => {
   return (t: ListedTask) => (t.parent === null ? undefined : byId.get(t.parent));
 };
 
+/** Every task's ref, by its id in the file. */
+export const refsIn = ({ tasks, sections }: TaskList): ReadonlyMap<string, string> => refsOf(tasks, sections, parentsIn(tasks));
+
+/** What each task waits for, finished or not, by ref: what it and all it is part of name in after:, and its parts. */
+export function waitsIn(list: TaskList): ReadonlyMap<string, string[]> {
+  const refs = refsIn(list);
+  const parentOf = parentsIn(list.tasks);
+  const named = (t: ListedTask): string[] => {
+    const parent = parentOf(t);
+    return [...t.dependsOn.map((d) => d.id), ...(parent === undefined ? [] : named(parent))];
+  };
+  return new Map(list.tasks.map((t) => [refs.get(t.id) ?? t.id, [...new Set([...named(t), ...t.children])].flatMap((id) => refs.get(id) ?? []).sort()]));
+}
+
 /** The finished tasks of the file, by the refs they had when they were unfinished. */
-export function finishedIn({ tasks, sections }: TaskList): { ref: string; title: string }[] {
-  const refs = refsOf(tasks, sections, parentsIn(tasks));
-  return tasks.filter(isFinished).map((t) => ({ ref: refs.get(t.id) ?? t.id, title: t.title }));
+export function finishedIn(list: TaskList): { ref: string; title: string }[] {
+  const refs = refsIn(list);
+  return list.tasks.filter(isFinished).map((t) => ({ ref: refs.get(t.id) ?? t.id, title: t.title }));
 }
 
 /** Every unfinished task of the file as one to report to todospace, in the file's order. */
@@ -123,7 +142,7 @@ export function mapTasks({ tasks, sections, people }: TaskList, source: string):
         ...lags.filter(({ on, lag }) => lag !== 0 && !isFinished(on)).map(({ on, lag }) => `after:${on.key ?? on.title}${lag > 0 ? "+" : ""}${String(lag)}d`),
         ...t.images.map((i) => `![${i.alt}](${i.url})`),
       ];
-      const body = [t.notes, ...(kept.length > 0 ? [`In the file, but with no field here: ${kept.join(" ")}`] : [])].filter((x) => x !== "").join("\n\n");
+      const body = [t.notes, ...(kept.length > 0 ? [`${KEPT} ${kept.join(" ")}`] : [])].filter((x) => x !== "").join("\n\n");
       const ref = refOf(t);
       const task: NewTaskInput = {
         title: t.title,

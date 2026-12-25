@@ -30,16 +30,24 @@ export const IMPORT_USAGE = [
   ...CONNECTION_USAGE.lines,
 ];
 
-const FLAGS = [ORGANIZATION_FIELD, "queue", "tag", "needs", "source", "dry_run", "plan", "json", ...CONNECTION_FLAGS];
+/** The file, when none is named. */
+export const DEFAULT_FILE = "TASKS.md";
+export const DRY_RUN = "dry_run";
+/** What says how the file's tasks are read. */
+const READING_FLAGS = ["queue", "tag", "needs", "source"];
+/** What any command that reports a file's tasks takes. */
+export const IMPORT_FLAGS: readonly string[] = [ORGANIZATION_FIELD, ...READING_FLAGS, DRY_RUN, ...CONNECTION_FLAGS];
+const FLAGS = [...IMPORT_FLAGS, "plan", "json"];
 
 /** The most tasks report_needed takes in a call, and what divides a list into calls of that many. */
 const CALL_TASKS = 100;
 const calls = <T>(tasks: readonly T[]): T[][] => Array.from({ length: Math.ceil(tasks.length / CALL_TASKS) }, (_, i) => tasks.slice(i * CALL_TASKS, (i + 1) * CALL_TASKS));
 
 type Made = ReplyOf<"report_needed">["created"][number];
-type Sent = Made & { ref: string };
+type Flags = ReturnType<typeof parseFlags>["flags"];
+export type Sent = Made & { ref: string };
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+export const today = (): string => new Date().toISOString().slice(0, 10);
 
 /** Run a git command in a folder: its output, or null when it fails. */
 async function git(io: Io, dir: string, ...args: string[]): Promise<string | null> {
@@ -109,8 +117,20 @@ function reviewerFrom(io: Io, command: readonly string[], dir: string, top: stri
   };
 }
 
-/** Read the file and settle what can be: the plan for it. */
-async function planFor(io: Io, file: string, flags: ReturnType<typeof parseFlags>["flags"], command: readonly string[]): Promise<Plan> {
+/** Where a file is, and what its tasks' references call it. */
+export interface Place {
+  dir: string;
+  top: string | null;
+  source: string;
+}
+export async function placeOf(io: Io, file: string, flags: Flags): Promise<Place> {
+  const dir = dirname(resolve(file));
+  const top = await git(io, dir, "rev-parse", "--show-toplevel");
+  return { dir, top, source: textFlag(flags, "source") ?? (await sourceOf(io, file, top)) };
+}
+
+/** What --queue and --tag add to each task, and --needs settles. Throws for one that can't be. */
+export function settledBy(flags: Flags): (mapped: readonly MappedTask[]) => MappedTask[] {
   const said = settledNeeds(textFlag(flags, "needs"));
   const extra: Partial<NewTaskInput> = {};
   const queue = textFlag(flags, "queue");
@@ -119,21 +139,34 @@ async function planFor(io: Io, file: string, flags: ReturnType<typeof parseFlags
     extra.queue = queue;
   }
   const tag = textFlag(flags, "tag");
-  const list: TaskList = readTasklines(readFileSync(file, "utf8"), today());
-  for (const w of list.warnings) io.err(`${file}:${String(w.line)}: warning: ${w.message}`);
-  const dir = dirname(resolve(file));
-  const top = await git(io, dir, "rev-parse", "--show-toplevel");
-  const source = textFlag(flags, "source") ?? (await sourceOf(io, file, top));
+  return (mapped) => settleNeeds(mapped, said).map((t) => ({ ...t, task: { ...t.task, ...extra, ...(tag === undefined ? {} : { tags: [...new Set([...(t.task.tags ?? []), tag])] }) } }));
+}
 
-  const mapped = settleNeeds(mapTasks(list, source), said).map((t) => ({ ...t, task: { ...t.task, ...extra, ...(tag === undefined ? {} : { tags: [...new Set([...(t.task.tags ?? []), tag])] }) } }));
+/** Read a file, telling of what is odd in it. */
+export function readFile(io: Io, file: string, text: string): TaskList {
+  const list = readTasklines(text, today());
+  for (const w of list.warnings) io.err(`${file}:${String(w.line)}: warning: ${w.message}`);
+  return list;
+}
+
+/** The plan for the tasks, once the command, if there is one, has settled what it can. */
+export async function planFrom(io: Io, mapped: MappedTask[], list: TaskList, { dir, top, source }: Place, command: readonly string[]): Promise<Plan> {
   const reviewed: Reviewed = command.length > 0 ? await review(mapped, list, reviewerFrom(io, command, dir, top)) : { tasks: mapped, finished: [], unsettled: new Map() };
   return planOf(reviewed, list, source, finishedIn(list));
 }
 
-/** Report the plan's tasks, prerequisites first, telling of each as its call is answered. */
-async function send(client: TodospaceClient, organization: string, plan: Plan, tell: (made: Sent, title: string) => void): Promise<void> {
-  const ids = new Map<string, string>();
-  for (const batch of calls(plan.send)) {
+/** Read the file and settle what can be: the plan for it. */
+async function planFor(io: Io, file: string, flags: Flags, command: readonly string[]): Promise<Plan> {
+  const settle = settledBy(flags);
+  const list = readFile(io, file, readFileSync(file, "utf8"));
+  const place = await placeOf(io, file, flags);
+  return await planFrom(io, settle(mapTasks(list, place.source)), list, place, command);
+}
+
+/** Report tasks, prerequisites first, telling of each as its call is answered. known: the ids of others they may wait for, by ref. */
+export async function send(client: TodospaceClient, organization: string, planned: Plan["send"], tell: (made: Sent, title: string) => void, known: ReadonlyMap<string, string> = new Map()): Promise<void> {
+  const ids = new Map(known);
+  for (const batch of calls(planned)) {
     const keys = new Map(batch.map((t, i) => [t.ref, `t${String(i)}`]));
     const tasks = batch.map((t) => {
       const after = t.after.flatMap((a) => keys.get(a) ?? ids.get(a) ?? []);
@@ -178,8 +211,8 @@ export async function importCommand(argv: readonly string[], io: Io): Promise<nu
   let planFile: string | undefined;
   let target: { client: TodospaceClient; organization: string } | null = null;
   try {
-    [dryRun, json, planFile] = [bareFlag(flags, "dry_run"), bareFlag(flags, "json"), textFlag(flags, "plan")];
-    const beside = [...["queue", "tag", "needs", "source"].filter((f) => flags.has(f)).map((f) => `--${f}`), ...(file === undefined ? [] : [file]), ...command];
+    [dryRun, json, planFile] = [bareFlag(flags, DRY_RUN), bareFlag(flags, "json"), textFlag(flags, "plan")];
+    const beside = [...READING_FLAGS.filter((f) => flags.has(f)).map((f) => `--${f}`), ...(file === undefined ? [] : [file]), ...command];
     if (planFile !== undefined && beside.length > 0) throw new Error(`--plan sends a plan as it is, without ${beside.join(" ")}`);
     if (!dryRun) {
       const organization = textFlag(flags, ORGANIZATION_FIELD) ?? io.env?.[ENV.organization] ?? "";
@@ -191,7 +224,7 @@ export async function importCommand(argv: readonly string[], io: Io): Promise<nu
     return 2;
   }
 
-  const plan = planFile === undefined ? await planFor(io, file ?? "TASKS.md", flags, command) : readPlan(readFileSync(planFile, "utf8"));
+  const plan = planFile === undefined ? await planFor(io, file ?? DEFAULT_FILE, flags, command) : readPlan(readFileSync(planFile, "utf8"));
   io.err(`from ${plan.source}`);
   for (const t of plan.send) for (const n of t.notes) io.err(`${t.ref}: ${n}`);
   for (const f of plan.finished) io.err(`${f.ref}: finished, so not imported: ${f.notes} (${f.evidence.map((e) => `${e.kind} ${e.ref}`).join(", ")})`);
@@ -205,7 +238,7 @@ export async function importCommand(argv: readonly string[], io: Io): Promise<nu
   const { client, organization } = target;
   const sent: Sent[] = [];
   try {
-    await send(client, organization, plan, (made, title) => {
+    await send(client, organization, plan.send, (made, title) => {
       sent.push(made);
       const repeat = made.possible_duplicate_of === null ? "" : `, which may repeat ${made.possible_duplicate_of}`;
       if (!json) io.out(made.existing ? `${made.ref}: already there as ${made.id}, ${made.state}` : `${made.ref}: created ${made.id}${repeat}: ${title}`);

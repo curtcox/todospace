@@ -1,23 +1,8 @@
 // The todospace CLI (cli/src/bin.ts) as a person or script runs it: an operation command, and
 // `todospace work` running real commands against tasks.
-import { execFile } from "node:child_process";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { ROOT } from "@todospace/scripts/src/local-worker.ts";
 import { WORK_EXIT } from "@todospace/spec";
-import { agent, newOrg, type Org } from "./helpers.ts";
-
-const BIN = join(ROOT, "cli/src/bin.ts");
-
-/** Run the CLI as ana in the organization; answers its exit code and output. */
-function todospace(org: Org, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    const env = { ...process.env, TODOSPACE_URL: process.env.E2E_BASE_URL, TODOSPACE_AS: "ana", TODOSPACE_ORG: org.id };
-    execFile(process.execPath, ["--experimental-strip-types", "--no-warnings", BIN, ...args], { env }, (error, stdout, stderr) => {
-      resolve({ code: typeof error?.code === "number" ? error.code : error ? 1 : 0, stdout, stderr });
-    });
-  });
-}
+import { agent, newOrg, todospace } from "./helpers.ts";
 
 test("lists tasks as JSON with an operation command", async () => {
   const org = await newOrg();

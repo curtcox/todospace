@@ -41,7 +41,7 @@ describe("list_tasks", () => {
       const listed = await reply(org, "ana", "list_tasks", { view });
       expect(listed.tasks.map((t) => t.view), view).toEqual(all.tasks.filter((t) => t.view === view).map(() => view));
     }
-    expect((await reply(org, "ana", "list_tasks", { view: "blocked" })).tasks).toEqual([expect.objectContaining({ title: "B", unmet: 1 })]);
+    expect((await reply(org, "ana", "list_tasks", { view: "blocked" })).tasks).toEqual([expect.objectContaining({ title: "B", unmet: 1, after: [ids[0]] })]);
     expect((await reply(org, "ana", "list_tasks", { state: "leased" })).tasks.map((t) => t.title)).toEqual(["Leased"]);
     expect((await reply(org, "ana", "list_tasks", { queue: "docs" })).tasks.map((t) => t.title)).toEqual(["A"]);
   });

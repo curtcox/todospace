@@ -15,7 +15,7 @@ import { pausedNow } from "./pause.ts";
 import { POLICY_COLUMNS, toPolicy, type PolicyRow } from "./policies.ts";
 import { QUEUE_COLUMNS, toQueue, type QueueRow } from "./queues.ts";
 import { EVERYONE } from "./spending.ts";
-import { LEASE_COLUMNS, TASK_COLUMNS, toDetail, toLease, type LeaseRow, type TaskRow } from "./views.ts";
+import { LEASE_COLUMNS, TASK_COLUMNS, toCounted, toLease, type LeaseRow, type TaskRow } from "./views.ts";
 import { CAPABILITY_COLUMNS, toCapability, type CapabilityRow } from "./vocabulary.ts";
 import { saidIn, type WorkerRow } from "./workers.ts";
 
@@ -62,7 +62,7 @@ const SOURCES: { [L in ExportList]: Source<Item<L>> } = {
   queues: byKey<QueueRow, Item<"queues">>(QUEUE_COLUMNS, ["name"], toQueue),
   capabilities: byKey<CapabilityRow, Item<"capabilities">>(CAPABILITY_COLUMNS, ["name"], toCapability),
   policies: byRowid<Placed<PolicyRow & { kind: SettingsKind }>, Item<"policies">>(`kind, ${POLICY_COLUMNS}`, (r) => toPolicy(r.kind, r)),
-  tasks: byRowid<Placed<TaskRow & { starts: number | null; updated_at: number }>, Item<"tasks">>(`${TASK_COLUMNS}, starts, updated_at`, (r, call) => ({ ...toDetail(r, call.now), starts: isoOrNull(r.starts), updated_at: iso(r.updated_at) })),
+  tasks: byRowid<Placed<TaskRow & { starts: number | null; updated_at: number }>, Item<"tasks">>(`${TASK_COLUMNS}, starts, updated_at`, (r, call) => ({ ...toCounted(r, call.now), starts: isoOrNull(r.starts), updated_at: iso(r.updated_at) })),
   edges: byRowid<Placed<Item<"edges">>, Item<"edges">>("task_id AS task, after_id AS after, via", (r) => r),
   externals: byKey<{ id: string; source: string; external_id: string; happened_at: number | null }, Item<"externals">>("id, source, external_id, happened_at", ["id"], (x) => ({
     id: x.id,

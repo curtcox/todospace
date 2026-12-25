@@ -38,7 +38,9 @@ cli/       todospace CLI: every operation a command (src/call.ts, flags typed by
            (src/import.ts): src/tasklines.ts reads the file with Todo's parser, copied unchanged
            into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
            (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
-           is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md); `todospace cronly`
+           is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md), or with --tasklines its
+           tasks as a Tasklines file (src/render.ts); `todospace sync` (src/sync.ts; docs/sync.md): a file and an organization
+           in step, by the rules in src/merge.ts, the file changed only through src/edit.ts; `todospace cronly`
            (src/cronly.ts): the job an owner saves at cronly (docs/cronly.md)
 plugin/    the plugin for AI clients: the skill todospace-worker, Claude Code's hooks, and what every client's
            manifest says; `todospace plugin` (cli/src/plugin.ts) makes one for an instance (docs/plugin.md)
@@ -82,6 +84,7 @@ pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the o
                               # TODOSPACE_DBA or TODOSPACE_TOKEN save repeating flags
 pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 decomposed (parts on stdout)
 pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file would send, and leave out
+pnpm todospace sync TASKS.md --dry-run     # what keeping the two in step would change, on either side
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 pnpm --silent todospace export --schema > spec/export.schema.json   # and this after changing what an export has

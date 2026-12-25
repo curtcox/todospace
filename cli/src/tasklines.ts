@@ -16,9 +16,9 @@ type ListedPerson = ModelPerson;
 type Problem = Diagnostic;
 
 export interface TaskList {
-  tasks: readonly ListedTask[];
+  tasks: ListedTask[];
   /** The headings that tasks are under, but for the file's title. */
-  sections: readonly { title: string }[];
+  sections: { title: string; level: number; line: number }[];
   people: readonly ListedPerson[];
   /** What `tasklines check` warns of, by line. */
   warnings: readonly Problem[];
@@ -33,6 +33,9 @@ export class TasklinesError extends Error {
     this.problems = problems;
   }
 }
+
+/** For a text read only for what it says, whatever the day. */
+export const ANY_DAY = "2000-01-01";
 
 /** Read a Tasklines file's text. Some warnings depend on the day (YYYY-MM-DD). Throws TasklinesError for one with errors. */
 export function readTasklines(src: string, today: string): TaskList {

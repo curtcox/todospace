@@ -94,10 +94,16 @@ function toView(r: TaskRow, now: number): TaskView {
   };
 }
 
-export const toDetail = (r: TaskRow, now: number): TaskDetail => ({ ...toView(r, now), unmet: r.unmet });
+/** What a task was said to wait for, as a column of a query on tasks, by the name it has there. */
+export const afterColumn = (tasks: string) => `(SELECT json_group_array(e.after_id) FROM edges e WHERE e.task_id = ${tasks}.id AND e.via IS NULL) AS after_json`;
+export type DetailRow = TaskRow & { after_json: string };
 
-function taskRow(db: OrgDb, id: string): TaskRow {
-  const r = db.one<TaskRow>(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = ?`, id);
+/** A task as an export holds it, where what each waits for is a list of its own. */
+export const toCounted = (r: TaskRow, now: number) => ({ ...toView(r, now), unmet: r.unmet });
+export const toDetail = (r: DetailRow, now: number): TaskDetail => ({ ...toCounted(r, now), after: stringList(r.after_json) });
+
+function taskRow(db: OrgDb, id: string): DetailRow {
+  const r = db.one<DetailRow>(`SELECT ${TASK_COLUMNS}, ${afterColumn("tasks")} FROM tasks WHERE id = ?`, id);
   if (r === undefined) throw new ApiError("not_found", `no task ${id}`);
   return r;
 }
@@ -148,7 +154,7 @@ export function listTasks(db: OrgDb, call: OrgCall, i: InputOf<"list_tasks">): R
     if (place !== null) filter("task_id < ?", place.id);
   } else if (place !== null) filter("id < ?", place.id);
   const limit = i.limit ?? LIST_LIMITS.default;
-  const rows = db.all<TaskRow>(`SELECT ${TASK_COLUMNS} FROM ${from} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`, ...args, limit + 1);
+  const rows = db.all<DetailRow>(`SELECT ${TASK_COLUMNS}, ${afterColumn("tasks")} FROM ${from} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`, ...args, limit + 1);
   const { page, next } = pageOf(rows, limit, (last) => `${i.due_before === undefined ? "" : `${String(last.due)}.`}${last.id}`);
   return { tasks: page.map((r) => toDetail(r, call.now)), next };
 }

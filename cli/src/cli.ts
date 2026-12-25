@@ -1,6 +1,6 @@
 // The todospace CLI (PLAN §8.4): every operation in the list as a command, `work` for running
 // tasks from scripts and agents, `mcp` for MCP clients that speak only stdio, `import` for a
-// repository's Tasklines file, `export` for a copy of an organization, `plugin` for AI clients' plugin,
+// repository's Tasklines file, `sync` to keep one in step, `export` for a copy of an organization, `plugin` for AI clients' plugin,
 // `cronly` for an organization's daily job, and `instance` for instance files.
 import { OPERATIONS, SPEC_VERSION } from "@todospace/spec";
 import { ALIASES, ENV, callCommand, commandOperation, operationHelp } from "./call.ts";
@@ -12,18 +12,20 @@ import { instanceCommand } from "./instance.ts";
 import type { Io } from "./io.ts";
 import { MCP_USAGE, mcpCommand } from "./mcp.ts";
 import { PLUGIN, PLUGIN_USAGE, pluginCommand } from "./plugin.ts";
+import { SYNC_USAGE, syncCommand } from "./sync.ts";
 import { WORK_USAGE, workCommand } from "./work.ts";
 
 export type { Io, Runner } from "./io.ts";
 
 /** Help for the commands that are not operations. */
-const USAGES: ReadonlyMap<string, readonly string[]> = new Map([["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], [PLUGIN, PLUGIN_USAGE], [CRONLY, CRONLY_USAGE]]);
+const USAGES: ReadonlyMap<string, readonly string[]> = new Map([["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], ["sync", SYNC_USAGE], [PLUGIN, PLUGIN_USAGE], [CRONLY, CRONLY_USAGE]]);
 
 function help(io: Io): void {
   io.out(`todospace (contract ${SPEC_VERSION})`);
   io.out("Usage: todospace <operation> [--flags]      todospace help <operation> for its flags");
   io.out("       todospace work [--flags] -- <command>");
   io.out("       todospace import [TASKS.md] [--flags]     a Tasklines file's unfinished tasks");
+  io.out("       todospace sync [TASKS.md] [--flags]       a Tasklines file and an organization, kept in step");
   io.out("       todospace export [<file>] [--flags]       everything an organization holds, as JSON");
   io.out("       todospace mcp [--flags]                 an MCP server on stdio");
   io.out("       todospace plugin [--url <address>]       the plugin for AI clients, for an instance");
@@ -57,6 +59,8 @@ export async function main(args: string[], io: Io): Promise<number> {
         return 0;
       case "import":
         return await importCommand(rest, io);
+      case "sync":
+        return await syncCommand(rest, io);
       case "export":
         return await exportCommand(rest, io);
       case "instance":

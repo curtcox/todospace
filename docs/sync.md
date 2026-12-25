@@ -1,0 +1,44 @@
+# Keeping a TASKS.md and todospace in step
+
+`todospace sync` copies what changed in a [Tasklines](https://github.com/curtcox/todo) file to an
+organization's tasks, and what changed there to the file. Run it in the checkout, by hand or on a
+schedule, by someone who may read and report tasks there and edit them:
+
+```sh
+todospace sync TASKS.md --organization org_… --dry-run   # what it would do
+todospace sync TASKS.md --organization org_…
+```
+
+Then commit the file together with `TASKS.md.sync.json`, the record of what the two last agreed on.
+Without the record, a sync can't tell which side changed. It then matches the file's tasks to those
+reported from it before, and treats whatever differs as changed on both sides. The record has titles,
+fields and ids, but only a hash of each task's text.
+
+## What goes over
+
+| | From the file | From todospace |
+|---|---|---|
+| New tasks | Reported as [an import](../PLAN.md) would, with the same `--needs`, `--source` and command after `--` | Parts of the file's tasks, under them; and with `--queue` or `--tag`, the unfinished tasks there with it |
+| Title, text, `due:`, `start:`, `every:`, `est:`, `!high`/`!low` | Yes | Yes |
+| `needs:`, `#tags`, `after:` | Each one added or taken away | The same |
+| Finished | `[x]` finishes the task, `[-]` cancels it | `[x]` with `done:` and what the worker said, or `[-]` |
+| Opened again | Yes | Yes |
+| In progress | No: `[/]` in the file is no lease | `[/]` while a worker has it |
+
+- **A task with no `^id` is given one**, from its title, so that it can be renamed and moved.
+- **Changed on both sides:** neither is taken. It is listed, and stays as it is until the two agree or
+  `--prefer file` or `--prefer todospace` says whose word to take. A task finished on one side and only
+  changed on the other is finished.
+- **Gone from the file:** a finished task is forgotten. One still unfinished in todospace is listed, not
+  cancelled.
+- **A repeating task**, once done, is opened again in the file with its next date.
+- **`who:` is never written or copied**, because in a repository it usually stands for what a task
+  takes (the import reads it so). The queue isn't in the file either.
+- **What a side can't take** is listed with why: what a held task needs can't change, for one, and a
+  value curve such as a window is more than `due:` says.
+
+The rest of the file is left exactly as it was. If the file is saved by something else while a sync is
+running, it isn't overwritten: sync again.
+
+The exit code is 0 when the two are in step, 1 when something is left to settle, and 2 for flags it
+does not know.
