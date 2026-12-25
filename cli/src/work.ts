@@ -57,7 +57,7 @@ const running = (command: readonly string[], run: Runner, io: Io, stop: AbortSig
   return stop?.aborted && outcome.outcome === "failed" ? { give_back: WORKER_STOPPED } : outcome;
 };
 
-const CALLS: Partial<Record<OperationName, string>> = { ask_for_work: "ask", report_done: "report" };
+const asking: OperationName = "ask_for_work";
 
 const logTo = (io: Io): WorkerLog => ({
   started: (task) => io.err(`working on ${task.id}: ${task.title}`),
@@ -65,7 +65,7 @@ const logTo = (io: Io): WorkerLog => ({
   gaveBack: (task) => io.err(`gave ${task.id} back`),
   lostLease: (task) => io.err(`lost the lease on ${task.id}: it was not reported`),
   nothingReady: (reason) => io.err(`no task: ${reason}`),
-  callFailed: (operation, e, task) => io.err(`${CALLS[operation] ?? operation}${task ? ` ${task.id}` : ""}: ${refusal(e)}`),
+  callFailed: (operation, e, task) => io.err(`${operation}${task ? ` ${task.id}` : ""}: ${refusal(e)}`),
 });
 
 /** Run the loop (spec/src/worker.ts). Exit 0 when stopped or, with --once, when its one task was done or decomposed (or none was ready). */
@@ -96,8 +96,8 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
       ...(queues === undefined ? {} : { queues: list(queues) }),
     };
     once = bareFlag(flags, "once");
-    const asking = commandOperation("ask_for_work" satisfies OperationName);
-    if (asking) requireValid(asking.op, validate(asking.op.input, { organization, ...how }).problems);
+    const { op } = commandOperation(asking) ?? {};
+    if (op) requireValid(op, validate(op.input, { organization, ...how }).problems);
     client = connect(flags, io);
   } catch (e) {
     io.err(e instanceof Error ? e.message : String(e));
@@ -107,7 +107,7 @@ export async function workCommand(argv: readonly string[], io: Io): Promise<numb
   try {
     return (await worker({ client, organization, ask: how, once, log: logTo(io), ...(stop ? { stop } : {}) }, running(command, run, io, stop))) ? 0 : 1;
   } catch (e) {
-    io.err(`ask: ${refusal(e)}`);
+    io.err(`${asking}: ${refusal(e)}`);
     return 1;
   }
 }

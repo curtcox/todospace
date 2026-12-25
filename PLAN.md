@@ -836,10 +836,11 @@ and it is checked with real clients (docs/release.md).
 
 ### 8.8 256t ecosystem citizenship
 
-- Serve `/.well-known/256t-app.json`: opens `v1` and `cid`; accepts and exports `text/markdown`
-  Tasklines; operations `inspect`, `import` and `export`.
+- Serve `/.well-known/256t-app.json`, which promises only what the website does: the callbacks
+  below. Still to come, with the website's own import: opens `v1` and `cid`; accepts and exports
+  `text/markdown` Tasklines; operations `inspect`, `import` and `export`.
 - `#r1.` callbacks with verbs `pick` (choose a task and return its reference to another app) and
-  `report` (another app files a task, with approval on todospace's origin).
+  `report` (another app files a task, with approval on todospace's origin): docs/callbacks.md.
 - "Open in Todo" builds a `#v1.` link with the Tasklines export of a subtree.
 - **HashBin:** completion evidence and artifacts (CIDs with DBA provenance from CI), signed
   audit snapshots (a periodic event-log digest with a CID and an alias pointing at the latest),
@@ -1091,7 +1092,8 @@ fix belongs upstream, **todospace files an issue and does not make the change** 
   is the best pattern in the ecosystem, but it lives inside cloudmail. Extracting it would benefit
   every service. todospace starts by copying it, and proposes the extraction.
 - **No cross-service export bundle schema yet** (PRINCIPLES §14).
-- **Fragment Kit's `#r1.` and `256t-app.json` are unreleased**, and the registry is empty.
+- **Fragment Kit's registry of apps is empty**, so no app offers todospace until it is listed there
+  or given its address.
 
 ---
 

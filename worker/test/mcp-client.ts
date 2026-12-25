@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import { MCP_META, MCP_VERSIONS, toMcpHeader, type Role } from "@todospace/spec";
 import { withMembers } from "./members.ts";
 
-export const VERSION = MCP_VERSIONS.stateless[0];
+const VERSION = MCP_VERSIONS.stateless[0];
 export const URL_ = "https://todospace.test/mcp";
 export type Json = Record<string, any>;
 

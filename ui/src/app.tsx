@@ -2,6 +2,8 @@
 import { useSignal } from "@preact/signals";
 import { LOCALDEV_SCHEME, SIGN_IN_PATHS, SIGN_IN_PROBLEMS, SIGN_IN_PROBLEM_PARAM, SPEC_VERSION, keysOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
+import { AskedBy, AskedFor } from "./asked.tsx";
+import { asked, askedBadly } from "./callback.ts";
 import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
@@ -18,12 +20,13 @@ export function App() {
   }, []);
   const who = me.value;
   const here = current.value;
+  const to = asked.value;
   const pages = here ? keysOf(PAGES).filter((p) => p !== "/").filter((p) => mayUse(here.roles, p)) : [];
   return (
     <>
       <header>
         <strong>todospace</strong>
-        {who && here && (
+        {who && here && !to && (
           <nav>
             {pages.map((p) => (
               <PageLink key={p} to={p} />
@@ -44,7 +47,11 @@ export function App() {
         )}
       </header>
       {who && askedWho.value && <WhoAgain />}
-      <main>{!who ? <SignIn key={problem.value} problem={problem.value} /> : !here ? <Organizations /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}</main>
+      <main>
+        {askedBadly && <p class="said" role="alert">{askedBadly}</p>}
+        {to && <AskedBy to={to} />}
+        {!who ? <SignIn key={problem.value} problem={problem.value} /> : !here ? <Organizations /> : to ? <AskedFor key={here.id} to={to} roles={here.roles} /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}
+      </main>
       <footer>
         <small>Contract {SPEC_VERSION}</small>
       </footer>

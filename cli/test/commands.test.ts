@@ -191,7 +191,7 @@ describe("todospace work", () => {
       const done = cli(["work", "--wait-s", "0", "--", "make"], fetch, { run, stop: stop.signal });
       await vi.advanceTimersByTimeAsync(120_000);
       const r = await done;
-      expect(r).toMatchObject({ code: 0, err: expect.stringContaining("ask: unavailable: deploying") });
+      expect(r).toMatchObject({ code: 0, err: expect.stringContaining("ask_for_work: unavailable: deploying") });
       expect(asks).toBe(20);
       expect(listening).toEqual({ now: 0, most: 1 });
     });
@@ -203,7 +203,7 @@ describe("todospace work", () => {
       vi.useFakeTimers();
       const down = cli(["work", "--", "make"], async () => Promise.reject(new TypeError("fetch failed")), { run });
       await vi.advanceTimersByTimeAsync(5000);
-      expect(await down).toMatchObject({ code: 1, err: "ask: fetch failed" });
+      expect(await down).toMatchObject({ code: 1, err: "ask_for_work: fetch failed" });
     });
   });
 

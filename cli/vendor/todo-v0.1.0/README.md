@@ -2,7 +2,7 @@
 
 These files are copied, unchanged, from [curtcox/todo](https://github.com/curtcox/todo) at tag
 v0.1.0, the version `pnpm run check:tasks` runs: only what reading a Tasklines file takes. MIT
-licence, in LICENSE. SHA256SUMS lists them, and `cli/test/tasklines.test.ts` checks it. The `.d.ts`
+licence, in LICENSE. SHA256SUMS lists them, and `scripts/test/vendor.test.ts` checks it. The `.d.ts`
 files are todospace's own: the parser ships no types.
 
 To take a new version, copy the same files into a new folder, run

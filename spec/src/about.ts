@@ -21,6 +21,8 @@ export const DISCOVERY_PATHS = {
   health: "/health",
   /** Where devicebasedauth.org reads how to register the site (dba.ts). */
   audience: "/.well-known/dba-audience.json",
+  /** Where other apps read what the website can do for them (app-manifest.ts). */
+  app: "/.well-known/256t-app.json",
   /** Where an MCP client reads how to sign in: named after the server's path (RFC 9728). */
   mcpResource: "/.well-known/oauth-protected-resource/mcp",
 } as const;

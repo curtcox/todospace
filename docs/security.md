@@ -30,7 +30,9 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 
 - The session cookie is HttpOnly, SameSite=Lax and `__Host-` over HTTPS. It counts only with a header that other sites' pages cannot send.
 - The website's files carry a content security policy (`ui/public/_headers`): only its own scripts, and no framing.
-- No CORS headers are sent, so another site's page can read nothing. MCP also checks `Origin`.
+- No CORS headers are sent, so another site's page can read nothing, except the app manifest (`/.well-known/256t-app.json`), which says the same to everyone.
+- Another app may send someone here to choose or report a task (docs/callbacks.md). The page shows that app's origin and what it will be sent, and nothing is sent, or reported, but by a click.
+- MCP also checks `Origin`.
 
 ## Secrets
 

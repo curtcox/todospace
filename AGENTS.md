@@ -30,7 +30,8 @@ worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts 
 ui/        Preact website with signals, built by Vite into worker/public: the worker console
            (src/work.tsx), manager view (src/manage.tsx, its panels in files of their own, src/task.tsx), choosing or making an organization
            (src/organizations.tsx) members (src/members.tsx) and settings (src/settings.tsx), every call through spec's client;
-           pure helpers in src/forms.ts, tested in test/
+           what other apps ask of it (src/callback.ts, src/asked.tsx; docs/callbacks.md), with Fragment Kit's
+           rules copied unchanged into vendor/; pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
            `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on
            stdio, passed on to an instance), `todospace instance render`; `todospace import`
@@ -51,7 +52,7 @@ scripts/   @todospace/scripts: repository checks (src/, run by check:repo), loca
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```

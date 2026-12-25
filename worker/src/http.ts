@@ -2,7 +2,7 @@
 // plus the OpenAPI document, llms.txt and health (generated in @todospace/spec). The app is a function of its
 // operations and handlers, so tests can drive it with their own.
 import { Hono } from "hono";
-import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, authChallenge, RESERVED_PARAMS, RESERVED_PARAM_NAMES, SPEC_VERSION, fieldOf, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
+import { DISCOVERY_PATHS, ERRORS, IDEMPOTENCY_HEADER, appManifest, authChallenge, RESERVED_PARAMS, RESERVED_PARAM_NAMES, SPEC_VERSION, fieldOf, fromQuery, fromText, isBodyless, isReservedParam, llmsTxt, openApi, routerPath, routesOf, type Operation } from "@todospace/spec";
 import { authenticate } from "./auth/index.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { BODY_LIMIT, readText } from "./body.ts";
@@ -80,6 +80,8 @@ export function createApp<O extends Operation>(opts: AppOptions<O>) {
   app.get(DISCOVERY_PATHS.health, (c) => c.json({ ok: true, spec: SPEC_VERSION, environment: c.env.ENVIRONMENT }));
   app.get(DISCOVERY_PATHS.openapi, (c) => c.json(openApi(opts.operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
   app.get(DISCOVERY_PATHS.llms, (c) => c.text(llmsTxt(opts.operations, c.env.PUBLIC_URL)));
+  // Public, and read by other sites' pages.
+  app.get(DISCOVERY_PATHS.app, (c) => c.json(appManifest(c.env.PUBLIC_URL), 200, { "access-control-allow-origin": "*" }));
   registerAuthRoutes(app);
   registerDevRoutes(app);
 

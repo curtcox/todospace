@@ -1,1 +1,1 @@
-{"workspaces": {".": {"entry": ["plugin/hooks/*.mjs"]}}, "ignoreBinaries": ["dba"], "ignore": ["cli/vendor/**", "worker/vendor/**"]}
+{"workspaces": {".": {"entry": ["plugin/hooks/*.mjs"]}}, "ignoreBinaries": ["dba"], "ignore": ["cli/vendor/**", "ui/vendor/**", "worker/vendor/**"]}

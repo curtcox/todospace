@@ -1,6 +1,5 @@
-// The Tasklines reader (cli/src/tasklines.ts), and the parser it uses, which is vendored.
-import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+// The Tasklines reader (cli/src/tasklines.ts).
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readTasklines, TasklinesError } from "../src/tasklines.ts";
@@ -67,15 +66,5 @@ describe("readTasklines", () => {
     expect(tasks.length).toBeGreaterThan(100);
     expect(tasks.find((t) => t.key === "tasklines-read")?.needs).toContain("ts");
     expect(warnings).toEqual([]);
-  });
-});
-
-describe("the vendored parser", () => {
-  const dir = join(import.meta.dirname, "../vendor/todo-v0.1.0");
-  it("is the files SHA256SUMS lists, unchanged", () => {
-    const listed = readFileSync(join(dir, "SHA256SUMS"), "utf8").trim().split("\n").map((l) => l.split("  "));
-    for (const [sum, file = ""] of listed) expect(createHash("sha256").update(readFileSync(join(dir, file))).digest("hex"), file).toBe(sum);
-    const present = readdirSync(join(dir, "src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".js")).map((f) => `src/${f}`);
-    expect(listed.map(([, f]) => f).sort()).toEqual(["LICENSE", ...present].sort());
   });
 });

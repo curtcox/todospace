@@ -235,9 +235,10 @@ function reportText(reply: ReplyOf<"report_done">, title: string): string {
   }
 }
 
-function ReportNew({ change }: { change: Change }) {
-  const title = useSignal("");
-  const body = useSignal("");
+/** The form for one task. start: what it says at first; then: what to do once it is reported. */
+export function ReportNew({ change, start, button = "Report", then }: { change: Change; start?: { title: string; body: string }; button?: string; then?: (task: { id: string; title: string }) => void }) {
+  const title = useSignal(start?.title ?? "");
+  const body = useSignal(start?.body ?? "");
   const queue = useSignal("");
   const needs = useSignal("");
   const importance = useSignal(String(IMPORTANCE.default));
@@ -254,6 +255,7 @@ function ReportNew({ change }: { change: Change }) {
       // Every field starts over, so the next task does not quietly inherit this one's queue or needs.
       title.value = body.value = queue.value = needs.value = after.value = "";
       importance.value = String(IMPORTANCE.default);
+      for (const { id } of reply.created) then?.({ id, title: task.title });
       return `Reported “${task.title}” (${reply.created.map((c) => (c.possible_duplicate_of === null ? c.id : `${c.id}, which may repeat ${c.possible_duplicate_of}`)).join(", ")}).`;
     });
   };
@@ -281,7 +283,7 @@ function ReportNew({ change }: { change: Change }) {
           After <input {...typed(after)} placeholder="task ids" />
         </label>
       </div>
-      <button>Report</button>
+      <button>{button}</button>
     </form>
   );
 }

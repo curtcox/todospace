@@ -8,7 +8,8 @@ import { client, org } from "./session.ts";
 
 type Listed = ReplyOf<"list_tasks">["tasks"][number];
 
-export function Tasks() {
+/** choose: what a button by each task does, in place of a link to its page. */
+export function Tasks({ choose }: { choose?: (task: Listed) => void }) {
   const state = useSignal("");
   const view = useSignal("");
   const queue = useSignal("");
@@ -44,7 +45,7 @@ export function Tasks() {
 
   return (
     <section class="panel">
-      <h2>Tasks</h2>
+      <h2>{choose ? "Choose a task" : "Tasks"}</h2>
       <form class="fields" onSubmit={filter}>
         <label>
           Words <input type="search" maxLength={LONGEST.search} {...typed(words)} placeholder="any" />
@@ -80,7 +81,13 @@ export function Tasks() {
           {tasks.items.value.map((t) => (
             <tr key={t.id}>
               <td>
-                <TaskLink {...t} />
+                {choose ? (
+                  <button type="button" class="quiet" onClick={() => { choose(t); }}>
+                    {t.title}
+                  </button>
+                ) : (
+                  <TaskLink {...t} />
+                )}
                 <br />
                 <small class="id">{t.id}</small>
               </td>
