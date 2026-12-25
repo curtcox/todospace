@@ -1,7 +1,7 @@
 // forecast (worker/src/org/forecast.ts), over an organization's own tasks, workers and history.
 import { describe, expect, it } from "vitest";
 import { DAY_MS, HOUR_MS, SCORING_POLICY_DEFAULTS, type OrgOperationName, type ReplyOf } from "@todospace/spec";
-import { waitingFor } from "../../src/analysis/forecast.ts";
+import { waitingFor } from "../../src/analysis/forecast/facts.ts";
 import { scoreOf } from "../../src/analysis/score.ts";
 import { edgesWaited } from "../../src/org/graph.ts";
 import { ORDER_COLUMNS, REACH, readyTasks, scoredAs, type OrderRow } from "../../src/org/order.ts";

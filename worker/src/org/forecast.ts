@@ -2,7 +2,9 @@
 // order they would be given out, of who is about, and of how attempts went lately.
 import { capabilitiesOf, HOUR_MS, type ForecastNote, type ForecastReply, type InputOf, type TaskState } from "@todospace/spec";
 import { offeredBy } from "../analysis/capabilities.ts";
-import { ENOUGH, forecast, waitingFor, type ForecastFacts, type ForecastTask, type PastAttempt } from "../analysis/forecast.ts";
+import { forecast } from "../analysis/forecast.ts";
+import { waitingFor, type ForecastFacts, type ForecastTask, type PastAttempt } from "../analysis/forecast/facts.ts";
+import { ENOUGH } from "../analysis/forecast/learn.ts";
 import { scoreOf } from "../analysis/score.ts";
 import { ApiError } from "../errors.ts";
 import { iso, isoOrNull } from "../time.ts";

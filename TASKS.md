@@ -399,8 +399,9 @@ boundaries hold and no check finds anything, but these make the next change hard
 - [x] A sync stopped part way records nothing as agreed that did not reach the other side ^sync-record who:claude needs:ts,tests after:tasklines-bridge done:2026-12-25
   Found reading cli/src/sync.ts again: what todospace said of a task was recorded before the file was changed, so when a call failed between the two (reading who finished it, say), the next sync took it as agreed: a task done there stayed open in the file for good, with nothing said.
   Done: bringing one task into step is a module of its own (cli/src/sync-task.ts), which answers what came of it and touches no record; sync.ts records that only once it is whole, and the file's side only for those tasks. How each field is sent and written is one table, not three switches, and the two sides with what is told of them are cli/src/sides.ts. Checked by cli/test/sync.test.ts, which failed before, and e2e/tests/sync.spec.ts unchanged.
-- [ ] The forecast is a file for each thing it does ^forecast-split who:claude needs:ts,tests after:forecast
+- [x] The forecast is a file for each thing it does ^forecast-split who:claude needs:ts,tests after:forecast done:2026-12-25
   worker/src/analysis/forecast.ts is one file of over 500 lines, and forecast() in it one function of nearly 200: what past attempts say, a heap, the graph, each task's plan, one run played out, and what is counted over the runs. Done when each is apart, and the same facts give exactly the same answers as before.
+  Done: worker/src/analysis/forecast/ has the facts and what waits for what, what past attempts say, the heap, what each run starts from, and one run (a class, whose steps are methods, not functions made anew in each run); forecast.ts, 137 lines, counts over the runs. Checked against the old code on 1,500 organizations made at random, with chains, deadlines, parts, leases, history, and tasks nobody can do: the same answers to the last digit, in the same time.
 
 ## Phase 1. Core queue
 

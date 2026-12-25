@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { HOUR_MS } from "@todospace/spec";
 import vectors from "@todospace/spec/vectors/forecast.json" with { type: "json" };
-import { forecast, waitingFor, type ForecastFacts, type ForecastTask } from "../src/analysis/forecast.ts";
+import { forecast } from "../src/analysis/forecast.ts";
+import { waitingFor, type ForecastFacts, type ForecastTask } from "../src/analysis/forecast/facts.ts";
 
 const NOW = Date.UTC(2030, 0, 1);
 const at = (h: number) => NOW + h * HOUR_MS;
