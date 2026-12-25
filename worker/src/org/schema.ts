@@ -330,6 +330,31 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- What system_run found, by when (worker/src/org/digest.ts), as it was then.
   CREATE TABLE digests (at INTEGER PRIMARY KEY, digest_json TEXT NOT NULL);
   `,
+  `
+  -- Where alerts are sent, at most one row, and the messages about them that are not over (worker/src/org/telling.ts).
+  CREATE TABLE alert_topic (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    topic TEXT NOT NULL,
+    token_sealed TEXT NOT NULL,     -- encrypted: worker/src/sealed.ts
+    ids_only INTEGER NOT NULL,
+    set_by TEXT NOT NULL,
+    set_at INTEGER NOT NULL,
+    problem TEXT,                   -- why the last message could not be sent or asked about
+    problem_at INTEGER
+  );
+  CREATE TABLE alert_messages (
+    key TEXT PRIMARY KEY,           -- its Idempotency-Key at SubEtha; later ones about an alert sort after
+    alert TEXT NOT NULL,
+    message_json TEXT NOT NULL,     -- as first written, since a retry must be the same
+    made_at INTEGER NOT NULL,
+    sent_id TEXT,                   -- its id at SubEtha, once sent
+    sent_at INTEGER,
+    failures INTEGER NOT NULL DEFAULT 0,
+    act_at INTEGER NOT NULL         -- when to send it, or ask or tell of it, next
+  ) WITHOUT ROWID;
+  CREATE INDEX alert_messages_alert ON alert_messages (alert, key);
+  CREATE INDEX alert_messages_act ON alert_messages (act_at);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

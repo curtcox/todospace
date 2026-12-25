@@ -22,6 +22,7 @@ export async function readExport(client: Pick<TodospaceClient, "call">, organiza
     const page = await read(after);
     for (const list of ALL_EXPORT_LISTS) items += append(whole, page, list);
     whole.paused = page.paused;
+    whole.alert_topic = page.alert_topic;
     of ??= page.organization;
     after = page.next;
     told(items);

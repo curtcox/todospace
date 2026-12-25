@@ -39,6 +39,8 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 - Session tokens and invitation codes are kept as hashes only. The exception is a reply kept for `Idempotency-Key` retries, which holds a new invitation's code for 24 hours.
 - No secret is in the repository or in rendered configuration. `DBA_API_KEY`, which asks devicebasedauth.org to decide, is set as a Worker secret; without it, grants only DBA can decide give nothing. `TALLY_KEY`, which charges accounts in tally, is another; without it, whatever costs is refused.
 
+- The SubEtha token an owner gives for alerts (docs/alerts.md) must be used again, so it is kept encrypted (`worker/src/sealed.ts`: AES-256-GCM, bound to its organization) with the Worker secret `SEALING_KEY`. It is in no reply, event, export or log. Without that secret none is taken. The database alone does not give a token away, but whoever has the Worker's secrets too can read it: limit it to its topic, with a daily cap.
+
 ## Not there yet
 
 - An approval comes from the account that holds the credential, so an account whose owner approves everything is no safer. Local mode asks nobody.

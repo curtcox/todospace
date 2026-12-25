@@ -349,8 +349,8 @@ For a task, a subtree, a tag or a whole queue:
 ### 4.3 Other manager operations
 
 `list_alerts` / `ack_alert` / `mute_alert`, `list_workers` (load, WIP, last seen, reliability),
-`get_task` / `explain_task`, `get_graph` (the tasks around one), `get_worker` (one worker, what it holds and its latest attempts), `list_events` (event log), `subscribe_alerts` (sets up the manager's
-SubEtha subscription, §5.10), and `export` (§8.9).
+`get_task` / `explain_task`, `get_graph` (the tasks around one), `get_worker` (one worker, what it holds and its latest attempts), `list_events` (event log), `get_alert_topic` / `set_alert_topic` /
+`remove_alert_topic` (§5.10), and `export` (§8.9).
 
 ---
 
@@ -558,15 +558,16 @@ Later:
 - `list_alerts`, `ack_alert` and `mute_alert` are for managers and owners to read and answer them.
 - An **alert** is the open condition from a detector, deduplicated by `(detector, subject)`. It
   has `open → acked → resolved` (automatic when the condition clears) and `muted` (until a time).
-- Delivery: each organization has a **SubEtha topic** (`@<owner>/todospace_<org>_alerts`).
-  todospace publishes with priority from severity, tags, a click URL to the alert page, and an
-  ack action. Managers subscribe with their own endpoints and **escalation** (push now, SMS after
+- Delivery ([docs/alerts.md](docs/alerts.md)): an owner names a **SubEtha topic** of theirs, and gives a token
+  limited to it. todospace publishes with priority from severity, tags and a click URL to the
+  Manage page. Managers subscribe with their own endpoints and **escalation** (push now, SMS after
   60 s, voice after 3 minutes if nobody acks), so SubEtha does escalation and the topic owner pays
   for delivery.
-- Acks flow both ways: an ack in SubEtha (`POST /v1/ack`, an SMS reply or a voice key) reaches
-  todospace via webhook and acks the alert. An ack in todospace calls SubEtha's ack.
+- Acks flow both ways: an ack in SubEtha (`POST /v1/ack`, an SMS reply or a voice key) acks
+  the alert. SubEtha has no webhook for it, so todospace asks for the message's trace, less and less often, for
+  a day. An ack in todospace, a mute or the alert's end calls SubEtha's ack.
 - Also in the website's alert inbox, the MCP resource `todospace://org/<org>/alerts`, outgoing
-  webhooks (Standard Webhooks), and a daily digest (a cronly job).
+  webhooks (Standard Webhooks; not built yet), and a daily digest (a cronly job).
 
 ### 5.11 Optional AI assistance (opt-in)
 
@@ -935,6 +936,7 @@ organization. Edits to tasks come from reporters, owners and the system.
   organization, so each price covers a number of rows and a call that uses more pays for them.
   - `read_call` and `write_call` for each call; beside it `task_report` (per task created) and `work_lease`
     (per lease issued); `more_read`, `more_written`; `waiting`; `funds`; `dba_decision`;
+    `alert_call` (per call to SubEtha about an alert; its owner pays SubEtha for the messages);
     `forecast` (per simulation: fewer runs of more tasks keep its cost bounded, and `more_read` pays for a large graph).
   - `storage_month`: rent for what an organization keeps, by the megabyte, finished tasks too
     (PRINCIPLES §4.1.4). It took the place of a price per open task, since that would not
@@ -942,8 +944,6 @@ organization. Edits to tasks come from reporters, owners and the system.
     funds are next drawn.
 - Still to be priced, with the features that need them:
   - `public_org_month` (rent for a public organization's cached public views);
-  - `alert_publish` (pass-through of SubEtha's publish price; delivery is paid by the topic
-    owner);
   - `ai_assist` (pass-through plus margin, opt-in);
   - `export`.
 - `GET /v1/prices` is machine-readable and labelled by operator and platform. Fixed costs are
@@ -1076,6 +1076,8 @@ fix belongs upstream, **todospace files an issue and does not make the change** 
 - **US SMS and voice are off** until A2P 10DLC approval (`^a2p`). Escalation end-to-end is not yet
   run in staging. Native push is pending.
 - **No scheduled delivery** (`X-Delay` and `X-At` are refused), so digests go through cronly.
+- **No webhook for an ack.** Only a message's trace says that someone acknowledged it, and only to the topic
+  owner's own credential, so todospace keeps a token of theirs and asks (docs/alerts.md).
 - MCP Events push is OAuth-clients-only (at most 8 per connection).
 
 ### HashBin

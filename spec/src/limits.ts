@@ -26,6 +26,8 @@ export const MOST = {
   estimate_h: 100_000,
   /** The capabilities one task needs. */
   needs: 20,
+  /** An organization's alerts that wait at SubEtha for an answer, but for critical ones. */
+  alerts_sent: 20,
 } as const;
 
 /** For how many days a deleted organization can be brought back, before it is erased. */

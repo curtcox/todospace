@@ -4,13 +4,14 @@
 // OperationName, so an operation without a handler does not compile.
 import { s, type Infer, type JsonValue } from "./schema.ts";
 import { ROLES } from "./actions.ts";
-import { ALERT_ID, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
-import { ALERT, ALERTS_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, DIGESTS_REPLY, SYSTEM_RUN_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
+import { ALERT_ID, ALERT_TOPIC_NAME, ASK_STATUS, AWAITED, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, CAPABILITY_NAME, idOf, memberCapabilities, memberQueues, queueName, shownText, VALUE_CURVE } from "./fields.ts";
+import { ALERT, ALERTS_REPLY, ALERT_TOPIC_REPLY, BUDGET_VIEW, DELETED_ORGANIZATION, PAYER_REPLY, PRICES_REPLY, USAGE_REPLY, ASK_REPLY, ATTEMPTS_REPLY, CAPABILITIES_REPLY, CAPABILITY_VIEW, REMOVE_CAPABILITY_REPLY, EVENTS_REPLY, EXPLANATION, FLOW, FORECAST, GRAPH_REPLY, POLICIES_REPLY, SET_POLICY_REPLY, SIGN_IN, INVITATIONS_REPLY, INVITATION_REPLY, CANCEL_REPLY, DIGESTS_REPLY, SYSTEM_RUN_REPLY, REOPEN_REPLY, LEASE_GRANT, ME, MEMBER, MEMBERS_REPLY, MEMBER_CHANGES_REPLY, REMOVE_MEMBER_REPLY, REVOKE_INVITATION_REPLY, TASK_DETAIL, MY_LEASES_REPLY, MY_ORGANIZATIONS_REPLY, NOTE, NOTES_REPLY, ORGANIZATION_VIEW, OUTSTANDING, PAUSE_REPLY, QUEUES_REPLY, QUEUE_VIEW, RELEASE_REPLY, REMOVE_QUEUE_REPLY, SEARCH_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY, TASK_LIST_REPLY, WORKERS_REPLY, WORKER_REPLY } from "./replies.ts";
 import { EXPORT_LIMITS, EXPORT_PAGE } from "./export.ts";
 import { DELETED_KEPT_DAYS, DIGESTS, LONGEST, MOST } from "./limits.ts";
 import { ALERT_STATES, ASK_LIMITS, FLOW_DAYS, IMPORTANCE, OPEN_VIEWS, TASK_STATES, type ReportOutcome } from "./tasks.ts";
 import { POLICY_SETTINGS } from "./policies.ts";
 import { defineOperation, type Charge, type Operation } from "./operation.ts";
+import { PRINTABLE } from "./wire.ts";
 
 const op = defineOperation;
 
@@ -24,6 +25,7 @@ const EDGE = s.obj({ organization, task, after: PREREQUISITE_ID });
 const QUEUE_PATH = "/v1/organizations/{organization}/queues/{queue}";
 /** Without the name, which may hold what a path may not (".." is one). */
 const CAPABILITIES_PATH = "/v1/organizations/{organization}/capabilities";
+const ALERT_TOPIC_PATH = "/v1/organizations/{organization}/alert-topic";
 /** What pausing sets, and resuming takes away. */
 const PAUSE_PATH = "/v1/organizations/{organization}/pause";
 /** What deleting an organization makes, and bringing it back takes away. */
@@ -842,6 +844,52 @@ export const OPERATIONS = [
     charge: WRITE,
     tags: ["manage"],
     repeatable: true,
+  }),
+
+  op({
+    name: "get_alert_topic",
+    method: "GET",
+    path: ALERT_TOPIC_PATH,
+    summary: "The SubEtha topic alerts are sent to, for whoever wants them on their phone to subscribe to, and what went wrong if they can't be",
+    scope: "tasks:read",
+    input: s.obj({ organization }),
+    reply: ALERT_TOPIC_REPLY,
+    runsIn: "organization",
+    charge: READ,
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "set_alert_topic",
+    method: "PUT",
+    path: ALERT_TOPIC_PATH,
+    summary: "Send alerts to a SubEtha topic, beginning with those open now. SubEtha tells its subscribers, more insistently until someone acknowledges; whoever does so there or here stops it in both. Sends one message at once, to see that the token works",
+    scope: "admin:policies",
+    input: s.obj({
+      organization,
+      topic: ALERT_TOPIC_NAME,
+      "token?": s.str({ minLength: 1, maxLength: 1000, pattern: PRINTABLE, description: "A SubEtha API token of the topic's owner, with the scopes publish and subscribe on that topic and no more. Kept encrypted, and never shown. Left out, the one there is, for the same topic" }),
+      "ids_only?": s.bool({ description: "Send no titles or names: only what kind of thing is wrong, and the ids of the alert and its task. Default false" }),
+    }),
+    reply: ALERT_TOPIC_REPLY,
+    links: { get_alert_topic: {}, remove_alert_topic: {} },
+    repeatable: true,
+    runsIn: "organization",
+    charge: WRITE,
+    tags: ["admin"],
+  }),
+  op({
+    name: "remove_alert_topic",
+    method: "DELETE",
+    path: ALERT_TOPIC_PATH,
+    summary: "Send alerts nowhere, and forget the token. What was sent already goes on at SubEtha until someone acknowledges it there, or a day has passed",
+    scope: "admin:policies",
+    input: s.obj({ organization }),
+    reply: ALERT_TOPIC_REPLY,
+    repeatable: true,
+    runsIn: "organization",
+    free: FREE.owner,
+    tags: ["admin"],
   }),
 
   // ---- Owner (PLAN §2.1): policies, which are data

@@ -80,6 +80,8 @@ export const MONTH = s.str({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$", description: "
 /** A principal's id: a worker, a reporter, a member. */
 export const PRINCIPAL_ID = s.str({ minLength: 1, description: "A principal" });
 
+/** A topic at SubEtha, by its whole name: @me/ would mean another to each who reads it. */
+export const ALERT_TOPIC_NAME = s.str({ pattern: "^@(?!me/)[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?/[A-Za-z0-9_-]{1,64}$", description: "A topic at SubEtha, by its whole name: @<handle>/<name>" });
 /** An alert's id. */
 export const ALERT_ID = idOf("alert", "An alert");
 

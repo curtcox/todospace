@@ -1,12 +1,12 @@
 // The site's pages, by path. The Worker serves index.html for any path it does not own
 // (wrangler.jsonc: single-page-application), so these paths work when typed or reloaded.
 import { signal } from "@preact/signals";
-import { keysOf, rolesGive, type IdKind, type Role, type Scope } from "@todospace/spec";
+import { MANAGE_PAGE, keysOf, rolesGive, type IdKind, type Role, type Scope } from "@todospace/spec";
 
 export const PAGES = {
   "/": { title: "Home", scope: null },
   "/work": { title: "Work", scope: "work:ask" },
-  "/manage": { title: "Manage", scope: "tasks:read" },
+  [MANAGE_PAGE]: { title: "Manage", scope: "tasks:read" },
   "/members": { title: "Members", scope: "members:read" },
   "/settings": { title: "Settings", scope: "admin:policies" },
 } as const satisfies Record<string, { title: string; /** What the page's calls need; null for none. */ scope: Scope | null }>;

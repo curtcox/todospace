@@ -11,6 +11,7 @@ import { eraseAt } from "../../src/org/erase.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
 import { FundsShort, chargeFor, covers, dueAtOnce, expectFunds, forgetRent, fundsSettled, fundsToSettle, nextRent, nextSettling, openFunds, oweRent, refund, settleLater } from "../../src/org/spending.ts";
+import { askLater, dueSteps, messageFailed, messageOver, messageSent, nextMessage, topicWorks } from "../../src/org/telling.ts";
 import { stubOf, type Body } from "./harness.ts";
 
 /** Queries that read every row of a table, and why that is what they are for. */
@@ -37,6 +38,8 @@ const WHOLE_TABLE: Record<string, string> = {
   "SELECT state, COUNT(*) AS n FROM tasks WHERE TRUE GROUP BY state": "get_outstanding counts every task by state (a covering index scan)",
   "FROM leases l JOIN tasks t ON t.id = l.task_id WHERE": "get_outstanding looks at every live lease",
   "FROM (SELECT task_id, outcome FROM attempts ORDER BY rowid DESC LIMIT 1000)": "set_policy looks back over the latest attempts, along the primary key, and no further",
+  "SELECT COUNT(*) AS n FROM alert_messages": "messages are kept a day at most, and past 20 only critical ones are added",
+  "UPDATE alert_messages SET act_at = ? WHERE failures > 0": "messages are kept a day at most, and past 20 only critical ones are added",
   "FROM funds": "an organization has one or two rows of funds",
   "UPDATE funds": "an organization has one or two rows of funds",
   "SELECT whose, monthly FROM budgets": "a budget is set for few members, and get_usage lists them all",
@@ -111,11 +114,23 @@ describe("query plans", () => {
       onAlarm(db, now);
       const wrong = op("list_alerts", "mia", { limit: 1 }).alerts[0];
       expect(wrong.state).toBe("open");
+      // People are told of it.
+      op("set_alert_topic", "ana", { topic: "@ana/alerts", token: "sealed" });
+      op("set_alert_topic", "ana", { topic: "@ana/alerts" });
+      const [step] = dueSteps(db, now + 1000);
+      messageFailed(db, step!.key, "Why", now);
+      messageSent(db, step!.key, "01", now);
+      askLater(db, step!.key, now);
+      topicWorks(db);
+      expect(nextMessage(db)).not.toBeNull();
       op("mute_alert", "mia", { alert: wrong.id, until: new Date(now).toISOString() });
       op("ack_alert", "mia", { alert: wrong.id });
       op("set_policy", "ana", { kind: "detector", failing_after: 0, unassignable_h: 0, untaken_h: 0, too_fast_s: 0, late_chance: 0 });
       now += 2 * 3_600_000;
       onAlarm(db, now);
+      messageOver(db, step!.key);
+      op("get_alert_topic", "mia", {});
+      op("remove_alert_topic", "ana", {});
       expect(op("list_alerts", "mia", { state: "resolved" }).alerts.length).toBeGreaterThan(0);
       // Cancelled with its parts, and open again.
       const split = op("report_needed", "ana", { tasks: [{ title: "S", importance: 5, queue: "split" }] }).created[0].id;

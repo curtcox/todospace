@@ -12,7 +12,7 @@ enough for the rest, and an owner can have a job at [cronly](https://cronly.org)
   when the rest would be done.
 
 The website's Manage page shows the last seven, and `list_digests` answers them all. Each is kept for 90 days, as
-it was made. They are not sent anywhere yet: messages are to come with alerts.
+it was made. They are not sent anywhere: only alerts are ([alerts.md](alerts.md)).
 
 A call within 12 hours of the last digest makes no new one, and answers that. So a job that is tried again, or
 runs too often, does no harm. A digest goes on from where the last ended, but covers a week at most.

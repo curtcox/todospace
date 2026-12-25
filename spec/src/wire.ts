@@ -110,9 +110,12 @@ export const EVENT_STREAM_MEDIA_TYPE = "text/event-stream";
 export const CONTENT_TYPE_HEADER = "content-type";
 
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
+/** What a header may carry whole: printable ASCII, with no space. */
+export const PRINTABLE = "^[\\x21-\\x7e]+$";
+
 /** What stands for the header where there are no headers: an MCP tool's argument, the CLI's flag. */
 export const IDEMPOTENCY_ARGUMENT = "idempotency_key";
-export const IDEMPOTENCY_KEY_SCHEMA = s.str({ minLength: 1, maxLength: 200, pattern: "^[\\x21-\\x7e]+$", description: "Retry with the same key and the same request to get the first reply again" });
+export const IDEMPOTENCY_KEY_SCHEMA = s.str({ minLength: 1, maxLength: 200, pattern: PRINTABLE, description: "Retry with the same key and the same request to get the first reply again" });
 
 /**
  * The header a browser session's calls carry: another site's page can make a browser send our

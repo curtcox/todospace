@@ -67,6 +67,8 @@ const READIES: Record<EventType, boolean> = {
   "alert.acked": false,
   "alert.muted": false,
   "alert.resolved": false,
+  "alert_topic.set": false,
+  "alert_topic.removed": false,
   "organization.paused": false,
   "organization.resumed": true,
   "queue.declared": false,

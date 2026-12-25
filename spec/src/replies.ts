@@ -7,7 +7,7 @@ import { SKUS } from "./prices.ts";
 import { DIRECTORY_EVENT_TYPES, PRINCIPAL_KINDS, ROLES, SCOPES, SYSTEM_ACTOR } from "./actions.ts";
 import { SIGN_IN_METHODS } from "./environments.ts";
 import { DIGESTS } from "./limits.ts";
-import { ALERT_ID, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
+import { ALERT_ID, ALERT_TOPIC_NAME, ASK_STATUS, AWAITED, CAPABILITY_NAME, EVERY, EVIDENCE, EXTERNAL_REF, FAILURE, INVITATION_CODE_SCHEMA, INVITATION_ID, ORGANIZATION_ID, PREREQUISITE_ID, MONTH, PRINCIPAL_ID, TASK_ID, TASK_PLACE, idOf, memberCapabilities, memberQueues, queueName, VALUE_CURVE } from "./fields.ts";
 import { AGES_D, ALERT_SEVERITIES, ALERT_STATES, ATTEMPT_OUTCOMES, DETECTORS, DETECTOR_SUBJECTS, EVENT_TYPES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES, TRY_AGAIN_REASONS, type AskOutcome, type ReportOutcome, FORECAST_NOTES, FORECAST_TIMES } from "./tasks.ts";
 import { POLICY_DEFAULTS } from "./policies.ts";
 
@@ -230,6 +230,18 @@ export const ALERT = s.obj({
 });
 export type AlertView = Infer<typeof ALERT>;
 export const ALERTS_REPLY = s.obj({ alerts: s.arr(ALERT, { description: "Newest first" }), next: s.nullable(ALERT_ID, { description: "Pass as after for the next page; null on the last" }) });
+
+/** Where alerts are sent (PLAN §5.10). The token they are sent with is never shown. */
+const ALERT_TOPIC = s.obj({
+  topic: ALERT_TOPIC_NAME,
+  ids_only: s.bool({ description: "Whether messages say what kind of thing is wrong and about which task, and no titles or names" }),
+  set_by: principalId,
+  set_at: s.time(),
+  problem: s.nullable(s.obj({ message: s.str(), at: s.time() }), { description: "Why the last message could not be sent, or asked about; null once one is" }),
+});
+export type AlertTopicView = Infer<typeof ALERT_TOPIC>;
+export const ALERT_TOPIC_OR_NONE = s.nullable(ALERT_TOPIC, { description: "Null while alerts are sent nowhere" });
+export const ALERT_TOPIC_REPLY = s.obj({ sent_to: ALERT_TOPIC_OR_NONE });
 
 export const SET_POLICY_REPLY = s.obj({
   ...POLICY_FIELDS,

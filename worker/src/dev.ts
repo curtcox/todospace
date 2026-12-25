@@ -7,7 +7,7 @@ import { allowsLocalDev } from "./env.ts";
 import { ApiError, errorResponse, noRoute } from "./errors.ts";
 import type { AppEnv } from "./env.ts";
 import { answerLocally } from "./providers/dba-local.ts";
-import { localLedgerAdmin } from "./providers/local.ts";
+import { acknowledgeLocally, localLedgerAdmin } from "./providers/local.ts";
 import { d1Recorder } from "./providers/recorder.ts";
 import { apiJson } from "./respond.ts";
 
@@ -34,6 +34,12 @@ export function registerDevRoutes(app: Hono<AppEnv>): void {
 
   // The stand-in for devicebasedauth.org, for browsers, devices and tests.
   app.all("/dev/dba/*", (c) => answerLocally(c.env, c.req.raw));
+
+  // Acknowledge a message the messaging stand-in recorded, as whoever got it would.
+  app.post("/dev/messages/:id/ack", async (c) => {
+    await acknowledgeLocally(d1Recorder(c.env.DB), c.req.param("id"), c.req.query("via") ?? "sms");
+    return apiJson({ acked: true });
+  });
 
   app.put("/dev/ledger/:payer", async (c) => {
     const body: unknown = await c.req.json().catch(() => null);

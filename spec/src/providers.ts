@@ -18,6 +18,9 @@ export type ProviderChoiceName = ProviderChoice<ProviderKind>;
 /** The stand-in every kind has, refused outside local mode; the default when nothing is configured. */
 export const LOCAL_PROVIDER = "local" satisfies ProviderChoiceName;
 
+/** SubEtha, which carries messages to people (PLAN §5.10), unless an instance names another. */
+export const SUBETHA_ORIGIN = "https://subetha.us";
+
 /** The environment variable naming each kind's provider. */
 export const PROVIDER_VARS = {
   ledger: "LEDGER_PROVIDER",

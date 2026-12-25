@@ -34,3 +34,6 @@ export const SIGN_IN_PATHS = {
   end: "/auth/signout",
   events: "/hooks/dba",
 } as const;
+
+/** Where the website shows managers what is wrong and what is to do, which messages lead to. */
+export const MANAGE_PAGE = "/manage";

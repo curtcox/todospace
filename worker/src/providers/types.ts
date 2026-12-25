@@ -16,9 +16,35 @@ export type Reservation =
   /** The payer allows too little; where they can allow more. */
   | { ok: false; topup_url: string | null };
 
-/** SubEtha topics (PLAN §5.10, §8.6). */
+/** A topic, and a credential of its owner's to use it with. */
+export interface MessageTopic {
+  topic: string;
+  token: string;
+}
+
+interface Message {
+  title: string;
+  body: string;
+  /** 5 is the most urgent: whoever subscribes says what each reaches them by. */
+  priority: 1 | 2 | 3 | 4 | 5;
+  tags: readonly string[];
+  /** What opens when it is tapped. */
+  click: string;
+  /** In seconds since the epoch: nobody is told of it after. */
+  expires: number;
+}
+
+/**
+ * SubEtha topics (PLAN §5.10). Each throws unavailable when the same may work later, and conflict
+ * when it is refused as it stands.
+ */
 export interface Messaging {
-  publish(m: { topic: string; title: string; body?: string; priority: 1 | 2 | 3 | 4 | 5; tags?: string[]; click?: string; idempotencyKey: string }): Promise<{ id: string }>;
+  /** Send a message, once for each key, and answer its id. */
+  publish(to: MessageTopic, message: Message, key: string): Promise<string>;
+  /** How someone acknowledged a message, null if nobody has, or that it is gone: too old to be. */
+  asked(to: MessageTopic, id: string): Promise<{ via: string } | "gone" | null>;
+  /** Acknowledge a message, so that nobody else is told of it. */
+  acknowledge(to: MessageTopic, id: string): Promise<void>;
 }
 
 /** HashBin, for 256t content (PLAN §8.8). Content there is public. */

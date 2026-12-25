@@ -16,7 +16,8 @@ rows past what a read covers, and is still answered when nobody can pay: nobody'
 for want of money.
 
 **Keep it private.** It has members' names and ids, credential ids and every task's text. It has no
-passwords, keys or invitation codes, because todospace keeps none that could be read back.
+passwords, keys or invitation codes. The one credential todospace keeps that could be read back, the token
+for sending alerts (docs/alerts.md), is left out.
 
 ## What is in it
 
@@ -29,6 +30,7 @@ reader makes a new version.
 |---|---|
 | `organization` | Its id, name, who made it and when, and who pays |
 | `paused` | Since when, by whom and why, while it gives out no work |
+| `alert_topic` | Where alerts are sent, without the token |
 | `queues`, `capabilities` | Those declared |
 | `policies` | Every version of each kind. The highest is in force; a kind with none has the defaults |
 | `tasks` | Every task, finished ones too |
@@ -44,7 +46,7 @@ reader makes a new version.
 | `member_changes` | What was done to the organization, its members and its invitations, oldest first |
 
 It leaves out what is worked out from these (counts, scores, search indexes), answers kept for a day
-for retries, and money on its way to or from the payer. `worker/test/org/export.test.ts` lists each
+for retries, messages about alerts on their way, and money on its way to or from the payer. `worker/test/org/export.test.ts` lists each
 table and column left out, with why, and fails when one is neither exported nor listed.
 
 ## If the organization is in use

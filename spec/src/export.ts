@@ -4,7 +4,7 @@
 // read-export.ts does that. spec/export.schema.json is its schema on its own, and docs/export.md says how to read it.
 import { SERVICE_NAME } from "./about.ts";
 import { AWAITED, MONTH, ORGANIZATION_ID, PREREQUISITE_ID, PRINCIPAL_ID, TASK_ID, idOf, ASK_STATUS } from "./fields.ts";
-import { ALERT, ATTEMPT_FIELDS, BUDGET_VIEW, CAPABILITY_VIEW, DIGEST, EXTERNAL_ID, INVITATION_VIEW, LEASE_VIEW, MEMBER, MEMBER_CHANGE, NOTE_FIELDS, ORGANIZATION_EVENT, PAUSED, POLICY, QUEUE_VIEW, TASK_DETAIL_FIELDS, payer } from "./replies.ts";
+import { ALERT, ALERT_TOPIC_OR_NONE, ATTEMPT_FIELDS, BUDGET_VIEW, CAPABILITY_VIEW, DIGEST, EXTERNAL_ID, INVITATION_VIEW, LEASE_VIEW, MEMBER, MEMBER_CHANGE, NOTE_FIELDS, ORGANIZATION_EVENT, PAUSED, POLICY, QUEUE_VIEW, TASK_DETAIL_FIELDS, payer } from "./replies.ts";
 import { JSON_SCHEMA_DIALECT, keysOf, s, type Infer, type JsonSchema } from "./schema.ts";
 
 /** The format's name and version. A list or a field may be added to a version; a change that would mislead a reader of it makes another. */
@@ -56,6 +56,7 @@ const FIELDS = {
   version: s.lit(FORMAT.version),
   at: s.time({ description: "When reading it began" }),
   paused: PAUSED,
+  alert_topic: ALERT_TOPIC_OR_NONE,
   ...HELD_THERE,
   ...HELD_IN_DIRECTORY,
 };
@@ -80,6 +81,7 @@ export const emptyPage = (at: string): ExportPage => ({
   version: FORMAT.version,
   at,
   paused: null,
+  alert_topic: null,
   queues: [],
   capabilities: [],
   policies: [],

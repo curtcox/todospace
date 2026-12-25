@@ -6,6 +6,7 @@ import { EXPORT_LIMITS, EXPORT_LISTS, EXPORT_PLACES, IN_DIRECTORY, emptyPage, ty
 import { placeIn, placeText, wrongPlace, type Key } from "../page.ts";
 import { EVENT_COLUMNS } from "../stored.ts";
 import { iso, isoOrNull } from "../time.ts";
+import { sentTo } from "./alert-topic.ts";
 import { ALERT_COLUMNS, toAlert, type AlertRow } from "./alerts.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { toDigest, type DigestRow } from "./digest.ts";
@@ -105,7 +106,7 @@ function fill<L extends ExportList>(db: OrgDb, call: OrgCall, page: { [K in L]: 
 
 /** export_organization, as far as the organization's object can: its last page's next is where the directory's begin. */
 export function exportLists(db: OrgDb, call: OrgCall, { limit = EXPORT_LIMITS.default, after }: InputOf<"export_organization">): ReplyOf<"export_organization"> {
-  const page = { ...emptyPage(iso(call.now)), paused: pausedNow(db) };
+  const page = { ...emptyPage(iso(call.now)), paused: pausedNow(db), alert_topic: sentTo(db) };
   const from = after === undefined ? null : placeIn(EXPORT_PLACES, after);
   if (after !== undefined && from?.list === IN_DIRECTORY) {
     if (from.key.length > 1 || typeof from.key[0] === "string") throw wrongPlace();

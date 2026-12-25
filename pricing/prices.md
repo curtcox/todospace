@@ -13,6 +13,7 @@ In micro-dollars (µ$), a million to the US dollar, on Cloudflare Workers Paid. 
 | `more_read` | 10 | 6.08 | 33.7% | 5000 rows, or part of them, read beyond those a call covers: in organizations with thousands of open tasks |
 | `more_written` | 18 | 11 | 33.3% | 10 rows, or part of them, written beyond those a call covers |
 | `forecast` | 10 | 5.69 | 38.0% | forecast worked out, beside the call |
+| `alert_call` | 18 | 10.81 | 34.5% | alert sent to SubEtha, and each time it is asked whether someone acknowledged one, or told that they did |
 | `dba_decision` | 34 | 20.31 | 34.8% | time devicebasedauth.org is asked to decide a use of a credential, each look while an approval is waited for included |
 | `funds` | 37 | 22.26 | 34.4% | time money is set aside for the organization: at most every five minutes, while it is used |
 | `storage_month` | 362 | 220.91 | 33.4% | megabyte the organization keeps for a month, its finished tasks and history included |

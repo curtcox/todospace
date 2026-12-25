@@ -156,3 +156,24 @@ test("shows what was spent, and holds the organization to a budget", async ({ pa
   await expect(panel(page, "Money")).toContainText("no limit");
   await expect(page.locator(".panel").filter({ hasText: "Queues" })).not.toHaveCount(0);
 });
+
+test("sets where alerts are sent, trying the token, and stops", async ({ page }) => {
+  const org = await newOrg();
+  await signIn(page, "ana", org, "/settings");
+  const where = panel(page, "Where alerts are sent");
+  await where.getByLabel("Topic").fill(`@ana/${org.id.slice(-20)}`);
+  await where.getByLabel("Token").fill("se_e2e");
+  await where.getByLabel("Send ids only, no titles or names").check();
+  await where.getByRole("button", { name: "Save" }).click();
+  await expect(said(page)).toHaveText(`Alerts go to @ana/${org.id.slice(-20)} now. A message there says so.`);
+  await expect(where).toContainText("set by local:ana just now");
+  await expect(where.getByLabel("Token")).toHaveValue("");
+  expect((await agent("ana").call("get_alert_topic", { organization: org.id })).sent_to).toMatchObject({ ids_only: true, problem: null });
+  // Again without a token, for the same topic.
+  await where.getByLabel("Send ids only, no titles or names").uncheck();
+  await where.getByRole("button", { name: "Save" }).click();
+  await expect(said(page)).toHaveText(`Alerts go to @ana/${org.id.slice(-20)} now.`);
+  await where.getByRole("button", { name: "Stop sending" }).click();
+  await expect(said(page)).toHaveText("Alerts are sent nowhere now.");
+  await expect(where.getByRole("button", { name: "Stop sending" })).toHaveCount(0);
+});

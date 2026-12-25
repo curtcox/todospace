@@ -9,6 +9,8 @@ import { isPrivateHost, providerFetch } from "../src/providers/http.ts";
 import { d1Recorder } from "../src/providers/recorder.ts";
 
 const testEnv = env as unknown as Env;
+const TOPIC = { topic: "@owner/todospace", token: "se_1_x" };
+const MESSAGE = { title: "Stale lease", body: "", priority: 3, tags: [], click: "https://todospace.test/manage", expires: 2e9 } as const;
 const reasonOf = (f: () => unknown) => {
   try {
     f();
@@ -26,7 +28,7 @@ describe("provider selection", () => {
   it("refuses local stand-ins elsewhere, unknown values, and providers not built yet", () => {
     expect(reasonOf(() => providers({ ...testEnv, ENVIRONMENT: "production" }))).toBe("local_provider_refused");
     expect(reasonOf(() => providers({ ...testEnv, LEDGER_PROVIDER: "piggybank" }))).toBe("bad_provider_config");
-    expect(reasonOf(() => providers({ ...testEnv, MESSAGING_PROVIDER: "subetha" }))).toBe("provider_not_built");
+    expect(reasonOf(() => providers({ ...testEnv, CONTENT_PROVIDER: "hashbin" }))).toBe("provider_not_built");
   });
 });
 
@@ -77,7 +79,7 @@ describe("the local ledger", () => {
 describe("the other stand-ins", () => {
   it("record publishes and content, with real CIDs", async () => {
     const p = providers(testEnv);
-    await p.messaging.publish({ topic: "@owner/todospace_o1_alerts", title: "Stale lease", priority: 4, idempotencyKey: "a1" });
+    await p.messaging.publish(TOPIC, MESSAGE, "a1");
     const bytes = new TextEncoder().encode("evidence");
     expect(await p.content.publish(bytes, { retentionMonths: 1 })).toEqual({ cid: await computeCid(bytes) });
     const res = await SELF.fetch("https://todospace.test/dev/recordings");
@@ -88,7 +90,7 @@ describe("the other stand-ins", () => {
 
 describe("dev routes", () => {
   it("filter, clear and validate", async () => {
-    await providers(testEnv).messaging.publish({ topic: "t", title: "x", priority: 3, idempotencyKey: "b1" });
+    await providers(testEnv).messaging.publish(TOPIC, MESSAGE, "b1");
     const only = (await (await SELF.fetch("https://todospace.test/dev/recordings?provider=content")).json()) as { recordings: unknown[] };
     expect(only.recordings).toEqual([]);
     expect((await SELF.fetch("https://todospace.test/dev/recordings?provider=nope")).status).toBe(422);

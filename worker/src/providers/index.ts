@@ -8,8 +8,9 @@ import { allowsLocalDev, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { localContent, localLedger, localMessaging } from "./local.ts";
 import { d1Recorder, type Recorder } from "./recorder.ts";
+import { subethaMessaging } from "./subetha.ts";
 import { tallyLedger } from "./tally.ts";
-import type { Ledger, Providers } from "./types.ts";
+import type { Ledger, Messaging, Providers } from "./types.ts";
 
 /** What a factory may use to build its provider. */
 interface Deps {
@@ -23,7 +24,7 @@ type Registry = { [K in ProviderKind]: { [C in ProviderChoice<K>]: Factory<K> | 
 
 const REGISTRY: Registry = {
   ledger: { local: ({ env, recorder }) => localLedger(env.DB, recorder), tally: ({ env }) => tallyLedger(env) },
-  messaging: { local: ({ recorder }) => localMessaging(recorder), subetha: NOT_BUILT },
+  messaging: { local: ({ recorder }) => localMessaging(recorder), subetha: ({ env }) => subethaMessaging(env) },
   content: { local: ({ recorder }) => localContent(recorder), hashbin: NOT_BUILT },
 };
 
@@ -50,6 +51,9 @@ function provider<K extends ProviderKind>(kind: K, deps: Deps): Providers[K] {
 
 /** Who keeps the money, alone: used without the providers a phase has yet to build. */
 export const ledgerOf = (env: Env): Ledger => provider("ledger", { env, recorder: d1Recorder(env.DB) });
+
+/** Who carries messages to people, alone, for the same reason. */
+export const messagingOf = (env: Env): Messaging => provider("messaging", { env, recorder: d1Recorder(env.DB) });
 
 export function providers(env: Env): Providers {
   const deps: Deps = { env, recorder: d1Recorder(env.DB) };

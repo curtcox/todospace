@@ -19,9 +19,12 @@ import { answer, ensureOrganization, nextAlarm, onAlarm, organizationId, refusal
 import { migrate } from "../org/schema.ts";
 import { FundsShort, chargeFor, forgetRent, nextRent, oweRent, refund } from "../org/spending.ts";
 import { lastChange } from "../org/views.ts";
-import { ledgerOf } from "../providers/index.ts";
+import { alertsPage } from "../links.ts";
+import { ledgerOf, messagingOf } from "../providers/index.ts";
 import type { KeyedRequest } from "../replay.ts";
+import { unseal } from "../sealed.ts";
 import { Funds } from "./funds.ts";
+import { Messenger } from "./messenger.ts";
 
 /** Asks one caller may have waiting at once, and streams. */
 export const HELD_PER_CALLER = 10;
@@ -49,12 +52,22 @@ class DryRun {
 export class OrgDO extends DurableObject<Env> implements OrgObject {
   private readonly db: OrgDb;
   private readonly funds: Funds;
+  private readonly messenger: Messenger;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = new OrgDb(ctx.storage.sql, environmentDefinition(env.ENVIRONMENT).limits ? TASKS_A_MINUTE : Infinity);
     this.funds = new Funds(this.db, () => ledgerOf(env), (what) => {
       ctx.storage.transactionSync(what);
+    });
+    this.messenger = new Messenger(this.db, {
+      messaging: () => messagingOf(env),
+      unseal: (sealed) => unseal(env, organizationId(this.db), sealed),
+      isPaidFor: async () => (await payerOf(env.DB, organizationId(this.db))) !== null,
+      click: alertsPage(env),
+      transaction: (what) => {
+        this.transact(what);
+      },
     });
     void ctx.blockConcurrencyWhile(async () => migrate(ctx.storage));
   }
@@ -260,11 +273,12 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     return false;
   }
 
-  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), and erasing what was deleted. */
+  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), telling people of it, and erasing what was deleted. */
   override async alarm(): Promise<void> {
     if (nextErasure(this.db) !== null) await this.funds.settle();
     if (await this.eraseIfDue()) return;
     this.transact(() => onAlarm(this.db, Date.now()));
+    await this.messenger.run();
     await this.funds.settle();
     if ((nextRent(this.db) ?? Infinity) <= Date.now()) await this.collectRent();
     await this.schedule();

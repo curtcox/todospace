@@ -2,7 +2,7 @@
 // The local ledger allows everything unless a payer has a balance set (PUT /dev/ledger/{payer}),
 // so tests and local runs can see an allowance run out. This file owns the dev_ledger and
 // dev_reservations tables: everything else reaches them through localLedgerAdmin.
-import { computeCid, type ReservationState } from "@todospace/spec";
+import { SERVICE_NAME, computeCid, isRecord, type ReservationState } from "@todospace/spec";
 import type { Recorder } from "./recorder.ts";
 import type { Content, Ledger, Messaging } from "./types.ts";
 
@@ -68,12 +68,27 @@ export function localLedgerAdmin(db: D1Database): LocalLedgerAdmin {
   };
 }
 
+/** What the stand-in records for a message, and for an acknowledgement of one. */
+const PUBLISHED = "publish";
+const ACKNOWLEDGED = "acknowledge";
+
+/** Acknowledge a message as someone who got it, by the way they got it. The first counts, as at SubEtha. */
+export const acknowledgeLocally = (rec: Recorder, id: string, via: string): Promise<void> => rec.record("messaging", ACKNOWLEDGED, { id, via });
+
 export function localMessaging(rec: Recorder): Messaging {
+  const recorded = async (action: string, id: string) => (await rec.list("messaging")).flatMap(({ action: was, payload }) => (was === action && isRecord(payload) && payload.id === id ? [payload] : []))[0];
   return {
-    async publish(m) {
-      await rec.record("messaging", "publish", m);
-      return { id: `local-${m.idempotencyKey}` };
+    async publish({ topic }, message, key) {
+      const id = `local-${key}`;
+      if ((await recorded(PUBLISHED, id)) === undefined) await rec.record("messaging", PUBLISHED, { id, topic, ...message });
+      return id;
     },
+    async asked(_to, id) {
+      if ((await recorded(PUBLISHED, id)) === undefined) return "gone";
+      const ack = await recorded(ACKNOWLEDGED, id);
+      return ack === undefined ? null : { via: String(ack.via) };
+    },
+    acknowledge: (_to, id) => acknowledgeLocally(rec, id, SERVICE_NAME),
   };
 }
 

@@ -67,6 +67,9 @@ OPERATIONS: dict[str, Operation] = {
     "system_run": Operation("POST", "/v1/organizations/{organization}/system/run", bodyless=False, keyed=False),
     "ack_alert": Operation("POST", "/v1/organizations/{organization}/alerts/{alert}/ack", bodyless=False, keyed=False),
     "mute_alert": Operation("POST", "/v1/organizations/{organization}/alerts/{alert}/mute", bodyless=False, keyed=False),
+    "get_alert_topic": Operation("GET", "/v1/organizations/{organization}/alert-topic", bodyless=True, keyed=False),
+    "set_alert_topic": Operation("PUT", "/v1/organizations/{organization}/alert-topic", bodyless=False, keyed=False),
+    "remove_alert_topic": Operation("DELETE", "/v1/organizations/{organization}/alert-topic", bodyless=True, keyed=False),
     "list_policies": Operation("GET", "/v1/organizations/{organization}/policies", bodyless=True, keyed=False),
     "set_policy": Operation("POST", "/v1/organizations/{organization}/policies", bodyless=False, keyed=True),
     "list_queues": Operation("GET", "/v1/organizations/{organization}/queues", bodyless=True, keyed=False),
@@ -390,6 +393,23 @@ class ExportOrganizationReplyPaused(TypedDict):
     reason: str | None
 
 
+class ExportOrganizationReplyAlertTopicProblem(TypedDict):
+    message: str
+    at: str
+
+
+class ExportOrganizationReplyAlertTopic(TypedDict):
+    # A topic at SubEtha, by its whole name: @<handle>/<name>
+    topic: str
+    # Whether messages say what kind of thing is wrong and about which task, and no titles or names
+    ids_only: bool
+    # A principal
+    set_by: str
+    set_at: str
+    # Why the last message could not be sent, or asked about; null once one is
+    problem: ExportOrganizationReplyAlertTopicProblem | None
+
+
 class ExportOrganizationReplyQueuesItem(TypedDict):
     # A queue
     queue: str
@@ -648,7 +668,7 @@ class ExportOrganizationReplyEventsItem(TypedDict):
     actor: str
     # The id of the credential it was done with; null for the system
     credential: str | None
-    type: Literal["task.reported", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set"]
+    type: Literal["task.reported", "task.done", "task.decomposed", "task.failed", "task.reopened", "task.cancelled", "task.edited", "task.noted", "edge.added", "edge.removed", "external.satisfied", "lease.issued", "lease.extended", "lease.released", "lease.expired", "lease.revoked", "report.late", "policy.set", "alert.opened", "alert.acked", "alert.muted", "alert.resolved", "alert_topic.set", "alert_topic.removed", "organization.paused", "organization.resumed", "queue.declared", "queue.removed", "capability.declared", "capability.removed", "budget.set"]
     # The task it happened to, the thing outside that did, the kind of policy set, or the queue or capability declared; null for the organization itself
     subject: str | None
     # What else is known of it, by type
@@ -717,6 +737,8 @@ class ExportOrganizationReply(TypedDict):
     at: str
     # Set while it is paused, and gives out no new work
     paused: ExportOrganizationReplyPaused | None
+    # Null while alerts are sent nowhere
+    alert_topic: ExportOrganizationReplyAlertTopic | None
     # The queues declared
     queues: list[ExportOrganizationReplyQueuesItem]
     # The capabilities declared
@@ -1790,6 +1812,32 @@ class MuteAlertInput(TypedDict):
     until: str
 
 
+class GetAlertTopicInput(TypedDict):
+    # The organization
+    organization: str
+
+
+class GetAlertTopicReply(TypedDict):
+    # Null while alerts are sent nowhere
+    sent_to: ExportOrganizationReplyAlertTopic | None
+
+
+class SetAlertTopicInput(TypedDict):
+    # The organization
+    organization: str
+    # A topic at SubEtha, by its whole name: @<handle>/<name>
+    topic: str
+    # A SubEtha API token of the topic's owner, with the scopes publish and subscribe on that topic and no more. Kept encrypted, and never shown. Left out, the one there is, for the same topic
+    token: NotRequired[str]
+    # Send no titles or names: only what kind of thing is wrong, and the ids of the alert and its task. Default false
+    ids_only: NotRequired[bool]
+
+
+class RemoveAlertTopicInput(TypedDict):
+    # The organization
+    organization: str
+
+
 class ListPoliciesInput(TypedDict):
     # The organization
     organization: str
@@ -2018,7 +2066,7 @@ class GetPricesInput(TypedDict):
 
 
 class GetPricesReplyPricesItem(TypedDict):
-    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "dba_decision", "funds", "storage_month"]
+    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "alert_call", "dba_decision", "funds", "storage_month"]
     # What one is charged for
     each: str
     microdollars: int
@@ -2058,13 +2106,13 @@ class GetUsageReplyMembersItem(TypedDict):
 
 
 class GetUsageReplyBySkuItem(TypedDict):
-    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "dba_decision", "funds", "storage_month"]
+    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "alert_call", "dba_decision", "funds", "storage_month"]
     units: int
     spent_microdollars: int
 
 
 class GetUsageReplyPricesItem(TypedDict):
-    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "dba_decision", "funds", "storage_month"]
+    sku: Literal["read_call", "write_call", "task_report", "work_lease", "waiting", "more_read", "more_written", "forecast", "alert_call", "dba_decision", "funds", "storage_month"]
     microdollars: int
     # What one is charged for
     each: str
@@ -2354,6 +2402,18 @@ class Calls:
     def mute_alert(self, *, idempotency_key: str | None = None, **input: Unpack[MuteAlertInput]) -> ExportOrganizationReplyAlertsItem:
         """Leave an alert aside until a time. It is open again then, if it is still so. To hear of it sooner, acknowledge it"""
         return cast("ExportOrganizationReplyAlertsItem", self.send("mute_alert", dict(input), idempotency_key=idempotency_key))
+
+    def get_alert_topic(self, *, dry_run: bool = False, **input: Unpack[GetAlertTopicInput]) -> GetAlertTopicReply:
+        """The SubEtha topic alerts are sent to, for whoever wants them on their phone to subscribe to, and what went wrong if they can't be"""
+        return cast("GetAlertTopicReply", self.send("get_alert_topic", dict(input), dry_run=dry_run))
+
+    def set_alert_topic(self, *, idempotency_key: str | None = None, **input: Unpack[SetAlertTopicInput]) -> GetAlertTopicReply:
+        """Send alerts to a SubEtha topic, beginning with those open now. SubEtha tells its subscribers, more insistently until someone acknowledges; whoever does so there or here stops it in both. Sends one message at once, to see that the token works"""
+        return cast("GetAlertTopicReply", self.send("set_alert_topic", dict(input), idempotency_key=idempotency_key))
+
+    def remove_alert_topic(self, *, idempotency_key: str | None = None, **input: Unpack[RemoveAlertTopicInput]) -> GetAlertTopicReply:
+        """Send alerts nowhere, and forget the token. What was sent already goes on at SubEtha until someone acknowledges it there, or a day has passed"""
+        return cast("GetAlertTopicReply", self.send("remove_alert_topic", dict(input), idempotency_key=idempotency_key))
 
     def list_policies(self, *, dry_run: bool = False, **input: Unpack[ListPoliciesInput]) -> ListPoliciesReply:
         """The organization's settings in force: how ready tasks are ordered (scoring), how many a worker holds (wip), how long leases last (lease), which tasks the system adds (rule), and what it alerts managers to (detector)"""

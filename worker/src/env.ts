@@ -25,6 +25,10 @@ export interface Env extends ProviderVars {
   TALLY_KEY?: string;
   /** Another tally than devicebasedauth.org's. */
   TALLY_ORIGIN?: string;
+  /** A secret: what credentials that organizations give todospace are encrypted with (worker/src/sealed.ts). Without it none is taken. */
+  SEALING_KEY?: string;
+  /** Another SubEtha than subetha.us. */
+  SUBETHA_ORIGIN?: string;
   /** Remembers the DPoP proofs DBA credentials came with, so none works twice (PLAN §6.1). */
   DBA_REPLAY: DurableObjectNamespace;
   /** Calls in a minute, by one caller and in one organization (worker/src/limits.ts). */

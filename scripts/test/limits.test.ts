@@ -20,8 +20,8 @@ write("ui/src/a.tsx", `export const a = <input maxLength={7} size={${String(LONG
 it("finds the numbers that say they are a limit, and are one of spec's or a page's own", () => {
   expect(writtenLimits(loadSources(root, ["spec", "worker", "ui"])).map((l) => `${l.file}:${String(l.line)} ${String(l.value)} ${String(l.is)}`)).toEqual([
     "worker/src/a.ts:1 20000 LONGEST.body or LONGEST.notes",
-    "worker/src/a.ts:2 20 MOST.needs",
-    "worker/src/a.ts:5 20 MOST.needs",
+    "worker/src/a.ts:2 20 MOST.needs or MOST.alerts_sent",
+    "worker/src/a.ts:5 20 MOST.needs or MOST.alerts_sent",
     "ui/src/a.tsx:1 7 null",
   ]);
 });
