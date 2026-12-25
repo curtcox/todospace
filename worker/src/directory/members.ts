@@ -1,16 +1,12 @@
-// Members in the directory (PLAN §7). The runner asks it whether a caller belongs to the organization an
-// operation names, and with which roles.
-import { isPrincipalKind, qualify, rolesGive, type Member, type Operation, type PrincipalKind, type ReplyOf, type Role } from "@todospace/spec";
-import { reachIn, resourcesHeld, type Principal } from "../auth/principal.ts";
+// Members in the directory (PLAN §7): who belongs to an organization, and on what terms. What that lets a
+// caller do is access.ts.
+import { isPrincipalKind, type Member, type PrincipalKind, type ReplyOf, type Role } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import type { Write } from "../idempotency.ts";
-import type { WorkLimits } from "../analysis/capabilities.ts";
-import { bothAllow } from "../analysis/queues.ts";
 import { iso } from "../time.ts";
 import { recorded, type Change } from "./record.ts";
-import { ROLE_LACKS_SCOPE, joinRoles, splitRoles, joinQueues, splitQueues, joinCapabilities, splitCapabilities, toTerms, OWNER, holdsOwner, type TermsRow, type Terms } from "./terms.ts";
+import { joinRoles, splitRoles, joinQueues, splitQueues, joinCapabilities, splitCapabilities, toTerms, OWNER, holdsOwner, type TermsRow, type Terms } from "./terms.ts";
 import { PAYER } from "./organizations.ts";
-import { erasedAt } from "./deletion.ts";
 
 /** SQL, binding organization and principal: whether someone else in the organization is an owner. */
 const ANOTHER_OWNER = `EXISTS (SELECT 1 FROM memberships o WHERE o.organization = ? AND o.principal <> ? AND ${holdsOwner("o.roles")})`;
@@ -22,35 +18,6 @@ export async function membership(db: D1Database, organization: string, principal
     .bind(organization, principal)
     .first<TermsRow & { payer: string | null; deleted_at: number | null }>();
   return row && { ...toTerms(row), payer: row.payer, deletedAt: row.deleted_at };
-}
-
-/**
- * The tenant boundary (PLAN §1, rule 4): the caller must belong to the organization, and one of its
- * roles, and their credential in this organization, must both give the scope the operation needs
- * (PLAN §7). Answers what they are limited to, the queues being those both allow, which the
- * organization's object applies to what they ask for and report, and whether both also give forOthers, the scope to act on what others reported.
- * One that was deleted is refused to its members, but for an operation that says whenDeleted.
- * online says that the credential's issuer is still to decide this use; it decides one a request, so a scope to act on what others reported counts only without.
- */
-export async function requireMember(db: D1Database, organization: string, principal: Principal, { scope, forOthers, whenDeleted }: Pick<Operation, "scope" | "forOthers" | "whenDeleted">): Promise<WorkLimits & { others: boolean; online: boolean; payer: string | null }> {
-  const member = await membership(db, organization, principal.member);
-  if (member === null) throw new ApiError("not_a_member", `${principal.member} is not a member of ${organization}`, { organization });
-  const { roles, queues, capabilities, payer, deletedAt } = member;
-  if (deletedAt !== null && whenDeleted !== true) {
-    const until = iso(erasedAt(deletedAt));
-    throw new ApiError("not_found", `${organization} was deleted; an owner can bring it back until ${until}`, { reason: "organization_deleted", organization, erased_at: until });
-  }
-  if (scope !== null && !rolesGive(roles, scope)) {
-    throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: ROLE_LACKS_SCOPE, scope: qualify(scope), roles });
-  }
-  if (scope === null) return { queues, capabilities, others: false, online: false, payer };
-  const reach = reachIn(principal, organization, scope);
-  const both = reach && bothAllow(queues, reach.queues);
-  if (reach === null || both?.length === 0) {
-    const where = reach === null ? organization : `any of your queues in ${organization}`;
-    throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: resourcesHeld(principal, scope) });
-  }
-  return { queues: both, capabilities, others: forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers)?.online === false, online: reach.online, payer };
 }
 
 type MemberRow = TermsRow & { principal: string; display_name: string; kind: string; joined_at: number };

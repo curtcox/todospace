@@ -412,9 +412,10 @@ boundaries hold and no check finds anything, but these make the next change hard
 From an architecture review on 2026-12-25, at 9169a32, before the rest of ^public-orgs: no check finds
 anything, and what follows is where the next features would add to files that already do several things.
 
-- [ ] What a caller may do in an organization is one record ^access-record who:claude needs:ts
+- [x] What a caller may do in an organization is one record ^access-record who:claude needs:ts done:2026-12-25
   The queues, capabilities, others, online and payer that requireMember answers are taken apart in worker/src/run.ts, passed on one by one in OpCtx, compared as JSON text for a call that waits, and put together again in worker/src/ops/org.ts. ^public-orgs adds a caller who is no member, who would be a condition in each of those.
   Done when one type holds it from the check to the organization's object, one place says who pays, and a caller of another kind is made in one place.
+  Done: Access (worker/src/directory/access.ts) is what requireAccess, once requireMember, answers: the queues, capabilities, others, online and whom to charge. The runner passes it on whole (OpCtx.access), allowsSame compares two for a call that waits, and worker/src/ops/org.ts puts it in the call. A stream that waits for changes asks it too, instead of who pays alone, so one whose caller has just been removed ends without a look at the object.
 - [x] An operation its organization serves needs no entry in worker/src/ops/index.ts ^forwarded who:claude needs:ts done:2026-12-25
   Some fifty lines there only repeat a name: each new operation is listed there as well as in ORG_HANDLERS. Done when an operation with nothing for the Worker to add has its handler from the list, and one that needs its own still does not compile without it.
   Done: worker/src/ops/index.ts passes every operation an organization serves on to its object, from the list, but for the five to which the Worker adds something, which are named in a type: without its own handler, one of those does not compile (tried with set_alert_topic). createApp takes handlers with their types erased, so they are erased in one place. No type assertion was added.

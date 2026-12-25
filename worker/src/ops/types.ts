@@ -2,9 +2,7 @@ import type { Infer, KnownOperation, Operation, OperationName } from "@todospace
 import type { Env } from "../env.ts";
 import type { Principal } from "../auth/principal.ts";
 import type { Write } from "../idempotency.ts";
-import type { CapabilityLimit } from "../analysis/capabilities.ts";
-import type { QueueLimit } from "../analysis/queues.ts";
-import type { Payment } from "../org/db.ts";
+import type { Access } from "../directory/access.ts";
 import type { KeyedRequest } from "../replay.ts";
 
 /** The surface a call came in through. */
@@ -15,20 +13,14 @@ export interface OpCtx<P extends Principal | null = Principal | null> {
   env: Env;
   /** Null only for public operations called anonymously. */
   principal: P;
-  /** The queues the caller is limited to in the organization the input names. */
-  queues: QueueLimit;
-  /** The capabilities they may offer there. */
-  capabilities: CapabilityLimit;
-  /** Whether they may act on what others reported there: they hold the operation's forOthers. */
-  others: boolean;
+  /** What the caller may do in the organization the input names; null where it names none. */
+  access: Access | null;
   /** Whether this call has the fresh approval that some take (PLAN §7, step-up), or needs none, changing nothing. */
   approved: boolean;
   /** Get one, for a call that turns out to need it, on work in this queue. Throws while there is none. */
   approve: (queue: string) => Promise<void>;
-  /** For a call that waits: whom to charge now, if the caller may still do what they could when it began; null if anything about that has changed. */
-  standing: () => Promise<Pick<OpCtx, "payment"> | null>;
-  /** Whom to charge for the call; undefined where it names no organization. */
-  payment: Payment | undefined;
+  /** For a call that waits: the access the caller has now, if they may still do what they could when it began; null if anything about that has changed. */
+  standing: () => Promise<Access | null>;
   now: number;
   dryRun: boolean;
   /** The Idempotency-Key a write carried, for the organization's object, which keeps the reply with the write. */

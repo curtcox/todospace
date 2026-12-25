@@ -8,7 +8,7 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 | Boundary | How it is kept |
 |---|---|
 | Who is calling | `worker/src/auth/`: devicebasedauth.org credentials verified offline (DPoP proofs work once), a browser session, or in local mode a name. Local mode's names, its pretend issuer and `/dev/*` answer only in local and test environments. |
-| Which organization | `requireMember` (`worker/src/directory/members.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
+| Which organization | `requireAccess` (`worker/src/directory/access.ts`), called by the one operation runner for every operation that names an organization, on every surface. |
 | What there | The member's roles, queues and the capabilities they may offer, the first two intersected with the credential's grants: `reachIn` (`worker/src/auth/principal.ts`). |
 | An owner's changes | Each needs a fresh approval (step-up): the scopes marked `stepUp` in `spec/src/actions.ts`, asked for in one place by the operation runner (`worker/src/run.ts`). A device's comes from devicebasedauth.org, for that exact call and once; a grant that names nobody to approve is refused. In a browser, signing in within the last 10 minutes is one. So a stolen session or device key alone cannot change members or policies. |
 | Finishing sensitive work | An owner can mark a queue so that reporting a task there done or decomposed, or moving it out, needs such an approval too (`requireApproval`, `worker/src/org/queues.ts`). |

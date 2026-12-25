@@ -1,10 +1,10 @@
 // Handlers for operations on one organization: each forwards to that organization's Durable
 // Object, which runs it in one transaction (worker/src/org/ops.ts). The runner has already
 // authenticated, checked the scope and validated the input.
-import { DEFAULT_QUEUE, ORGANIZATION_FIELD, isRecord, parseJson, defined, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
+import { DEFAULT_QUEUE, ORGANIZATION_FIELD, isRecord, parseJson, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
 import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
-import { payerOf } from "../directory/organizations.ts";
+import { requireAccess } from "../directory/access.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, Payment } from "../org/db.ts";
@@ -13,15 +13,24 @@ import type { OrgRefusal } from "../org/ops.ts";
 import type { ErasedHandler, Handler, OpCtx } from "./types.ts";
 import { nextChange, runWaiting, type Watch } from "./waiting.ts";
 
-/** Who is calling the organization, and when, as its object is told. */
-const callOf = ({ principal, queues, capabilities, others, approved, payment, now }: OpCtx<Principal>, org: string): OrgCall => ({ org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, approved, ...defined({ payment }), now });
+/** Who is calling the organization, what they may do there, and when, as its object is told. */
+function callOf({ principal, access, approved, now }: Pick<OpCtx<Principal>, "principal" | "access" | "approved" | "now">, org: string): OrgCall {
+  if (access === null) throw new Error(`a call to ${org} came without the runner's word on what its caller may do there`);
+  const { queues, capabilities, others, payment } = access;
+  return { org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, approved, payment, now };
+}
 
 /** The Durable Object that is this organization. */
 const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
 
-/** An organization's latest change, once there is one to tell of (nextChange). For callers whose membership has been checked. */
-export const changesIn = (env: Env, org: string, { id, member }: Pick<Principal, "id" | "member">, watch: Watch): Promise<number | null> =>
-  payerOf(env.DB, org).then((payer) => nextChange(objectOf(env, org), id, { payer, member }, watch));
+/** An organization's latest change, once there is one to tell of (nextChange). Null too for a caller who may no longer read there. */
+export async function changesIn(env: Env, org: string, principal: Principal, watch: Watch): Promise<number | null> {
+  const access = await requireAccess(env.DB, org, principal, { scope: "tasks:read" }).catch((e: unknown) => {
+    if (e instanceof ApiError && e.status < 500) return null;
+    throw e;
+  });
+  return access && nextChange(objectOf(env, org), principal.id, access.payment, watch);
+}
 
 /**
  * Take back the leases of those who may no longer work in the organization, or only within
@@ -73,8 +82,8 @@ async function forward(name: OrgOperationName, ctx: OpCtx<Principal>, input: { o
   const org = input.organization;
   const run = (approved: boolean) =>
     runWaiting(objectOf(ctx.env, org), { name, call: callOf({ ...ctx, approved }, org), input, dryRun: ctx.dryRun, keyed: ctx.keyed }, async () => {
-      const now = await ctx.standing();
-      return now && callOf({ ...ctx, ...now, approved, now: Date.now() }, org);
+      const access = await ctx.standing();
+      return access && callOf({ ...ctx, access, approved, now: Date.now() }, org);
     });
   let reply = await run(ctx.approved);
   // Only the organization knows which queues need an approval. It has changed nothing yet.
