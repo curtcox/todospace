@@ -28,8 +28,8 @@ worker/    the Worker: src/http.ts (routes from the operation list), src/run.ts 
            (pure rules checked against spec/vectors), test/ (Miniflare; test/org may read the
            organization's tables)
 ui/        Preact website with signals, built by Vite into worker/public: the worker console
-           (src/work.tsx), manager view (src/manage.tsx, its panels in files of their own, src/task.tsx), choosing or making an organization
-           (src/organizations.tsx) members (src/members.tsx) and settings (src/settings.tsx), every call through spec's client;
+           (src/work.tsx), manager view (src/manage.tsx, its panels in files of their own; src/task.tsx, with src/task/), choosing or making an organization
+           (src/organizations.tsx) members (src/members.tsx) and settings (src/settings.tsx, with src/settings/), every call through spec's client;
            what other apps ask of it (src/callback.ts, src/asked.tsx; docs/callbacks.md), with Fragment Kit's
            rules copied unchanged into vendor/; pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),

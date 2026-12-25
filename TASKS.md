@@ -425,10 +425,12 @@ anything, and what follows is where the next features would add to files that al
 - [x] An organization's money is a file for each thing it does ^spending-split who:claude needs:ts done:2026-12-25
   worker/src/org/spending.ts charges calls, keeps funds and what is to be settled, keeps what is owed for what nobody called for, and answers what owners see and set. Done when each is apart, with the same tables and queries.
   Done: worker/src/org/money/ has a file for each: charging (what a call is charged), prices (what it comes to), budgets (what was spent, by month, and the limits on it), funds (the reservations) and owing (what nobody called for), the largest 80 lines. Each table's SQL is now in one of them. The queries and the tests are as they were.
-- [ ] The MCP server is a module for each thing it serves ^mcp-split who:claude needs:ts
+- [x] The MCP server is a module for each thing it serves ^mcp-split who:claude needs:ts done:2026-12-25
   createMcp (worker/src/mcp/server.ts) is one function of 258 lines, whose parts share its variables: tools, calls held on a stream, waits as tasks, resources, prompts, and the endpoint. Done when each is apart, and the conformance run finds the same.
-- [ ] A task's page and the settings are a file for each panel ^page-parts who:claude needs:ts after:manage-parts
+  Done: worker/src/mcp/ has tools.ts (calls, and those held on a stream), tasks.ts (longer waits), resources.ts, prompts.ts, and call.ts, which is what a call is and how one is run; server.ts, 86 lines, is the endpoint and which method answers what. Each part takes the catalog of operations it serves, instead of closing over it. The MCP tests pass as they were, and so does the conformance run: 146 checks, none failed.
+- [x] A task's page and the settings are a file for each panel ^page-parts who:claude needs:ts after:manage-parts done:2026-12-25
   ui/src/task.tsx (366 lines) and ui/src/settings.tsx (294) are the two pages ^manage-parts left whole, and ^public-orgs adds to both. Done when each panel has a file, and the end-to-end tests pass as they were.
+  Done: ui/src/task/ and ui/src/settings/ have a file for each panel, or for two that go together (a name and pausing; export and deleting), the largest 106 lines; the pages themselves are 65 and 50. The markup is as it was, and the end-to-end tests pass unchanged.
 
 ## Phase 1. Core queue
 
