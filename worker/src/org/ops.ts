@@ -110,7 +110,7 @@ export type OrgReply =
 
 /** The organization's own row, written by its first call. */
 export function ensureOrganization(db: OrgDb, call: OrgCall): void {
-  db.run("INSERT OR IGNORE INTO organization (id, created_at, rent_from) VALUES (?, ?, ?)", call.org, call.now, call.payment?.payer == null ? null : call.now);
+  db.run("INSERT OR IGNORE INTO organization (id, created_at, rent_from) VALUES (?, ?, ?)", call.org, call.now, call.payment?.payer == null || call.payment.outsider === true ? null : call.now);
 }
 
 /** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong, to see to a message about it or to wake idle workers, or the organization is to be erased. */

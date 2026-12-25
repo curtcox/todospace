@@ -8,6 +8,8 @@ import { allowsQueue } from "../analysis/queues.ts";
 export interface Payment {
   payer: string | null;
   member: string;
+  /** They are no member, and pay for the call themselves (PLAN §2.5): nothing the organization owes, and nothing toward its budgets. */
+  outsider?: boolean;
 }
 
 /** Who is calling and when: the same for everything one call changes. */

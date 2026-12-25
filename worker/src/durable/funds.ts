@@ -4,7 +4,7 @@
 import type { ApiError } from "../errors.ts";
 import { randomDigits } from "../ids.ts";
 import type { OrgDb } from "../org/db.ts";
-import { covers, dueAtOnce, expectFunds, fundsSettled, fundsToSettle, openFunds, settleLater, unpaid, FundsShort } from "../org/spending.ts";
+import { covers, dueAtOnce, expectFunds, fundsSettled, fundsToSettle, openFunds, settleLater, unpaid, FundsShort, type Purse } from "../org/spending.ts";
 import type { Ledger } from "../providers/types.ts";
 
 /** How much is drawn at once, if the payer has it: some hundred calls. */
@@ -37,34 +37,35 @@ export class Funds {
 
   /** Charge what is owed, though nobody calls. Answers why it is owed still, if the payer cannot. */
   collect(payer: string): Promise<ApiError | null> {
-    return this.alone(() => this.open(new FundsShort(payer, 0)));
+    return this.alone(() => this.open(new FundsShort({ payer, outsider: false }, 0)));
   }
 
   private async open(short: FundsShort): Promise<ApiError | null> {
-    await this.settleAll(true);
-    const { payer } = short;
-    const due = dueAtOnce(this.db);
+    const { from } = short;
+    const { payer } = from;
+    await this.settleAll(from);
+    const due = dueAtOnce(this.db, from);
     const microdollars = short.microdollars + due.microdollars;
     const id = `funds_${randomDigits(26)}`;
-    expectFunds(this.db, id, payer, Date.now());
+    expectFunds(this.db, id, from, Date.now());
     const got = await this.ledger().reserve({ payer, id, microdollars: Math.max(DRAW_MICRODOLLARS, microdollars), atLeast: microdollars });
     if (got.ok) {
       this.transaction(() => {
-        openFunds(this.db, id, got.microdollars, due.lines, Date.now());
+        openFunds(this.db, id, from, got.microdollars, due.lines, Date.now());
       });
       return null;
     }
     fundsSettled(this.db, id);
-    return unpaid("allowance_exhausted", `${payer}, who pays for this organization, has too little left in their allowance for todospace`, { required_microdollars: microdollars, topup_url: got.topup_url });
+    return unpaid("allowance_exhausted", `${payer}, ${from.outsider ? "who pays for this call" : "who pays for this organization"}, has too little left in their allowance for todospace`, { required_microdollars: microdollars, topup_url: got.topup_url });
   }
 
   /** Settle the funds whose time has come. */
   settle(): Promise<void> {
-    return this.alone(() => this.settleAll(false));
+    return this.alone(() => this.settleAll(null));
   }
 
-  private async settleAll(every: boolean): Promise<void> {
-    for (const { id, payer, spent } of fundsToSettle(this.db, Date.now(), every)) {
+  private async settleAll(replaced: Purse | null): Promise<void> {
+    for (const { id, payer, spent } of fundsToSettle(this.db, Date.now(), replaced)) {
       try {
         await this.ledger().commit({ payer, id }, spent);
         fundsSettled(this.db, id);

@@ -14,6 +14,7 @@ import { FundsShort, chargeFor, covers, dueAtOnce, expectFunds, forgetRent, fund
 import { askLater, dueSteps, messageFailed, messageOver, messageSent, nextMessage } from "../../src/org/telling.ts";
 import { topicWorks } from "../../src/org/topics.ts";
 import { dueToWake, notWoken, wakeSoon, woken } from "../../src/org/waking.ts";
+import { ANA } from "./funds.ts";
 import { stubOf, type Body } from "./harness.ts";
 
 /** Queries that read every row of a table, and why that is what they are for. */
@@ -44,8 +45,8 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM (SELECT task_id, outcome FROM attempts ORDER BY rowid DESC LIMIT 1000)": "set_policy looks back over the latest attempts, along the primary key, and no further",
   "SELECT COUNT(*) AS n FROM alert_messages": "messages are kept a day at most, and past 20 only critical ones are added",
   "UPDATE alert_messages SET act_at = ? WHERE failures > 0": "messages are kept a day at most, and past 20 only critical ones are added",
-  "FROM funds": "an organization has one or two rows of funds",
-  "UPDATE funds": "an organization has one or two rows of funds",
+  "FROM funds": "an organization has a row or two of funds, and one for each outsider who reported in the last minutes",
+  "UPDATE funds": "an organization has a row or two of funds, and one for each outsider who reported in the last minutes",
   "SELECT whose, monthly FROM budgets": "a budget is set for few members, and get_usage lists them all",
   "FROM tasks ORDER BY id DESC LIMIT ?": "list_tasks without filters reads one page, newest first, along the primary key",
 };
@@ -70,8 +71,8 @@ describe("query plans", () => {
       let now = Date.now();
       const call = (actor: string): OrgCall => ({ org: "org_plans", actor, credential: null, queues: null, capabilities: null, payment: { payer: "ana", member: actor }, now: (now += 1000) });
       ensureOrganization(db, call("ana"));
-      expectFunds(db, "funds_plans", "ana", now);
-      openFunds(db, "funds_plans", 1_000_000, dueAtOnce(db).lines, now);
+      expectFunds(db, "funds_plans", ANA, now);
+      openFunds(db, "funds_plans", ANA, 1_000_000, dueAtOnce(db, ANA).lines, now);
       const op = <N extends OrgOperationName>(name: N, actor: string, input: Body<N>): Record<string, any> => {
         // Each with its own Idempotency-Key, so the queries that keep replies are recorded too.
         const a = answer(db, name, call(actor), { organization: "org_plans", ...input }, { key: `k${String(now)}`, hash: "" });
@@ -211,10 +212,10 @@ describe("query plans", () => {
       chargeFor(db, payment, [["dba_decision", 1]], now);
       oweRent(db, now + 60 * 86_400_000);
       expect(nextRent(db)).toBeGreaterThan(now);
-      expect(dueAtOnce(db).lines.map(([sku]) => sku)).toContain("storage_month");
+      expect(dueAtOnce(db, ANA).lines.map(([sku]) => sku)).toContain("storage_month");
       forgetRent(db);
       refund(db, payment, "dba_decision", now);
-      expect(covers(db, new FundsShort("ana", 5))).toBe(true);
+      expect(covers(db, new FundsShort(ANA, 5))).toBe(true);
       // What the system adds: a review, a task to split one, whose parts go to it, and what a failure calls for.
       const added = op("report_needed", "ana", { tasks: [{ key: "r", title: "Risky", tags: ["prod"], queue: "rules" }, { title: "Waits", after: ["r"], queue: "rules" }] }).created;
       const risky = op("ask_for_work", "ria", { queues: ["rules"] });
@@ -230,7 +231,8 @@ describe("query plans", () => {
       expect(op("set_policy", "ana", { kind: "scoring", aging_days: 7 }).first.length).toBeGreaterThan(0);
 
       eraseAt(db, null);
-      expect(fundsToSettle(db, now, true).length).toBe(1);
+      fundsToSettle(db, now, { payer: "cy", outsider: true });
+      expect(fundsToSettle(db, now, ANA).length).toBe(1);
       settleLater(db, "funds_plans", now);
       fundsSettled(db, "funds_plans");
 

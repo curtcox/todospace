@@ -11,6 +11,7 @@ import { dueAtOnce } from "../../src/org/spending.ts";
 import { nextMessage } from "../../src/org/telling.ts";
 import { subethaMessaging } from "../../src/providers/subetha.ts";
 import { TOKEN, TOPIC, fakeSubetha } from "../subetha.ts";
+import { ANA } from "./funds.ts";
 import { eventsOf, inOrg, newOrg, reply, run, stubOf } from "./harness.ts";
 
 const testEnv = env as unknown as Env;
@@ -87,7 +88,7 @@ describe("an alert's message", () => {
     expect((await reply(org, "mia", "list_events", { limit: 1 })).events[0]?.data).toEqual({ via: "sms" });
     expect(await next(org)).toBeNull();
     // Every call to SubEtha is owed for.
-    expect(await inOrg(org, (db) => dueAtOnce(db).lines)).toContainEqual(["message_call", 4]);
+    expect(await inOrg(org, (db) => dueAtOnce(db, ANA).lines)).toContainEqual(["message_call", 4]);
   });
 
   it("is acknowledged there when the alert is seen, muted or over here, so that nobody else is called", async () => {

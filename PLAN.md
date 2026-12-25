@@ -931,6 +931,8 @@ organization. Edits to tasks come from reporters, owners and the system.
   calls: the OrgDO draws about a hundred calls' worth, charges each call to them in the transaction
   that does it, and after five minutes settles for what was spent. So a call is charged exactly when
   it is done, a retry with the same key is not charged again, and few calls wait for the ledger.
+  An outsider's funds (§2.5) are kept beside the organization's: they pay for that account's own
+  calls, never for what the organization owes, and count toward none of its budgets.
 - **What is free:** refusals, dry runs of changes, the directory (members, invitations), pausing, and
   money itself, so that an owner without money can still see, stop and repair things. Calls on a
   lease are charged for, but taken even if they cannot be paid for.

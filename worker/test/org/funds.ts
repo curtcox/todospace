@@ -6,6 +6,9 @@ import type { Env } from "../../src/env.ts";
 const { ORG } = env as unknown as Env;
 export const stubOfOrg = (org: string) => ORG.get(ORG.idFromName(org));
 
+/** The purse of the payer in tests of the tables alone. */
+export const ANA = { payer: "ana", outsider: false };
+
 export const fundsOf = (org: string) => runInDurableObject(stubOfOrg(org), (_o, state) => state.storage.sql.exec("SELECT held, spent FROM funds").toArray());
 
 /** Have the organization settle its funds now, as its alarm does in time. */

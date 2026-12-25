@@ -499,7 +499,7 @@ boundaries hold and no check finds anything, but these make the next change hard
 - [x] Find why `pnpm run load` gives about 30 claims a second, when ^order measured 73 ^claims-speed who:claude needs:ts,tests after:prices done:2026-12-24
   Done: 30 was a busy machine. Measured one after another with 2,000 ready: 117 claims a second at ^order, 101 before ^assignment, 84 with it, 69 with ^rules, 59 with ^tally, 57 now. ^assignment and ^rules each asked one query for every task an ask looks ahead at, up to 51, so 103 of an ask's 134 queries: the look-ahead now reads the task's parent and origin with it, and an ask has 32. Also, since ^repeat each change read every finished task (SQLite did not choose the index made for it), slower with each one finished: the index is now named. 78 claims a second after both. A test counts the queries of an ask and the rows of a change. What is left of the difference is spread over charging, events and checks, with no one cause in a CPU profile.
 - [ ] Register todospace with tally and store TALLY_KEY as a Worker secret; until then an instance refuses whatever costs ^tally-register who:curt needs:ops after:tally
-- [ ] Public organizations: visibility, cached public views, outsider reports paid by the reporter, reporter limits and blocks ^public-orgs who:claude needs:ts after:tally,roles,q-public
+- [/] Public organizations: visibility, cached public views, outsider reports paid by the reporter, reporter limits and blocks ^public-orgs who:claude needs:ts after:tally,roles,q-public
   PLAN §2.5.
 - [ ] Keep the todospace.org instance file outside the repository; set up the zone and a staging subdomain ^instance-org who:curt needs:ops after:instances
   PLAN §6.4.

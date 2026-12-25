@@ -20,12 +20,21 @@ const MEGABYTE = 1_000_000;
 /** What drawing funds is charged as. */
 const DRAWN: Sku = "funds";
 
+/** Whose funds: the organization's payer's, or an outsider's own, for their calls alone. */
+export interface Purse {
+  payer: string;
+  outsider: boolean;
+}
+/** SQL, binding payer and outsider: a purse's open funds. */
+const OPEN_IN = "open = 1 AND payer = ? AND outsider = ?";
+const inPurse = ({ payer, outsider }: Purse) => [payer, outsider ? 1 : 0] as const;
+
 /** Thrown to undo a call that costs more than the funds here: draw more, and run it again. */
 export class FundsShort {
-  readonly payer: string;
+  readonly from: Purse;
   readonly microdollars: number;
-  constructor(payer: string, microdollars: number) {
-    this.payer = payer;
+  constructor(from: Purse, microdollars: number) {
+    this.from = from;
     this.microdollars = microdollars;
   }
 }
@@ -87,14 +96,15 @@ function record(db: OrgDb, member: string, lines: readonly Line[], now: number):
 }
 
 /** Charge the organization's payer, for a member. Throws payment_required, or FundsShort when there may be more to draw. */
-export function chargeFor(db: OrgDb, { payer, member }: Payment, lines: readonly Line[], now: number): void {
+export function chargeFor(db: OrgDb, { payer, member, outsider = false }: Payment, lines: readonly Line[], now: number): void {
   const microdollars = priceOf(lines);
   if (microdollars === 0) return;
   if (payer === null) throw unpaid("no_payer", "nobody pays for this organization: an owner can, with start_paying");
-  requireBudget(db, member, microdollars, now);
-  const paid = db.one("UPDATE funds SET spent = spent + ?1 WHERE open = 1 AND payer = ?2 AND spent + ?1 <= held RETURNING id", microdollars, payer);
-  if (paid === undefined) throw new FundsShort(payer, microdollars);
-  record(db, member, lines, now);
+  if (!outsider) requireBudget(db, member, microdollars, now);
+  const from = { payer, outsider };
+  const paid = db.one(`UPDATE funds SET spent = spent + ? WHERE ${OPEN_IN} AND spent + ? <= held RETURNING id`, microdollars, ...inPurse(from), microdollars);
+  if (paid === undefined) throw new FundsShort(from, microdollars);
+  if (!outsider) record(db, member, lines, now);
 }
 
 /** Charge for a call by its reply and what it used. One whose caller nobody pays for (the system's own, or finished work there is no money for) is free. */
@@ -154,40 +164,43 @@ export function forgetRent(db: OrgDb): void {
   db.run("UPDATE organization SET rent_from = NULL");
 }
 
-/** What new funds are charged at once: for drawing them, and what is owed. */
-export function dueAtOnce(db: OrgDb): { lines: readonly Line[]; microdollars: number } {
-  const lines: Line[] = [[DRAWN, 1], ...owedNow(db)];
+/** What new funds are charged at once: for drawing them, and, from the organization's payer, what it owes. */
+export function dueAtOnce(db: OrgDb, { outsider }: Purse): { lines: readonly Line[]; microdollars: number } {
+  const lines: Line[] = [[DRAWN, 1], ...(outsider ? [] : owedNow(db))];
   return { lines, microdollars: priceOf(lines) };
 }
 
 /** Take back a charge for one unit that came to nothing. Funds since given back keep it: what they came to is settled. */
-export function refund(db: OrgDb, { payer, member }: Payment, sku: Sku, now: number): void {
+export function refund(db: OrgDb, { payer, member, outsider = false }: Payment, sku: Sku, now: number): void {
   const { microdollars } = PRICES[sku];
-  if (payer === null || db.one("UPDATE funds SET spent = spent - ?1 WHERE open = 1 AND payer = ?2 AND spent >= ?1 RETURNING id", microdollars, payer) === undefined) return;
-  db.run("UPDATE spending SET units = units - 1, microdollars = microdollars - ? WHERE month = ? AND member = ? AND sku = ?", microdollars, monthOf(now), member, sku);
+  if (payer === null || db.one(`UPDATE funds SET spent = spent - ? WHERE ${OPEN_IN} AND spent >= ? RETURNING id`, microdollars, ...inPurse({ payer, outsider }), microdollars) === undefined) return;
+  if (!outsider) db.run("UPDATE spending SET units = units - 1, microdollars = microdollars - ? WHERE month = ? AND member = ? AND sku = ?", microdollars, monthOf(now), member, sku);
 }
 
-// ---- Funds: a reservation with the payer's ledger. One is open, for charges; others wait to be
+// ---- Funds: a reservation with the payer's ledger. One is open for each payer, for charges; others wait to be
 // settled, for what was spent from them, which is asked for until the ledger answers.
 
-/** Whether the open funds are this payer's and cover so much. */
-export const covers = (db: OrgDb, { payer, microdollars }: FundsShort): boolean => db.one("SELECT 1 AS yes FROM funds WHERE open = 1 AND payer = ? AND spent + ? <= held", payer, microdollars) !== undefined;
+/** Whether the payer's open funds cover so much. */
+export const covers = (db: OrgDb, { from, microdollars }: FundsShort): boolean => db.one(`SELECT 1 AS yes FROM funds WHERE ${OPEN_IN} AND spent + ? <= held`, ...inPurse(from), microdollars) !== undefined;
 
 /** Keep that a reservation is being made, before it is: one whose answer is lost is given back. */
-export function expectFunds(db: OrgDb, id: string, payer: string, now: number): void {
-  db.run("INSERT INTO funds (id, payer, held, spent, open, close_at) VALUES (?, ?, 0, 0, 0, ?)", id, payer, now + RETRY_MS);
+export function expectFunds(db: OrgDb, id: string, from: Purse, now: number): void {
+  db.run("INSERT INTO funds (id, payer, outsider, held, spent, open, close_at) VALUES (?, ?, ?, 0, 0, 0, ?)", id, ...inPurse(from), now + RETRY_MS);
 }
 /** Have calls charged to a reservation that was made, once it has paid what was due when it was asked for (dueAtOnce): more may be owed by now. */
-export function openFunds(db: OrgDb, id: string, held: number, lines: readonly Line[], now: number): void {
+export function openFunds(db: OrgDb, id: string, { outsider }: Purse, held: number, lines: readonly Line[], now: number): void {
   db.run("UPDATE funds SET held = ?, spent = ?, open = 1, close_at = ? WHERE id = ?", held, priceOf(lines), now + FUNDS_MS, id);
+  if (outsider) return;
   record(db, SYSTEM_ACTOR, lines, now);
   for (const [sku, units] of lines) if (sku !== DRAWN) db.run("UPDATE owed SET units = units - ? WHERE sku = ?", units, sku);
   db.run("UPDATE organization SET rent_from = ? WHERE rent_from IS NULL", now);
 }
 
-/** Take no more from the open funds, and answer all that are to be settled: every one, or only those whose time has come. */
-export function fundsToSettle(db: OrgDb, now: number, every: boolean): { id: string; payer: string; spent: number }[] {
-  db.run("UPDATE funds SET open = 0, close_at = ? WHERE open = 1 AND (? OR close_at <= ?)", now, every ? 1 : 0, now);
+/** Take no more from open funds whose time has come, or that new ones are to take the place of, and answer all that are to be settled. The organization's own take the place of a former payer's too. */
+export function fundsToSettle(db: OrgDb, now: number, replaced: Purse | null): { id: string; payer: string; spent: number }[] {
+  db.run("UPDATE funds SET open = 0, close_at = ? WHERE open = 1 AND close_at <= ?", now, now);
+  if (replaced?.outsider === true) db.run(`UPDATE funds SET open = 0, close_at = ? WHERE ${OPEN_IN}`, now, ...inPurse(replaced));
+  else if (replaced !== null) db.run("UPDATE funds SET open = 0, close_at = ? WHERE open = 1 AND outsider = 0", now);
   return db.all("SELECT id, payer, spent FROM funds WHERE close_at <= ?", now);
 }
 export const fundsSettled = (db: OrgDb, id: string): void => {

@@ -12,6 +12,7 @@ import { answer, ensureOrganization, onAlarm } from "../../src/org/ops.ts";
 import { dueAtOnce, expectFunds, fundsSettled, fundsToSettle, openFunds } from "../../src/org/spending.ts";
 import { meterOf } from "../../src/providers/tally.ts";
 import { fakeTally } from "../tally.ts";
+import { ANA } from "./funds.ts";
 import { newOrg, stubOf, type Body } from "./harness.ts";
 
 const isSku = oneOf(SKUS);
@@ -33,8 +34,8 @@ async function measured<T>(what: (at: { op: <N extends OrgOperationName>(name: N
     let calls = 0;
     const base = { org: "org_costs", credential: "c", queues: null, capabilities: null, others: true };
     ensureOrganization(db, { ...base, actor: "ana", now });
-    expectFunds(db, "f", "ana", now);
-    openFunds(db, "f", 1e12, dueAtOnce(db).lines, now);
+    expectFunds(db, "f", ANA, now);
+    openFunds(db, "f", ANA, 1e12, dueAtOnce(db, ANA).lines, now);
     const spent = () => new Map(db.all<{ sku: string; n: number }>("SELECT sku, SUM(units) AS n FROM spending GROUP BY sku").map((r) => [r.sku, r.n]));
     return what({
       db,
@@ -124,8 +125,8 @@ describe("what calls use", () => {
       const { read } = db.used;
       db.settle(true);
       expect(read).toBeGreaterThan(PRICES.read_call.read);
-      expect(dueAtOnce(db).lines).toContainEqual(["forecast", 1]);
-      const due = dueAtOnce(db).lines.reduce((n, [sku, units]) => n + pays(sku, units).read, 0);
+      expect(dueAtOnce(db, ANA).lines).toContainEqual(["forecast", 1]);
+      const due = dueAtOnce(db, ANA).lines.reduce((n, [sku, units]) => n + pays(sku, units).read, 0);
       expect(due).toBeGreaterThanOrEqual(read);
     });
   });
@@ -133,9 +134,9 @@ describe("what calls use", () => {
   it("is what drawing funds is charged for", async () => {
     const here = await measured(({ db, now }) => {
       db.begin();
-      expectFunds(db, "g", "ana", now());
-      openFunds(db, "g", 10_000, dueAtOnce(db).lines, now());
-      for (const { id } of fundsToSettle(db, now(), true)) fundsSettled(db, id);
+      expectFunds(db, "g", ANA, now());
+      openFunds(db, "g", ANA, 10_000, dueAtOnce(db, ANA).lines, now());
+      for (const { id } of fundsToSettle(db, now(), ANA)) fundsSettled(db, id);
       const { written } = db.used;
       db.settle(true);
       // Two reservations were settled, one of them the organization's first.

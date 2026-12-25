@@ -380,6 +380,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX sleepers_seen ON sleepers (seen);
   `,
+  `
+  -- 1 when the payer is no member, and pays for their own calls only (worker/src/org/spending.ts): one row is open for each of them, beside the organization's own.
+  ALTER TABLE funds ADD COLUMN outsider INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

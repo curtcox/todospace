@@ -247,6 +247,52 @@ describe("who pays", () => {
   });
 });
 
+describe("an outsider's money", () => {
+  const cy = { payer: "local:cy", member: "local:cy", outsider: true };
+
+  it("pays for their own calls, and for nothing of the organization's", async () => {
+    const { org, usage, task } = await paidBy(100_000);
+    await money.setBalance("local:cy", 100_000);
+    await task();
+    await daysKept(org, 31);
+    await settled(org);
+    const before = await usage();
+    const owed = await owedBy(org);
+    await ana("PUT", `/v1/organizations/${org}/budget`, { monthly_microdollars: 1 });
+    expect(await stub(org).charge(cy, "write_call")).toBeNull();
+    expect(await owedBy(org)).toEqual(owed);
+    expect((await usage()).by_sku).toEqual(before.by_sku);
+    await stub(org).refund(cy, "write_call");
+    expect(await stub(org).charge(cy, "task_report")).toBeNull();
+    await settled(org);
+    expect(await money.balance("local:cy")).toBe(100_000 - funds.microdollars - PRICES.task_report.microdollars);
+  });
+
+  it("is kept beside the payer's, each open for its own", async () => {
+    const { org, task } = await paidBy(100_000);
+    await money.setBalance("local:cy", 100_000);
+    for (let i = 0; i < 2; i++) {
+      await task();
+      await stub(org).charge(cy, "write_call");
+    }
+    expect((await fundsOf(org)).sort((x, y) => Number(x.spent) - Number(y.spent))).toEqual([
+      { held: 10_000, spent: funds.microdollars + 2 * write_call.microdollars },
+      { held: 10_000, spent: funds.microdollars + 2 * REPORTED },
+    ]);
+  });
+
+  it("starts no rent, and is asked for when there is too little", async () => {
+    const { org, at } = await paidBy();
+    await ana("DELETE", at("payer"));
+    await money.setBalance("local:cy", funds.microdollars);
+    expect(await stub(org).charge(cy, "write_call")).toMatchObject({ error: { code: "payment_required", message: expect.stringContaining("who pays for this call") } });
+    await money.setBalance("local:cy", 1000);
+    expect(await stub(org).charge(cy, "write_call")).toBeNull();
+    await daysKept(org, 90);
+    expect(await owedBy(org)).toEqual([]);
+  });
+});
+
 describe("asking devicebasedauth.org", () => {
   it("is charged for each time it decides, though the change itself is free", async () => {
     const owner = await ownerDevice("ana");
