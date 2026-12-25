@@ -34,6 +34,9 @@ const AGREED = s.obj({
 export type Agreed = Infer<typeof AGREED>;
 export type Link = Agreed["tasks"][string];
 
+/** What is agreed now: what is said now, but of what is still open, what was agreed before. */
+export const agreedOn = (was: Said | undefined, now: Said, open: ReadonlySet<string>): Said => ({ ...was, ...Object.fromEntries(Object.entries(now).filter(([field]) => !open.has(field))) });
+
 /** A text as it is compared, so that the record holds none. */
 export const hashOf = (text: string): string => (text === "" ? "" : createHash("sha256").update(text).digest("hex").slice(0, 16));
 

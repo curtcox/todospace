@@ -5,7 +5,7 @@ import { withoutKept } from "./map.ts";
 import { ANY_DAY, readTasklines } from "./tasklines.ts";
 
 /** What there is one of. Null is none; one left out is something Tasklines can't say, so nothing is known of it. */
-interface Single {
+export interface Single {
   title: string;
   body: string;
   priority: "high" | "low" | null;
@@ -17,7 +17,7 @@ interface Single {
   est: number | null;
 }
 /** What there are several of, sorted. */
-interface Several {
+export interface Several {
   needs: string[];
   tags: string[];
   /** The refs of what it waits for. */
