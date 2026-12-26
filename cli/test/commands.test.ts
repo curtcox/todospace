@@ -70,6 +70,42 @@ describe("operation commands", () => {
     expect(sent[2]?.path).toBe(`/v1/organizations/${ORG}/leases/ls_1/report`);
   });
 
+  it("take the fields of what an ask says of its worker as flags, beside its JSON", async () => {
+    const { sent, fetch } = server(() => ({ body: { outcome: "try_again_later", retry_after_s: 60, reason: "nothing_ready" } }));
+    expect(await cli(["ask", "--queues", "a", "--capabilities", "ts,tests", "--max-tasks", "1"], fetch)).toMatchObject({ code: 0, err: "" });
+    expect(await cli(["ask", "--status", '{"note":"here"}', "--capabilities", "ts"], fetch)).toMatchObject({ code: 0, err: "" });
+    expect(await cli(["ask"], fetch)).toMatchObject({ code: 0, err: "" });
+    expect(sent.map((s) => s.body)).toEqual([{ queues: ["a"], status: { capabilities: ["ts", "tests"], max_tasks: 1 } }, { status: { note: "here", capabilities: ["ts"] } }, {}]);
+    expect(await cli(["ask", "--max-tasks", "0"], fetch)).toMatchObject({ code: 2, err: "ask_for_work: max-tasks must be at least 1" });
+  });
+
+  it("take one task to report as flags, and not beside a list of them", async () => {
+    const { sent, fetch } = server(() => ({ body: { created: [{ id: "tsk_1", key: null }] } }));
+    expect(await cli(["report", "--title", "Write it", "--needs", "ts,docs", "--importance", "5", "--est", '{"p50":2}'], fetch)).toMatchObject({ code: 0, err: "" });
+    expect(sent.map((s) => s.body)).toEqual([{ tasks: [{ title: "Write it", needs: ["ts", "docs"], importance: 5, est: { p50: 2 } }] }]);
+    expect(await cli(["report", "--needs", "ts"], fetch)).toMatchObject({ code: 2, err: "report_needed: title is required" });
+    expect(await cli(["report"], fetch)).toMatchObject({ code: 2, err: "report_needed: title is required" });
+    expect(await cli(["report", "--tasks", '[{"title":"A"}]', "--title", "B"], fetch)).toMatchObject({ code: 2, err: expect.stringContaining("--title describes the one task") });
+    expect(sent).toHaveLength(1);
+    expect((await cli(["help", "report"], fetch)).out).toMatch(/in place of --tasks, for one of them:\n.*\n {2}--title <string> {2}required/);
+  });
+
+  it("find the lease and fence of the task they name", async () => {
+    const { sent, fetch } = server((s) => {
+      if (s.path.endsWith("/leases")) return { body: { leases: [{ lease: { ...GRANT, id: "ls_9", fence: 4 }, task: { ...TASK, id: "tsk_9" } }, { lease: GRANT, task: TASK }] } };
+      return { body: { outcome: "done", task: "tsk_9" } };
+    });
+    expect(await cli(["done", "--task", "tsk_9", "--notes", "Checked"], fetch)).toMatchObject({ code: 0, err: "" });
+    expect(sent.at(-1)).toMatchObject({ path: `/v1/organizations/${ORG}/leases/ls_9/report`, body: { outcome: "done", fence: 4, notes: "Checked" } });
+    const calls = sent.length;
+    expect(await cli(["release", "--task", "tsk_2"], fetch)).toMatchObject({ code: 1, err: "you hold no lease on tsk_2: you hold tsk_9, tsk_1" });
+    expect(await cli(["heartbeat", "--task", "tsk_9", "--fence", "4"], fetch)).toMatchObject({ code: 2, err: "--task stands for --lease and --fence: give one or the other" });
+    expect(sent).toHaveLength(calls + 1);
+    // A task is a field of its own where no lease is asked for.
+    await cli(["add-note", "--task", "tsk_01JFM3Z8Q4T5V6W7X8Y9ZABCDE", "--text", "x"], fetch);
+    expect(sent.at(-1)?.path).toContain("/tasks/tsk_01JFM3Z8Q4T5V6W7X8Y9ZABCDE/");
+  });
+
   it("refuse bad flags before calling, and say what the server refused", async () => {
     const { sent, fetch } = server(() => ({ status: 403, body: { error: { code: "not_a_member", message: "local:ana is not a member" } } }));
     expect(await cli(["tasks", "--nope", "1"], fetch)).toMatchObject({ code: 2, err: "list_tasks has no --nope: see todospace help list_tasks" });

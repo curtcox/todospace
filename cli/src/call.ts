@@ -1,7 +1,7 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, defined, type Approval, type CallOptions, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
-import { bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
+import { IDEMPOTENCY_ARGUMENT, LEASE_FIELD, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, defined, type Approval, type CallOptions, type IdKind, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 /** Where the CLI finds its instance, who it calls as, and the organization it works in by default. */
@@ -43,6 +43,25 @@ export const ALIASES: Readonly<Record<string, { op: OperationName; defaults?: Re
   outstanding: { op: "get_outstanding" },
   orgs: { op: "list_my_organizations" },
 };
+
+/**
+ * Fields whose own fields are flags too, since a call by hand nearly always gives one of them:
+ * `ask --capabilities ts` for its status, `report --title "…"` for the one task in its list.
+ */
+const OPENED: Partial<Record<OperationName, string>> = { ask_for_work: "status", report_needed: "tasks" };
+
+/** The field an operation's flags reach into, the schema of what is in it, and what its problems' paths begin with. */
+function openedBy(op: Operation): { field: string; schema: JsonSchema; listed: boolean; prefix: string } | null {
+  const field = Object.entries(OPENED).find(([name]) => name === op.name)?.[1];
+  const schema = field === undefined ? undefined : fieldOf(op.input, field);
+  if (field === undefined || schema === undefined) return null;
+  return schema.items ? { field, schema: schema.items, listed: true, prefix: `${field}[0].` } : { field, schema, listed: false, prefix: `${field}.` };
+}
+
+/** Names a leased task for the calls made on its lease, in place of --lease and --fence. */
+const LEASED_TASK = "task" satisfies IdKind;
+/** Whether an operation is a call on a lease: it takes the lease, and the fence that came with it. */
+const onLease = (op: Operation): boolean => fieldOf(op.input, LEASE_FIELD) !== undefined && fieldOf(op.input, "fence") !== undefined;
 
 /** The operation a command names: an alias, or the operation's name with dashes or underscores. */
 export function commandOperation(command: string): { op: Operation; defaults: Record<string, unknown> } | null {
@@ -130,6 +149,33 @@ export function requireValid(op: Operation, problems: readonly SchemaProblem[]):
   if (problems.length > 0) throw new Error(`${op.name}: ${problems.map((p) => `${flagName(p.path)} ${p.message}`).join("; ")}`);
 }
 
+/** Put what the flags said of an operation's opened field into it, beside what its JSON says. */
+function open(op: Operation, { field, listed }: NonNullable<ReturnType<typeof openedBy>>, raw: Record<string, unknown>, inside: Record<string, unknown>): void {
+  const names = Object.keys(inside);
+  if (listed) {
+    if (raw[field] === undefined) raw[field] = [inside];
+    else if (names.length > 0) throw new Error(`--${flagName(names[0] ?? "")} describes the one task to report: put it in --${flagName(field)} instead, or leave that out`);
+  } else if (names.length > 0) {
+    const given = raw[field] ?? {};
+    if (!isRecord(given)) throw new Error(`${op.name}: ${flagName(field)} must be an object`);
+    raw[field] = { ...given, ...inside };
+  }
+}
+
+/** The flags with --lease and --fence in place of --task: those of the lease its caller holds on it. */
+async function withLease(op: Operation, flags: Map<string, string | true>, io: Io): Promise<Map<string, string | true>> {
+  const task = onLease(op) ? textFlag(flags, LEASED_TASK) : undefined;
+  if (task === undefined) return flags;
+  if (flags.has(LEASE_FIELD) || flags.has("fence")) throw new BadFlags(`--${LEASED_TASK} stands for --lease and --fence: give one or the other`);
+  const organization = textFlag(flags, ORGANIZATION_FIELD) ?? io.env?.[ENV.organization];
+  if (!organization) throw new BadFlags(`Name the organization with --${ORGANIZATION_FIELD} or $${ENV.organization}`);
+  const { leases } = await connect(flags, io).call("list_my_leases", { organization });
+  const held = leases.find((l) => l.task.id === task);
+  if (!held) throw new Error(`you hold no lease on ${task}: ${leases.length === 0 ? "you hold none" : `you hold ${leases.map((l) => l.task.id).join(", ")}`}`);
+  const { [LEASED_TASK]: _task, ...others } = Object.fromEntries(flags);
+  return new Map(Object.entries({ ...others, [LEASE_FIELD]: held.lease.id, fence: String(held.lease.fence) }));
+}
+
 /** The input an operation command's flags give, checked against its schema. */
 function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, defaults: Record<string, unknown> = {}): Record<string, unknown> {
   const given = textFlag(flags, "input" satisfies GlobalFlag);
@@ -138,21 +184,25 @@ function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, def
   const raw: Record<string, unknown> = { ...defaults, ...base };
   const organization = io.env?.[ENV.organization];
   if (fieldOf(op.input, ORGANIZATION_FIELD) && organization) raw[ORGANIZATION_FIELD] ??= organization;
+  const opened = openedBy(op);
+  const inside: Record<string, unknown> = {};
   for (const [field, text] of flags) {
     if (isGlobalFlag(field)) continue;
-    const schema = fieldOf(op.input, field);
+    const own = fieldOf(op.input, field);
+    const schema = own ?? (opened ? fieldOf(opened.schema, field) : undefined);
     if (!schema) throw new Error(`${op.name} has no --${flagName(field)}: see todospace help ${op.name}`);
-    raw[field] = flagValue(schema, field, text);
+    (own ? raw : inside)[field] = flagValue(schema, field, text);
   }
+  if (opened) open(op, opened, raw, inside);
   const { value, problems } = validate(op.input, raw, { coerce: true });
-  requireValid(op, problems);
+  requireValid(op, problems.map((p) => (opened && p.path.startsWith(opened.prefix) ? { ...p, path: p.path.slice(opened.prefix.length) } : p)));
   if (!isRecord(value)) throw new Error(`${op.name}'s input is not an object`);
   return value;
 }
 
 /** Run an operation command. Exit 0 on a reply, 1 when the server refuses, 2 for bad flags. */
 export async function callCommand(op: Operation, argv: readonly string[], io: Io, defaults: Record<string, unknown> = {}): Promise<number> {
-  const { flags, positional, command } = parseFlags(argv);
+  const { flags: given, positional, command } = parseFlags(argv);
   const stray = positional[0] ?? command[0];
   if (stray !== undefined) {
     io.err(`${op.name} takes only flags, not ${stray}: see todospace help ${op.name}`);
@@ -162,6 +212,13 @@ export async function callCommand(op: Operation, argv: readonly string[], io: Io
   let client: TodospaceClient;
   let options: CallOptions;
   let oneLine: boolean;
+  let flags: Map<string, string | true>;
+  try {
+    flags = await withLease(op, given, io);
+  } catch (e) {
+    io.err(refusal(e));
+    return e instanceof BadFlags ? 2 : 1;
+  }
   try {
     const key = textFlag(flags, IDEMPOTENCY_ARGUMENT);
     options = { dryRun: bareFlag(flags, "dry_run" satisfies GlobalFlag), ...defined({ idempotencyKey: key }) };
@@ -185,21 +242,30 @@ export async function callCommand(op: Operation, argv: readonly string[], io: Io
 /** What went wrong, in a line, after the server's code if it refused. */
 export const refusal = (e: unknown): string => (e instanceof TodospaceError ? `${e.code}: ${explain(e)}` : explain(e));
 
-/** Help for one operation: what it does, and its flags. */
-export function operationHelp(op: Operation): string[] {
-  const alias = keysOf(ALIASES).find((a) => ALIASES[a]?.op === op.name);
-  const required = new Set(op.input.required ?? []);
-  const fields = Object.entries(op.input.properties ?? {}).map(([field, declared]) => {
+/** Help for the fields of an object that flags give. */
+function fieldsHelp(object: JsonSchema): string[] {
+  const required = new Set(object.required ?? []);
+  return Object.entries(object.properties ?? {}).map(([field, declared]) => {
     const given = unlessNull(declared);
     const schema = given === null ? declared : { ...given, description: declared.description };
     const kind = schema.enum ? schema.enum.join("|") : schema.type === "array" && schema.items?.type !== "object" ? "a,b" : schema.type === "object" || schema.type === "array" ? "json" : (schema.type ?? "value");
     const notes = [required.has(field) ? "required" : "", schema.description ?? "", field === ORGANIZATION_FIELD ? `default $${ENV.organization}` : ""].filter(Boolean).join(". ");
     return `  --${flagName(field)} <${kind}>${notes ? `  ${notes}` : ""}`;
   });
+}
+
+/** Help for one operation: what it does, and its flags. */
+export function operationHelp(op: Operation): string[] {
+  const alias = keysOf(ALIASES).find((a) => ALIASES[a]?.op === op.name);
+  const opened = openedBy(op);
+  const fields = fieldsHelp(op.input);
+  const inside = opened ? [`  ${opened.listed ? `Or, in place of --${flagName(opened.field)}, for one of them` : `Or, for the fields of --${flagName(opened.field)}`}:`, ...fieldsHelp(opened.schema)] : [];
   return [
     `todospace ${flagName(op.name)}${alias ? ` (or ${alias})` : ""}: ${op.summary}`,
     `  ${op.method} ${op.path}${op.scope ? `, needs ${op.scope}` : ""}`,
     ...fields,
+    ...(onLease(op) ? [`  --${LEASED_TASK} <string>  In place of --lease and --fence: the task you hold a lease on`] : []),
+    ...inside,
     ...Object.entries(GLOBAL_FLAGS).map(([f, d]) => `  --${flagName(f)}  ${d}`),
   ];
 }
