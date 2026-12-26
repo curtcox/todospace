@@ -1,7 +1,7 @@
 // The client's retries: a call that gets no answer is sent again, a write with the same key.
 import { describe, expect, it } from "vitest";
 import vectors from "../vectors/wire.json" with { type: "json" };
-import { IDEMPOTENCY_HEADER, OPERATIONS, createClient, isPassing, mustSignInAgain, requestFor, type Approval, type ClientOptions, type TodospaceError } from "../src/index.ts";
+import { IDEMPOTENCY_HEADER, OPERATIONS, createClient, explain, isPassing, mustSignInAgain, requestFor, type Approval, type ClientOptions, type TodospaceError } from "../src/index.ts";
 
 type Answer = "dropped" | "cut short" | number;
 
@@ -119,5 +119,14 @@ describe("a call over HTTP (spec/vectors/wire.json)", () => {
     const sent = requestFor(op, input, base ?? "https://todospace.test", { dryRun: dry_run === true });
     const url = new URL(sent.url);
     expect({ method: sent.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body: sent.body === undefined ? undefined : JSON.parse(sent.body) }).toEqual({ method, path, query, body });
+  });
+});
+
+describe("explain", () => {
+  it("says why a call got no answer, which is in the error's cause", () => {
+    expect(explain(new TypeError("fetch failed", { cause: new Error("Request was cancelled.", { cause: new Error("Proxy response (403) !== 200 when HTTP Tunneling") }) }))).toBe("fetch failed: Proxy response (403) !== 200 when HTTP Tunneling");
+    expect(explain(new TypeError("fetch failed", { cause: Object.assign(new AggregateError([]), { code: "ECONNREFUSED" }) }))).toBe("fetch failed: ECONNREFUSED");
+    expect(explain(new Error("no", { cause: new Error("no") }))).toBe("no");
+    expect(explain(new Error("alone"))).toBe("alone");
   });
 });

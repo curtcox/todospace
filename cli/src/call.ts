@@ -76,10 +76,16 @@ function readJson(what: string, text: string): unknown {
 /** Who is calling, in headers made for each request: a device's signature is good for one. */
 type Signer = (method: string, url: string) => Promise<Record<string, string>>;
 
+/**
+ * What the dba CLI, a Node program too, needs to go through the proxy that HTTPS_PROXY names, as
+ * --use-env-proxy does for this one (bin.ts); and quietly, since Node 22 warns that it is new each time.
+ */
+const PROXIED = { NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } as const;
+
 /** Ask the dba CLI to sign a request: it holds the device's key, and renews its credential. */
 const signedBy = (profile: string, io: Io): Signer => async (method, url) => {
   if (!io.run) throw new Error("cannot run the dba CLI here");
-  const { code, stdout } = await io.run(["dba", "--profile", profile, "headers", method, url], definedIn(io.env ?? {}), "", new AbortController().signal, { quiet: true }).catch((e: unknown) => {
+  const { code, stdout } = await io.run(["dba", "--profile", profile, "headers", method, url], { ...PROXIED, ...definedIn(io.env ?? {}) }, "", new AbortController().signal, { quiet: true }).catch((e: unknown) => {
     throw new Error(`could not run the dba CLI (npm install -g @devicebasedauth/cli): ${e instanceof Error ? e.message : String(e)}`);
   });
   if (code !== 0) throw new Error(`the dba CLI did not sign the call (exit ${String(code)}): is the profile ${profile} enrolled for ${new URL(url).host}?`);

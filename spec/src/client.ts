@@ -46,9 +46,17 @@ export const isPassingStatus = (status: number): boolean => status >= 500 || sta
 /** Whether a call failed for want of an answer, or of an approval, or because the instance could not serve it now: the same call may work later. */
 export const isPassing = (e: unknown): boolean => !(e instanceof TodospaceError) || isPassingStatus(e.status) || approvalOf(e) !== null;
 
+/** What is behind an error: Node's "fetch failed" leaves it to the last of a chain of causes, sometimes one with only a code, for several addresses tried. */
+function causeOf(e: Error): string {
+  let last = e;
+  while (last.cause instanceof Error) last = last.cause;
+  const why = last.message || ("code" in last && typeof last.code === "string" ? last.code : "");
+  return why === "" || e.message.includes(why) ? "" : `: ${why}`;
+}
+
 /** What went wrong, for a person: the message, with the problems the server listed unless it already names them. */
 export function explain(e: unknown): string {
-  if (!(e instanceof TodospaceError)) return e instanceof Error ? e.message : String(e);
+  if (!(e instanceof TodospaceError)) return e instanceof Error ? `${e.message}${causeOf(e)}` : String(e);
   const problems: unknown = e.body.problems;
   const listed = Array.isArray(problems) ? problems.filter(isRecord).map((p) => [p.path, p.message].filter((x) => typeof x === "string").join(" ")).join("; ") : "";
   return listed && !e.message.includes(listed) ? `${e.message} (${listed})` : e.message;

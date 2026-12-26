@@ -28,7 +28,7 @@ async function callAs(env: Record<string, string>, args: string[] = [], dba = { 
 describe("who the CLI calls as", () => {
   it("is a device, each call signed by the dba CLI", async () => {
     const r = await callAs({ TODOSPACE_DBA: "work", DBA_HOME: "/keys" });
-    expect(r.ran).toEqual([{ command: ["dba", "--profile", "work", "headers", "GET", `${URL_}/v1/me`], env: { TODOSPACE_URL: URL_, TODOSPACE_DBA: "work", DBA_HOME: "/keys" }, quiet: true }]);
+    expect(r.ran).toEqual([{ command: ["dba", "--profile", "work", "headers", "GET", `${URL_}/v1/me`], env: { TODOSPACE_URL: URL_, TODOSPACE_DBA: "work", DBA_HOME: "/keys", NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" }, quiet: true }]);
     expect(r.sent).toMatchObject([{ authorization: "DBA abc", dpop: "proof" }]);
   });
 

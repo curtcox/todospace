@@ -1,6 +1,7 @@
 // The CLI as a process (cli/src/bin.ts): how signals stop it. The server stands in for an instance.
 import { spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -80,5 +81,39 @@ describe("a signal", () => {
     child.kill("SIGTERM");
     expect(await ended).toEqual({ code: 0, signal: null });
     expect(paths.map((p) => p.split("/").at(-1))).toEqual(["ask", "release"]);
+  });
+});
+
+describe("the CLI as it is installed", () => {
+  /** What the file's first line has node start with. */
+  const OPTIONS = (readFileSync(BIN, "utf8").split("\n")[0] ?? "").split(" ").filter((a) => a.startsWith("--"));
+
+  it("goes through the proxy the environment names", async () => {
+    const through: string[] = [];
+    const proxy = createServer();
+    proxy.on("connect", (req, socket) => {
+      through.push(req.url ?? "");
+      socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const address = proxy.address();
+    const HTTPS_PROXY = `http://127.0.0.1:${String(typeof address === "object" ? address?.port : 0)}`;
+    const child = spawn(process.execPath, [...OPTIONS, BIN, "get-sign-in"], { env: { PATH: process.env.PATH, TODOSPACE_URL: "https://todospace.test", HTTPS_PROXY }, stdio: ["ignore", "ignore", "pipe"] });
+    let err = "";
+    child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString()));
+    const code = await new Promise((resolve) => child.once("close", resolve));
+    proxy.close();
+    expect(through[0]).toBe("todospace.test:443");
+    expect(code).toBe(1);
+    expect(err).toMatch(/^fetch failed: .*403/);
+  });
+
+  it("ends as it would have when its reader stops early", async () => {
+    const child = spawn(process.execPath, [...OPTIONS, BIN, "help"], { stdio: ["ignore", "pipe", "pipe"] });
+    let err = "";
+    child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString()));
+    child.stdout.destroy();
+    expect(await new Promise((resolve) => child.once("close", resolve))).toBe(0);
+    expect(err).toBe("");
   });
 });
