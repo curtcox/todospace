@@ -100,9 +100,22 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
 
 ## Conventions
 
-- **Work is tracked in TASKS.md** (Tasklines). Start a task by marking it `[/]` and naming yourself
-  in `who:`; finish it with `[x]` and `done:YYYY-MM-DD`, adding a note on what was done and how it
-  was checked. Don't tick `#external` tasks or tasks assigned to someone else.
+- **Work is given out by todospace itself**, from the queue `todospace` of the owner's organization, and
+  `pnpm todospace sync TASKS.md --queue todospace` keeps [TASKS.md](TASKS.md) (Tasklines) in step with it.
+  The owner's machine has the CLI signed in as `../todospace-instance/ts` (`ts` below).
+  1. See that nobody here holds a task (`ts leases`): sessions on one machine share a sign-in, and it holds one
+     at a time. Then take one, offering only what an agent can do:
+     `ts ask --queues todospace --input '{"status":{"capabilities":["ts","tests","docs"]}}'`. Don't mark it in the file.
+  2. Send `ts heartbeat` at least every 20 minutes. Give back what has to wait, or needs the owner, with
+     `ts release --reason "…"`, and don't ask again in that session: it may be given to you again.
+  3. Commit the work, then `ts report_done` with the commit as evidence and notes on what was done and how it was
+     checked. Notes go into TASKS.md, which is public.
+  4. Sync, look at the diff, and commit TASKS.md with `TASKS.md.sync.json`. When both sides changed something,
+     ask the owner rather than choose with `--prefer`.
+  - New work: add it to TASKS.md with `needs:`, and sync.
+  - Without that sign-in, or when todospace.org can't be reached, work from TASKS.md: mark the task `[/]` with yourself in `who:`,
+    finish it with `[x]`, `done:YYYY-MM-DD` and such a note, and say that it is still to be synced. Tasks already `[/]` are someone's.
+  - Don't finish `#external` tasks or tasks assigned to someone else, in either place.
 - **Stay generic.** Code, config, docs and tests name no operator's host, account, ids or
   resource names; use `example.com` and `.test`. The todospace.org instance file is kept by the
   owner outside this repository (PLAN §6.4). `worker/wrangler.jsonc` is local mode only, and
