@@ -15,9 +15,21 @@ domain whose DNS is there.
 2. Set `owner` to your devicebasedauth.org account id: only that account can register the site there.
 3. Deploy it (below). The host gets its DNS record and certificate from Cloudflare. Until the next steps are done, people
    can't sign in, and whatever costs is refused.
-4. At devicebasedauth.org, under Audiences, enter the host and choose Register. It reads
-   `/.well-known/dba-audience.json` from the deployed site.
-5. There, make an API key that may ask for decisions (`authorize`). At tally, have the operator register the service `todospace`.
+4. Register it at devicebasedauth.org, from a device your account has let do so (or under Audiences on its website). It reads
+   `/.well-known/dba-audience.json` from the deployed site:
+
+   ```bash
+   dba audiences setup staging.example.com
+   ```
+
+5. Make the API key that may ask for decisions there, given straight to the Worker once you approve it:
+
+   ```bash
+   dba keys create --name "todospace decisions" --scopes authorize --aud staging.example.com -- pnpm --filter @todospace/worker exec wrangler secret put DBA_API_KEY --name todospace-staging
+   ```
+
+   At tally, its operator registers the service `todospace` (`POST /v1/admin/services`), which answers with `TALLY_KEY`, once.
+   Whoever pays gives `todospace` an allowance there.
 6. Set the Worker's secrets, each from standard input. `SEALING_KEY` is any long random text:
 
    | Secret | From | Without it |
@@ -32,7 +44,7 @@ domain whose DNS is there.
 
    Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
 
-7. In Cloudflare's dashboard, for the domain, turn on **Always Use HTTPS** (SSL/TLS, Edge Certificates). A Worker's custom
+7. Until todospace does it itself (TASKS.md, ^https-only): in Cloudflare's dashboard, for the domain, turn on **Always Use HTTPS** (SSL/TLS, Edge Certificates). A Worker's custom
    domain answers plain HTTP too until then.
 
 ## Each time
