@@ -30,7 +30,7 @@ run("pnpm", ["todospace", "instance", "render", resolve(file), "--env", env, "--
 if (dryRun) {
   wrangler("deploy", "--dry-run");
 } else {
-  // The schema first: a migration only adds, so the Worker there now goes on working with it.
+  // The schema first: until the upload the Worker there now runs with it, so a migration may take away only what no deployed version uses.
   wrangler("d1", "migrations", "apply", "DB", "--remote");
   wrangler("deploy", "--tag", commit.slice(0, 12), "--message", `commit ${commit}`);
 }

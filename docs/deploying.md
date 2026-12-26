@@ -32,6 +32,9 @@ domain whose DNS is there.
 
    Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
 
+7. In Cloudflare's dashboard, for the domain, turn on **Always Use HTTPS** (SSL/TLS, Edge Certificates). A Worker's custom
+   domain answers plain HTTP too until then.
+
 ## Each time
 
 ```bash
@@ -40,7 +43,7 @@ pnpm run deploy ../todospace-instance/instance.json staging
 
 It deploys only what is committed, applies the database's migrations first, and names the commit in the version's message.
 Run [the release checklist](release.md) before production. To go back, `wrangler rollback` returns to an earlier version of the
-Worker, not of the database: migrations only add.
+Worker, not of the database: check first that no migration since took away what that version reads.
 
 ## Check it
 
