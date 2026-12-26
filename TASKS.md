@@ -5,7 +5,7 @@ The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check th
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
 - **Last updated:** 2026-12-25
-- **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is next. Tech debt comes before features.
+- **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is under way: deployed, not yet registered. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
 - @claude Coding agent can:ts,tests,docs,ci
@@ -529,10 +529,13 @@ anything, and what follows is where the next features would add to files that al
   PLAN §2.5. Left out of ^public-orgs: they have the copy made every 15 minutes. Wait until someone needs more.
 - [ ] Keep the todospace.org instance file outside the repository; set up the zone and a staging subdomain ^instance-org who:curt needs:ops after:instances
   PLAN §6.4.
+  2026-12-25: the file is in todospace-instance/ beside this checkout, with both environments, and their databases and hosts are set up. Left: Always Use HTTPS for the domain, since both hosts answer plain HTTP too.
 - [ ] First staging deployment on todospace.org ^staging who:curt needs:ops after:dba-register,tally-register,instance-org
   Set the Worker secret SEALING_KEY too, to a long random text: without it no organization can have its alerts sent (docs/alerts.md).
+  2026-12-25: staging and production are both deployed from 4c2addf with `pnpm run deploy`, and SEALING_KEY is set in each. Checked: health, the website, the DBA setup file, prices, and that calls without a credential, local-mode names and /dev are refused. Not checked, until ^dba-register and ^tally-register: signing in, and anything that costs.
 - [ ] Dogfood: import this TASKS.md into a staging organization and work it with Claude Code sessions ^dogfood who:curt needs:ops after:staging,mcp,tasklines-import
   PLAN §12.
+  Owner 2026-12-25: in production rather than staging, and then the other active repositories in one shared organization. Rehearsed that day in local mode with 37 repositories: 610 tasks imported, 264 left out (most in progress or in doubt), and a second import added none. A queue for each repository lets a session ask for that repository's work only.
 
 ## Phase 4. Analysis
 
