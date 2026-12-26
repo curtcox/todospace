@@ -15,5 +15,6 @@ export const PRICES = {
   message_call: { microdollars: 18, cost: 10.81, margin: 0.345, read: 100, written: 8, each: "message sent to SubEtha, about an alert or to wake idle workers, and each time it is asked whether someone acknowledged an alert, or told that they did" },
   dba_decision: { microdollars: 34, cost: 20.31, margin: 0.348, read: 0, written: 0, each: "time devicebasedauth.org is asked to decide a use of a credential, each look while an approval is waited for included" },
   funds: { microdollars: 37, cost: 22.26, margin: 0.344, read: 0, written: 0, each: "time money is set aside for the organization: at most every five minutes, while it is used" },
+  public_org_month: { microdollars: 16852, cost: 10300, margin: 0.333, read: 0, written: 0, each: "month an organization is public, for the views of its page: making the page again after changes, at most every 15 minutes, is charged as a read and a forecast" },
   storage_month: { microdollars: 362, cost: 220.91, margin: 0.334, read: 0, written: 0, each: "megabyte the organization keeps for a month, its finished tasks and history included" },
 } as const;

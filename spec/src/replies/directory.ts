@@ -12,7 +12,7 @@ const queues = s.nullable(memberQueues("Queues they may ask for work in and repo
 const capabilities = s.nullable(memberCapabilities("Capabilities they may offer when they ask for work; null for any"));
 
 /** Who may see an organization. */
-export const visibility = s.enum(VISIBILITIES, { description: "private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves" });
+export const visibility = s.enum(VISIBILITIES, { description: "private: only its members may read its tasks and report to it. public: anyone may read a copy of its tasks, and anyone signed in may report to the queues opened for that, and pays for it themselves" });
 
 /** An organization, as one of its members sees it: with the caller's own roles and limits. */
 export const ORGANIZATION_VIEW = s.obj({ id: ORGANIZATION_ID, name: s.str(), visibility, roles, queues, capabilities, created_at: s.time() });

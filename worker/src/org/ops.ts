@@ -35,6 +35,7 @@ import { listWorkers } from "./workers.ts";
 import { getGraph, getWorker } from "./managers.ts";
 import { explainTask, setPolicy } from "./explain.ts";
 import { pauseOrganization, resumeOrganization } from "./pause.ts";
+import { nextPage } from "./public.ts";
 import { createQueue, listQueues, removeQueue } from "./queues.ts";
 import { listCapabilities, removeCapability, setCapability } from "./vocabulary.ts";
 import { policies } from "./policies.ts";
@@ -124,9 +125,9 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
   db.run("INSERT OR IGNORE INTO organization (id, created_at, rent_from) VALUES (?, ?, ?)", call.org, call.now, call.payment?.payer == null || call.payment.outsider === true ? null : call.now);
 }
 
-/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong, to see to a message about it or to wake idle workers, or the organization is to be erased. */
+/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong, to see to a message about it, to wake idle workers or to make the page anyone may read, or the organization is to be erased. */
 export function nextAlarm(db: OrgDb): number | null {
-  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db), nextWaking(db)].filter((t) => t !== null);
+  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db), nextWaking(db), nextPage(db)].filter((t) => t !== null);
   return times.length === 0 ? null : Math.min(...times);
 }
 

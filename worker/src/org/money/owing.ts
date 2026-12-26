@@ -26,6 +26,16 @@ export function oweForAlarm(db: OrgDb, also: readonly Line[]): void {
   owe(db, [...lines, ...moreThan(lines, used)]);
 }
 
+/** Owe for making the page anyone may read. */
+export function oweForPage(db: OrgDb): void {
+  if (rentFrom(db) === null) return;
+  const lines: Line[] = [["read_call", 1], ["forecast", 1]];
+  owe(db, [...lines, ...moreThan(lines, db.used)]);
+}
+
+/** Whether the organization has a page anyone may read, which it pays for by the month. */
+export const pageOn = (db: OrgDb): boolean => db.one<{ page_on: number }>("SELECT page_on FROM organization")?.page_on === 1;
+
 /** Owe for a call to SubEtha, and for keeping what came of it. */
 export function oweForMessage(db: OrgDb): void {
   if (rentFrom(db) === null) return;
@@ -43,9 +53,11 @@ export const nextRent = (db: OrgDb): number | null => {
 export function oweRent(db: OrgDb, now: number): boolean {
   const from = rentFrom(db);
   if (from === null) return false;
-  owe(db, [["storage_month", (Math.ceil(db.size / MEGABYTE) * (now - from)) / MONTH_MS]]);
+  const months = (now - from) / MONTH_MS;
+  const lines: Line[] = [["storage_month", Math.ceil(db.size / MEGABYTE) * months], ["public_org_month", pageOn(db) ? months : 0]];
+  owe(db, lines);
   db.run("UPDATE organization SET rent_from = ?", now);
-  return owedNow(db).some(([sku]) => sku === "storage_month");
+  return owedNow(db).some(([sku]) => lines.some(([rent]) => rent === sku));
 }
 
 /** Nobody pays any more: nothing is owed, nor will be until someone does. */

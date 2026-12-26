@@ -7,6 +7,7 @@ import { eraseDeleted } from "../src/directory/deletion.ts";
 import { device, ownerDevice } from "./dba-device.ts";
 import { askNow, eraseTime, leftIn } from "./org/erase.ts";
 import { stubOfOrg } from "./org/funds.ts";
+import { pageMade } from "./org/public.ts";
 
 const { DB } = env as unknown as { DB: D1Database };
 const as = (name: string) => createClient({ baseUrl: "https://todospace.test", headers: { authorization: `LocalDev ${name}` }, fetch: (url, init) => SELF.fetch(url as string, init as RequestInit) as unknown as Promise<Response> });
@@ -20,6 +21,8 @@ async function garden() {
   await bo.call("accept_invitation", { code });
   const open = await ana.call("invite_member", { organization, roles: ["worker"] });
   await ana.call("report_needed", { organization, tasks: [{ title: "Dig" }] });
+  await ana.call("set_visibility", { organization, visibility: "public", name: "Garden" });
+  await pageMade(organization);
   return { organization, open: open.code, remove: () => ana.call("delete_organization", { organization, name: "Garden" }) };
 }
 
@@ -108,7 +111,7 @@ describe("erasing a deleted organization", () => {
     expect((await ana.call("list_my_organizations", {})).deleted.map((o) => o.id)).toContain(organization);
 
     await daysLater(organization, 1);
-    expect(await rowsOf(organization)).toEqual([0, 0, 0]);
+    expect(await rowsOf(organization)).toEqual([0, 0, 0, 0]);
     expect(await leftIn(organization)).toEqual({ tables: 0, alarm: null });
     await expect(ana.call("restore_organization", { organization })).rejects.toMatchObject({ code: "not_a_member" });
     expect((await ana.call("list_my_organizations", {})).deleted.map((o) => o.id)).not.toContain(organization);

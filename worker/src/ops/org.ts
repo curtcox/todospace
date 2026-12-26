@@ -56,6 +56,9 @@ export const noteRevoked = (env: Env, call: OrgCall, credential: string, worker:
 /** Have an organization's object see to erasing it then, if it is deleted by that time. */
 export const eraseLater = (ctx: OpCtx<Principal>, org: string, at: number): Promise<void> => objectOf(ctx.env, org).eraseLater(callOf(ctx, org), at);
 
+/** Tell an organization's object whether anyone may see it, and if so when to make the page they read (null: only members may). */
+export const show = (ctx: OpCtx<Principal>, org: string, at: number | null): Promise<void> => objectOf(ctx.env, org).show(callOf(ctx, org), at);
+
 const refusedBy = ({ error }: OrgRefusal): ApiError => {
   const detail = parseJson(error.detail_json);
   return new ApiError(error.code, error.message, isRecord(detail) ? detail : {});

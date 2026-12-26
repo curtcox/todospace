@@ -2109,7 +2109,7 @@
               "private",
               "public"
             ],
-            "description": "private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves"
+            "description": "private: only its members may read its tasks and report to it. public: anyone may read a copy of its tasks, and anyone signed in may report to the queues opened for that, and pays for it themselves"
           },
           "roles": {
             "type": "array",
@@ -2200,7 +2200,7 @@
             "private",
             "public"
           ],
-          "description": "private: only its members may read its tasks and report to it. public: anyone signed in may, and pays for it themselves"
+          "description": "private: only its members may read its tasks and report to it. public: anyone may read a copy of its tasks, and anyone signed in may report to the queues opened for that, and pays for it themselves"
         },
         "created_by": {
           "type": "string",

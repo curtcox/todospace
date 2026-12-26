@@ -60,6 +60,7 @@ describe("an organization's export", () => {
 
   it("knows of every directory table with an organization's rows", async () => {
     const { results } = await DB.prepare("SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) c WHERE c.name = 'organization') ORDER BY 1").all<{ name: string }>();
-    expect(results.map((r) => r.name)).toEqual(["directory_events", "invitations", "memberships"]);
+    // public_pages has a copy of tasks that are in it.
+    expect(results.map((r) => r.name)).toEqual(["directory_events", "invitations", "memberships", "public_pages"]);
   });
 });

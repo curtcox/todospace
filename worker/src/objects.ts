@@ -32,6 +32,8 @@ export interface OrgObject extends Rpc.DurableObjectBranded {
   noteRevoked(call: OrgCall, credential: string, worker: string): Promise<void>;
   /** Ask the directory then whether it is deleted, and if so erase everything. */
   eraseLater(call: OrgCall, at: number): Promise<void>;
+  /** Anyone may see the organization: make the page they read then. Or, with null, only its members may. */
+  show(call: OrgCall, at: number | null): Promise<void>;
   /** Charge for something the Worker does for the organization, one unit if not told; answers the refusal if it cannot be paid for. */
   charge(payment: Payment, sku: Sku, units?: number): Promise<OrgRefusal | null>;
   /** Take the charge back: it came to nothing. */

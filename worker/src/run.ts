@@ -8,7 +8,7 @@ import { allowsSame, requireAccess } from "./directory/access.ts";
 import type { Env } from "./env.ts";
 import { ApiError, noCredential } from "./errors.ts";
 import { checkKey, keyedWrite, plainWrite, replay, requestHash, type Write } from "./idempotency.ts";
-import { countOrganization } from "./limits.ts";
+import { countOrganization, countVisitor } from "./limits.ts";
 import { charged } from "./ops/org.ts";
 import type { ErasedHandler, Via } from "./ops/types.ts";
 import type { KeyedRequest } from "./replay.ts";
@@ -68,6 +68,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   const now = o.now ?? Date.now();
   const principal = o.principal;
   if (!principal && !op.public) throw noCredential(op.name);
+  if (!principal) await countVisitor(o.env, o.req);
   if (principal && op.scope && !holds(principal, op.scope)) {
     throw new ApiError("forbidden", `${op.name} needs ${qualify(op.scope)}, which this credential does not hold`, { reason: "missing_scope", scope: qualify(op.scope) });
   }
@@ -81,8 +82,8 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   refuseProblems(v.problems);
   const value = safeText(op, v.value);
 
-  // An operation naming an organization is open to its members (PLAN §1, rule 4), and some to anyone when it is public (§2.5).
-  const organization = organizationOf(op, value);
+  // An operation naming an organization is open to its members (PLAN §1, rule 4), and some to anyone when it is public (§2.5). A public operation shows only what anyone may see.
+  const organization = op.public === true ? null : organizationOf(op, value);
   const accessNow = async () => (organization !== null && principal ? requireAccess(o.env.DB, organization, principal, op) : null);
   const access = await accessNow();
   if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization, access?.payment.outsider === true);

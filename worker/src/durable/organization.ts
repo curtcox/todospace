@@ -3,10 +3,11 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import { OPERATION_BY_NAME, HOUR_MS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
+import { OPERATION_BY_NAME, HOUR_MS, MINUTE_MS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { eraseDeleted } from "../directory/deletion.ts";
 import { payerOf } from "../directory/organizations.ts";
+import { keepPage, standingOf } from "../directory/public.ts";
 import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
 import type { Look, OrgObject, Waiter } from "../objects.ts";
@@ -20,7 +21,8 @@ import { answer, ensureOrganization, nextAlarm, onAlarm, organizationId, refusal
 import { migrate } from "../org/schema.ts";
 import { chargeFor, refund } from "../org/money/charging.ts";
 import { FundsShort } from "../org/money/funds.ts";
-import { forgetRent, nextRent, oweRent } from "../org/money/owing.ts";
+import { forgetRent, nextRent, oweForPage, oweRent } from "../org/money/owing.ts";
+import { makePage, nextPage, pageAt, pageSoon, show } from "../org/public.ts";
 import { lastChange } from "../org/views.ts";
 import { alertsPage } from "../links.ts";
 import { ledgerOf, messagingOf } from "../providers/index.ts";
@@ -31,6 +33,8 @@ import { Messenger } from "./messenger.ts";
 
 /** Asks one caller may have waiting at once, and streams. */
 export const HELD_PER_CALLER = 10;
+/** When to try again to make the page anyone may read. */
+const PAGE_AGAIN_MS = 5 * MINUTE_MS;
 /** How long after a wait last looked in it is taken to be over. */
 const LATE_MS = 5000;
 
@@ -188,7 +192,10 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       const result = this.ctx.storage.transactionSync(() => {
         this.db.begin();
         const answered = change();
-        if (this.db.changing) watchSoon(this.db, Date.now());
+        if (this.db.changing) {
+          watchSoon(this.db, Date.now());
+          pageSoon(this.db, Date.now());
+        }
         if (this.db.readying) wakeSoon(this.db, Date.now());
         return answered;
       });
@@ -253,6 +260,40 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     await this.schedule();
   }
 
+  async show(call: OrgCall, at: number | null): Promise<void> {
+    this.transact(() => {
+      ensureOrganization(this.db, call);
+      show(this.db, at, Date.now());
+    });
+    await this.schedule();
+  }
+
+  /** Make the page anyone may read, and keep it where they do. None while nobody pays; the next change asks again. */
+  private async page(): Promise<void> {
+    const now = Date.now();
+    const id = organizationId(this.db);
+    try {
+      const { payer, shown } = await standingOf(this.env.DB, id);
+      if (payer === null || !shown) {
+        this.transact(() => {
+          if (shown) pageAt(this.db, null);
+          else show(this.db, null, now);
+        });
+        return;
+      }
+      const page = this.transact(() => {
+        const made = makePage(this.db, now);
+        oweForPage(this.db);
+        return made;
+      });
+      await keepPage(this.env.DB, id, page, now);
+    } catch (e) {
+      // Asked again before long: the runtime gives up on an alarm that keeps failing.
+      console.error("could not make a public page", e);
+      pageAt(this.db, now + PAGE_AGAIN_MS);
+    }
+  }
+
   /**
    * Erase the organization if it is time to, and the directory says that it was deleted and not brought
    * back: first what the directory has, then all that is here. Cut short between the two, it is done
@@ -277,7 +318,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     return false;
   }
 
-  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), telling people of it, waking idle workers, and erasing what was deleted. */
+  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), telling people of it, waking idle workers, making the page anyone may read, and erasing what was deleted. */
   override async alarm(): Promise<void> {
     if (nextErasure(this.db) !== null) await this.funds.settle();
     if (await this.eraseIfDue()) return;
@@ -285,6 +326,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     await this.messenger.run();
     await this.funds.settle();
     if ((nextRent(this.db) ?? Infinity) <= Date.now()) await this.collectRent();
+    if ((nextPage(this.db) ?? Infinity) <= Date.now()) await this.page();
     await this.schedule();
   }
 

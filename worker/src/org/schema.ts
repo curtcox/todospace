@@ -402,6 +402,12 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- What each of them reported, the newest last.
   CREATE INDEX tasks_of_outsider ON tasks (outsider, id) WHERE outsider IS NOT NULL;
   `,
+  `
+  -- The page anyone may read (worker/src/org/public.ts): whether there is to be one, when to make it next, and when it last was made.
+  ALTER TABLE organization ADD COLUMN page_on INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE organization ADD COLUMN page_at INTEGER;
+  ALTER TABLE organization ADD COLUMN page_made INTEGER;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

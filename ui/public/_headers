@@ -5,3 +5,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Cross-Origin-Opener-Policy: same-origin
+
+# Public organizations are for whoever has the address, not for search engines (spec: PUBLIC_PAGES).
+/o/*
+  X-Robots-Tag: noindex

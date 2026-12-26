@@ -21,7 +21,7 @@ const LEFT_OUT: Record<string, string | Record<string, string>> = {
   funds: "money held for minutes, and then given back",
   owed: "parts of units not yet charged",
   ended_credentials: "kept for 30 days, for the detectors",
-  organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next", erase_at: "when to ask whether it is deleted" },
+  organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next", erase_at: "when to ask whether it is deleted", page_on: "the directory says whether it is public", page_at: "when to make its page next", page_made: "when its page was last made" },
   alert_topic: { one: "there is one", token_sealed: "a credential, which its owner has" },
   wake_topic: { one: "there is one", token_sealed: "a credential, which its owner has", ready: "for sleepers", act_at: "for sleepers", failures: "for sleepers" },
   tasks: { open_parts: "counted from tasks", fence: "for leases only", version: "for changes only", score_key: "worked out", rescore_at: "worked out", title_key: "from the title", steering: "from the title and body", outsider: "by_outsider says whether, and reported_by who" },

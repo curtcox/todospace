@@ -8,7 +8,8 @@ import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
 import { typed } from "./parts.tsx";
-import { PAGES, go, mayUse, page, type Page } from "./route.ts";
+import { PublicOrganization } from "./public.tsx";
+import { PAGES, go, mayUse, page, visited, type Page } from "./route.ts";
 import { askedWho, current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
 import { Settings } from "./settings.tsx";
 import { Work } from "./work.tsx";
@@ -22,6 +23,7 @@ export function App() {
   const here = current.value;
   const to = asked.value;
   const pages = here ? keysOf(PAGES).filter((p) => p !== "/").filter((p) => mayUse(here.roles, p)) : [];
+  const signingIn = <SignIn key={problem.value} problem={problem.value} />;
   return (
     <>
       <header>
@@ -50,7 +52,7 @@ export function App() {
       <main>
         {askedBadly && <p class="said" role="alert">{askedBadly}</p>}
         {to && <AskedBy to={to} />}
-        {!who ? <SignIn key={problem.value} problem={problem.value} /> : !here ? <Organizations /> : to ? <AskedFor key={here.id} to={to} roles={here.roles} /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}
+        {visited.value !== null ? <PublicOrganization id={visited.value} signIn={signingIn} /> : !who ? signingIn : !here ? <Organizations /> : to ? <AskedFor key={here.id} to={to} roles={here.roles} /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}
       </main>
       <footer>
         <small>Contract {SPEC_VERSION}</small>

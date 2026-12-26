@@ -1,14 +1,15 @@
 // Whether people who are no members may see the organization, and those of them who may not report to it.
 import { useSignal } from "@preact/signals";
-import { type BlockedReporter, LONGEST, type Visibility } from "@todospace/spec";
+import { type BlockedReporter, dollars, LONGEST, PRICES, type Visibility } from "@todospace/spec";
 import { present } from "../forms.ts";
 import { type Change, Table, typed } from "../parts.tsx";
+import { publicLink } from "../route.ts";
 import { client, current, loadOrganizations, org } from "../session.ts";
 
 /** What each means, and what the button to change it says. */
 const ABOUT: Record<Visibility, { now: string; change: string; to: Visibility }> = {
   private: { now: "Private: only its members can see it.", change: "Make it public", to: "public" },
-  public: { now: "Public: anyone signed in can report work to the queues opened to them below, at their own cost, for an owner to accept.", change: "Make it private", to: "private" },
+  public: { now: "Public: anyone can read a copy of its tasks, made again up to every 15 minutes, and anyone signed in can report work to the queues opened to them below, at their own cost, for an owner to accept.", change: "Make it private", to: "private" },
 };
 
 export function Visible({ change }: { change: Change }) {
@@ -27,6 +28,11 @@ export function Visible({ change }: { change: Change }) {
     <form class="panel" onSubmit={submit}>
       <h2>Who can see it</h2>
       <p class="quiet">{about.now}</p>
+      {about.to === "private" && (
+        <p>
+          <a href={publicLink(org.value)}>What everyone sees</a>. It is listed nowhere: give the address to whomever you like.
+        </p>
+      )}
       <div class="fields">
         {about.to === "public" && (
           <label>
@@ -35,7 +41,7 @@ export function Visible({ change }: { change: Change }) {
         )}
         <button disabled={about.to === "public" && name.value.trim() !== called}>{about.change}</button>
       </div>
-      {about.to === "public" && <p class="quiet">Anyone may then read its tasks, those from before too, and what they have read can't be taken back.</p>}
+      {about.to === "public" && <p class="quiet">Anyone may then read the titles and texts of its tasks, those from before too, and what they have read can't be taken back. It costs about {dollars(PRICES.public_org_month.microdollars)} a month, and as much as a read and a forecast each time the copy is made again.</p>}
     </form>
   );
 }

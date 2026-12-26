@@ -81,7 +81,7 @@ export const WORKER_OPERATIONS = [
     name: "report_needed",
     method: "POST",
     path: TASKS_PATH,
-    summary: "Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task. In a public organization that you are no member of, you may report one task at a time, by its title, body and a queue open for that; it waits for an owner to accept it, and then anyone may read it",
+    summary: "Report work that needs doing: one or more tasks, with dependencies among them by key or on existing tasks by id. Limited to some queues by an owner, you name one of them in each task. In a public organization that you are no member of, you may report one task at a time, by its title, body and a queue open for that (get_public_page lists them); it waits for an owner to accept it, and then anyone may read it",
     scope: "tasks:report",
     outsiders: "report",
     input: s.obj({ organization, tasks: s.arr(NEW_TASK, { minItems: 1, maxItems: 100 }) }),

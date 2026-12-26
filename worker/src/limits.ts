@@ -32,6 +32,9 @@ export const countCaller = (env: Env, principal: Principal): Promise<void> => co
 /** Count a call to an organization, whoever makes it: those by people who are no members apart, so that they cannot use up what members have. */
 export const countOrganization = (env: Env, organization: string, outsider: boolean): Promise<void> => count(env, env.ORGANIZATION_RATE, outsider ? `those who are no members of ${organization}` : organization);
 
+/** Count a request by a visitor, whom nobody is known to be, by the address it comes from. */
+export const countVisitor = (env: Env, req: Request | null): Promise<void> => count(env, env.VISITOR_RATE, `visitors from ${req?.headers.get("cf-connecting-ip") ?? "an unknown address"}`);
+
 /** Refuse one more of something there may be only so many of. `have` is asked only where quotas apply. */
 export async function requireRoom(env: Env, what: keyof typeof QUOTAS, have: () => Promise<number>): Promise<void> {
   const limit = QUOTAS[what];

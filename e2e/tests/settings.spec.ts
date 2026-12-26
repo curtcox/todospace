@@ -229,7 +229,7 @@ test("makes an organization public, accepts what someone reports to it, and bloc
   await expect(seen.getByRole("button", { name: "Make it public" })).toBeDisabled();
   await seen.getByLabel("Type its name").fill(org.name);
   await seen.getByRole("button", { name: "Make it public" }).click();
-  await expect(said(page)).toContainText("Public: anyone signed in");
+  await expect(said(page)).toContainText("Public: anyone can read a copy");
   const report = (title: string) => eve.call("report_needed", { organization: org.id, tasks: [{ title, body: "It says so" }] });
   await expect(report("Odd")).rejects.toThrow("takes no reports");
   const queues = panel(page, "Declared queues");

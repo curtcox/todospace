@@ -7,12 +7,13 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { FLOW_DAYS, OPEN_VIEWS, TASK_STATES, type OrgOperationName } from "@todospace/spec";
 import { OrgDb, type OrgCall } from "../../src/org/db.ts";
+import { makePage, nextPage, pageSoon, show } from "../../src/org/public.ts";
 import { eraseAt } from "../../src/org/erase.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/ops.ts";
 import { chargeFor, refund } from "../../src/org/money/charging.ts";
 import { FundsShort, covers, dueAtOnce, expectFunds, fundsSettled, fundsToSettle, nextSettling, openFunds, settleLater } from "../../src/org/money/funds.ts";
-import { forgetRent, nextRent, oweRent } from "../../src/org/money/owing.ts";
+import { forgetRent, nextRent, oweForPage, oweRent } from "../../src/org/money/owing.ts";
 import { askLater, dueSteps, messageFailed, messageOver, messageSent, nextMessage } from "../../src/org/telling.ts";
 import { topicWorks } from "../../src/org/topics.ts";
 import { dueToWake, notWoken, wakeSoon, woken } from "../../src/org/waking.ts";
@@ -28,6 +29,10 @@ const WHOLE_TABLE: Record<string, string> = {
   "SELECT watch_at FROM organization": "the organization table has one row",
   "UPDATE organization SET watch_at": "the organization table has one row",
   "SELECT rent_from AS at FROM organization": "the organization table has one row",
+  "SELECT page_at FROM organization": "the organization table has one row",
+  "SELECT page_on FROM organization": "the organization table has one row",
+  "SELECT page_made FROM organization": "the organization table has one row",
+  "UPDATE organization SET page_": "the organization table has one row",
   "SELECT erase_at FROM organization": "the organization table has one row",
   "UPDATE organization SET erase_at": "the organization table has one row",
   "UPDATE organization SET rent_from": "the organization table has one row",
@@ -210,6 +215,12 @@ describe("query plans", () => {
       op("set_budget", "ana", { principal: "bot", monthly_microdollars: 1_000_000 });
       op("set_budget", "ana", {});
       expect(op("get_usage", "ana", {}).spent_microdollars).toBeGreaterThan(0);
+      // The page anyone may read.
+      show(db, now, now);
+      expect(makePage(db, now).finished.length).toBeGreaterThan(0);
+      oweForPage(db);
+      pageSoon(db, now);
+      expect(nextPage(db)).toBe(now + 15 * 60_000);
       const payment = { payer: "ana", member: "ana" };
       chargeFor(db, payment, [["dba_decision", 1]], now);
       oweRent(db, now + 60 * 86_400_000);

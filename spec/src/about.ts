@@ -37,3 +37,6 @@ export const SIGN_IN_PATHS = {
 
 /** Where the website shows managers what is wrong and what is to do, which messages lead to. */
 export const MANAGE_PAGE = "/manage";
+
+/** Where the website shows a public organization to anyone, before its id. */
+export const PUBLIC_PAGES = "/o/";

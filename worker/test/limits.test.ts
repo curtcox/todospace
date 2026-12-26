@@ -42,6 +42,14 @@ describe("call rates", () => {
     expect(organization.keys).toEqual([`https://todospace.test ${org.id}`]);
   });
 
+  it("count a visitor by address, and nobody who is known", async () => {
+    const visitor = refusing();
+    const visit = (headers: Record<string, string>) => app.fetch(new Request("https://todospace.test/v1/prices", { headers }), { ...testEnv, VISITOR_RATE: visitor.limiter }, createExecutionContext());
+    expect((await visit({ "cf-connecting-ip": "192.0.2.1" })).status).toBe(429);
+    expect((await visit({ authorization: "LocalDev ana" })).status).toBe(200);
+    expect(visitor.keys).toEqual(["https://todospace.test visitors from 192.0.2.1"]);
+  });
+
   it("are Cloudflare's to keep, with the bindings the configuration declares", async () => {
     // The count starts over each minute, so calls that straddle that need as many again to pass it.
     let refused = false;

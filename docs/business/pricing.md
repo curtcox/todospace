@@ -28,9 +28,11 @@ changing its tags or needs, and the first ask after many tasks are reported, whi
 | A waiting call or stream looks in on the organization once a second, and asks again at the end | `waiting`, for each 25 seconds or part of them |
 | Money set aside with tally | `funds`, at most every five minutes, while the organization is used |
 | Data kept | `storage_month`, by the megabyte, worked out weekly; at least one megabyte |
+| A public organization's page: the views | `public_org_month`, worked out weekly, and enough for some 30,000 views |
+| Making that page again, after a change and at most every 15 minutes | as a read, with the rows it uses, and a `forecast`, when funds are next drawn |
 | Looking for what is wrong, hourly | as a read, with the rows it uses, and a `forecast` while a deadline is to come, when funds are next drawn |
 
-What nobody called for (the last three) is charged to the member `system`. It counts towards the organization's
+What nobody called for (the last five) is charged to the member `system`. It counts towards the organization's
 budget, but a budget does not stop it.
 
 ## What is given away
@@ -38,12 +40,13 @@ budget, but a budget does not stop it.
 - Refused calls, dry runs of changes, and retries with the same key.
 - The member directory, pausing, and money itself, so that an owner without money can put things right.
 - Calls on a lease, when there is no money: work given out may always be finished.
+- Views of a public organization's page past what its rent covers.
 - Storage while nobody pays. It cannot grow then, since whatever would add to it is refused.
 
-The limits on calls a minute (`worker/wrangler.jsonc`) bound the first three.
+The limits on calls a minute (`worker/wrangler.jsonc`) bound the first three, and by address, the views.
 
 ## What is not known yet
 
-Rows are measured. CPU time and how long the object works for a call are estimates, and no invoice has been
+Rows are measured. How many views a public page has is a guess: none has had any. CPU time and how long the object works for a call are estimates, and no invoice has been
 compared with the model. That the organization's object
 is not billed between two looks is what Cloudflare's documentation says (read 2026-12-24), not something an invoice has shown.

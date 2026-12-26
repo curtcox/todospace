@@ -63,9 +63,9 @@ async function changing(db: D1Database, write: Write, organization: string, memb
 export const renameOrganization = (db: D1Database, write: Write, organization: string, member: string, name: string, change: Change): Promise<OrganizationView> =>
   changing(db, write, organization, member, { name }, [db.prepare("UPDATE organizations SET name = ? WHERE id = ?").bind(name, organization), recorded(db, change, organization, "organization.renamed", organization, { name })]);
 
-/** Say who may see an organization. */
-export const setVisibility = (db: D1Database, write: Write, organization: string, member: string, visibility: Visibility, change: Change): Promise<OrganizationView> =>
-  changing(db, write, organization, member, { visibility }, [db.prepare("UPDATE organizations SET visibility = ? WHERE id = ?").bind(visibility, organization), recorded(db, change, organization, "organization.visibility_set", organization, { visibility })]);
+/** Say who may see an organization. forgotten: what is to go with it. */
+export const setVisibility = (db: D1Database, write: Write, organization: string, member: string, visibility: Visibility, change: Change, forgotten: D1PreparedStatement[] = []): Promise<OrganizationView> =>
+  changing(db, write, organization, member, { visibility }, [...forgotten, db.prepare("UPDATE organizations SET visibility = ? WHERE id = ?").bind(visibility, organization), recorded(db, change, organization, "organization.visibility_set", organization, { visibility })]);
 
 /** Whether a caller's credential is not limited away from an organization of theirs. */
 export const mayHearOf = (p: Principal, organization: string): boolean => scopesHeld(p).all.length === 0 || reachesAny(p, organization);

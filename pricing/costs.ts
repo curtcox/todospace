@@ -83,6 +83,8 @@ export const COSTS = {
   // Here: the reservation written, opened, closed and removed, an alarm, what is owed cleared. At the
   // payer's meter: reserving, settling and sending on, each some rows and an alarm.
   funds: { each: "time money is set aside for the organization: at most every five minutes, while it is used", uses: [LINE, { object_request: 5, worker_request: 1, object_second: 0.1, row_written: 20, row_read: 50 }] },
+  // Visitors reach the Worker and one row of the directory, never the object. The views it covers are a guess at the most a month has; the limit on each address holds the rest.
+  public_org_month: { each: "month an organization is public, for the views of its page: making the page again after changes, at most every 15 minutes, is charged as a read and a forecast", uses: [{ worker_request: 30_000, worker_cpu_ms: 60_000, row_read: 100_000 }] },
   // With the weekly alarm that works it out, some five times a month.
   storage_month: { each: "megabyte the organization keeps for a month, its finished tasks and history included", uses: [{ stored_mb_month: 1 }, { object_request: 5, row_written: 20, object_second: 0.1 }] },
 } as const satisfies Record<string, Cost>;

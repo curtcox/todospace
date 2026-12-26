@@ -20,6 +20,7 @@ const TABLE_OWNERS = {
   memberships: "worker/src/directory/",
   invitations: "worker/src/directory/",
   directory_events: "worker/src/directory/",
+  public_pages: "worker/src/directory/",
   sessions: "worker/src/auth/sessions.ts",
   credentials: "worker/src/auth/credentials.ts",
   revocations: "worker/src/auth/credentials.ts",

@@ -94,6 +94,14 @@ export function chancesMissed(db: OrgDb, now: number): ReadonlyMap<string, numbe
   return facts && new Map(forecast(facts).missed.map((m) => [m.id, m.chance]));
 }
 
+const doneBy = ({ done_by: by }: ReturnType<typeof forecast>): ForecastReply["done_by"] => (by === null ? null : { p50: isoOrNull(by.p50), p85: isoOrNull(by.p85), p95: isoOrNull(by.p95) });
+
+/** When all there is will be done; null too when there are too many tasks to say. */
+export function forecastAll(db: OrgDb, now: number): ForecastReply["done_by"] {
+  const facts = factsFor(db, now, { sql: "TRUE", args: [] });
+  return facts && doneBy(forecast(facts));
+}
+
 export function getForecast(db: OrgDb, call: OrgCall, input: InputOf<"forecast">): ForecastReply {
   const { now } = call;
   const facts = factsFor(db, now, scopeSql(db, input));
@@ -120,7 +128,7 @@ export function getForecast(db: OrgDb, call: OrgCall, input: InputOf<"forecast">
     from: iso(now),
     tasks: f.tasks,
     left_out: outside + cannot,
-    done_by: f.done_by === null ? null : { p50: isoOrNull(f.done_by.p50), p85: isoOrNull(f.done_by.p85), p95: isoOrNull(f.done_by.p95) },
+    done_by: doneBy(f),
     chain,
     notes,
     learned_from: f.learned,

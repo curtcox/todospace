@@ -64,6 +64,7 @@ export async function eraseDeleted(db: D1Database, organization: string, now: nu
     [
       `DELETE FROM directory_events WHERE organization = ?1 AND ${due}`,
       `DELETE FROM invitations WHERE organization = ?1 AND ${due}`,
+      `DELETE FROM public_pages WHERE organization = ?1 AND ${due}`,
       `DELETE FROM memberships WHERE organization = ?1 AND ${due}`,
       "DELETE FROM organizations WHERE id = ?1 AND deleted_at <= ?2",
     ].map((sql) => db.prepare(sql).bind(organization, now - KEPT_MS)),

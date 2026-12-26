@@ -185,11 +185,19 @@ for outsiders.
 
 | | Private organization | Public organization |
 |---|---|---|
-| Read tasks, outstanding work, forecasts | Members only | Anyone. Anonymous web views come from cached snapshots, paid by the organization as rent (`public_org_month`). Signed-in API reads by non-members are metered to the reader. |
+| Read tasks, outstanding work, forecasts | Members only | Members. Anyone, signed in or not, reads a copy of the tasks at `/o/<organization>` (`get_public_page`), for which the organization pays by the month (`public_org_month`). Live, paid reads for people who are no members are not built (^public-reads). |
 | Report work (`report_needed`) | Members, paid by the organization's payer | Members, paid by the payer. **Anyone else signed in with DBA, paid from their own tally allowance** (`task_report`). No allowance means `402` with a top-up link. |
 | Work (`ask_for_work`) | Members with the worker role | Members by default. The owner may open chosen queues to any signed-in worker (`open_work`); those leases are paid by the payer. |
 | Storage rent of reported tasks | Payer | Payer: the tasks are in its queues. Owners can cap outsider reports per reporter and per day, and block reporters. |
 
+- **The copy** has totals, when the work will be done, the latest 200 unfinished tasks and 50 done in the
+  last 30 days, each with its title, text, queue, state and what it waits for. It never has members,
+  workers, leases, notes, evidence, events, alerts, spending, or what is not yet accepted
+  (`worker/src/org/public.ts` names each field). The organization's object makes it, a minute after a
+  change and at most every 15 minutes, and keeps it in D1: visitors never reach the object. It is
+  gone as soon as the organization is private, deleted or paid for by nobody.
+- It is listed nowhere, search engines are asked not to index it, and visitors who are not signed
+  in are limited by address. Making an organization public takes its name, a fresh approval and a payer.
 - Paying to report is also the main spam control: it costs a little to report, and nothing to read.
 - An outsider's report waits in the state `reported` until an owner accepts it (`accept_task`, which can
   set its importance) or cancels it (owner decision 2026-12-25). Until then it is given to nobody,
@@ -961,8 +969,9 @@ organization. Edits to tasks come from reporters, owners and the system.
     (PRINCIPLES §4.1.4). It took the place of a price per open task, since that would not
     pay for history. The object's alarm works it out weekly, and what it owes is charged when
     funds are next drawn.
+- `public_org_month` is what a public organization pays for the views of its page, worked out with
+  the storage. Making the page again is charged as a read and a forecast.
 - Still to be priced, with the features that need them:
-  - `public_org_month` (rent for a public organization's cached public views);
   - `ai_assist` (pass-through plus margin, opt-in);
   - `export`.
 - `GET /v1/prices` is machine-readable and labelled by operator and platform. Fixed costs are
@@ -985,7 +994,8 @@ organization. Edits to tasks come from reporters, owners and the system.
   organizations are visible to everyone, and say so wherever work is reported. Nothing private goes
   to HashBin unencrypted. SubEtha messages carry ids and titles at most (owners can choose "ids only").
 - **Rate limits** per principal and per organization: 600 and 6,000 calls a minute, counted by
-  Cloudflare's rate limiter (each location counts for itself), and 2,000 new tasks a minute in an
+  Cloudflare's rate limiter (each location counts for itself), 120 a minute from one address with nobody
+  signed in, and 2,000 new tasks a minute in an
   organization. One caller has at most 10 calls and 10 streams waiting in an organization. Quotas:
   50 organizations made per account, 200 invitations open per organization. Local mode has only the
   limit on waiting calls. Flagging report bursts waits for the detectors.
@@ -1214,8 +1224,7 @@ None of these block phases 0 to 2. Each has a default the plan uses until it is 
 3. **Integrations beyond GitHub:** Linear, Jira or GitHub Issues sync in or out? Todo rejected
    two-way sync with issue trackers; todospace could own it, but it's a lot of surface.
    *Default:* GitHub Actions only (§8.7).
-4. **Public reads:** are anonymous views of public organizations paid as rent by the organization
-   (the default in §2.5), or should anonymous reading need a sign-in so the reader pays?
+4. **Public reads:** decided 2026-12-25: a stored copy, paid as rent by the organization (§2.5).
 5. **Open work in public organizations:** should anyone signed in be able to *work* tasks in an
    opened queue (`open_work`, off by default), and should those leases be paid by the payer (the
    default) or by the worker?

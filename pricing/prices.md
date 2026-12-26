@@ -16,4 +16,5 @@ In micro-dollars (µ$), a million to the US dollar, on Cloudflare Workers Paid. 
 | `message_call` | 18 | 10.81 | 34.5% | message sent to SubEtha, about an alert or to wake idle workers, and each time it is asked whether someone acknowledged an alert, or told that they did |
 | `dba_decision` | 34 | 20.31 | 34.8% | time devicebasedauth.org is asked to decide a use of a credential, each look while an approval is waited for included |
 | `funds` | 37 | 22.26 | 34.4% | time money is set aside for the organization: at most every five minutes, while it is used |
+| `public_org_month` | 16852 | 10300 | 33.3% | month an organization is public, for the views of its page: making the page again after changes, at most every 15 minutes, is charged as a read and a forecast |
 | `storage_month` | 362 | 220.91 | 33.4% | megabyte the organization keeps for a month, its finished tasks and history included |

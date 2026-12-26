@@ -30,6 +30,9 @@ export const MOST = {
   alerts_sent: 20,
 } as const;
 
+/** The page anyone may read of a public organization: so many of its latest unfinished tasks, and of those done in so many days, each with so many of those it waits for. */
+export const PUBLIC_PAGE_HOLDS = { unfinished: 200, finished: 50, days: 30, after: 20 } as const;
+
 /** For how many days a deleted organization can be brought back, before it is erased. */
 export const DELETED_KEPT_DAYS = 30;
 

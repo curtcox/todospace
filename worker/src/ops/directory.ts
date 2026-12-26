@@ -1,17 +1,22 @@
 // The directory's operations (PLAN §7): organizations and who belongs to them, kept in D1
 // (worker/src/directory). The runner has checked membership and roles for those naming an
 // organization.
-import { EXPORT_LIMITS, EXPORT_PLACES, HOUR_MS, IN_DIRECTORY, INVITATION_LIMITS, LIST_LIMITS, rolesGive } from "@todospace/spec";
-import { aboutOrganization, countMadeBy, createOrganization, organizationsOf, renameOrganization, setVisibility, type Joiner } from "../directory/organizations.ts";
+import { EXPORT_LIMITS, EXPORT_PLACES, HOUR_MS, IN_DIRECTORY, INVITATION_LIMITS, LIST_LIMITS, rolesGive, type OrganizationView, type PaymentReason } from "@todospace/spec";
+import { aboutOrganization, countMadeBy, createOrganization, organizationsOf, payerOf, renameOrganization, setVisibility, type Joiner } from "../directory/organizations.ts";
 import { accept, invite, openInvitations, revokeInvitation } from "../directory/invitations.ts";
 import { changeOf, changesAfter, memberChanges } from "../directory/record.ts";
+import { forgetPage, publicPage } from "../directory/public.ts";
 import { deleteOrganization, deletedOf, erasedAt, requireNamed, restoreOrganization } from "../directory/deletion.ts";
 import { members, removeMember, setCapabilities, setQueues, setRoles } from "../directory/members.ts";
 import { holds, type Principal } from "../auth/principal.ts";
+import { ApiError } from "../errors.ts";
 import { requireRoom } from "../limits.ts";
 import { placeIn, placeText } from "../page.ts";
-import { eraseLater, orgHandler, revokeMember } from "./org.ts";
-import type { HandlerOf } from "./types.ts";
+import { eraseLater, orgHandler, revokeMember, show } from "./org.ts";
+import type { HandlerOf, OpCtx } from "./types.ts";
+
+/** Longer than a change to the directory takes. */
+const SETTLED_MS = 3000;
 
 const joiner = (p: Principal): Joiner => ({ id: p.member, kind: p.kind, displayName: p.displayName });
 
@@ -24,11 +29,28 @@ export const create_organization: HandlerOf<"create_organization"> = async (ctx,
 export const update_organization: HandlerOf<"update_organization"> = async (ctx, { organization, name }) =>
   renameOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, name.trim(), changeOf(ctx));
 
+/** Tell the organization's object who may see it now. It asks the directory itself before it makes the page, so what is told in vain shows nothing. */
+const shown = (ctx: OpCtx<Principal>, { id, visibility }: OrganizationView): Promise<void> =>
+  show(ctx, id, visibility === "public" ? ctx.now : null).catch((e: unknown) => {
+    console.error(`could not tell ${id} who may see it`, e);
+  });
+
+/** The object is told first, to make the page once the change is there, and again after it: so the page of one made public is always made. */
 export const set_visibility: HandlerOf<"set_visibility"> = async (ctx, { organization, visibility, name }) => {
-  // Shown to everyone at once, and not to be taken back.
-  if (visibility === "public") await requireNamed(ctx.env.DB, organization, name?.trim() ?? "");
-  return setVisibility(ctx.env.DB, ctx.write, organization, ctx.principal.member, visibility, changeOf(ctx));
+  const { env } = ctx;
+  const forgotten = [];
+  if (visibility === "public") {
+    // Shown to everyone, and not to be taken back.
+    await requireNamed(env.DB, organization, name?.trim() ?? "");
+    if ((await payerOf(env.DB, organization)) === null) throw new ApiError("payment_required", `nobody pays for ${organization}, and being public costs it something: an owner can, with start_paying`, { reason: "no_payer" satisfies PaymentReason });
+    await show(ctx, organization, ctx.now + SETTLED_MS);
+  } else forgotten.push(forgetPage(env.DB, organization));
+  const view = await setVisibility(env.DB, ctx.write, organization, ctx.principal.member, visibility, changeOf(ctx), forgotten);
+  await shown(ctx, view);
+  return view;
 };
+
+export const get_public_page: HandlerOf<"get_public_page"> = async ({ env }, { organization }) => publicPage(env.DB, organization);
 
 /** The organization's object is told first when to erase it, and asks the directory then: so a deletion that was made is always finished. */
 export const delete_organization: HandlerOf<"delete_organization"> = async (ctx, { organization, name }) => {
@@ -38,7 +60,11 @@ export const delete_organization: HandlerOf<"delete_organization"> = async (ctx,
   return deleteOrganization(DB, ctx.write, organization, name.trim(), changeOf(ctx));
 };
 
-export const restore_organization: HandlerOf<"restore_organization"> = async (ctx, { organization }) => restoreOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, changeOf(ctx));
+export const restore_organization: HandlerOf<"restore_organization"> = async (ctx, { organization }) => {
+  const view = await restoreOrganization(ctx.env.DB, ctx.write, organization, ctx.principal.member, changeOf(ctx));
+  await shown(ctx, view);
+  return view;
+};
 
 export const list_my_organizations: HandlerOf<"list_my_organizations"> = async ({ env, principal }) => {
   const [organizations, deleted] = await Promise.all([organizationsOf(env.DB, principal), deletedOf(env.DB, principal)]);
