@@ -55,9 +55,9 @@ examples/  instance.example.json: an instance file for example.com (PLAN §6.4);
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
            (eslint/), the reviewed exceptions (accepted.json, ratchet.json), the fuzz run
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
-           run (src/mcp-conformance.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
+           run (src/mcp-conformance.ts), the deployment of an instance (src/deploy.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; wake.md: waking idle workers from there; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; release.md: the
+docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; wake.md: waking idle workers from there; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; deploying.md: putting an instance on Cloudflare; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -91,6 +91,7 @@ pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 de
 pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file would send, and leave out
 pnpm todospace sync TASKS.md --dry-run     # what keeping the two in step would change, on either side
 pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
+pnpm run deploy <instance file> <environment>   # build, migrate and deploy what is committed (docs/deploying.md)
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 pnpm --silent todospace export --schema > spec/export.schema.json   # and this after changing what an export has
 ```

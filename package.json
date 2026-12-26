@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "pnpm --filter @todospace/ui build && pnpm --filter @todospace/worker dev",
     "test": "pnpm -r --if-present test",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm -r --no-bail --if-present typecheck",
     "lint": "eslint --max-warnings 0 spec/src worker/src worker/test ui/src cli/src scripts/src scripts/eslint actions/src pricing e2e",
     "check:boundaries": "depcruise --config .dependency-cruiser.cjs spec/src worker/src ui/src cli/src scripts/src actions/src pricing e2e",
     "check:arch": "pnpm run check:boundaries && pnpm run lint && pnpm run check:repo",
@@ -21,6 +21,7 @@
     "conformance": "node --experimental-strip-types --no-warnings scripts/src/mcp-conformance.ts",
     "prices": "node --experimental-strip-types --no-warnings scripts/src/prices.ts",
     "sdk": "node --experimental-strip-types --no-warnings scripts/src/python-sdk.ts",
+    "deploy": "node --experimental-strip-types --no-warnings scripts/src/deploy.ts",
     "load": "node --experimental-strip-types --no-warnings scripts/src/load.ts",
     "fuzz": "node --experimental-strip-types --no-warnings scripts/src/fuzz.ts",
     "e2e": "pnpm --filter @todospace/e2e exec playwright test",

@@ -659,7 +659,7 @@ providers, owner). Only `example.com` and `.test` appear in the code, examples a
 
 The hosted instance is **todospace.org** on the owner's usual Cloudflare account, with a staging
 instance on a subdomain. The owner keeps its instance file (account id, zone, resource ids) outside
-this repository and deploys with `pnpm build --instance <file>`. The README and docs may name
+this repository and deploys with `pnpm run deploy <file> <environment>` (docs/deploying.md). The README and docs may name
 todospace.org as the hosted instance, as cronly's do for cronly.org.
 
 ---
