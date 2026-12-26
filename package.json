@@ -5,7 +5,7 @@
   "license": "MIT",
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.21"
   },
   "scripts": {
     "dev": "pnpm --filter @todospace/ui build && pnpm --filter @todospace/worker dev",
@@ -16,7 +16,7 @@
     "check:arch": "pnpm run check:boundaries && pnpm run lint && pnpm run check:repo",
     "check:tasks": "npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md",
     "check": "pnpm run \"/^(check:(boundaries|repo|tasks)|lint|typecheck|test)$/\"",
-    "todospace": "node --experimental-strip-types --no-warnings cli/src/bin.ts",
+    "todospace": "node --use-env-proxy --experimental-strip-types --no-warnings cli/src/bin.ts",
     "check:repo": "node --experimental-strip-types --no-warnings scripts/src/main.ts",
     "conformance": "node --experimental-strip-types --no-warnings scripts/src/mcp-conformance.ts",
     "prices": "node --experimental-strip-types --no-warnings scripts/src/prices.ts",

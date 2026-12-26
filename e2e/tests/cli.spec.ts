@@ -12,6 +12,21 @@ test("lists tasks as JSON with an operation command", async () => {
   expect(JSON.parse(r.stdout)).toMatchObject({ tasks: [{ title: "From the CLI" }], next: null });
 });
 
+test("reports a task, is given it and finishes it, all with plain flags", async () => {
+  const org = await newOrg();
+  const reported = await todospace(org, ["report", "--title", "Write it", "--needs", "ts,docs", "--json"]);
+  expect(reported.code).toBe(0);
+  expect(JSON.parse((await todospace(org, ["ask", "--capabilities", "ts", "--json"])).stdout)).toMatchObject({ outcome: "try_again_later", reason: "no_matching_capability" });
+  const asked = await todospace(org, ["ask", "--capabilities", "ts,docs", "--json"]);
+  expect(JSON.parse(asked.stdout)).toMatchObject({ outcome: "task", task: { title: "Write it" } });
+  const id = (await agent("ana").call("list_tasks", { organization: org.id })).tasks[0]?.id ?? "";
+  expect((await todospace(org, ["heartbeat", "--task", id])).code).toBe(0);
+  const done = await todospace(org, ["done", "--task", id, "--notes", "Checked", "--json"]);
+  expect(JSON.parse(done.stdout)).toEqual({ outcome: "done", task: id });
+  const again = await todospace(org, ["done", "--task", id]);
+  expect(again).toMatchObject({ code: 1, stderr: expect.stringContaining(`you hold no lease on ${id}`) });
+});
+
 test("works a task with a command, and reports what its exit code says", async () => {
   const org = await newOrg();
   await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Build", importance: 5 }, { title: "Plan" }] });

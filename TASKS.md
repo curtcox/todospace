@@ -4,7 +4,7 @@ The work list for this repository, in [Tasklines](https://github.com/curtcox/tod
 The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check this file with
 `npx --yes github:curtcox/todo#v0.1.0 check --strict`.
 
-- **Last updated:** 2026-12-25
+- **Last updated:** 2026-12-26
 - **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is under way: deployed, not yet registered. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
@@ -547,6 +547,18 @@ anything, and what follows is where the next features would add to files that al
   PLAN §12.
   Owner 2026-12-25: in production rather than staging, and then the other active repositories in one shared organization. Rehearsed that day in local mode with 37 repositories: 610 tasks imported, 264 left out (most in progress or in doubt), and a second import added none. A queue for each repository lets a session ask for that repository's work only.
   2026-12-25: production has the organization curtcox (org_01MAR0WE8JT7BSCMB33D6CRAVC, private), paid from the owner's allowance, with this file's 13 open tasks in the queue todospace; a second import added none. Not yet: a session that asks for a task there, does it and reports it done; and the other repositories.
+
+## Adding and working tasks
+
+Owner 2026-12-26: whatever makes adding tasks and working them easier comes first. These were met by the first session that
+took work from todospace.org in a cloud container.
+
+- [ ] Ask for work, report one task and finish one from the CLI with plain flags, not JSON ^cli-flags who:claude needs:ts,tests !high
+  Asking takes `--input '{"status":{"capabilities":["ts"]}}'`, reporting one task takes a JSON list, and done, heartbeat and release each want the lease and its fence copied from an earlier reply. Take the fields of status, and of a single task, as flags (`ask --capabilities ts,tests`, `report --title "…" --needs ts`), and `--task` in place of `--lease` and `--fence`.
+- [ ] The CLI works behind a proxy, says why a call got no answer, and can be cut short by head ^cli-network who:claude needs:ts,tests !high
+  Node's fetch ignores HTTPS_PROXY unless told, and cloud containers reach the network only through one: every call ends in "fetch failed", with no cause. And `todospace help | head` ends in a stack trace (EPIPE).
+- [ ] One command that signs this machine in to an instance as a worker, and says how in a cloud session ^cli-sign-in who:claude needs:ts,tests,docs after:cli-network !high
+  Today: install the dba CLI, find the audience and the names of the scopes, and enroll by hand. A cloud session starts with neither the sign-in nor the hosts it needs allowed (the instance's, and devicebasedauth.org).
 
 ## Phase 4. Analysis
 

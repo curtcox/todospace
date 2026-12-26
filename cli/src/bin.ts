@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types --no-warnings
+#!/usr/bin/env -S node --use-env-proxy --experimental-strip-types --no-warnings
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { main, type Runner } from "./cli.ts";
@@ -48,6 +48,13 @@ function stop(): AbortSignal {
     });
   }
   return told.signal;
+}
+
+// Whoever reads the output may stop early, as head does. The command still ends as it would have.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (e: NodeJS.ErrnoException) => {
+    if (e.code !== "EPIPE") throw e;
+  });
 }
 
 process.exitCode = await main(process.argv.slice(2), {
