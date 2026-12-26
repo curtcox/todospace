@@ -9,7 +9,8 @@ orders, leases, tracks and monitors the work and alerts managers. Built on Cloud
 - [PLAN.md](PLAN.md): the design, the owner's decisions, the gaps found in the 256t services, and open questions.
 - [TASKS.md](TASKS.md): the work, in Tasklines.
 
-Hosted instance (planned): todospace.org. Status: not deployed yet. In local
+Hosted instance: todospace.org, deployed 2026-12-25 with a staging instance beside it. Nobody can sign in there yet: it
+is still to be registered with devicebasedauth.org and tally ([docs/deploying.md](docs/deploying.md)). In local
 mode the core queue works: signing in with devicebasedauth.org (against a stand-in), organizations and members, asking for and reporting work, the website,
 the REST API, the MCP server and the CLI. [AGENTS.md](AGENTS.md) has the commands (`pnpm install`, then `pnpm dev`);
 it meters use against a stand-in for tally, at [prices](pricing/prices.md) worked out from what it costs to run. It forecasts when work will be done. A daily job makes a digest of what happened. Alerts by message are still to come.

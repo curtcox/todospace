@@ -10,6 +10,9 @@ import { parseLocalDev } from "./local.ts";
 import { dbaMember, type Grants, type Principal } from "./principal.ts";
 import { fromSession } from "./sessions.ts";
 
+/** The header a credential comes in. */
+export const CREDENTIAL_HEADER = "authorization";
+
 /** The principal for a request, or null when it presents no credential at all. Counts the request against their rate. */
 export async function authenticate(env: Env, req: Request): Promise<Principal | null> {
   const principal = await identifyCaller(env, req);
@@ -18,7 +21,7 @@ export async function authenticate(env: Env, req: Request): Promise<Principal | 
 }
 
 async function identifyCaller(env: Env, req: Request): Promise<Principal | null> {
-  const header = req.headers.get("authorization");
+  const header = req.headers.get(CREDENTIAL_HEADER);
   if (!header) return fromSession(env, req.headers);
   const scheme = header.split(" ", 1)[0] ?? "";
   switch (scheme.toLowerCase()) {

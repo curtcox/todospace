@@ -9,6 +9,7 @@ import { BODY_LIMIT, readText } from "./body.ts";
 import { registerDevRoutes } from "./dev.ts";
 import type { AppEnv } from "./env.ts";
 import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
+import { PAGE_METHODS, plainHttp, rememberHttps } from "./https.ts";
 import { createMcp } from "./mcp/server.ts";
 import type { ErasedHandlers } from "./ops/types.ts";
 import { apiJson } from "./respond.ts";
@@ -76,7 +77,9 @@ export function createApp({ operations, handlers }: AppOptions) {
     await next();
     c.res.headers.set("x-content-type-options", "nosniff");
     c.res.headers.set("referrer-policy", "no-referrer");
+    rememberHttps(c.env, c.req.raw, c.res.headers);
   });
+  app.use("*", async (c, next) => plainHttp(c.env, c.req.raw) ?? (await next()));
 
   app.get(DISCOVERY_PATHS.health, (c) => c.json({ ok: true, spec: SPEC_VERSION, environment: c.env.ENVIRONMENT }));
   app.get(DISCOVERY_PATHS.openapi, (c) => c.json(openApi(operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
@@ -114,5 +117,6 @@ export function createApp({ operations, handlers }: AppOptions) {
   // Where nothing is a page: a client looking for a document must not be given the website.
   for (const under of ["/v1/*", "/.well-known/*", "/auth/*", "/hooks/*", "/dev/*"]) app.all(under, () => errorResponse(noRoute(`no such endpoint; see ${DISCOVERY_PATHS.openapi}`)));
   app.get("*", async (c) => (c.env.ASSETS ? copied(await c.env.ASSETS.fetch(c.req.raw)) : c.text("The todospace API is running. Build the website with `pnpm --filter @todospace/ui build`.")));
+  app.all("*", (c) => methodNotAllowed(c.req.method, c.req.path, PAGE_METHODS));
   return app;
 }

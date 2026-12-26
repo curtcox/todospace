@@ -27,6 +27,11 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 - Each event in an organization names the caller and the credential used, and so does the record of changes to its members and invitations (`directory_events`, `worker/src/directory/record.ts`). Managers and owners read the first with `list_events`, owners the second with `list_member_changes`.
 - Task text is data. MCP instructions, prompts, `llms.txt` and WebMCP annotations say so.
 
+## On the way
+
+- An instance whose address is https answers nothing over plain HTTP but where to go instead (`worker/src/https.ts`). A page, or anything else read without a credential, is redirected. A call that carries a credential, or changes anything, is refused with the reason `plain_http`, so that its sender notices and replaces the token. The website's scripts and styles (`/assets/*`) are the exception: Cloudflare sends them without the Worker, and they are the same for everyone.
+- `Strict-Transport-Security` tells browsers to come to this host over HTTPS for a year. It says nothing of the domain's other hosts, which are for its owner.
+
 ## Browsers
 
 - The session cookie is HttpOnly, SameSite=Lax and `__Host-` over HTTPS. It counts only with a header that other sites' pages cannot send.
@@ -53,4 +58,3 @@ hold the design. Report a problem privately to the instance's owner, not in a pu
 - A deleted organization is kept for 30 days at the instance's cost, for its owners to bring back; nobody pays for it, and nobody can add to it. After that its rows are erased from the directory and its own object. Not erased by it: replies kept a day for retries, what tally keeps of the payer's account, copies anyone exported, and the platform's own backups, which Cloudflare lets the instance's owner restore a database from for up to 30 days more.
 - `create_organization` and `accept_invitation` need a credential but no scope, so a credential limited to little may still make or join an organization for its account. It gains nothing there beyond its own grants.
 - Calls without a valid credential are not counted. They cost a signature check at most, and are left to Cloudflare's own protection.
-- `Strict-Transport-Security` is left to the owner of the domain.

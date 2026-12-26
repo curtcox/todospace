@@ -85,7 +85,8 @@ export function often(log: string, shown = 10): string[] {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+// The first release is compared with the first commit, so a diff can be the whole repository: far over Node's 1 MiB.
+const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 2 ** 28 });
 const jsonAt = (ref: string, path: string): unknown => {
   try {
     return JSON.parse(git("show", `${ref}:${path}`));

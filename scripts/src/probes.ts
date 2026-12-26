@@ -122,7 +122,7 @@ async function main(): Promise<number> {
     if (unnamed.length > 0) console.error(`${by} said:\n${output}`);
   };
   try {
-    // The types have a copy of their own: pnpm stops at the first package that fails, and the other faults would fail others.
+    // The types have a copy of their own: the other faults would fail others.
     const [all, types] = [await copy(join(dir, "all")), await copy(join(dir, "types"))];
     for (const fault of FAULTS) plant(fault.by === "typecheck" ? types : all, fault);
     // Two at a time: each loads the types of the whole repository.
