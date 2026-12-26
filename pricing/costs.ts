@@ -58,6 +58,9 @@ const LOOKS: Use = { object_request: UNITS.waiting_s, object_second: UNITS.waiti
 /** Asking again at the end and after changes, some three times: checking the caller, and charging the funds. */
 const AGAIN: Use = { object_request: 3, object_second: 0.03, worker_cpu_ms: 10, row_read: 300, row_written: 1 };
 
+/** The website's page, sent by the Worker so that plain HTTP goes to HTTPS (worker/src/https.ts). Its scripts and styles are sent without the Worker, free. */
+const PAGES = (views: number): Use => ({ worker_request: views, worker_cpu_ms: views * 0.5 });
+
 export interface Cost {
   each: string;
   uses: readonly Use[];
@@ -84,7 +87,7 @@ export const COSTS = {
   // payer's meter: reserving, settling and sending on, each some rows and an alarm.
   funds: { each: "time money is set aside for the organization: at most every five minutes, while it is used", uses: [LINE, { object_request: 5, worker_request: 1, object_second: 0.1, row_written: 20, row_read: 50 }] },
   // Visitors reach the Worker and one row of the directory, never the object. The views it covers are a guess at the most a month has; the limit on each address holds the rest.
-  public_org_month: { each: "month an organization is public, for the views of its page: making the page again after changes, at most every 15 minutes, is charged as a read and a forecast", uses: [{ worker_request: 30_000, worker_cpu_ms: 60_000, row_read: 100_000 }] },
+  public_org_month: { each: "month an organization is public, for the views of its page: making the page again after changes, at most every 15 minutes, is charged as a read and a forecast", uses: [{ worker_request: 30_000, worker_cpu_ms: 60_000, row_read: 100_000 }, PAGES(30_000)] },
   // With the weekly alarm that works it out, some five times a month.
   storage_month: { each: "megabyte the organization keeps for a month, its finished tasks and history included", uses: [{ stored_mb_month: 1 }, { object_request: 5, row_written: 20, object_second: 0.1 }] },
 } as const satisfies Record<string, Cost>;

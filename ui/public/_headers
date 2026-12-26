@@ -1,5 +1,5 @@
-# Sent with the website's files, which Cloudflare serves without the Worker. Everything comes from
-# this site, and no other site may show it in a frame. The Worker sets its own (worker/src/http.ts).
+# Sent with the website's files, whether Cloudflare serves them or the Worker asks it for them. Everything
+# comes from this site, and no other site may show it in a frame. The Worker adds its own (worker/src/http.ts).
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff

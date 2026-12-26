@@ -44,9 +44,6 @@ domain whose DNS is there.
 
    Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
 
-7. Until todospace does it itself (TASKS.md, ^https-only): in Cloudflare's dashboard, for the domain, turn on **Always Use HTTPS** (SSL/TLS, Edge Certificates). A Worker's custom
-   domain answers plain HTTP too until then.
-
 ## Each time
 
 ```bash
