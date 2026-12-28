@@ -8,7 +8,7 @@ import { fitFor } from "./fit.ts";
 import { grantFor, heldBy, issueLease } from "./leases.ts";
 import { readyTasks, scoreNow } from "./order.ts";
 import { taskToDo } from "./results.ts";
-import { requireGranted } from "./vocabulary.ts";
+import { requireGranted, whoCalls } from "./vocabulary.ts";
 import { askOf, sleep } from "./waking.ts";
 import { noteAsk } from "./workers.ts";
 
@@ -27,7 +27,7 @@ export function askForWork(db: OrgDb, call: OrgCall, input: InputOf<"ask_for_wor
   const held = heldBy(db, call.actor, call.now);
   const { fit, why: suits } = fitFor(db, call);
   const choice = chooseWork(
-    askOf(db, { status, queues }, call.person === true, call.now),
+    askOf(db, { status, queues }, whoCalls(call), call.now),
     held.map((l) => ({ lease: l.id, issued_at: l.issued_at, reachable: allowsQueue(call.queues, l.queue) })),
     readyTasks(db, call.now),
     fit,

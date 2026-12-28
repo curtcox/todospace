@@ -184,6 +184,31 @@ describe("a capability for people only", () => {
     expect(await refused(org, "curt", "finish_task", { task: which!, result: { text: "Yes" } }, PERSON)).toEqual({ ok: true });
   });
 
+  it("is another's than an agent's own account, where an owner names the members who have it", async () => {
+    const org = newOrg();
+    await reply(org, "ana", "set_capability", { capability: "curt-decides", also_called: ["owner"], only_members: ["curt", "curt"] });
+    await reply(org, "ana", "set_capability", { capability: "all", implies: ["curt-decides", "ts"] });
+    const [which] = await report(org, [{ title: "Which?", needs: ["owner"], asks: {} }, { title: "Types", needs: ["ts"] }]);
+    const theirs = { code: "forbidden", reason: "members_only" };
+    // Duet has an account of its own, is limited to nothing, and passes for a person by its device.
+    const answer = { task: which!, result: { text: "Mine" } };
+    expect(await refused(org, "duet", "finish_task", answer, PERSON)).toMatchObject(theirs);
+    expect(await refused(org, "duet", "ask_for_work", { status: { capabilities: ["curt-decides"] } }, PERSON)).toMatchObject({ ...theirs, members_only: ["curt-decides"] });
+    expect(await refused(org, "duet/phone", "finish_task", answer)).toMatchObject(theirs);
+    expect((await reply(org, "duet", "list_questions", {})).questions).toEqual([]);
+    const offering = { status: { capabilities: ["all"], max_tasks: 5 } };
+    expect((await given(org, "duet", offering)).task.title).toBe("Types");
+    expect(await reply(org, "duet", "ask_for_work", offering)).toMatchObject({ outcome: "try_again_later" });
+
+    expect((await reply(org, "curt", "list_questions", {})).questions.map((q) => q.id)).toEqual([which]);
+    expect((await reply(org, "mia", "list_capabilities", {})).capabilities.map((c) => c.only_members)).toEqual([null, ["curt"]]);
+    // With both, an agent on Curt's own account may not either.
+    await reply(org, "ana", "set_capability", { capability: "curt-decides", also_called: ["owner"], only_members: ["curt"], people_only: true });
+    expect(await refused(org, "curt/laptop", "finish_task", answer)).toMatchObject({ reason: "people_only" });
+    expect(await refused(org, "duet", "finish_task", answer, PERSON)).toMatchObject(theirs);
+    expect(await refused(org, "curt", "finish_task", answer, PERSON)).toEqual({ ok: true });
+  });
+
   it("is kept from an agent that held such work when it became so", async () => {
     const org = newOrg();
     await report(org, [{ title: "Which?", needs: ["decides"] }]);

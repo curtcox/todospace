@@ -15,7 +15,7 @@ import { requireApproval } from "./queues.ts";
 import { isWorkable } from "./sets.ts";
 import { isHeld, requireNotFinished, wasSplit } from "./upkeep.ts";
 import { taskView } from "./views.ts";
-import { mayWork, requireGranted, requirePerson } from "./vocabulary.ts";
+import { mayWork, requireGranted, requireTheirs } from "./vocabulary.ts";
 
 type DoneInput = InputOf<"report_done">;
 
@@ -30,7 +30,7 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
   const { lease } = checked;
   // Failing needs none: the task is still to be done.
   if (i.outcome !== "failed") {
-    requirePerson(db, call, capabilitiesOf(lease.needs));
+    requireTheirs(db, call, capabilitiesOf(lease.needs));
     requireApproval(db, call, lease.queue);
   }
   requireLinks(i.evidence);

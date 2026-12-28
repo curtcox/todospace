@@ -35,9 +35,9 @@ test("renames, pauses, declares queues and changes a policy", async ({ page }) =
   await names.getByLabel("Capability").fill("TS");
   await names.getByLabel("Also called").fill("typescript");
   await names.getByLabel("Implies").fill("js, node");
-  await names.getByLabel("Only people may offer it").check();
+  await names.getByLabel("ana", { exact: true }).check();
   await names.getByRole("button", { name: "Declare" }).click();
-  await expect(names.getByRole("row", { name: "ts typescript js, node people only" })).toBeVisible();
+  await expect(names.getByRole("row", { name: "ts typescript js, node ana only" })).toBeVisible();
   await names.getByRole("button", { name: "Remove" }).click();
   await expect(said(page)).toHaveText("ts means only itself again.");
 

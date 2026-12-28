@@ -303,6 +303,22 @@
             "type": "boolean",
             "description": "Whether only a person may offer it, or do what needs it"
           },
+          "only_members": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A principal"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The only members who may offer it, or do what needs it; null for any"
+          },
           "declared_by": {
             "type": "string",
             "minLength": 1,
@@ -319,6 +335,7 @@
           "also_called",
           "implies",
           "people_only",
+          "only_members",
           "declared_by",
           "declared_at"
         ],

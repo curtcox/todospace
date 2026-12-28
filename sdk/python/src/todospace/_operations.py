@@ -577,6 +577,8 @@ class ExportOrganizationReplyCapabilitiesItem(TypedDict):
     implies: list[str]
     # Whether only a person may offer it, or do what needs it
     people_only: bool
+    # The only members who may offer it, or do what needs it; null for any
+    only_members: list[str] | None
     # A principal
     declared_by: str
     declared_at: str
@@ -2397,8 +2399,10 @@ class SetCapabilityInput(TypedDict):
     also_called: NotRequired[list[str]]
     # What whoever can do it can do too, in place of what it implied: js, for ts
     implies: NotRequired[list[str]]
-    # Whether only a person has it, signed in on a device of their own, and no agent, not even one on their account: for a decision that is theirs to make. Default false
+    # Whether only a person has it, signed in on a device of their own, and no agent, not even one on their account: for a decision that is theirs to make. An account of an agent's own, used on a device enrolled as a person's, counts as one: name who may in only_members. Default false
     people_only: NotRequired[bool]
+    # The only members who have it, by their account's id as list_members gives it, whatever the others are granted; whoever joins later has it only once named. Left out, any member
+    only_members: NotRequired[list[str]]
 
 
 class RemoveCapabilityInput(TypedDict):

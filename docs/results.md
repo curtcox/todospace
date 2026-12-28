@@ -33,14 +33,21 @@ finds that a decision is needed splits its task: a part that `asks`, and the res
 
 ### Who may answer
 
-Whoever may do the task: its `needs` and its queue say who, as for any other. Two things keep a question
-to one person or a few:
+Whoever may do the task: its `needs` and its queue say who, as for any other. To keep a question to one person or a
+few, an owner declares a capability that only they have, and the question needs it:
 
-- **A capability only people may offer.** An owner declares one with `set_capability` and `people_only`
-  (Settings, Capabilities). An agent on a person's account otherwise has whatever that person was
-  granted, so without this it could offer the same and answer in their place.
-- **What each member may offer**, set on the Members page. A member with no limit may offer anything, so
-  to leave a capability to one person, limit the others.
+```json
+{"organization": "org_…", "capability": "curt-decides", "only_members": ["dba:…"]}
+```
+
+That is `set_capability`, or Settings, Capabilities on the website. `list_members` gives the ids, and the Members page shows them.
+
+- **`only_members` goes by the account.** An agent with an account of its own is another member than its owner, so it can't
+  offer this, whatever it is granted. Nor can anyone who joins later, until they are named.
+- **`people_only` goes by the device**, and is for agents that act on a person's own account: those enrolled as agents
+  can't offer it. It does not tell apart an agent whose own account uses a device enrolled as a person's. The two can be used together.
+- Limiting what a member may offer, on the Members page, works the other way around: it says what that one member
+  has, and a member with no limit may offer anything that is not kept for others.
 
 ## Anything else
 
@@ -75,7 +82,8 @@ content, so whoever follows it can check that it is what was meant. todospace re
 
 An owner can let members publish a text of up to 256 KiB from here, at [HashBin](https://hashbin.org):
 
-1. Make an API key at HashBin that has only the scope `content:write`, with a monthly spending limit.
+1. Make an API key at HashBin that has only the scope `content:write`, with a monthly spending limit. It ends
+   after 90 days unless you say otherwise there, a year at most, so give a new one here before then.
 2. Give it in Settings, under **Where long results are published**, or with `set_content_store`. It is tried
    there first, which publishes nothing. `keep_months` says how long each text is paid for (12 unless you say otherwise).
 3. Members call `publish_content` with the text, or use **Too long for here?** on the website, and get a link to

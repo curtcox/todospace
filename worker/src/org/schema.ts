@@ -425,6 +425,8 @@ export const ORG_MIGRATIONS: readonly string[] = [
     set_at INTEGER NOT NULL
   );
   `,
+  // The only members who have a capability, by their accounts' ids; null for any.
+  `ALTER TABLE capabilities ADD COLUMN only_members_json TEXT;`,
 ];
 
 /** The tables the migrations create, read from their SQL. */

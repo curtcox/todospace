@@ -7,8 +7,7 @@ import { pageOf, wrongPlace } from "../page.ts";
 import { stored } from "../stored.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
-import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
-import { memberOf } from "./leases.ts";
+import { memberOf, HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
 import { READY, startsBy, stateIs } from "./sets.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */

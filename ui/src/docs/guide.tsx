@@ -99,7 +99,7 @@ export function Guide() {
           it helps, and press <Ui>Answer</Ui>. It goes with every task that waited for it, to whoever does that.
         </p>
         <p>
-          To ask one, tick <Ui>It needs an answer, such as a decision</Ui> when you report it, and put its id in the <Ui>After</Ui> of what has to wait. To have a person answer it, and not an agent, make it need a capability that only people may offer, which an owner declares in
+          To ask one, tick <Ui>It needs an answer, such as a decision</Ui> when you report it, and put its id in the <Ui>After</Ui> of what has to wait. To have a person answer it, and not an agent, make it need a capability that only that person may offer, which an owner declares in
           Settings.
         </p>
         <p>
@@ -214,7 +214,7 @@ export function Guide() {
             <Ui>Declared queues</Ui>: once there is one, new tasks go only in those declared and in <code>{DEFAULT_QUEUE}</code>. Finishing a task in a queue can be made to need a person's approval.
           </li>
           <li>
-            <Ui>Capabilities</Ui>: other names for a capability, and what it implies, so that <code>typescript</code> counts as <code>ts</code>. One that <Ui>Only people may offer it</Ui> is ticked for is kept from agents.
+            <Ui>Capabilities</Ui>: other names for a capability, and what it implies, so that <code>typescript</code> counts as <code>ts</code>. One can be kept to some members, such as you alone, so that no agent with an account of its own can offer it.
           </li>
           <li>
             <Ui>The order of work</Ui>, <Ui>How much a worker holds</Ui>, <Ui>How long a worker has</Ui>, <Ui>Tasks the system adds</Ui> and <Ui>What managers are alerted to</Ui>: the rules the system goes by. Each number says what it does, and an empty one is its default.

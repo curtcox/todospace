@@ -3,8 +3,7 @@
 import { DAY_MS, DEFAULT_QUEUE, FROM_OUTSIDERS, defined, keysOf, type BlockedReporter, type InputOf, type NewTaskInput, type ReplyOf } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { iso } from "../time.ts";
-import type { OrgCall, OrgDb } from "./db.ts";
-import { memberOf } from "./leases.ts";
+import { memberOf, type OrgCall, type OrgDb } from "./db.ts";
 import { ACCEPTED_STATES, stateIn } from "./sets.ts";
 import { unknownTask } from "./graph.ts";
 import { rulePolicy } from "./policies.ts";

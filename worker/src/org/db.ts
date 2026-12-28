@@ -36,6 +36,9 @@ export interface OrgCall extends WorkLimits {
   now: number;
 }
 
+/** The member a principal is, or works for. */
+export const memberOf = (principal: string): string => principal.split("/", 1)[0] ?? principal;
+
 export const queueRefused = ({ queues }: OrgCall, queue: string): ApiError =>
   new ApiError("forbidden_queue", `you may not work in the queue ${queue}, only in ${(queues ?? []).join(", ")}`, { queue, queues });
 

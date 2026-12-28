@@ -285,8 +285,9 @@ failure.
 - **A task can ask something** (`asks`, with choices or without; owner decisions 2026-12-28). It is done only with an answer: one
   of the choices, as data, or another in words. `list_questions` has those the caller may answer, and `finish_task`
   answers one without a lease. One that asks is split only into parts of which one does.
-- **Who may answer** is said as for any task, by `needs` and grants (owner decision 2026-12-28). Grants are an account's, and so its
-  agents' too, so a capability can be declared `people_only`: no agent may offer it, or do what needs it.
+- **Who may answer** is said as for any task, by `needs` and grants (owner decision 2026-12-28). A member granted
+  nothing in particular may offer anything, so a capability can name the only members who have it (`only_members`): agents with accounts
+  of their own are told from their owner by account (owner requirement 2026-12-28). `people_only` keeps it from agents on a person's own account too.
 - `finish_task {task, result?, notes?, evidence?}` is for work done elsewhere, such as a pull request that merged: no lease is
   needed. It is an attempt that begins and ends at once, marked `elsewhere`, so that the times it took count in no
   forecast, cycle time or detector. It is refused for a task that waits for something, needs what the caller was not

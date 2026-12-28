@@ -14,8 +14,8 @@ import { readyTasks } from "./order.ts";
 import { pausedNow } from "./pause.ts";
 import { wipPolicy } from "./policies.ts";
 import { afterFailures, topicFailed, topicOf, topicWorks } from "./topics.ts";
-import { allOf } from "./vocabulary.ts";
-import { isPerson, saidIn } from "./workers.ts";
+import { allOf, type Who } from "./vocabulary.ts";
+import { saidIn, whoIs } from "./workers.ts";
 
 /** How long after work becomes ready before anyone is woken: one message does for all that is reported together, and those whose ask is held may take it first. */
 const SOON_MS = 2000;
@@ -30,13 +30,13 @@ interface Asked {
   queues: readonly string[] | null;
 }
 
-/** An ask, as the choice takes it, of a person or not. */
-export function askOf(db: OrgDb, { status, queues }: Asked, person: boolean, now: number): Ask {
+/** An ask, as the choice takes it, and who made it. */
+export function askOf(db: OrgDb, { status, queues }: Asked, who: Who, now: number): Ask {
   const policy = wipPolicy(db);
   return {
     now,
     paused: pausedNow(db) !== null,
-    offered: allOf(db, status.capabilities ?? [], person),
+    offered: allOf(db, status.capabilities ?? [], who),
     ...(queues !== null ? { queues } : {}),
     ...defined({ max_effort_h: status.max_effort_h }),
     ...(status.available_until !== undefined ? { available_until: Date.parse(status.available_until) } : {}),
@@ -96,7 +96,7 @@ export function dueToWake(db: OrgDb, now: number): Sleeper[] {
     if (due.length === WAKE.tags) break;
     const held = heldBy(db, worker, now).map((l) => ({ lease: l.id, issued_at: l.issued_at, reachable: true }));
     const { fit } = fitFor(db, { org: "", actor: worker, credential: null, ...NO_LIMITS, now });
-    const choice = chooseWork(askOf(db, { status: saidIn(status_json), queues: queuesIn(queues) }, isPerson(worker), now), held, without(ready, taken), fit);
+    const choice = chooseWork(askOf(db, { status: saidIn(status_json), queues: queuesIn(queues) }, whoIs(worker), now), held, without(ready, taken), fit);
     if (choice.kind !== "lease") continue;
     taken.add(choice.task);
     due.push({ worker, tag });

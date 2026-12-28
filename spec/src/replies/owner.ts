@@ -32,12 +32,14 @@ export type QueueView = Infer<typeof QUEUE_VIEW>;
 export const QUEUES_REPLY = s.obj({ queues: s.arr(QUEUE_VIEW, { description: "By name; none while any name will do" }) });
 export const REMOVE_QUEUE_REPLY = s.obj({ removed: queueName() });
 
+export const ONLY_MEMBERS = s.nullable(s.arr(PRINCIPAL_ID), { description: "The only members who may offer it, or do what needs it; null for any" });
 /** A capability an organization has declared (PLAN §5.5). */
 export const CAPABILITY_VIEW = s.obj({
   capability: CAPABILITY_NAME,
   also_called: s.arr(CAPABILITY_NAME, { description: "Other names for the same" }),
   implies: s.arr(CAPABILITY_NAME, { description: "What whoever can do it can do too" }),
   people_only: s.bool({ description: "Whether only a person may offer it, or do what needs it" }),
+  only_members: ONLY_MEMBERS,
   declared_by: PRINCIPAL_ID,
   declared_at: s.time(),
 });
