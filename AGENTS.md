@@ -115,6 +115,10 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.m
   - New work: add it to TASKS.md with `needs:`, and sync.
   - Without that sign-in, or when todospace.org can't be reached, work from TASKS.md: mark the task `[/]` with yourself in `who:`,
     finish it with `[x]`, `done:YYYY-MM-DD` and such a note, and say that it is still to be synced. Tasks already `[/]` are someone's.
+  - When the owner answers a decision task in a session, tick it and quote the answer. "Not now"
+    is an answer too: give the task a `start:` date, or `after:` what it waits for.
+  - `[/]` means someone is working on it now. When work stops, release it and say what is left.
+  - Put notes in single quotes, or the shell replaces `$` and backquotes.
   - Don't finish `#external` tasks or tasks assigned to someone else, in either place.
 - **Stay generic.** Code, config, docs and tests name no operator's host, account, ids or
   resource names; use `example.com` and `.test`. The todospace.org instance file is kept by the
