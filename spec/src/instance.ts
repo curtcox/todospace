@@ -3,7 +3,7 @@
 // Worker, its host, account, resources, providers and owner. `renderWrangler` turns one
 // environment into a complete Wrangler config; `todospace instance render` writes it to disk.
 // Modelled on cloudmail's spec/src/instance.ts (MIT, same author).
-import { deployedEnvironment } from "./environments.ts";
+import { DEPLOYED_ENVIRONMENT } from "./environments.ts";
 import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
 import { JSON_SCHEMA_DIALECT, oneOf, problemsText, s, validate, type SchemaProblem } from "./schema.ts";
 
@@ -26,7 +26,6 @@ const name = (description: string) => s.str({ minLength: 1, maxLength: 63, patte
 
 export const INSTANCE_ENV_SCHEMA = s.obj({
   worker: name("The Worker's name"),
-  production: s.bool({ description: "A production environment; otherwise staging" }),
   host: s.str({ maxLength: 253, pattern: "^[a-z0-9.-]+\\.[a-z]{2,}$", description: "Host name for the site, API and MCP server, served as a custom domain" }),
   "public_url?": s.str({ maxLength: 300, pattern: HTTPS_ADDRESS, description: "Where people reach this instance, for links in alerts. Defaults to https://<host>" }),
   account_id: s.str({ pattern: "^[0-9a-f]{32}$", description: "Cloudflare account id" }),
@@ -40,12 +39,11 @@ export const INSTANCE_ENV_SCHEMA = s.obj({
 export const INSTANCE_SCHEMA = s.obj({
   "$schema?": s.str(),
   "description?": s.str({ maxLength: 500 }),
-  environments: s.record(INSTANCE_ENV_SCHEMA, { description: "Environments by name, such as production and staging" }),
+  environments: s.record(INSTANCE_ENV_SCHEMA, { description: "Environments by name, such as production" }),
 });
 
 export interface InstanceEnv {
   worker: string;
-  production: boolean;
   host: string;
   public_url?: string;
   account_id: string;
@@ -139,7 +137,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     // Defaults from the local config, without its local-only values.
     ...Object.fromEntries(Object.entries(base.vars ?? {}).filter(([k]) => !isRenderedVar(k))),
     ...(e.vars ?? {}),
-    ENVIRONMENT: deployedEnvironment(e.production),
+    ENVIRONMENT: DEPLOYED_ENVIRONMENT,
     PUBLIC_URL: e.public_url ?? `https://${e.host}`,
     OWNER_DBA_ACCOUNT: e.owner ?? "",
     ...Object.fromEntries(PROVIDER_KINDS.map((k) => [PROVIDER_VARS[k], e.providers[k]])),

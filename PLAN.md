@@ -666,9 +666,10 @@ As in cloudmail: `wrangler.jsonc` holds local mode only. Real deployments are re
 instance files (`examples/instance.example.json`: domain, account, resource prefix, D1 id,
 providers, owner). Only `example.com` and `.test` appear in the code, examples and tests.
 
-The hosted instance is **todospace.org** on the owner's usual Cloudflare account, with a staging
-instance on a subdomain. The owner keeps its instance file (account id, zone, resource ids) outside
-this repository and deploys with `pnpm run deploy <file> <environment>` (docs/deploying.md). The README and docs may name
+The hosted instance is **todospace.org** on the owner's usual Cloudflare account, with no
+staging instance (owner decision 2026-12-28). The owner keeps its instance file (account id, zone, resource ids)
+outside this repository, and in a GitHub secret from which CI deploys each change to main that passes every
+check, with `pnpm run deploy <file> <environment>` (docs/deploying.md). The README and docs may name
 todospace.org as the hosted instance, as cronly's do for cronly.org.
 
 ---
@@ -1197,7 +1198,7 @@ Each phase ends with something usable. Details and dependencies are in [TASKS.md
    WebMCP, TypeScript SDK, `todospace work`, OpenAPI and `llms.txt`.
 3. **Real identity and money.** DBA audience registration, verifier, revocation webhook, roles; tally
    meters in PayerDOs, prices, budget; public organizations with paid outsider reports; first
-   staging deployment on todospace.org. **Start dogfooding** (§12).
+   deployment on todospace.org. **Start dogfooding** (§12).
 4. **Analysis.** Scoring policy with explanations, capability matching (granted, declared,
    demonstrated), intake and outcome rules (decompose, review, investigate), detectors, alerts.
 5. **Managers.** Outstanding work views, Monte Carlo forecasts, the alert inbox, SubEtha alert topics

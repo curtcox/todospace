@@ -9,7 +9,7 @@ domain whose DNS is there.
 1. Make its database, named as the instance file's `prefix`, and put the id it prints in `d1_id`:
 
    ```bash
-   pnpm --filter @todospace/worker exec wrangler d1 create todospace-staging
+   pnpm --filter @todospace/worker exec wrangler d1 create todospace
    ```
 
 2. Set `owner` to your devicebasedauth.org account id: only that account can register the site there.
@@ -19,13 +19,13 @@ domain whose DNS is there.
    `/.well-known/dba-audience.json` from the deployed site:
 
    ```bash
-   dba audiences setup staging.example.com
+   dba audiences setup tasks.example.com
    ```
 
 5. Make the API key that may ask for decisions there, given straight to the Worker once you approve it:
 
    ```bash
-   dba keys create --name "todospace decisions" --scopes authorize --aud staging.example.com -- pnpm --filter @todospace/worker exec wrangler secret put DBA_API_KEY --name todospace-staging
+   dba keys create --name "todospace decisions" --scopes authorize --aud tasks.example.com -- pnpm --filter @todospace/worker exec wrangler secret put DBA_API_KEY --name todospace
    ```
 
    At tally, its operator registers the service `todospace` (`POST /v1/admin/services`), which answers with `TALLY_KEY`, once.
@@ -39,7 +39,7 @@ domain whose DNS is there.
    | `SEALING_KEY` | `openssl rand -base64 48` | No organization can have alerts sent, workers woken, or long results published |
 
    ```bash
-   openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret put SEALING_KEY --config ../build/instances/staging/wrangler.jsonc
+   openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret put SEALING_KEY --config ../build/instances/production/wrangler.jsonc
    ```
 
    Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
@@ -47,17 +47,41 @@ domain whose DNS is there.
 ## Each time
 
 ```bash
-pnpm run deploy ../todospace-instance/instance.json staging
+pnpm run deploy ../todospace-instance/instance.json production
 ```
 
 It deploys only what is committed, applies the database's migrations first, and names the commit in the version's message.
-Run [the release checklist](release.md) before production. To go back, `wrangler rollback` returns to an earlier version of the
-Worker, not of the database: check first that no migration since took away what that version reads.
+To go back, `wrangler rollback` returns to an earlier version of the Worker, not of the database: check first that no
+migration since took away what that version reads. The next change to main deploys over it, so revert the commit there too.
+
+## From CI
+
+The `deploy` job in [ci.yml](../.github/workflows/ci.yml) does the same for each push to main, once every other job has
+passed, and then asks the site's `/health`. It deploys the commit that was tested, one push at a time, so an older one never
+lands on a newer one. If several arrive while one is being tested, only the latest of them is tested and deployed.
+
+It deploys the instance file's environment named `production`, and needs two secrets, set for the repository or for its
+GitHub environment `production`:
+
+| Secret | What |
+|---|---|
+| `INSTANCE_FILE` | The instance file's text, as plain JSON without comments. Set it again whenever the file changes |
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token limited to the instance's account and zone, from the template "Edit Cloudflare Workers" with D1 Edit added |
+
+```bash
+gh secret set INSTANCE_FILE < ../todospace-instance/instance.json
+```
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN
+```
+
+With neither set, as in a fork, the job warns and deploys nothing; with only one, it fails.
 
 ## Check it
 
 ```bash
-curl https://staging.example.com/health
+curl https://tasks.example.com/health
 ```
 
 Then sign in, make an organization, and report a task and finish it.

@@ -10,7 +10,7 @@ orders, leases, tracks and monitors the work and alerts managers. Built on Cloud
 - [TASKS.md](TASKS.md): the work, in Tasklines.
 - `/docs` on any instance: how to use the website, the API, MCP and WebMCP. It is made from the same operation list as they are.
 
-Hosted instance: todospace.org, deployed 2026-12-25 with a staging instance beside it. Nobody can sign in there yet: it
+Hosted instance: todospace.org, deployed 2026-12-25. CI deploys main to it once its secrets are set (docs/deploying.md). Nobody can sign in there yet: it
 is still to be registered with devicebasedauth.org and tally ([docs/deploying.md](docs/deploying.md)). In local
 mode the core queue works: signing in with devicebasedauth.org (against a stand-in), organizations and members, asking for and reporting work, the website,
 the REST API, the MCP server and the CLI. [AGENTS.md](AGENTS.md) has the commands (`pnpm install`, then `pnpm dev`);

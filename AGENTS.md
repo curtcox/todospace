@@ -92,8 +92,8 @@ pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the o
 pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 decomposed (parts on stdout)
 pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file would send, and leave out
 pnpm todospace sync TASKS.md --dry-run     # what keeping the two in step would change, on either side
-pnpm todospace instance render <file> --env staging   # an instance file to build/instances/staging/wrangler.jsonc
-pnpm run deploy <instance file> <environment>   # build, migrate and deploy what is committed (docs/deploying.md)
+pnpm todospace instance render <file> --env production   # an instance file to build/instances/production/wrangler.jsonc
+pnpm run deploy <instance file> <environment>   # build, migrate and deploy what is committed; CI does it for main (docs/deploying.md)
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 pnpm --silent todospace export --schema > spec/export.schema.json   # and this after changing what an export has
 ```
@@ -197,6 +197,9 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.m
 - **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and
   why each was adopted or dropped. Before adding a tool, or after a review finds a problem no check
   caught, add it there. A new check gets a fault in `scripts/src/probes.ts`, which shows it still works.
+- **A push to main is a deployment.** When every CI job passes, CI migrates and deploys production; there is no
+  other deployed environment to try it in first. The old Worker runs with the new schema until the upload, so a
+  migration takes away only what no deployed version uses.
 - Run `pnpm check` before every push, and `pnpm run e2e` too when the website or an operation it
   calls changed.
 

@@ -23,10 +23,6 @@
             "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
             "description": "The Worker's name"
           },
-          "production": {
-            "type": "boolean",
-            "description": "A production environment; otherwise staging"
-          },
           "host": {
             "type": "string",
             "maxLength": 253,
@@ -102,7 +98,6 @@
         },
         "required": [
           "worker",
-          "production",
           "host",
           "account_id",
           "prefix",
@@ -111,7 +106,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "Environments by name, such as production and staging"
+      "description": "Environments by name, such as production"
     }
   },
   "required": [

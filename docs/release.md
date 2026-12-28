@@ -1,7 +1,8 @@
 # Releasing todospace
 
-The owner runs this before each release. CI already runs `pnpm check` on every pull request and on
-main; this adds the slower checks, and a review of what the tools cannot judge: whether the
+The owner runs this before each release. A release is a reviewed point, not a deployment: CI runs
+`pnpm check` and more on every pull request and on main, and deploys each change to main that passes
+([deploying.md](deploying.md)). This adds the slower checks, and a review of what the tools cannot judge: whether the
 exceptions made since the last release still hold, and whether the architecture is still clean
 (docs/checks.md says which tool covers what).
 
@@ -106,9 +107,9 @@ Remove it afterwards with `claude mcp remove todospace-local`.
 Then the plugin ([docs/plugin.md](plugin.md) has how to make and load it for local mode): ask it to take a task, and
 check that it follows the skill, and that stopping while it holds one brings the reminder.
 
-## 6. Checks that arrive with later tasks
+## 6. Check what is deployed
 
-- A staging deployment from the instance file, checked by hand, once instances deploy (PLAN §6.4).
+- The `deploy` job of the commit's CI run passed, and what [deploying.md](deploying.md) says to check by hand works there.
 
 ## 7. Tag
 

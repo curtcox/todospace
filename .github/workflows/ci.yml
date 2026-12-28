@@ -5,6 +5,10 @@ on:
   pull_request:
 permissions:
   contents: read
+# One push to main at a time, so that an older commit is never deployed over a newer one. Pull requests don't wait.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,7 +20,7 @@ jobs:
         run: |
           git init --object-format=sha256 -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -42,8 +46,8 @@ jobs:
       - name: The example instance renders, and Wrangler accepts the result
         run: |
           pnpm todospace instance check examples/instance.example.json
-          pnpm todospace instance render examples/instance.example.json --env staging --out "$RUNNER_TEMP/staging"
-          pnpm --filter @todospace/worker exec wrangler deploy --dry-run --config "$RUNNER_TEMP/staging/wrangler.jsonc"
+          pnpm todospace instance render examples/instance.example.json --env production --out "$RUNNER_TEMP/example"
+          pnpm --filter @todospace/worker exec wrangler deploy --dry-run --config "$RUNNER_TEMP/example/wrangler.jsonc"
   # On its own, since a new advisory can fail it with nothing changed here.
   dependencies:
     runs-on: ubuntu-latest
@@ -53,10 +57,65 @@ jobs:
         run: |
           git init --object-format=sha256 -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: pnpm run check:deps
+  # Production, from the commit the other jobs passed (docs/deploying.md).
+  deploy:
+    needs: [test, dependencies]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      # The logs are public: the ids in the instance file are masked, since Wrangler prints some.
+      - name: Read the instance file
+        id: instance
+        env:
+          INSTANCE_FILE: ${{ secrets.INSTANCE_FILE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$INSTANCE_FILE" ] && [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Nothing was deployed: the secrets INSTANCE_FILE and CLOUDFLARE_API_TOKEN are not set (docs/deploying.md)"
+            exit 0
+          fi
+          if [ -z "$INSTANCE_FILE" ] || [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Set both INSTANCE_FILE and CLOUDFLARE_API_TOKEN (docs/deploying.md)"
+            exit 1
+          fi
+          printf '%s' "$INSTANCE_FILE" > "$RUNNER_TEMP/instance.json"
+          jq -r '.environments.production // error("the instance file has no environment production") | .account_id, .d1_id, .owner | select(. != null and . != "") | "::add-mask::\(.)"' "$RUNNER_TEMP/instance.json"
+          host=$(jq -er '.environments.production | .public_url // "https://\(.host)"' "$RUNNER_TEMP/instance.json")
+          echo "url=$host" >> "$GITHUB_OUTPUT"
+      # This repository uses SHA-256 object ids, which actions/checkout can't fetch.
+      - name: Check out
+        if: steps.instance.outputs.url
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+        if: steps.instance.outputs.url
+      - uses: actions/setup-node@v4
+        if: steps.instance.outputs.url
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.instance.outputs.url
+      - name: Migrate and deploy
+        if: steps.instance.outputs.url
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: pnpm run deploy "$RUNNER_TEMP/instance.json" production
+      - name: The site answers
+        if: steps.instance.outputs.url
+        env:
+          URL: ${{ steps.instance.outputs.url }}
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 "$URL/health"

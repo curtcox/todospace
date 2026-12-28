@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ENVIRONMENTS, RENDERED_VARS, deployedEnvironment, environmentDefinition, renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
+import { DEPLOYED_ENVIRONMENT, ENVIRONMENTS, RENDERED_VARS, environmentDefinition, renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
 
 const env = (over: Partial<InstanceEnv> = {}): InstanceEnv => ({
   worker: "todospace",
-  production: true,
   host: "tasks.example.com",
   account_id: "0".repeat(32),
   prefix: "todospace",
@@ -32,9 +31,9 @@ describe("instance files", () => {
   });
 
   it("render a Wrangler config with the providers, URL and resources", () => {
-    const instance: Instance = { environments: { staging: env({ production: false, owner: "acct_1", vars: { DBA_ISSUER: "https://auth.example.com" } }) } };
+    const instance: Instance = { environments: { production: env({ owner: "acct_1", vars: { DBA_ISSUER: "https://auth.example.com" } }) } };
     const base = { compatibility_date: "2025-11-01", vars: { ENVIRONMENT: "local", PUBLIC_URL: "http://localhost:8787", KEEP: "1" }, assets: { directory: "./public", binding: "ASSETS" }, ratelimits: [{ name: "RATE" }] };
-    const config = renderWrangler(instance, "staging", base, { main: "../src/index.ts", migrations: "../migrations", assets: "../public" });
+    const config = renderWrangler(instance, "production", base, { main: "../src/index.ts", migrations: "../migrations", assets: "../public" });
     expect(config).toMatchObject({
       name: "todospace",
       workers_dev: false,
@@ -45,7 +44,7 @@ describe("instance files", () => {
       vars: {
         KEEP: "1",
         DBA_ISSUER: "https://auth.example.com",
-        ENVIRONMENT: "staging",
+        ENVIRONMENT: "production",
         PUBLIC_URL: "https://tasks.example.com",
         OWNER_DBA_ACCOUNT: "acct_1",
         LEDGER_PROVIDER: "tally",
@@ -59,12 +58,12 @@ describe("instance files", () => {
 });
 
 describe("environments", () => {
-  it("deploy as staging or production, and allow local development only where nothing is deployed", () => {
-    expect([deployedEnvironment(false), deployedEnvironment(true)]).toEqual(["staging", "production"]);
+  it("deploy only as production, and allow local development only where nothing is deployed", () => {
+    expect(ENVIRONMENTS.filter((name) => environmentDefinition(name).deployed)).toEqual([DEPLOYED_ENVIRONMENT]);
     for (const name of ENVIRONMENTS) {
       const d = environmentDefinition(name);
       expect(d.localDev && d.deployed).toBe(false);
     }
-    expect(environmentDefinition("typo")).toMatchObject({ localDev: false, production: false });
+    expect(environmentDefinition("typo")).toMatchObject({ deployed: true, localDev: false });
   });
 });
