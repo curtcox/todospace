@@ -56,6 +56,10 @@ export function Mcp() {
             To work: <Op name="ask_for_work" />, <Op name="heartbeat" /> while the task is done, then <Op name="report_done" />, or <Op name="release" /> to give it back. <Op name="report_needed" /> reports new work.
           </li>
           <li>
+            To pass on what came of it: <Op name="report_done" /> takes a <code>result</code>, and a task comes with the results of those it waited for, as <code>inputs</code>. One that <code>asks</code> something is done only with an answer: <Op name="list_questions" /> has those
+            you may answer, with <Op name="finish_task" />.
+          </li>
+          <li>
             A write takes the argument <code>{IDEMPOTENCY_ARGUMENT}</code> in place of the header, and some take <code>dry_run</code>, as in <DocsLink to="api" at="retries">the API</DocsLink>.
           </li>
           <li>

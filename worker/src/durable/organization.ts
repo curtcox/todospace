@@ -12,6 +12,7 @@ import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
 import type { Look, OrgObject, Waiter } from "../objects.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall, type Payment } from "../org/db.ts";
+import { contentKey, notePublished, type ContentKey } from "../org/content.ts";
 import { noteRevoked } from "../org/facts.ts";
 import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
 import { eraseAt, nextErasure } from "../org/erase.ts";
@@ -244,6 +245,17 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       ensureOrganization(this.db, call);
       noteRevoked(this.db, call, credential, worker);
       watchSoon(this.db, Date.now());
+    });
+    await this.schedule();
+  }
+
+  async contentStore(): Promise<ContentKey | null> {
+    return contentKey(this.db);
+  }
+
+  async notePublished(call: OrgCall, cid: string, bytes: number): Promise<void> {
+    this.transact(() => {
+      notePublished(this.db, call, cid, bytes);
     });
     await this.schedule();
   }

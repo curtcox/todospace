@@ -24,6 +24,7 @@ export async function readExport(client: Pick<TodospaceClient, "call">, organiza
     whole.paused = page.paused;
     whole.alert_topic = page.alert_topic;
     whole.wake_topic = page.wake_topic;
+    whole.content_store = page.content_store;
     of ??= page.organization;
     after = page.next;
     told(items);

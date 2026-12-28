@@ -1,8 +1,8 @@
 // Worker (PLAN §3). One area of the operation list (spec/src/operations.ts).
-import { ASK_STATUS, AWAITED, EVIDENCE, FAILURE, PREREQUISITE_ID, CAPABILITY_NAME, idOf } from "../fields.ts";
+import { ASK_STATUS, AWAITED, EVIDENCE, FAILURE, PREREQUISITE_ID, CAPABILITY_NAME, RESULT, TASK_ID, idOf } from "../fields.ts";
 import { LONGEST, MOST } from "../limits.ts";
 import type { Charge } from "../operation.ts";
-import { ASK_REPLY, ATTEMPTS_REPLY, CANCEL_REPLY, REOPEN_REPLY, LEASE_GRANT, TASK_DETAIL, MY_LEASES_REPLY, NOTE, NOTES_REPLY, RELEASE_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY } from "../replies.ts";
+import { ASK_REPLY, ATTEMPTS_REPLY, CANCEL_REPLY, INPUTS_REPLY, QUESTIONS_REPLY, REOPEN_REPLY, LEASE_GRANT, TASK_DETAIL, MY_LEASES_REPLY, NOTE, NOTES_REPLY, RELEASE_REPLY, FINISH_REPLY, REPORT_DONE_REPLY, REPORT_NEEDED_REPLY, SATISFY_EXTERNAL_REPLY } from "../replies.ts";
 import { s } from "../schema.ts";
 import { ASK_LIMITS, IMPORTANCE, type ReportOutcome } from "../tasks.ts";
 import { NEW_TASK_FIELDS, EDIT_FIELDS, NEW_TASK, PART } from "./new-task.ts";
@@ -22,7 +22,7 @@ export const WORKER_OPERATIONS = [
     name: "ask_for_work",
     method: "POST",
     path: "/v1/organizations/{organization}/work/ask",
-    summary: "Ask for a task: a lease on the best ready task you can do, or try_again_later with when and why. Only your own queues, if an owner limited you to some. At your WIP limit, a lease you hold comes back instead (resumed)",
+    summary: "Ask for a task: a lease on the best ready task you can do, or try_again_later with when and why. Only your own queues, if an owner limited you to some. At your WIP limit, a lease you hold comes back instead (resumed). The task comes with what came of those it waited for (inputs)",
     scope: "work:ask",
     input: s.obj({
       organization,
@@ -42,7 +42,7 @@ export const WORKER_OPERATIONS = [
     name: "report_done",
     method: "POST",
     path: "/v1/organizations/{organization}/leases/{lease}/report",
-    summary: "Report a leased task done, decomposed into parts, or failed. A late report (stale fence, ended lease) gets lease_lost and is kept with its attempt",
+    summary: "Report a leased task done, decomposed into parts, or failed. What others need of a done one is its result: one that asks something needs an answer there. A late report (stale fence, ended lease) gets lease_lost and is kept with its attempt",
     scope: "work:report",
     input: s.tagged(
       "outcome",
@@ -53,7 +53,7 @@ export const WORKER_OPERATIONS = [
         "notes?": s.str({ maxLength: LONGEST.notes }),
       },
       {
-        done: {},
+        done: { "result?": RESULT },
         decomposed: {
           parts: s.arr(PART, { minItems: 1, maxItems: 100, description: "The parts; each inherits the task's queue, needs and importance unless it gives its own, but its value_curve only with keeps_urgency" }),
           "keep_first?": s.bool({ description: "Lease the first part to you, if it is ready" }),
@@ -97,16 +97,45 @@ export const WORKER_OPERATIONS = [
     name: "finish_task",
     method: "POST",
     path: "/v1/organizations/{organization}/tasks/{task}/done",
-    summary: "Say that a task is done whose work was done elsewhere, such as in a pull request that has merged, without being given it. For a task you hold, use report_done. One that a worker on another account holds is for them or an owner to finish, and one that still waits for something can't be",
+    summary: "Say that a task is done whose work was done elsewhere, such as in a pull request that has merged, without being given it. It is also how to answer a task that asks something, such as those in list_questions: the answer is its result. For a task you hold, use report_done. One that a worker on another account holds is for them or an owner to finish, and one that still waits for something can't be",
     scope: "work:report",
     forOthers: "admin:tasks",
-    input: s.obj({ organization, task, "notes?": s.str({ maxLength: LONGEST.notes }), "evidence?": EVIDENCE }),
+    input: s.obj({ organization, task, "result?": RESULT, "notes?": s.str({ maxLength: LONGEST.notes }), "evidence?": EVIDENCE }),
     reply: FINISH_REPLY,
     links: { list_attempts: {} },
     runsIn: "organization",
     charge: ON_LEASED,
     tags: ["work"],
     dryRun: true,
+  }),
+  op({
+    name: "list_questions",
+    method: "GET",
+    path: "/v1/organizations/{organization}/questions",
+    summary: "The ready tasks that ask something you may answer, such as a decision to make, the most pressing first. Answer one with finish_task: you need not be given it",
+    scope: "work:report",
+    input: s.obj({ organization, "limit?": listLimit }),
+    reply: QUESTIONS_REPLY,
+    links: { finish_task: { task: "/questions/0/id" }, list_inputs: { task: "/questions/0/id" } },
+    runsIn: "organization",
+    charge: READ,
+    tags: ["work"],
+    readOnly: true,
+    webmcp: true,
+  }),
+  op({
+    name: "list_inputs",
+    method: "GET",
+    path: "/v1/organizations/{organization}/tasks/{task}/inputs",
+    summary: "What came of the finished tasks that a task waited for, whole: each one's result, notes and links, and those of its parts. ask_for_work gives as much of it as there is room for",
+    scope: "tasks:read",
+    input: s.obj({ organization, task, "limit?": listLimit, "after?": { ...TASK_ID, description: "The last page's next: only those after this one" } }),
+    reply: INPUTS_REPLY,
+    runsIn: "organization",
+    charge: READ,
+    tags: ["work"],
+    readOnly: true,
+    webmcp: true,
   }),
   op({
     name: "accept_task",
@@ -270,7 +299,7 @@ export const WORKER_OPERATIONS = [
     name: "list_my_leases",
     method: "GET",
     path: "/v1/organizations/{organization}/leases",
-    summary: "The leases you hold, with their tasks: what to carry on with after a restart",
+    summary: "The leases you hold, with their tasks and what those waited for: what to carry on with after a restart",
     scope: "work:ask",
     input: s.obj({ organization }),
     reply: MY_LEASES_REPLY,

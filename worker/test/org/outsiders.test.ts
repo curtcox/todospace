@@ -59,7 +59,7 @@ describe("what outsiders report", () => {
     const org = await newOrg();
     const { created } = await reply(org, "bo", "report_needed", { tasks: [{ title: "Typo" }] });
     const other = created[0]!.id;
-    const given: Required<Omit<NewTaskInput, (typeof FROM_OUTSIDERS)[number]>> = { needs: ["x"], importance: 5, value_curve: { kind: "standard" }, not_before: "2030-01-01T00:00:00Z", every: "1w", est: { p50: 1 }, after: [other], after_external: [{ source: "x", id: "1" }], parent: other, related_to: other, external: { source: "x", id: "1" }, tags: ["x"] };
+    const given: Required<Omit<NewTaskInput, (typeof FROM_OUTSIDERS)[number]>> = { needs: ["x"], importance: 5, value_curve: { kind: "standard" }, not_before: "2030-01-01T00:00:00Z", every: "1w", est: { p50: 1 }, after: [other], after_external: [{ source: "x", id: "1" }], parent: other, related_to: other, external: { source: "x", id: "1" }, tags: ["x"], asks: {} };
     for (const f of keysOf(given)) expect(await refused(report(org, "cy", [{ title: "T", [f]: given[f] }])), f).toMatchObject({ code: "validation_failed", reason: "fields_for_members", fields: [f] });
     expect(await refused(report(org, "cy", some(2)))).toMatchObject({ code: "validation_failed", reason: "one_at_a_time" });
     const same = await report(org, "cy", [{ title: "Typo" }]);

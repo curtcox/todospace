@@ -48,6 +48,9 @@ function historyOf(db: OrgDb, worker: string): Pick<WorkerView, "attempts" | "de
 /** How many workers are looked at to say who else could take a task: past this there are enough. */
 const ABOUT = 200;
 
+/** Whether a worker is a person, by its id: an agent's is that of the member it works for, a slash and its own. Local mode's agents have none, and pass for people here; what a call may do goes by the caller's own word (OrgCall.person). */
+export const isPerson = (worker: string): boolean => !worker.includes("/");
+
 /** The workers who asked for work since then, the latest first, with all that what they offered implies, and how many tasks they said they would hold. */
 export function askedSince(db: OrgDb, since: number): { worker: string; offers: string[]; max_tasks: number | undefined }[] {
   const all = implications(db);
@@ -55,7 +58,7 @@ export function askedSince(db: OrgDb, since: number): { worker: string; offers: 
     .all<{ worker: string; status_json: string }>("SELECT worker, status_json FROM workers WHERE asked_at > ? ORDER BY asked_at DESC LIMIT ?", since, ABOUT)
     .map((r) => {
       const { capabilities = [], max_tasks } = saidIn(r.status_json);
-      return { worker: r.worker, offers: all(capabilities), max_tasks };
+      return { worker: r.worker, offers: all(capabilities, isPerson(r.worker)), max_tasks };
     });
 }
 

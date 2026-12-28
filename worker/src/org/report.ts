@@ -1,7 +1,6 @@
 // Reports inside the organization (PLAN §3.3, §3.4): a worker reports its leased task done,
 // decomposed or failed; anyone with the scope reports work that needs doing.
-import { defined, type InputOf, type ReplyOf, type ReportDoneReply } from "@todospace/spec";
-import { allowsTask } from "../analysis/capabilities.ts";
+import { capabilitiesOf, defined, type InputOf, type ReplyOf, type ReportDoneReply } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { isoOrNull } from "../time.ts";
 import { Kept } from "./answers.ts";
@@ -10,11 +9,13 @@ import { newTaskFrom, possibleDuplicate, reportTasks } from "./adding.ts";
 import { checkLease, endLease, findLease, isAmong, issueLease, keepLateReport, leaseOn, reopen } from "./leases.ts";
 import { afterBadEnd, afterReport, changeForRetry, complete, split } from "./rules.ts";
 import { requireMayReport } from "./outsiders.ts";
+import { requireLinks } from "./evidence.ts";
+import { answerTo } from "./results.ts";
 import { requireApproval } from "./queues.ts";
 import { isWorkable } from "./sets.ts";
 import { isHeld, requireNotFinished, wasSplit } from "./upkeep.ts";
 import { taskView } from "./views.ts";
-import { allGranted, requireGranted } from "./vocabulary.ts";
+import { mayWork, requireGranted, requirePerson } from "./vocabulary.ts";
 
 type DoneInput = InputOf<"report_done">;
 
@@ -28,19 +29,24 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
   }
   const { lease } = checked;
   // Failing needs none: the task is still to be done.
-  if (i.outcome !== "failed") requireApproval(db, call, lease.queue);
+  if (i.outcome !== "failed") {
+    requirePerson(db, call, capabilitiesOf(lease.needs));
+    requireApproval(db, call, lease.queue);
+  }
+  requireLinks(i.evidence);
   const attempt = defined({ effort_h: i.effort_h, notes: i.notes, evidence: i.evidence });
-  endLease(db, call, lease, i.outcome, { ...attempt, ...(i.outcome === "failed" ? { failure: i.failure } : {}) });
+  const result = i.outcome === "done" ? answerTo(db, lease.task_id, i.result) : undefined;
+  endLease(db, call, lease, i.outcome, { ...attempt, ...defined({ result }), ...(i.outcome === "failed" ? { failure: i.failure } : {}) });
 
   switch (i.outcome) {
     case "done":
-      complete(db, call, lease, i);
+      complete(db, call, lease, { ...attempt, ...defined({ result }) });
       return { outcome: "done", task: lease.task_id };
     case "decomposed": {
       const { task, parts } = split(db, call, lease, i.parts.map(newTaskFrom));
       const first = parts[0];
       const kept = i.keep_first === true && first !== undefined ? taskView(db, first, call.now) : null;
-      const theirs = kept !== null && kept.view === "ready" && allowsTask(allGranted(db, call), kept.queue, kept.needs);
+      const theirs = kept !== null && kept.view === "ready" && mayWork(db, call)(kept.queue, kept.needs);
       return { outcome: "decomposed", task, parts, lease: theirs ? issueLease(db, call, kept.id) : null };
     }
     case "failed": {
@@ -57,7 +63,7 @@ export function reportDone(db: OrgDb, call: OrgCall, i: DoneInput): ReportDoneRe
  * so. It is an attempt like any other, begun and ended at once, unless a worker on the same account
  * holds the task, whose attempt it then ends: a pull request often merges while its author still does.
  */
-export function finishTask(db: OrgDb, call: OrgCall, { task: id, notes, evidence }: InputOf<"finish_task">): ReplyOf<"finish_task"> {
+export function finishTask(db: OrgDb, call: OrgCall, { task: id, result, notes, evidence }: InputOf<"finish_task">): ReplyOf<"finish_task"> {
   const { state, view, queue, needs } = taskView(db, id, call.now);
   requireQueue(call, queue);
   requireGranted(db, call, needs);
@@ -70,7 +76,8 @@ export function finishTask(db: OrgDb, call: OrgCall, { task: id, notes, evidence
   requireApproval(db, call, queue);
   const lease = held ?? findLease(db, issueLease(db, call, id, true).id);
   if (lease === null) throw new Error(`no lease on ${id}`);
-  const report = defined({ notes, evidence });
+  requireLinks(evidence);
+  const report = defined({ result: answerTo(db, id, result), notes, evidence });
   endLease(db, call, lease, "done", report);
   complete(db, call, lease, report);
   return { finished: id };

@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ERRORS, LOCALDEV_SCHEME, OPERATIONS, UNTRUSTED_TEXT_WARNING, type JsonSchema } from "@todospace/spec";
+import { CID_SCHEME, ERRORS, LOCALDEV_SCHEME, OPERATIONS, UNTRUSTED_TEXT_WARNING, type JsonSchema } from "@todospace/spec";
 import { beforeEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli.ts";
 import { REPO_ROOT } from "../src/instance.ts";
@@ -66,7 +66,7 @@ describe("todospace plugin", () => {
 
 describe("the skill", () => {
   it("names only tools, fields, values and errors there are", () => {
-    const known = new Set<string>([...OPERATIONS.map((o) => o.name), ...Object.keys(ERRORS), "approve_url", "commit", "url", ...EXAMPLES]);
+    const known = new Set<string>([...OPERATIONS.map((o) => o.name), ...Object.keys(ERRORS), "approve_url", CID_SCHEME, "commit", "url", ...EXAMPLES]);
     const learn = (schema: JsonSchema): void => {
       for (const [name, field] of Object.entries(schema.properties ?? {})) {
         known.add(name);

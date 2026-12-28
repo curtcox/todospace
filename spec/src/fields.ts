@@ -1,7 +1,7 @@
 // Field schemas that operations' inputs and replies share, so an id or a queue name is described
 // the same way wherever it appears.
 import { s, defined, type Infer, type Schema } from "./schema.ts";
-import { LONGEST } from "./limits.ts";
+import { LONGEST, MOST } from "./limits.ts";
 import { EVIDENCE_KINDS, FAILURE_CLASSES, ID_PREFIXES, type IdKind, type ValueCurveKind } from "./tasks.ts";
 
 /** An id of the given kind: its prefix and a ULID. */
@@ -51,8 +51,30 @@ export type RepeatUnit = (typeof REPEAT_UNITS)[number];
 /** How often a task repeats, as Tasklines' every: says it: d, 2w, 3m, y. */
 export const EVERY = s.str({ pattern: `^([1-9]\\d{0,2})?[${REPEAT_UNITS.join("")}]$`, description: "How often it repeats: a number of days (d), weeks (w), months (m) or years (y), such as 2w. Once it is done the next one is reported, its deadline and start moved on past those missed; cancelling it ends that" });
 
-/** What shows that something was done, by reference (PLAN §3.3). */
-export const EVIDENCE = s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000 }) }), { maxItems: 50 });
+/** What shows that something was done, or what came of it, by reference (PLAN §3.3). */
+export const EVIDENCE = s.arr(s.obj({ kind: s.enum(EVIDENCE_KINDS), ref: s.str({ minLength: 1, maxLength: 2000, description: "A commit's SHA, a URL, or a 256t CID, alone or as a t256: link" }) }), { maxItems: 50 });
+export type Evidence = Infer<typeof EVIDENCE>;
+
+/** An answer to choose from, on one line. */
+const CHOICE = shownText(LONGEST.choice);
+
+/** What a task asks whoever does it, which must be answered for it to be done (PLAN §3.3). */
+export const ASKS = s.obj(
+  { "choices?": s.arr(CHOICE, { minItems: 2, maxItems: MOST.choices, description: "The answers to choose from, each different. Whoever answers may still give another, in words. Left out, any answer in words" }) },
+  { description: "It is a question, such as a decision for someone to make: it can't be done without an answer, which goes to whoever does what waits for it" },
+);
+
+export type Asks = Infer<typeof ASKS>;
+
+/** What came of a task, for those that wait for it (PLAN §3.3). */
+export const RESULT = s.obj(
+  {
+    "choice?": { ...CHOICE, description: "Which of the task's choices, word for word. For another answer, only text" },
+    "text?": s.str({ minLength: 1, maxLength: LONGEST.notes, pattern: "\\S", description: "What was found, made or decided; with a choice, why. What is too long for this goes at a link in evidence" }),
+  },
+  { description: "What came of it that others need: it goes with every task that waits for this one, to whoever does that" },
+);
+export type Result = Infer<typeof RESULT>;
 
 /** Why an attempt at a task failed. */
 export const FAILURE = s.obj({ class: s.enum(FAILURE_CLASSES), "detail?": s.str({ maxLength: LONGEST.notes }) }, { description: "Why" });

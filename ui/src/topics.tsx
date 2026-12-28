@@ -4,7 +4,7 @@ import { useSignal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { SUBETHA_ORIGIN, type AlertTopicView, type WakeTopicView } from "@todospace/spec";
 import { present, relative } from "./forms.ts";
-import { typed, type Change } from "./parts.tsx";
+import { KEPT, typed, type Change } from "./parts.tsx";
 import { client, org } from "./session.ts";
 
 const SubEtha = () => <a href={`${SUBETHA_ORIGIN}/console/`}>SubEtha</a>;
@@ -96,7 +96,7 @@ function Topic({ heading, sentTo, change, set, now, remove, removed, extra, chil
           Topic <input required {...typed(topic)} placeholder="@ana/todospace" />
         </label>
         <label>
-          Token <input type="password" autocomplete="off" required={topic.value.trim() !== sentTo?.topic} {...typed(token)} placeholder={sentTo ? "kept, unless you give another" : ""} />
+          Token <input type="password" autocomplete="off" required={topic.value.trim() !== sentTo?.topic} {...typed(token)} placeholder={sentTo ? KEPT : ""} />
         </label>
         {extra}
         <button>Save</button>

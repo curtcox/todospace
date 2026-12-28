@@ -1,5 +1,5 @@
 // A task as it is reported, split into parts and edited: the input of several operations.
-import { AWAITED, EVERY, EXTERNAL_REF, CAPABILITY_NAME, shownText, VALUE_CURVE } from "../fields.ts";
+import { ASKS, AWAITED, EVERY, EXTERNAL_REF, CAPABILITY_NAME, shownText, VALUE_CURVE } from "../fields.ts";
 import { LONGEST, MOST } from "../limits.ts";
 import { s, type Infer } from "../schema.ts";
 import { IMPORTANCE } from "../tasks.ts";
@@ -24,6 +24,7 @@ export const NEW_TASK_FIELDS = {
   "related_to?": task,
   "external?": { ...EXTERNAL_REF, description: "The task's reference outside todospace. report_needed answers one it already has a task for with that task, unchanged, so reporting it again adds nothing" },
   "tags?": s.arr(tag, { maxItems: 20 }),
+  "asks?": ASKS,
 };
 /** All that someone who is no member may say of a task they report: not how much it matters, what waits for it or it for, nor which outside reference is its own (PLAN §2.5). */
 export const FROM_OUTSIDERS = ["key", "title", "body", "queue"] as const satisfies readonly (keyof NewTaskInput)[];
@@ -39,6 +40,7 @@ export const EDIT_FIELDS = {
   "every?": s.nullable(EVERY, { description: "How often it repeats, such as 2w; null for a task that does not" }),
   "est?": s.nullable(NEW_TASK_FIELDS["est?"], { description: "Null for no estimate" }),
   "tags?": { ...NEW_TASK_FIELDS["tags?"], description: "All its tags, in place of those it has" },
+  "asks?": s.nullable(ASKS, { description: "What it asks whoever does it; null for a task that asks nothing" }),
 };
 /** A task to create (PLAN §3.4), as report_needed takes it. */
 export const NEW_TASK = s.obj(NEW_TASK_FIELDS);

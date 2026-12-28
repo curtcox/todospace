@@ -3,14 +3,14 @@
 // of, unless --prefer says whose word to take (merge.ts). New tasks in the file are reported as an import
 // reports them; new parts of the file's tasks, and with --queue or --tag the tasks there, are added to it.
 import { existsSync, readFileSync } from "node:fs";
-import { ORGANIZATION_FIELD, type TaskDetail } from "@todospace/spec";
+import { LONGEST, ORGANIZATION_FIELD, cut, type TaskDetail } from "@todospace/spec";
 import { agreedOn, agreedText, readAgreed, recordOf, replaceFile, type Agreed, type Link } from "./agreed.ts";
 import { CONNECTION_USAGE, ENV, connect, refusal } from "./call.ts";
 import { addTask, nameTask, setStatus } from "./edit.ts";
 import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import { DEFAULT_FILE, DRY_RUN, IMPORT_FLAGS, placeOf, planFrom, readFile, send, settledBy, today, type Place } from "./import.ts";
 import type { Io } from "./io.ts";
-import { isFinished, mapTasks, refsIn, waitsIn, type MappedTask } from "./map.ts";
+import { isFinished, mapTasks, refsIn, saidDone, waitsIn, type MappedTask } from "./map.ts";
 import { SIDES, type Side } from "./merge.ts";
 import { Sides } from "./sides.ts";
 import { bringIntoStep, saidOf, type Around, type Outcome } from "./sync-task.ts";
@@ -73,6 +73,8 @@ interface How {
 interface Finishing {
   ref: string;
   task: TaskDetail;
+  /** What the file's notes say came of it. */
+  said: string | undefined;
   outcome: Outcome;
   status: NonNullable<Outcome["finish"]>;
 }
@@ -219,7 +221,7 @@ class Sync {
         const outcome = await bringIntoStep({ ref, task, line, link, written: now.terms.get(ref), sent: asSent.get(ref)?.task }, around);
         outcomes.set(ref, outcome);
         this.agreed.tasks[ref] = { task: task.id, file: link?.file ?? {}, there: outcome.there };
-        if (outcome.finish !== null) finishing.push({ ref, task, outcome, status: outcome.finish });
+        if (outcome.finish !== null) finishing.push({ ref, task, said: saidDone(line.notes), outcome, status: outcome.finish });
       }
       await this.#finish(finishing);
       this.#pull(there, refs, outcomes);
@@ -263,9 +265,11 @@ class Sync {
   async #finish(finishing: readonly Finishing[]): Promise<void> {
     const { client, organization } = this.#org;
     const why = `Marked so in ${this.#place.source}`;
-    const tell = ({ ref, task, status }: Finishing, quiet: boolean) => {
+    const tell = ({ ref, task, said, status }: Finishing, quiet: boolean) => {
       const call = { organization, task: task.id };
-      return this.#sides.push(ref, status, () => (status === "done" ? client.call("finish_task", { ...call, notes: why }) : client.call("cancel_task", { ...call, reason: why })), { quiet });
+      // Only an answer: what else the file says stays in it, as its other notes do.
+      const answer = task.asks === null || said === undefined ? {} : { result: task.asks.choices?.includes(said) ? { choice: said } : { text: cut(said, LONGEST.notes) } };
+      return this.#sides.push(ref, status, () => (status === "done" ? client.call("finish_task", { ...call, ...answer, notes: why }) : client.call("cancel_task", { ...call, reason: why })), { quiet });
     };
     // Perhaps with one before it.
     const already = async ({ task, status }: Finishing) => !this.#how.dryRun && statusOf((await taskThere(this.#org, task.id)) ?? task) === status;

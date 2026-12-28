@@ -408,6 +408,23 @@ export const ORG_MIGRATIONS: readonly string[] = [
   ALTER TABLE organization ADD COLUMN page_at INTEGER;
   ALTER TABLE organization ADD COLUMN page_made INTEGER;
   `,
+  `
+  -- What a task asks whoever does it, null for nothing, and what came of an attempt that others need (worker/src/org/results.ts).
+  ALTER TABLE tasks ADD COLUMN asks_json TEXT;
+  ALTER TABLE attempts ADD COLUMN result_json TEXT;
+  -- The ready tasks that ask something, the best first.
+  CREATE INDEX tasks_asking ON tasks (score_key DESC, created_at, id) WHERE state = 'open' AND unmet = 0 AND asks_json IS NOT NULL;
+  -- 1 when only a person may offer it, and no agent of theirs.
+  ALTER TABLE capabilities ADD COLUMN people_only INTEGER NOT NULL DEFAULT 0;
+  -- Whose key texts are published at HashBin with, at most one row (worker/src/org/content.ts).
+  CREATE TABLE content_store (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    key_sealed TEXT NOT NULL,       -- encrypted: worker/src/sealed.ts
+    keep_months INTEGER NOT NULL,
+    set_by TEXT NOT NULL,
+    set_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

@@ -42,10 +42,10 @@ const STOPS_THE_REST: readonly OperationName[] = ["set_budget", "stop_paying", "
 
 /**
  * Operations that refuse, with validation_failed, what their schemas can't rule out: a pair of
- * values the wrong way round. The rest must take whatever their schema allows (Schemathesis's own
+ * values the wrong way round, a choice that the task does not give, a link that is no 256t CID. The rest must take whatever their schema allows (Schemathesis's own
  * list of statuses, without 422).
  */
-const MAY_REFUSE = (["report_needed", "report_done", "set_policy"] satisfies OperationName[])
+const MAY_REFUSE = (["report_needed", "report_done", "finish_task", "edit_task", "add_note", "set_policy"] satisfies OperationName[])
   .map((op) => `[[operations]]\ninclude-operation-id = "${op}"\nchecks.positive_data_acceptance.expected-statuses = ["2xx", "3xx", "401", "403", "404", "409", "429", "5xx", "${String(ERRORS.validation_failed.status)}"]\n\n`)
   .join("");
 

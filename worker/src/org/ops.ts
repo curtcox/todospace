@@ -21,7 +21,9 @@ import { finishTask, reportDone, reportNeeded } from "./report.ts";
 import { nextErasure } from "./erase.ts";
 import { listEvents } from "./events.ts";
 import { exportLists } from "./export.ts";
-import { listTasks, myLeases, taskDetail } from "./views.ts";
+import { listInputs, listQuestions } from "./results.ts";
+import { getContentStore, publishContent, removeContentStore, setContentStore } from "./content.ts";
+import { listTasks, taskDetail } from "./views.ts";
 import { listDigests, systemRun } from "./digest.ts";
 import { getFlow } from "./flow.ts";
 import { getForecast } from "./forecast.ts";
@@ -30,7 +32,7 @@ import { searchTasks } from "./search.ts";
 import { nextMessage } from "./telling.ts";
 import { getWakeTopic, removeWakeTopic, setWakeTopic } from "./wake-topic.ts";
 import { nextWaking } from "./waking.ts";
-import { askForWork } from "./work.ts";
+import { askForWork, myLeases } from "./work.ts";
 import { listWorkers } from "./workers.ts";
 import { getGraph, getWorker } from "./managers.ts";
 import { explainTask, setPolicy } from "./explain.ts";
@@ -57,6 +59,8 @@ const ORG_HANDLERS: OrgHandlers = {
   report_done: reportDone,
   finish_task: finishTask,
   report_needed: reportNeeded,
+  list_questions: listQuestions,
+  list_inputs: listInputs,
   accept_task: acceptTask,
   cancel_task: cancelTask,
   reopen_task: reopenTask,
@@ -95,6 +99,10 @@ const ORG_HANDLERS: OrgHandlers = {
   get_wake_topic: (db) => getWakeTopic(db),
   set_wake_topic: setWakeTopic,
   remove_wake_topic: removeWakeTopic,
+  publish_content: (db) => publishContent(db),
+  get_content_store: (db) => getContentStore(db),
+  set_content_store: setContentStore,
+  remove_content_store: removeContentStore,
   list_policies: (db) => ({ policies: policies(db) }),
   set_policy: setPolicy,
   list_queues: (db) => listQueues(db),

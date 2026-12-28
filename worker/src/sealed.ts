@@ -29,6 +29,6 @@ export async function unseal(env: Env, organization: string, sealed: string): Pr
   const key = await keyOf(env);
   const bytes = asBytes(sealed);
   const opened = await crypto.subtle.decrypt(algorithm(bytes.slice(0, IV_BYTES), organization), key, bytes.slice(IV_BYTES)).catch(() => null);
-  if (opened === null) throw new ApiError("unavailable", "the token kept here can no longer be read: set the topic again, with a token", { reason: "sealed_with_another_key" });
+  if (opened === null) throw new ApiError("unavailable", "the token or key kept here can no longer be read: set it again", { reason: "sealed_with_another_key" });
   return new TextDecoder().decode(opened);
 }

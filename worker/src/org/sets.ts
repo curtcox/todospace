@@ -15,7 +15,7 @@ export const UNFINISHED_STATES = ["reported", ...ACCEPTED_STATES] as const satis
 /** An attempt that got nowhere: it counts against its worker, and towards a longer wait, alerts and what the rules add. */
 export const BAD_ENDS = ["failed", "expired"] as const satisfies readonly AttemptOutcome[];
 /** An attempt that did its task, or split it: its worker knows the task. */
-const GOOD_ENDS = ["done", "decomposed"] as const satisfies readonly AttemptOutcome[];
+export const GOOD_ENDS = ["done", "decomposed"] as const satisfies readonly AttemptOutcome[];
 
 /** What starts and ends the time a task is unfinished (worker/src/org/state.ts). */
 const FLOW_EVENTS = ["task.reported", "task.reopened", "task.done", "task.cancelled"] as const satisfies readonly FlowEvent[];

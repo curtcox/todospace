@@ -23,6 +23,7 @@ const LEFT_OUT: Record<string, string | Record<string, string>> = {
   ended_credentials: "kept for 30 days, for the detectors",
   organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next", erase_at: "when to ask whether it is deleted", page_on: "the directory says whether it is public", page_at: "when to make its page next", page_made: "when its page was last made" },
   alert_topic: { one: "there is one", token_sealed: "a credential, which its owner has" },
+  content_store: { one: "there is one", key_sealed: "a credential, which its owner has" },
   wake_topic: { one: "there is one", token_sealed: "a credential, which its owner has", ready: "for sleepers", act_at: "for sleepers", failures: "for sleepers" },
   tasks: { open_parts: "counted from tasks", fence: "for leases only", version: "for changes only", score_key: "worked out", rescore_at: "worked out", title_key: "from the title", steering: "from the title and body", outsider: "by_outsider says whether, and reported_by who" },
   edges: { kind: "there is one" },
@@ -57,11 +58,12 @@ async function busy(): Promise<string> {
   await reply(org, "ana", "add_note", { task: created[1]!.id, text: "Careful" });
   const first = await reply(org, "bot", "ask_for_work", { status: { capabilities: ["ts"] } });
   if (first.outcome !== "task") throw new Error("no task");
-  await reply(org, "bot", "report_done", { lease: first.lease.id, fence: first.lease.fence, outcome: "done", notes: "Fine" });
+  await reply(org, "bot", "report_done", { lease: first.lease.id, fence: first.lease.fence, outcome: "done", notes: "Fine", result: { text: "It fits" } });
   await reply(org, "bot", "ask_for_work", {});
   await reply(org, "ana", "pause_organization", { reason: "a while" });
   await reply(org, "ana", "system_run", {});
   for (const set of ["set_alert_topic", "set_wake_topic"] as const) await reply(org, "ana", set, { topic: "@ana/todospace", token: "sealed" });
+  await reply(org, "ana", "set_content_store", { key: "sealed" });
   await inOrg(org, (db) => {
     db.run("INSERT INTO spending (month, member, sku, units, microdollars) VALUES ('2026-12', 'ana', 'read_call', 2, 8), ('2026-12', 'ana', 'gone', 1, 1), ('2026-12', 'bot', 'read_call', 1, 4)");
     db.run("INSERT INTO alerts (id, detector, severity, dedup_key, state, first_seen, last_seen) VALUES ('alr_1', 'growth', 'info', 'k', 'resolved', 0, 0)");
@@ -78,7 +80,8 @@ describe("export_organization", () => {
     expect(whole.paused).toMatchObject({ by: "ana", reason: "a while" });
     expect(whole.tasks.map((t) => [t.title, t.state])).toEqual([["A", "done"], ["B", "open"], ["C", "leased"], ["A", "open"]]);
     expect(whole.edges.map((e) => e.after)).toEqual([whole.tasks[0]!.id, whole.externals[0]!.id]);
-    expect(whole.attempts[0]).toMatchObject({ task: whole.tasks[0]!.id, outcome: "done", notes: "Fine" });
+    expect(whole.attempts[0]).toMatchObject({ task: whole.tasks[0]!.id, outcome: "done", notes: "Fine", result: { text: "It fits" } });
+    expect(whole.content_store).toMatchObject({ keep_months: 12, set_by: "ana" });
     expect(whole.budgets).toEqual([{ principal: null, monthly_microdollars: 5_000_000 }, { principal: "bot", monthly_microdollars: 1000 }]);
     expect(whole.spending.length).toBe(3);
     expect(whole.events.map((e) => e.seq)).toEqual(whole.events.map((_, i) => i + 1));

@@ -1,6 +1,6 @@
 // Adding tasks to the organization (PLAN §3.3, §3.4): those reported, and the parts of one that is
 // decomposed. What they wait for, and the counts of it, are graph.ts's.
-import { DEFAULT_QUEUE, capabilitiesOf, defined, type ExternalRef, type NewTaskInput, type PartInput, type SystemRule, type TaskState } from "@todospace/spec";
+import { DEFAULT_QUEUE, capabilitiesOf, defined, type Asks, type ExternalRef, type NewTaskInput, type PartInput, type SystemRule, type TaskState } from "@todospace/spec";
 import { titleKey } from "../analysis/words.ts";
 import { ApiError } from "../errors.ts";
 import { newId } from "../ids.ts";
@@ -42,6 +42,8 @@ export interface NewTask {
   /** Its reference outside todospace; the organization has at most one task for each. */
   external?: ExternalRef;
   tags?: readonly string[];
+  /** What it asks whoever does it. */
+  asks?: Asks;
 }
 
 /** A part of a decomposed task: keeps_urgency gives it the task's value curve. */

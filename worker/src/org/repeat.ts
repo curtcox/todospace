@@ -22,12 +22,13 @@ export function addRepeats(db: OrgDb, call: OrgCall): void {
   for (const { id, starts } of done) {
     if (!db.hasRoom(1, call.now)) return;
     const task = taskDetail(db, id, call.now);
-    const { every, est, ...fields } = fieldsOf(task);
+    const { every, est, asks, ...fields } = fieldsOf(task);
     if (every === null) continue;
     const next = {
       ...fields,
       every,
       ...(est === null ? {} : { est }),
+      ...(asks === null ? {} : { asks }),
       ...nextOf({ every, value_curve: fields.value_curve, starts }, call.now),
       ...(task.related_to === null ? {} : { related_to: task.related_to }),
       follows: { task: id, reported_by: task.reported_by },

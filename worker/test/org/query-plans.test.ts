@@ -54,6 +54,8 @@ const WHOLE_TABLE: Record<string, string> = {
   "UPDATE alert_messages SET act_at = ? WHERE failures > 0": "messages are kept a day at most, and past 20 only critical ones are added",
   "FROM funds": "an organization has a row or two of funds, and one for each outsider who reported in the last minutes",
   "UPDATE funds": "an organization has a row or two of funds, and one for each outsider who reported in the last minutes",
+  "FROM tasks INDEXED BY tasks_asking": "that index has only the ready tasks that ask something, read the best first, and no further than there is room for",
+  "FROM waited CROSS JOIN tasks t ON t.id = waited.id": "a task waits for few others, and what goes with it is chosen among them all",
   "SELECT whose, monthly FROM budgets": "a budget is set for few members, and get_usage lists them all",
   "FROM tasks ORDER BY id DESC LIMIT ?": "list_tasks without filters reads one page, newest first, along the primary key",
 };
@@ -149,6 +151,16 @@ describe("query plans", () => {
       // Done elsewhere.
       const elsewhere = op("report_needed", "ana", { tasks: [{ title: "E" }] }).created[0].id;
       expect(op("finish_task", "sam", { task: elsewhere, notes: "Merged" }).finished).toBe(elsewhere);
+      // A question, answered, and what the answer goes to.
+      const [question, next] = op("report_needed", "ana", { tasks: [{ key: "q", title: "Which?", asks: { choices: ["a", "b"] } }, { title: "Go on", after: ["q"], queue: "answered" }] }).created;
+      expect(op("list_questions", "sam", {}).questions.length).toBe(1);
+      op("finish_task", "sam", { task: question.id, result: { choice: "a" } });
+      expect(op("list_inputs", "mia", { task: next.id, limit: 1 }).inputs.length).toBe(1);
+      expect(op("ask_for_work", "sam", { queues: ["answered"] }).task.inputs[0].result).toEqual({ choice: "a" });
+      op("set_content_store", "ana", { key: "sealed" });
+      op("publish_content", "sam", { text: "x" });
+      op("get_content_store", "mia", {});
+      op("remove_content_store", "ana", {});
       // Changed, and waiting for something else.
       expect(op("edit_task", "ana", { task: split, title: "Split", tags: ["x"], needs: ["go"] })).toMatchObject({ title: "Split", needs: ["go"] });
       expect(op("add_edge", "ana", { task: split, after: first.task.id }).id).toBe(split);

@@ -57,6 +57,8 @@ const KEPT = "In the file, but with no field here:";
 export const withoutKept = (body: string): string => body.replace(new RegExp(`(^|\\n\\n)${KEPT} .*$`), "");
 
 const DONE_NOTE = /^(?:• )?done\s*(?::|\.|\d{4}-)/i;
+/** What a finished task's notes say came of it: all that follows "Done:". */
+export const saidDone = (notes: string): string | undefined => /(?:^|\n)(?:• )?done\s*:\s*(\S[\s\S]*)$/i.exec(notes)?.[1]?.trim();
 const PRIORITY: Record<NonNullable<ListedTask["priority"]>, number> = { high: IMPORTANCE.default + 1, low: IMPORTANCE.default - 1 };
 
 export const isFinished = (t: Pick<ListedTask, "status">) => t.status === "done" || t.status === "cancelled";

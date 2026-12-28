@@ -184,6 +184,39 @@
       ],
       "description": "Null while idle workers are not woken, and ask again"
     },
+    "content_store": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "keep_months": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "set_by": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A principal"
+            },
+            "set_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            }
+          },
+          "required": [
+            "keep_months",
+            "set_by",
+            "set_at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null while nothing can be published"
+    },
     "queues": {
       "type": "array",
       "items": {
@@ -266,6 +299,10 @@
             },
             "description": "What whoever can do it can do too"
           },
+          "people_only": {
+            "type": "boolean",
+            "description": "Whether only a person may offer it, or do what needs it"
+          },
           "declared_by": {
             "type": "string",
             "minLength": 1,
@@ -281,6 +318,7 @@
           "capability",
           "also_called",
           "implies",
+          "people_only",
           "declared_by",
           "declared_at"
         ],
@@ -456,6 +494,33 @@
             "items": {
               "type": "string"
             }
+          },
+          "asks": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "choices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$"
+                    },
+                    "minItems": 2,
+                    "maxItems": 20,
+                    "description": "The answers to choose from, each different. Whoever answers may still give another, in words. Left out, any answer in words"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "It is a question, such as a decision for someone to make: it can't be done without an answer, which goes to whoever does what waits for it"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it asks whoever does it, who must answer for it to be done; null for a task that asks nothing"
           },
           "est": {
             "oneOf": [
@@ -823,6 +888,7 @@
           "needs",
           "importance",
           "tags",
+          "asks",
           "est",
           "value_curve",
           "not_before",
@@ -983,7 +1049,8 @@
                 "ref": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 2000
+                  "maxLength": 2000,
+                  "description": "A commit's SHA, a URL, or a 256t CID, alone or as a t256: link"
                 }
               },
               "required": [
@@ -1078,6 +1145,35 @@
               }
             ]
           },
+          "result": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "choice": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$",
+                    "description": "Which of the task's choices, word for word. For another answer, only text"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000,
+                    "pattern": "\\S",
+                    "description": "What was found, made or decided; with a choice, why. What is too long for this goes at a link in evidence"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "What came of it that others need: it goes with every task that waits for this one, to whoever does that"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What came of it that others need, which goes to whoever does what waits for the task"
+          },
           "notes": {
             "oneOf": [
               {
@@ -1105,7 +1201,8 @@
                 "ref": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 2000
+                  "maxLength": 2000,
+                  "description": "A commit's SHA, a URL, or a 256t CID, alone or as a t256: link"
                 }
               },
               "required": [
@@ -1189,6 +1286,7 @@
           "ended_at",
           "outcome",
           "effort_h",
+          "result",
           "notes",
           "evidence",
           "failure",
@@ -1838,6 +1936,9 @@
               "alert_topic.removed",
               "wake_topic.set",
               "wake_topic.removed",
+              "content_store.set",
+              "content_store.removed",
+              "content.published",
               "organization.paused",
               "organization.resumed",
               "queue.declared",
@@ -2244,6 +2345,7 @@
     "paused",
     "alert_topic",
     "wake_topic",
+    "content_store",
     "queues",
     "capabilities",
     "policies",

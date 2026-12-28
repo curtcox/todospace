@@ -25,10 +25,9 @@ describe("provider selection", () => {
     expect(() => providers(testEnv)).not.toThrow();
   });
 
-  it("refuses local stand-ins elsewhere, unknown values, and providers not built yet", () => {
+  it("refuses local stand-ins elsewhere, and unknown values", () => {
     expect(reasonOf(() => providers({ ...testEnv, ENVIRONMENT: "production" }))).toBe("local_provider_refused");
     expect(reasonOf(() => providers({ ...testEnv, LEDGER_PROVIDER: "piggybank" }))).toBe("bad_provider_config");
-    expect(reasonOf(() => providers({ ...testEnv, CONTENT_PROVIDER: "hashbin" }))).toBe("provider_not_built");
   });
 });
 
@@ -81,10 +80,12 @@ describe("the other stand-ins", () => {
     const p = providers(testEnv);
     await p.messaging.publish(TOPIC, MESSAGE, "a1");
     const bytes = new TextEncoder().encode("evidence");
-    expect(await p.content.publish(bytes, { retentionMonths: 1 })).toEqual({ cid: await computeCid(bytes) });
+    const upload = { cid: await computeCid(bytes), bytes, type: "text/plain", keep_months: 1, now: 0 };
+    expect((await p.content.publish("hbk_any", upload)).microdollars).toBeGreaterThan(0);
+    expect((await p.content.publish("hbk_any", upload)).microdollars).toBe(0);
     const res = await SELF.fetch("https://todospace.test/dev/recordings");
     const { recordings } = (await res.json()) as { recordings: { provider: string; action: string }[] };
-    expect(recordings.map((r) => `${r.provider}:${r.action}`)).toEqual(["messaging:published", "content:publish"]);
+    expect(recordings.map((r) => `${r.provider}:${r.action}`)).toEqual(["messaging:published", "content:published"]);
   });
 });
 

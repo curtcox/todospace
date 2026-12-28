@@ -37,6 +37,7 @@ export const CAPABILITY_VIEW = s.obj({
   capability: CAPABILITY_NAME,
   also_called: s.arr(CAPABILITY_NAME, { description: "Other names for the same" }),
   implies: s.arr(CAPABILITY_NAME, { description: "What whoever can do it can do too" }),
+  people_only: s.bool({ description: "Whether only a person may offer it, or do what needs it" }),
   declared_by: PRINCIPAL_ID,
   declared_at: s.time(),
 });

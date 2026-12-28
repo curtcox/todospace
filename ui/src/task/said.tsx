@@ -4,20 +4,10 @@ import type { ReplyOf } from "@todospace/spec";
 import { relative } from "../forms.ts";
 import { type Change, type List, Table, typed } from "../parts.tsx";
 import { client, org } from "../session.ts";
+import { Links, ResultText } from "./came.tsx";
 
 export type Note = ReplyOf<"list_notes">["notes"][number];
 export type Attempt = ReplyOf<"list_attempts">["attempts"][number];
-
-/** Links given as evidence. Only a web address is made a link to follow. */
-const Evidence = ({ items }: { items: Note["evidence"] }) => (
-  <>
-    {items.map(({ kind, ref }) => (
-      <div key={`${kind} ${ref}`}>
-        {kind} {/^https?:\/\//i.test(ref) ? <a href={ref} rel="noreferrer">{ref}</a> : ref}
-      </div>
-    ))}
-  </>
-);
 
 export function Notes({ notes, task, may, change }: { notes: List<Note>; task: string; may: boolean; change: Change }) {
   const text = useSignal("");
@@ -40,7 +30,7 @@ export function Notes({ notes, task, may, change }: { notes: List<Note>; task: s
             {n.by}, {relative(n.at, now)}
           </p>
           <p class="body">{n.text}</p>
-          <Evidence items={n.evidence} />
+          <Links items={n.evidence} />
         </article>
       ))}
       {notes.more}
@@ -75,8 +65,9 @@ export function Attempts({ attempts }: { attempts: List<Attempt> }) {
                   {a.failure.detail !== undefined && `: ${a.failure.detail}`}
                 </div>
               )}
+              <ResultText result={a.result} />
               {a.notes !== null && <div class="body">{a.notes}</div>}
-              <Evidence items={a.evidence} />
+              <Links items={a.evidence} />
               {a.late_report && (
                 <details>
                   <summary>Reported too late, {relative(a.late_report.at, now)}</summary>

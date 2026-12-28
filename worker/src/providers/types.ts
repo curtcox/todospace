@@ -47,9 +47,27 @@ export interface Messaging {
   acknowledge(to: MessageTopic, id: string): Promise<void>;
 }
 
-/** HashBin, for 256t content (PLAN §8.8). Content there is public. */
+/** What to publish: more than 64 bytes, since a CID holds fewer itself. */
+interface Upload {
+  /** Its 256t CID. */
+  cid: string;
+  bytes: Uint8Array;
+  /** Its media type. */
+  type: string;
+  /** For how long it is paid for. */
+  keep_months: number;
+  now: number;
+}
+
+/**
+ * HashBin, for 256t content (PLAN §8.8), with an API key of whoever pays there. Content there is
+ * public. Each throws unavailable when the same may work later, and conflict when it is refused.
+ */
 export interface Content {
-  publish(bytes: Uint8Array, opts: { retentionMonths: number }): Promise<{ cid: string }>;
+  /** See that a key may publish, which costs nothing. */
+  tryKey(key: string): Promise<void>;
+  /** Publish it, unless it is there already for about as long: until when it is kept, and what it cost. */
+  publish(key: string, upload: Upload): Promise<{ kept_until: number; microdollars: number }>;
 }
 
 export interface Providers {

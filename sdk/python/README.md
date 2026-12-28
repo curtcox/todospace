@@ -16,7 +16,8 @@ def do(task, lost):
 worker(client, "org_…", do, ask={"status": {"capabilities": ["py"]}})
 ```
 
-- **What the function answers** is `report_done`'s input without the lease: `done`; `decomposed`, with
+- **What the function answers** is `report_done`'s input without the lease: `done`, perhaps with a `result` for the tasks
+  that wait for it, which find it in their `task["inputs"]` ([docs/results.md](../../docs/results.md)); `decomposed`, with
   `parts`; or `failed`, with a `failure`. If it raises, the task is reported failed with what it raised.
   `GiveBack("why")` opens the task again at once for someone else; with `stop=True` the worker ends too.
 - **`lost`** is a `threading.Event`, set if the lease is lost. The task may be someone else's then, so

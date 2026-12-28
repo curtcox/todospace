@@ -23,6 +23,8 @@ export interface OrgCall extends WorkLimits {
   credential: string | null;
   /** Whether the caller may act on what others reported, where an operation asks; left out, not. */
   others?: boolean;
+  /** Whether the caller is a person, and not an agent or a workload: some capabilities are for people only; left out, they are not. */
+  person?: boolean;
   /** Whether the caller is no member, and may report only what outsiders.ts allows; left out, they are one. A dry run has no payment to say so. */
   outsider?: boolean;
   /** Whether someone approved this call just now, where a queue needs it (worker/src/org/queues.ts); left out, not. */
@@ -76,6 +78,9 @@ const READIES: Record<EventType, boolean> = {
   "alert_topic.removed": false,
   "wake_topic.set": false,
   "wake_topic.removed": false,
+  "content_store.set": false,
+  "content_store.removed": false,
+  "content.published": false,
   "organization.paused": false,
   "organization.resumed": true,
   "queue.declared": false,

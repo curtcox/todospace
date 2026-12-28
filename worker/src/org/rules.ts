@@ -12,6 +12,7 @@ import { addEdge, parentOf } from "./graph.ts";
 import { leaseOn, takeBack, type Lease } from "./leases.ts";
 import { addNote } from "./notes.ts";
 import { rulePolicy } from "./policies.ts";
+import { requireAsked } from "./results.ts";
 import { BAD_ENDS, WORKABLE_STATES, isWorkable, outcomeIn, stateIn, stateIs } from "./sets.ts";
 import { changeState } from "./state.ts";
 import { changeTask, withdraw } from "./upkeep.ts";
@@ -123,16 +124,17 @@ function addAfter(db: OrgDb, call: OrgCall, rule: SystemRule, task: Subject): vo
 }
 
 /** A worker's task is done: finish it, and see to what the rules say of it. */
-export function complete(db: OrgDb, call: OrgCall, lease: Lease, report: Pick<InputOf<"report_done">, "notes" | "evidence">): void {
+export function complete(db: OrgDb, call: OrgCall, lease: Lease, report: Pick<InputOf<"finish_task">, "result" | "notes" | "evidence">): void {
   const task = find(db, lease.task_id);
   if (task === undefined) return;
   for (const rule of onDone(db, task)) addAfter(db, call, rule, task);
   changeState(db, call, task.id, "done", { data: { lease: lease.id } });
   withdraw(db, call, task.id);
   // What was found out about a task goes with it.
-  if (task.origin === null || task.related_to === null || (report.notes === undefined && report.evidence === undefined)) return;
-  const { notes = "Done.", evidence } = report;
-  addNote(db, call, { organization: call.org, task: task.related_to, text: `${task.title} (${task.id})\n\n${notes}`, ...defined({ evidence }) });
+  if (task.origin === null || task.related_to === null || Object.keys(defined(report)).length === 0) return;
+  const { result, evidence } = report;
+  const said = [result?.choice, result?.text, report.notes].filter(Boolean).join("\n\n") || "Done.";
+  addNote(db, call, { organization: call.org, task: task.related_to, text: cut(`${task.title} (${task.id})\n\n${said}`, LONGEST.notes), ...defined({ evidence }) });
 }
 
 /**
@@ -144,6 +146,7 @@ export function split(db: OrgDb, call: OrgCall, lease: Lease, parts: readonly Pa
   if (own === undefined) throw new Error(`no task ${lease.task_id} to split`);
   const about = own.related_to === null || own.origin === null ? undefined : find(db, own.related_to);
   const whole = own.origin !== null && RULES[own.origin].splits && about !== undefined && isWorkable(about.state) ? about : own;
+  requireAsked(db, whole.id, parts);
   if (whole !== own) {
     changeState(db, call, own.id, "done", { data: { lease: lease.id } });
     const held = leaseOn(db, whole.id);

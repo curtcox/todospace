@@ -6,7 +6,7 @@ import { byBest, type Candidate, type Group, type ReadyTasks } from "../analysis
 import { scoreOf, type Score, type Scored } from "../analysis/score.ts";
 import type { OrgDb } from "./db.ts";
 import { scoringPolicy } from "./policies.ts";
-import { READY, WORKABLE_STATES, stateIn, stateIs } from "./sets.ts";
+import { READY, WORKABLE_STATES, startsBy, stateIn, stateIs } from "./sets.ts";
 
 /** Tasks counted as waiting for one, and tasks marked at once: past this the order is near enough. */
 export const REACH = 1000;
@@ -110,6 +110,12 @@ export function readyTasks(db: OrgDb, now: number): ReadyTasks {
         needs,
       ),
   };
+}
+
+/** The ready tasks that ask something of whoever does them, whatever they need, in order. */
+export function askingNow<T extends Record<string, SqlStorageValue>>(db: OrgDb, now: number, first: number, columns: string): Iterable<T> {
+  rescore(db, now);
+  return db.each<T>(first, `SELECT ${columns} FROM tasks INDEXED BY tasks_asking WHERE ${READY} AND asks_json IS NOT NULL AND ${startsBy("?")} ORDER BY score_key DESC, created_at, id`, now);
 }
 
 /** The ids of the first tasks that can be given out now, whatever they need, in order. */

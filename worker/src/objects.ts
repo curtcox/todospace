@@ -2,6 +2,7 @@
 // (worker/src/durable/), which use the Env that names them.
 import type { OrgOperationName, Sku } from "@todospace/spec";
 import type { WorkLimits } from "./analysis/capabilities.ts";
+import type { ContentKey } from "./org/content.ts";
 import type { OrgCall, Payment } from "./org/db.ts";
 import type { Workers } from "./org/leases.ts";
 import type { OrgRefusal, OrgReply } from "./org/ops.ts";
@@ -34,6 +35,10 @@ export interface OrgObject extends Rpc.DurableObjectBranded {
   eraseLater(call: OrgCall, at: number): Promise<void>;
   /** Anyone may see the organization: make the page they read then. Or, with null, only its members may. */
   show(call: OrgCall, at: number | null): Promise<void>;
+  /** What the organization publishes at HashBin with; null where no owner has set a key. */
+  contentStore(): Promise<ContentKey | null>;
+  /** Keep that a caller published something there. */
+  notePublished(call: OrgCall, cid: string, bytes: number): Promise<void>;
   /** Charge for something the Worker does for the organization, one unit if not told; answers the refusal if it cannot be paid for. */
   charge(payment: Payment, sku: Sku, units?: number): Promise<OrgRefusal | null>;
   /** Take the charge back: it came to nothing. */

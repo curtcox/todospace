@@ -132,7 +132,7 @@ async function mark({ ref, sides, org, call }: Step, status: Status): Promise<bo
     const { attempts } = await org.client.call("list_attempts", call);
     const last = attempts.find((a) => a.outcome === ("done" satisfies AttemptOutcome));
     if (last?.ended_at) on = last.ended_at.slice(0, 10);
-    said = [last?.notes ?? "", (last?.evidence ?? []).map((e) => `${e.kind} ${e.ref}`).join(", ")].filter((x) => x !== "").join("\n");
+    said = [last?.result?.choice ?? "", last?.result?.text ?? "", last?.notes ?? "", (last?.evidence ?? []).map((e) => `${e.kind} ${e.ref}`).join(", ")].filter((x) => x !== "").join("\n");
   }
   return sides.write(ref, status, (text) => {
     const marked = setStatus(text, ref, status, on);

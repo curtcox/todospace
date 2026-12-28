@@ -114,10 +114,10 @@ scoping (`queue:<org>/<queue>`).
 | **Organization** | `org_id`, name, visibility (`private`/`public`), owner `acct`, payer `acct`, policies, alert topic, created | One payer per organization pays for it through tally (§10). Public organizations: §2.5. |
 | **Member** | `org_id`, principal (DBA `acct`, or a device `dk` for a single agent), roles (`owner`, `manager`, `worker`), queues (every one unless limited), display name, kind (`human`/`agent`/`workload`) | DBA has no organizations, so todospace owns membership (§7, §13). |
 | **Worker profile** | member, declared capabilities, granted capabilities, demonstrated capabilities, WIP limit, availability (now/until, weekly window plus time zone), last seen, reliability stats | Declared on each ask; granted by an owner; demonstrated from history. |
-| **Task** | `task_id` (ULID), `org_id`, queue, title, body (Markdown, opaque), state, `needs` (capabilities), importance, value curve, due, estimate (distribution), risk, origin, parent, `created_by`, `reported_by`, tags, external refs, evidence refs, `version` | §2.2–§2.4. |
+| **Task** | `task_id` (ULID), `org_id`, queue, title, body (Markdown, opaque), state, `needs` (capabilities), importance, value curve, due, estimate (distribution), risk, origin, parent, `created_by`, `reported_by`, tags, external refs, evidence refs, what it asks (§3.3), `version` | §2.2–§2.4. |
 | **Edge** | from, to, kind (`after` FS, plus `start-after` SS later), lag | Dependency graph. Cycles are refused on insert. |
 | **Lease** | `lease_id`, task, worker, issued, expires, heartbeat, `fence` (monotonic per task), attempt number | One live lease per task (contention is impossible by construction, §6.2). |
-| **Attempt** | task, worker, lease, start, end, outcome (`done`, `decomposed`, `failed`, `released`, `expired`, `revoked`), effort reported, notes, evidence | The history behind estimates, forecasts and assignment quality. |
+| **Attempt** | task, worker, lease, start, end, outcome (`done`, `decomposed`, `failed`, `released`, `expired`, `revoked`), effort reported, result, notes, evidence | The history behind estimates, forecasts and assignment quality. |
 | **Event** | seq, org, time, actor, type, subject, data | Append-only. The source of every view, webhook and export. |
 | **Alert** | id, org, detector, severity, subject, dedup key, state (`open`, `acked`, `resolved`, `muted`), first/last seen, count, explanation | Delivered through SubEtha (§5.10). |
 | **Policy** | org, kind (`scoring`, `rule`, `detector`, `wip`, `lease`), versioned JSON | Data, not code. Every change is an event. |
@@ -263,6 +263,7 @@ failure.
   "lease": "ls_…", "fence": 7,
   "outcome": "done" | "decomposed" | "failed",
   "effort_h": 1.5,
+  "result": {"choice": "…", "text": "…"}, // when done: what others need of it
   "evidence": [{"kind":"commit","ref":"…"}, {"kind":"cid","ref":"…"}, {"kind":"url","ref":"…"}],
   "notes": "…",
   "parts": [ /* when decomposed: new tasks, as in report_needed, with edges among them */ ],
@@ -277,8 +278,16 @@ failure.
 - Parts don't inherit the parent's value curve (owner decision 2026-12-22): a deadline is often why a
   task is split, into what must be done by then and what can wait. Whoever splits it marks the parts
   that must with `keeps_urgency`, or `!urgent` where parts are typed as lines.
-- Evidence is kept by reference: commit SHAs, PR URLs, or 256t CIDs published to HashBin (§8.8).
-- `finish_task {task, notes?, evidence?}` is for work done elsewhere, such as a pull request that merged: no lease is
+- Evidence is kept by reference: commit SHAs, PR URLs, or 256t CIDs, which must be well formed (§8.8).
+- **What came of it goes on** ([docs/results.md](docs/results.md)). A task is given out with `inputs`: the result, notes and
+  evidence of each task it waited for, of those tasks' parts, and of what a task it is a part of waited for, up to a limit;
+  `list_inputs` has them whole. They go one step, so a task that needs an earlier decision waits for that too.
+- **A task can ask something** (`asks`, with choices or without; owner decisions 2026-12-28). It is done only with an answer: one
+  of the choices, as data, or another in words. `list_questions` has those the caller may answer, and `finish_task`
+  answers one without a lease. One that asks is split only into parts of which one does.
+- **Who may answer** is said as for any task, by `needs` and grants (owner decision 2026-12-28). Grants are an account's, and so its
+  agents' too, so a capability can be declared `people_only`: no agent may offer it, or do what needs it.
+- `finish_task {task, result?, notes?, evidence?}` is for work done elsewhere, such as a pull request that merged: no lease is
   needed. It is an attempt that begins and ends at once, marked `elsewhere`, so that the times it took count in no
   forecast, cycle time or detector. It is refused for a task that waits for something, needs what the caller was not
   granted, or is in a queue they may not work in. One that a worker on the caller's own account holds is finished as
@@ -871,7 +880,9 @@ and it is checked with real clients (docs/release.md).
 - `#r1.` callbacks with verbs `pick` (choose a task and return its reference to another app) and
   `report` (another app files a task, with approval on todospace's origin): docs/callbacks.md.
 - "Open in Todo" builds a `#v1.` link with the Tasklines export of a subtree.
-- **HashBin:** completion evidence and artifacts (CIDs with DBA provenance from CI), signed
+- **HashBin:** `publish_content` puts a text that is too long for a result there, with an API key an owner gives, whose
+  account pays, and answers a `t256:` link (owner decision 2026-12-28; docs/results.md). It is done only when asked for. Still to
+  come (^hashbin): completion evidence and artifacts (CIDs with DBA provenance from CI), signed
   audit snapshots (a periodic event-log digest with a CID and an alias pointing at the latest),
   and exports. HashBin content is **public**, so anything sensitive is encrypted client side
   before upload, or kept in private R2 instead (§11).

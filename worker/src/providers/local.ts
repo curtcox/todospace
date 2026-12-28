@@ -2,7 +2,7 @@
 // The local ledger allows everything unless a payer has a balance set (PUT /dev/ledger/{payer}),
 // so tests and local runs can see an allowance run out. This file owns the dev_ledger and
 // dev_reservations tables: everything else reaches them through localLedgerAdmin.
-import { SERVICE_NAME, computeCid, isRecord, type ReservationState } from "@todospace/spec";
+import { DAY_MS, SERVICE_NAME, isRecord, type ReservationState } from "@todospace/spec";
 import type { Recorder } from "./recorder.ts";
 import type { Content, Ledger, Messaging } from "./types.ts";
 
@@ -68,7 +68,7 @@ export function localLedgerAdmin(db: D1Database): LocalLedgerAdmin {
   };
 }
 
-/** What the stand-in records for a message, and for an acknowledgement of one. */
+/** What a stand-in records for a message or a text, and for an acknowledgement of one. */
 const PUBLISHED = "published";
 const ACKNOWLEDGED = "acknowledge";
 
@@ -129,10 +129,14 @@ export function localMessaging(rec: Recorder): Messaging {
 
 export function localContent(rec: Recorder): Content {
   return {
-    async publish(bytes, opts) {
-      const cid = await computeCid(bytes);
-      await rec.record("content", "publish", { cid, size: bytes.length, retention_months: opts.retentionMonths });
-      return { cid };
+    // Nobody is asked, so any key will do.
+    tryKey: async () => undefined,
+    async publish(_key, { cid, bytes, type, keep_months, now }) {
+      const kept_until = now + keep_months * 30 * DAY_MS;
+      const before = (await rec.list("content")).find(({ payload }) => isRecord(payload) && payload.cid === cid);
+      if (before !== undefined) return { kept_until, microdollars: 0 };
+      await rec.record("content", PUBLISHED, { cid, size: bytes.length, type, keep_months });
+      return { kept_until, microdollars: 465 };
     },
   };
 }

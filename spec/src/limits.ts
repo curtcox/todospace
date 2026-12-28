@@ -16,6 +16,8 @@ export const LONGEST = {
   remark: 500,
   organization_name: 100,
   capability: 64,
+  /** One of the answers a task gives to choose from. */
+  choice: 200,
   /** The words to search for. */
   search: 200,
 } as const;
@@ -26,6 +28,13 @@ export const MOST = {
   estimate_h: 100_000,
   /** The capabilities one task needs. */
   needs: 20,
+  /** The answers one task gives to choose from. */
+  choices: 20,
+  /** What a task waited for that goes with it to whoever is given it: so many tasks, and so many characters of what was said of them. A command is passed the task in one environment variable, which holds no more than 128 KiB. */
+  inputs: 20,
+  inputs_characters: 12_000,
+  /** The bytes that publish_content puts at HashBin at once. */
+  content_bytes: 256 * 1024,
   /** An organization's alerts that wait at SubEtha for an answer, but for critical ones. */
   alerts_sent: 20,
 } as const;

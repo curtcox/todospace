@@ -43,6 +43,9 @@ An owner can have each day summed up by a job at a scheduler such as cronly
 someone answers, by a topic at SubEtha ([docs/alerts.md](docs/alerts.md)). Idle workers can be woken from such a topic too, in place
 of asking again and again ([docs/wake.md](docs/wake.md)).
 
+A task can ask for an answer, such as a person's decision between three ways to go. What came of a task goes with those that
+waited for it, to whoever does them ([docs/results.md](docs/results.md)).
+
 An owner can make an organization public: anyone with its address reads a copy of its tasks, and anyone
 signed in can report work to the queues opened to them, at their own cost, for an owner to accept
 (PLAN §2.5).

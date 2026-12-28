@@ -63,6 +63,7 @@ export function tasklinesOf(whole: OrganizationExport): string {
       value_curve: exactDue ? undefined : t.value_curve,
       not_before: t.not_before === null || start !== undefined ? undefined : t.not_before,
       waits_outside: waits.length > 0 ? waits.map(({ external, happened_at }) => ({ ...external, happened_at })) : undefined,
+      asks: t.asks ?? undefined,
       origin: t.origin ?? undefined,
       related_to: t.related_to ?? undefined,
       next: t.next ?? undefined,

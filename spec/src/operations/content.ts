@@ -1,0 +1,74 @@
+// Putting what is too long for a report where a link leads to it (PLAN §8.8). One area of the operation list (spec/src/operations.ts).
+import { MOST } from "../limits.ts";
+import { CONTENT_STORE_REPLY, PUBLISH_CONTENT_REPLY } from "../replies.ts";
+import { s } from "../schema.ts";
+import { PRINTABLE } from "../wire.ts";
+import { op, organization, FREE, READ, WRITE } from "./shared.ts";
+
+const STORE_PATH = "/v1/organizations/{organization}/content-store";
+/** For how many months HashBin keeps something: what an owner may say, and what goes unsaid. */
+export const KEPT_MONTHS = { default: 12, max: 120 } as const;
+
+export const CONTENT_OPERATIONS = [
+  op({
+    name: "publish_content",
+    method: "POST",
+    path: "/v1/organizations/{organization}/content",
+    summary: "Put a text at HashBin, where anyone who has its link can read it, and answer the link: for what came of a task and is too long for its result. Give the link as evidence (kind cid) in report_done, finish_task or add_note. It can't be taken back, so nothing private. Only where an owner has set a HashBin key, whose account pays. The same text again answers the same link",
+    scope: "work:report",
+    input: s.obj({
+      organization,
+      text: s.str({ minLength: 1, maxLength: MOST.content_bytes, description: `At most ${String(MOST.content_bytes / 1024)} KiB` }),
+      "type?": s.str({ maxLength: 100, pattern: "^(text/[a-z0-9.+-]+|application/([a-z0-9.+-]+\\+)?json)$", description: "Its media type: text/plain unless given, or such as text/markdown or application/json" }),
+    }),
+    reply: PUBLISH_CONTENT_REPLY,
+    repeatable: true,
+    runsIn: "organization",
+    charge: WRITE,
+    tags: ["work"],
+  }),
+  op({
+    name: "get_content_store",
+    method: "GET",
+    path: STORE_PATH,
+    summary: "Whether publish_content works here, and for how long what it publishes is kept",
+    scope: "tasks:read",
+    input: s.obj({ organization }),
+    reply: CONTENT_STORE_REPLY,
+    runsIn: "organization",
+    charge: READ,
+    tags: ["manage"],
+    readOnly: true,
+  }),
+  op({
+    name: "set_content_store",
+    method: "PUT",
+    path: STORE_PATH,
+    summary: "Let the organization's members publish texts at HashBin (publish_content), with an API key of yours there, whose account pays. Tries the key at once, which costs nothing",
+    scope: "admin:policies",
+    input: s.obj({
+      organization,
+      "key?": s.str({ minLength: 1, maxLength: 1000, pattern: PRINTABLE, description: "A HashBin API key with the scope content:write and no more, and a monthly spending limit. Kept encrypted, and never shown. Left out, the one there is" }),
+      "keep_months?": s.int({ minimum: 1, maximum: KEPT_MONTHS.max, description: `For how many months to keep each text, paid for when it is published; default ${String(KEPT_MONTHS.default)}` }),
+    }),
+    reply: CONTENT_STORE_REPLY,
+    links: { get_content_store: {}, remove_content_store: {} },
+    repeatable: true,
+    runsIn: "organization",
+    charge: WRITE,
+    tags: ["admin"],
+  }),
+  op({
+    name: "remove_content_store",
+    method: "DELETE",
+    path: STORE_PATH,
+    summary: "Publish nothing more, and forget the key. What was published stays at HashBin for as long as it was paid for",
+    scope: "admin:policies",
+    input: s.obj({ organization }),
+    reply: CONTENT_STORE_REPLY,
+    repeatable: true,
+    runsIn: "organization",
+    free: FREE.owner,
+    tags: ["admin"],
+  }),
+] as const;

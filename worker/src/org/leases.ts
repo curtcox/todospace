@@ -2,7 +2,7 @@
 // every call on a lease checks its fence; heartbeats extend it; expired ones return their task to
 // open after a backoff. Each lease is an attempt, kept after the lease ends. The rules themselves
 // are worker/src/analysis/leases.ts.
-import { capabilitiesOf, defined, type AttemptOutcome, type LeaseGrant, type LeaseRefusal } from "@todospace/spec";
+import { capabilitiesOf, defined, type AttemptOutcome, type LeaseGrant, type LeaseRefusal, type Result } from "@todospace/spec";
 import { expired, leaseTerms, refuseLease, retryDelay_s, type LeaseTerms } from "../analysis/leases.ts";
 import { ApiError } from "../errors.ts";
 import { queueRefused, type OrgCall, type OrgDb } from "./db.ts";
@@ -121,6 +121,7 @@ export function heartbeat(db: OrgDb, call: OrgCall, id: string, fence: number, p
 
 export interface AttemptReport {
   effort_h?: number;
+  result?: Result;
   notes?: string;
   evidence?: unknown;
   failure?: unknown;
@@ -130,17 +131,19 @@ export interface AttemptReport {
 export function endLease(db: OrgDb, call: OrgCall, lease: Lease, outcome: AttemptOutcome, report: AttemptReport = {}): void {
   db.run("DELETE FROM leases WHERE id = ?", lease.id);
   db.run(
-    "UPDATE attempts SET ended_at = ?, outcome = ?, effort_h = ?, notes = ?, evidence_json = ?, failure_json = ? WHERE lease_id = ?",
+    "UPDATE attempts SET ended_at = ?, outcome = ?, effort_h = ?, result_json = ?, notes = ?, evidence_json = ?, failure_json = ? WHERE lease_id = ?",
     call.now,
     outcome,
     report.effort_h ?? null,
+    report.result === undefined ? null : JSON.stringify(report.result),
     report.notes ?? null,
     report.evidence === undefined ? null : JSON.stringify(report.evidence),
     report.failure === undefined ? null : JSON.stringify(report.failure),
     lease.id,
   );
   countAttempt(db, lease.worker, lease.task_id, outcome);
-  if (report.notes !== undefined) indexNotes(db, lease.task_id, report.notes);
+  const said = [report.result?.choice, report.result?.text, report.notes].filter((t) => t !== undefined);
+  if (said.length > 0) indexNotes(db, lease.task_id, said.join("\n"));
 }
 
 /** Back to open; after an expiry or a failure, not before the backoff for that many (PLAN §5.6). Returns that time. */

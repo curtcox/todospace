@@ -7,8 +7,7 @@ import { withMembers } from "../members.ts";
 import type { OrgDO } from "../../src/durable/organization.ts";
 import { insertTasks, type NewTask } from "../../src/org/adding.ts";
 import { issueLease } from "../../src/org/leases.ts";
-import { myLeases } from "../../src/org/views.ts";
-import { askForWork } from "../../src/org/work.ts";
+import { askForWork, myLeases } from "../../src/org/work.ts";
 import { inOrg, newOrg, reply, stubOf, type Body } from "./harness.ts";
 
 const ask = (org: string, actor: string, input: Body<"ask_for_work"> = {}): Promise<Record<string, unknown>> => reply(org, actor, "ask_for_work", input);

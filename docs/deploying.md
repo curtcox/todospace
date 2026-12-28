@@ -36,7 +36,7 @@ domain whose DNS is there.
    |---|---|---|
    | `DBA_API_KEY` | devicebasedauth.org | No device or agent can make an owner's change; a browser can |
    | `TALLY_KEY` | tally | Whatever costs is refused |
-   | `SEALING_KEY` | `openssl rand -base64 48` | No organization can have alerts sent, or workers woken |
+   | `SEALING_KEY` | `openssl rand -base64 48` | No organization can have alerts sent, workers woken, or long results published |
 
    ```bash
    openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret put SEALING_KEY --config ../build/instances/staging/wrangler.jsonc

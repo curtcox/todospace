@@ -9,15 +9,17 @@ import { DIRECTORY_OPERATIONS } from "./operations/directory.ts";
 import { WORKER_OPERATIONS } from "./operations/worker.ts";
 import { MANAGER_OPERATIONS } from "./operations/manager.ts";
 import { ALERTS_OPERATIONS } from "./operations/alerts.ts";
+import { CONTENT_OPERATIONS } from "./operations/content.ts";
 import { OWNER_OPERATIONS } from "./operations/owner.ts";
 import { MONEY_OPERATIONS } from "./operations/money.ts";
 
 export { INVITATION_LIMITS } from "./operations/directory.ts";
+export { KEPT_MONTHS } from "./operations/content.ts";
 export { LIST_LIMITS } from "./operations/shared.ts";
 export { SET_POLICY_INPUT } from "./operations/owner.ts";
 export { FROM_OUTSIDERS, NEW_TASK, type NewTaskInput, type PartInput } from "./operations/new-task.ts";
 
-export const OPERATIONS = [...META_OPERATIONS, ...DIRECTORY_OPERATIONS, ...WORKER_OPERATIONS, ...MANAGER_OPERATIONS, ...ALERTS_OPERATIONS, ...OWNER_OPERATIONS, ...MONEY_OPERATIONS] as const;
+export const OPERATIONS = [...META_OPERATIONS, ...DIRECTORY_OPERATIONS, ...WORKER_OPERATIONS, ...MANAGER_OPERATIONS, ...ALERTS_OPERATIONS, ...CONTENT_OPERATIONS, ...OWNER_OPERATIONS, ...MONEY_OPERATIONS] as const;
 
 export type KnownOperation = (typeof OPERATIONS)[number];
 export type OperationName = KnownOperation["name"];

@@ -33,6 +33,7 @@ export function About({ task: t, why }: Shown) {
           </Fact>
         )}
         {t.est && <Fact name="Estimate">{t.est.p50_h} h</Fact>}
+        {t.asks && <Fact name="Asks for">{t.asks.choices ? `one of: ${t.asks.choices.join("; ")}` : "an answer in words"}</Fact>}
         {t.tags.length > 0 && <Fact name="Tags">{t.tags.join(", ")}</Fact>}
         {why.score && <Fact name="Its place in the order">{why.score.why}</Fact>}
         {t.parent !== null && (

@@ -53,6 +53,8 @@ export const Table = ({ head, children }: { head?: readonly string[]; children: 
 
 /** What a page says once what was typed is kept. */
 export const SAVED = "Saved.";
+/** What an empty field for a credential says while there is one, which is never shown. */
+export const KEPT = "kept, unless you give another";
 
 /** A text field that keeps what is typed: `<input {...typed(title)} />`, or a textarea or select. */
 export const typed = (field: { value: string }) => ({

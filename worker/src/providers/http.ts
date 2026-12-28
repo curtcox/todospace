@@ -37,6 +37,9 @@ export function isPrivateHost(host: string): boolean {
   return /(^|\.)(localhost|local|internal)\.?$/.test(h);
 }
 
+/** Why a service gave no answer at all. */
+export const NOT_REACHED = "could not be reached";
+
 export async function providerFetch(env: Env, url: string, init: RequestInit = {}): Promise<Response> {
   const u = new URL(url);
   const local = allowsLocalDev(env);

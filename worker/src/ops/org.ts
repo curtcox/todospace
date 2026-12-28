@@ -14,14 +14,14 @@ import type { ErasedHandler, Handler, OpCtx } from "./types.ts";
 import { nextChange, runWaiting, type Watch } from "./waiting.ts";
 
 /** Who is calling the organization, what they may do there, and when, as its object is told. */
-function callOf({ principal, access, approved, now }: Pick<OpCtx<Principal>, "principal" | "access" | "approved" | "now">, org: string): OrgCall {
+export function callOf({ principal, access, approved, now }: Pick<OpCtx<Principal>, "principal" | "access" | "approved" | "now">, org: string): OrgCall {
   if (access === null) throw new Error(`a call to ${org} came without the runner's word on what its caller may do there`);
   const { queues, capabilities, others, payment } = access;
-  return { org, actor: principal.id, member: principal.member, credential: principal.credentialId, queues, capabilities, others, outsider: payment.outsider === true, approved, payment, now };
+  return { org, actor: principal.id, person: principal.kind === "human", member: principal.member, credential: principal.credentialId, queues, capabilities, others, outsider: payment.outsider === true, approved, payment, now };
 }
 
 /** The Durable Object that is this organization. */
-const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
+export const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromName(org));
 
 /** An organization's latest change, once there is one to tell of (nextChange). Null too for a caller who may no longer read there. */
 export async function changesIn(env: Env, org: string, principal: Principal, watch: Watch): Promise<number | null> {

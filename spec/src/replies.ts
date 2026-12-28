@@ -3,6 +3,7 @@
 // them, and their types are read from them: the Worker's handlers are typed to return them and
 // the client's call() returns them, so none of these can drift apart.
 export * from "./replies/alerts.ts";
+export * from "./replies/content.ts";
 export * from "./replies/directory.ts";
 export * from "./replies/manager.ts";
 export * from "./replies/meta.ts";

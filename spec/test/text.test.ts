@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { list, parts } from "../src/text.ts";
+import { computeCid } from "../src/cid.ts";
+import { links, list, parts } from "../src/text.ts";
 
 describe("work as text", () => {
   it("reads comma lists", () => {
@@ -18,5 +19,15 @@ describe("work as text", () => {
       { title: "Tell them", keeps_urgency: true, after: ["a"] },
       { title: "Tidy up", after: ["a"] },
     ]);
+    expect(parts("[a] Which? !urgent !asks: this |that after: b\nWhy? !asks\nSay what it !asks for")).toEqual([
+      { key: "a", title: "Which?", keeps_urgency: true, asks: { choices: ["this", "that"] }, after: ["b"] },
+      { title: "Why?", asks: {} },
+      { title: "Say what it !asks for" },
+    ]);
+  });
+
+  it("reads links one per line, and what each is", async () => {
+    const cid = await computeCid("x");
+    expect(links(`https://example.com/1\n\n ${cid}\nt256:${cid}.txt\nt256:cut\n${"a1".repeat(20)}`).map((l) => l.kind)).toEqual(["url", "cid", "cid", "cid", "commit"]);
   });
 });

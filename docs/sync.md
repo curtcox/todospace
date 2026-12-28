@@ -34,6 +34,9 @@ fields and ids, but only a hash of each task's text.
 - **A repeating task**, once done, is opened again in the file with its next date.
 - **`who:` is never written or copied**, because in a repository it usually stands for what a task
   takes (the import reads it so). The queue isn't in the file either.
+- **A task that asks something** needs its answer in the file too: what follows `Done:` in its notes, the
+  words of one of its choices or others. Without that, `[x]` is not taken. Finished in todospace, its answer is
+  the first of what the worker said.
 - **What a side can't take** is listed with why: what a held task needs can't change, for one, and a
   value curve such as a window is more than `due:` says.
 

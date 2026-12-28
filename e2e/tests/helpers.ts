@@ -57,8 +57,8 @@ export async function signIn(page: Page, name: string, org: Org, path = "/work")
 export const panel = (page: Page, heading: string): Locator =>
   page.locator(".panel").filter({ has: page.getByRole("heading", { name: heading, exact: true }) });
 
-/** What the worker console last said. */
-export const said = (page: Page): Locator => page.getByRole("status");
+/** What the worker console last said, or a part of it. */
+export const said = (page: Page | Locator): Locator => page.getByRole("status");
 
 /** Ask for work from the console, without waiting for work to become ready. */
 export async function askForWork(page: Page, opts: { capabilities?: string } = {}): Promise<void> {

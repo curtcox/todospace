@@ -1,14 +1,14 @@
 // How the organization's tasks and leases are shown (spec/src/replies.ts): one task shape for every
 // operation that returns one, and the reads behind the worker console and the manager view.
-import { LIST_LIMITS, capabilitiesOf, type InputOf, type LeaseView, type OpenView, type ReplyOf, type SystemRule, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
+import { ASKS, LIST_LIMITS, capabilitiesOf, parseJson, type InputOf, type LeaseView, type OpenView, type ReplyOf, type SystemRule, type TaskDetail, type TaskState, type TaskView } from "@todospace/spec";
 import { openView } from "../analysis/readiness.ts";
 import { ApiError } from "../errors.ts";
-import { allowsQueue } from "../analysis/queues.ts";
 import { pageOf, wrongPlace } from "../page.ts";
+import { stored } from "../stored.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { curveFrom } from "./texts.ts";
 import { HEARTBEAT, type OrgCall, type OrgDb } from "./db.ts";
-import { grantFor, heldBy, memberOf } from "./leases.ts";
+import { memberOf } from "./leases.ts";
 import { READY, startsBy, stateIs } from "./sets.ts";
 
 /** The columns of tasks that views show. A type, not an interface, so OrgDb reads it as a row. */
@@ -21,6 +21,7 @@ export type TaskRow = {
   needs: string;
   importance: number;
   tags_json: string;
+  asks_json: string | null;
   est_p50_h: number | null;
   est_p90_h: number | null;
   value_curve_json: string;
@@ -41,7 +42,7 @@ export type TaskRow = {
   created_at: number;
 };
 
-export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, every, next, parent, related_to, origin, external_source, external_id, attempts, notes, reported_by, outsider, created_at";
+export const TASK_COLUMNS = "id, queue, title, body, state, needs, importance, tags_json, asks_json, est_p50_h, est_p90_h, value_curve_json, not_before, due, unmet, every, next, parent, related_to, origin, external_source, external_id, attempts, notes, reported_by, outsider, created_at";
 
 /**
  * Each open view as SQL over the tasks table: the rule openView (worker/src/analysis/readiness.ts)
@@ -67,7 +68,7 @@ export function taskNamed(db: OrgDb, id: string): { task: string; title: string;
   return { task: id, ...task };
 }
 
-function toView(r: TaskRow, now: number): TaskView {
+export function toView(r: TaskRow, now: number): TaskView {
   return {
     id: r.id,
     queue: r.queue,
@@ -78,6 +79,7 @@ function toView(r: TaskRow, now: number): TaskView {
     needs: capabilitiesOf(r.needs),
     importance: r.importance,
     tags: stringList(r.tags_json),
+    asks: r.asks_json === null ? null : stored(ASKS, parseJson(r.asks_json), `what ${r.id} asks`),
     est: r.est_p50_h === null ? null : { p50_h: r.est_p50_h, p90_h: r.est_p90_h },
     value_curve: curveFrom(r.value_curve_json),
     not_before: isoOrNull(r.not_before),
@@ -114,12 +116,6 @@ export const taskView = (db: OrgDb, id: string, now: number): TaskView => toView
 
 /** get_task: one task, as list_tasks shows it. */
 export const taskDetail = (db: OrgDb, id: string, now: number): TaskDetail => toDetail(taskRow(db, id), now);
-
-/** list_my_leases: the caller's live leases, in the queues they may work in, longest held first. */
-export function myLeases(db: OrgDb, call: OrgCall): ReplyOf<"list_my_leases"> {
-  const held = heldBy(db, call.actor, call.now).filter((l) => allowsQueue(call.queues, l.queue)).sort((a, b) => a.issued_at - b.issued_at);
-  return { leases: held.map((l) => ({ lease: grantFor(db, l), task: taskView(db, l.task_id, call.now) })) };
-}
 
 /** Where in the list a page begins, as the last one said: each order has places of its own. */
 function placeOf(after: string, byDue: boolean): { due: number; id: string } {

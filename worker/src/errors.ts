@@ -53,3 +53,6 @@ export function methodNotAllowed(method: string, path: string, allow: readonly s
 export function noRoute(message: string): ApiError {
   return new ApiError("not_found", message, { reason: "no_route" });
 }
+
+/** Nothing can be published for an organization with no HashBin key (publish_content). */
+export const noStore = (why: string): ApiError => new ApiError("conflict", why, { reason: "no_content_store" });

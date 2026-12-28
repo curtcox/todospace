@@ -17,7 +17,7 @@ describe("toolOf", () => {
 
   it("says in words what each outcome of report_done needs", () => {
     const { description, inputSchema } = toolOf(byName("report_done"));
-    expect(description).toContain("With outcome done: none of parts, keep_first, failure, retry.");
+    expect(description).toContain("With outcome done: may have result.");
     expect(description).toContain("With outcome decomposed: needs parts; may have keep_first.");
     expect(description).toContain("With outcome failed: needs failure; may have retry.");
     expect(Object.keys(inputSchema.properties ?? {})).toEqual(expect.arrayContaining(["dry_run", IDEMPOTENCY_ARGUMENT, "parts"]));
@@ -75,7 +75,7 @@ describe("undoOf", () => {
 
 it("prompts name only operations there are", () => {
   for (const p of MCP_PROMPTS) for (const name of p.text({ organization: "org_1" }).match(/\b[a-z]+(_[a-z]+)+\b/g) ?? []) {
-    if (!["wait_s", "value_curve", "keeps_urgency", "try_again_later", "heartbeat_every_s", "lease_lost", "org_1"].includes(name)) expect(OPERATION_BY_NAME.has(name), `${p.name}: ${name}`).toBe(true);
+    if (!["wait_s", "value_curve", "keeps_urgency", "try_again_later", "heartbeat_every_s", "lease_lost", "inputs_cut", "org_1"].includes(name)) expect(OPERATION_BY_NAME.has(name), `${p.name}: ${name}`).toBe(true);
   }
 });
 

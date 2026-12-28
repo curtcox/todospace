@@ -1,6 +1,7 @@
 // What may be done to a task: changing it, cancelling it, opening it again.
 import { useSignal } from "@preact/signals";
 import { defined, IMPORTANCE, isSatisfied, list, LONGEST } from "@todospace/spec";
+import { askedAs, AsksFields, asksOf } from "../answer.tsx";
 import { num, present, typedOver } from "../forms.ts";
 import { type Change, SAVED, typed } from "../parts.tsx";
 import { client, org } from "../session.ts";
@@ -39,25 +40,25 @@ export function End({ task, change }: { task: Task; change: Change }) {
 }
 
 /** What the form shows of a task: each field as it is typed. */
-const asTyped = (t: Task) => ({ title: t.title, body: t.body, queue: t.queue, needs: t.needs.join(", "), importance: String(t.importance), tags: t.tags.join(", "), every: t.every ?? "" });
+const asTyped = (t: Task) => ({ title: t.title, body: t.body, queue: t.queue, needs: t.needs.join(", "), importance: String(t.importance), tags: t.tags.join(", "), every: t.every ?? "", ...askedAs(t.asks) });
 type Typed = ReturnType<typeof asTyped>;
 
 /** A task's fields. Only those typed in are sent, so that what others change meanwhile stays, and shows here. */
 export function Edit({ task, change }: { task: Task; change: Change }) {
   const over = useSignal<Partial<Typed>>({});
   const there = asTyped(task);
-  const field = (k: keyof Typed) =>
-    typed({
-      get value() {
-        return over.value[k] ?? there[k];
-      },
-      set value(text) {
-        over.value = typedOver(there, { ...over.value, [k]: text });
-      },
-    });
+  const kept = (k: keyof Typed) => ({
+    get value() {
+      return over.value[k] ?? there[k];
+    },
+    set value(text) {
+      over.value = typedOver(there, { ...over.value, [k]: text });
+    },
+  });
+  const field = (k: keyof Typed) => typed(kept(k));
   const save = async (e: Event) => {
     e.preventDefault();
-    const { title, body, queue, needs, importance, tags, every } = over.value;
+    const { title, body, queue, needs, importance, tags, every, asks, choices } = over.value;
     await change(async () => {
       await client.value.call("edit_task", {
         organization: org.value,
@@ -69,6 +70,7 @@ export function Edit({ task, change }: { task: Task; change: Change }) {
         ...(importance === undefined ? {} : { importance: num(importance) ?? task.importance }),
         ...(tags === undefined ? {} : { tags: list(tags) }),
         ...(every === undefined ? {} : { every: every.trim() || null }),
+        ...(asks === undefined && choices === undefined ? {} : { asks: asksOf(asks ?? there.asks, choices ?? there.choices) }),
       });
       over.value = {};
       return SAVED;
@@ -100,6 +102,7 @@ export function Edit({ task, change }: { task: Task; change: Change }) {
           Repeats every <input placeholder="2w, or never" {...field("every")} />
         </label>
       </div>
+      <AsksFields asks={kept("asks")} choices={kept("choices")} />
       <button>Save</button>
     </form>
   );

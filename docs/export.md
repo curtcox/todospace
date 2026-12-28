@@ -16,8 +16,8 @@ rows past what a read covers, and is still answered when nobody can pay: nobody'
 for want of money.
 
 **Keep it private.** It has members' names and ids, credential ids and every task's text. It has no
-passwords, keys or invitation codes. The one credential todospace keeps that could be read back, the token
-for sending alerts (docs/alerts.md), is left out.
+passwords, keys or invitation codes. The credentials todospace keeps that could be read back, the tokens for
+SubEtha (docs/alerts.md, docs/wake.md) and the HashBin key (docs/results.md), are left out.
 
 ## What is in it
 
@@ -32,12 +32,13 @@ reader makes a new version.
 | `paused` | Since when, by whom and why, while it gives out no work |
 | `alert_topic` | Where alerts are sent, without the token |
 | `wake_topic` | Where idle workers are woken from, without the token |
+| `content_store` | For how long published results are kept, and who set it, without the key |
 | `queues`, `capabilities` | Those declared |
 | `policies` | Every version of each kind. The highest is in force; a kind with none has the defaults |
 | `tasks` | Every task, finished ones too |
 | `edges` | What each task waits for: a task, or something in `externals`. `via` marks what a part waits for because the task it is a part of does |
 | `externals` | What tasks wait for outside the organization, and when it happened |
-| `notes`, `attempts` | What was said of each task, and each try at it: who, when, how it ended, evidence |
+| `notes`, `attempts` | What was said of each task, and each try at it: who, when, how it ended, its result, evidence |
 | `leases`, `workers` | Who holds what now, and everyone who has asked for work |
 | `alerts` | Every alert, resolved ones too |
 | `digests` | What each day came to, for the last 90 days (docs/cronly.md) |

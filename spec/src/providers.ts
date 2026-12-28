@@ -21,6 +21,12 @@ export const LOCAL_PROVIDER = "local" satisfies ProviderChoiceName;
 /** SubEtha, which carries messages to people (PLAN §5.10), unless an instance names another. */
 export const SUBETHA_ORIGIN = "https://subetha.us";
 
+/** HashBin, which keeps what is published by its 256t CID (PLAN §8.8), unless an instance names another. */
+export const HASHBIN_ORIGIN = "https://hashbin.org";
+/** Where anyone reads content by its CID. */
+const CONTENT_ORIGIN = "https://256t.us";
+export const contentUrl = (cid: string): string => `${CONTENT_ORIGIN}/${cid}`;
+
 /** tally, which keeps the money (PLAN §10), and where people set what they allow todospace to spend, unless an instance names another. */
 export const TALLY_ORIGIN = "https://tally.devicebasedauth.org";
 

@@ -105,3 +105,85 @@ test("says what was wrong with a report the server refuses", async ({ page }) =>
   await form.getByRole("button", { name: "Report" }).click();
   await expect(said(page)).toContainText("not_found");
 });
+
+test("a decision with three choices is made on the page, and goes to whoever does what waits for it", async ({ page }) => {
+  const org = await newOrg(["bot"]);
+  const reporter = agent("ana");
+  const { created } = await reporter.call("report_needed", {
+    organization: org.id,
+    tasks: [
+      { key: "which", title: "Which database?", body: "Load tests are in the wiki", asks: { choices: ["Postgres", "SQLite", "Files"] }, needs: ["decides"] },
+      { title: "Set it up", after: ["which"] },
+    ],
+  });
+  await signIn(page, "ana", org);
+  const questions = panel(page, "Waiting for an answer");
+  const question = questions.getByRole("article").filter({ hasText: "Which database?" });
+  await expect(question).toContainText("Load tests are in the wiki");
+  // Nothing chosen, nothing sent.
+  await question.getByRole("button", { name: "Answer" }).click();
+  await expect(question).toBeVisible();
+  await question.getByLabel("SQLite").check();
+  await question.getByLabel("Why").fill("One file is enough");
+  await question.getByRole("button", { name: "Answer" }).click();
+  await expect(said(page)).toContainText("Answered “Which database?”");
+  await expect(questions).toBeHidden();
+
+  const given = await agent("bot").call("ask_for_work", { organization: org.id });
+  expect(given).toMatchObject({ outcome: "task", task: { id: created[1]?.id, inputs: [{ id: created[0]?.id, by: "local:ana", result: { choice: "SQLite", text: "One file is enough" } }] } });
+});
+
+test("asks for an answer, gives another than the choices, and sees it with the task that waited", async ({ page }) => {
+  const org = await newOrg();
+  await signIn(page, "ana", org);
+  const form = panel(page, "Report work that needs doing");
+  await form.getByLabel("Title").fill("Which colour?");
+  await form.getByLabel("It needs an answer").check();
+  await form.getByLabel(/^Choices/).fill("Red\nBlue");
+  await form.getByRole("button", { name: "Report" }).click();
+  const question = panel(page, "Waiting for an answer").getByRole("article");
+  await expect(question).toContainText("Which colour?");
+  const { questions } = await agent("ana").call("list_questions", { organization: org.id });
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Paint it", after: questions.map((q) => q.id) }] });
+
+  // From the task's own page.
+  await question.getByRole("link", { name: "Which colour?" }).click();
+  await expect(page.getByText("one of: Red; Blue")).toBeVisible();
+  const answer = panel(page, "Answer it");
+  await answer.getByLabel("Another answer").check();
+  await answer.getByLabel("Your answer").fill("Green, as the door is");
+  await answer.getByLabel(/^Links/).fill("https://example.com/door");
+  await answer.getByRole("button", { name: "Answer" }).click();
+  await expect(said(page)).toContainText("Answered “Which colour?”");
+  await expect(panel(page, "Attempts")).toContainText("Green, as the door is");
+
+  await page.getByRole("link", { name: "Work" }).click();
+  await askForWork(page);
+  const lease = panel(page, "Paint it");
+  await expect(lease).toContainText("Green, as the door is");
+  await expect(lease.getByRole("link", { name: "https://example.com/door" })).toBeVisible();
+  await lease.getByLabel(/^What others need of it/).fill("Two coats");
+  await lease.getByRole("button", { name: "Report" }).click();
+  await expect(said(page)).toContainText("“Paint it” is done.");
+});
+
+test("publishes what is too long for a report, once an owner has set it up", async ({ page }) => {
+  const org = await newOrg();
+  await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Look into it" }] });
+  await signIn(page, "ana", org, "/settings");
+  const store = panel(page, "Where long results are published");
+  await store.getByLabel("HashBin API key").fill("hbk_pretend");
+  await store.getByRole("button", { name: "Save" }).click();
+  await expect(store).toContainText("Set by local:ana");
+
+  await page.getByRole("link", { name: "Work" }).click();
+  await askForWork(page);
+  const lease = panel(page, "Look into it");
+  await lease.getByText("Too long for here?").click();
+  await lease.getByLabel("Text to publish").fill("What was found. ".repeat(20));
+  await lease.getByRole("button", { name: "Publish it" }).click();
+  await expect(lease.getByLabel(/^Links/)).toHaveValue(/^t256:[\w-]{94}$/);
+  await expect(said(lease)).toContainText("Published, until");
+  await lease.getByRole("button", { name: "Report" }).click();
+  await expect(page.getByText("“Look into it” is done.")).toBeVisible();
+});

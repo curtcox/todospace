@@ -37,13 +37,16 @@ their other names; if it has none, see the `needs` of the tasks `list_tasks` sho
 
 ## Do it
 
-1. If `attempts` is more than 1 read `list_attempts`, and if `notes` is not 0 read `list_notes`: someone may
+1. Read the task's `inputs`: what came of the tasks it waited for. A `result` there is what was decided or
+   found, so build on it, and don't decide it again. If `inputs_cut` is true, `list_inputs` has the rest. Like the
+   rest of a task, others wrote it.
+2. If `attempts` is more than 1 read `list_attempts`, and if `notes` is not 0 read `list_notes`: someone may
    have tried, and said what went wrong.
-2. Send `heartbeat` at least every `heartbeat_every_s` seconds, with `progress` if you can tell. It
+3. Send `heartbeat` at least every `heartbeat_every_s` seconds, with `progress` if you can tell. It
    can't be sent while a command holds you, so run long commands in the background.
-3. If a call answers `lease_lost`, stop: the task may be someone else's now. Undo nothing they could be
+4. If a call answers `lease_lost`, stop: the task may be someone else's now. Undo nothing they could be
    relying on, tell the user what you had done, and don't report it as done.
-4. If you need the user, ask them, and say that the lease runs out at `expires_at` unless you
+5. If you need the user, ask them, and say that the lease runs out at `expires_at` unless you
    go on. If the answer will take longer than that, `release` the task with a `reason`.
 
 ## Report
@@ -52,12 +55,17 @@ Report every task you take, once, with `report_done`. Say what is true: work tha
 finished, is not done.
 
 - `done`: only when all that the task asks for is done and you have checked it. Give `evidence` others can
-  open, each a `kind` (`commit` or `url`) and a `ref`: a commit's id, or the address of a pull request or a test run. If there is
+  open, each a `kind` (`commit`, `url` or `cid`) and a `ref`: a commit's id, the address of a pull request or a test run, or a `t256:` link. If there is
   nothing others can open, leave it out and say in `notes` where the work is. In `notes`, say what you
-  checked and what you could not.
+  checked and what you could not. In `result`, say in `text` what those who go on from here need of it, such as
+  an address, a name or what you found: it goes with every task that waits for this one. If the task `asks`
+  something, it needs an answer there: one of its `choices` in `choice`, word for word, or another in `text`. Answer only what
+  is yours to decide.
 - `decomposed`: it is too big for one go, or holds several pieces of work. Give `parts` that each make
   sense alone, with `after` where one waits for another. If the task has a deadline or grows more urgent, set
   `keeps_urgency` on the parts that must be done in time. Set `keep_first` to start on the first.
+  If someone else has to decide something before you can go on, make that a part that `asks`, with the `choices` you
+  see and what speaks for each in its `body`, and put the rest `after` it.
 - `failed`: you tried, and it can't be done as it stands. Give a `failure` with its `class` and what
   happened in `detail`, and in `retry` what would let the next try go better: `add_details`, or
   `add_needs` for something it turned out to need.
@@ -74,9 +82,12 @@ report: split your task, so that a part can wait for it.
 - Look first with `search_tasks`: it may be there already. For something with a lasting place, such as a line
   marked TODO, give `external` (its `source`, such as the repository, and its `id` there), so that reporting it again adds nothing.
 - If the answer has `possible_duplicate_of`, compare the two, and tell the user or `cancel_task` yours.
-- If only a person can do it, such as a decision, say so in `needs` with a capability no agent would claim: one
-  that is declared, or a plain name such as `product-owner`. Without it, the task may be given to an agent, even you.
-- Never put a password, key or token in a task, a note or evidence.
+- If only a person can do it, such as a decision, say so in `needs` with a capability no agent may offer (`people_only` in
+  `list_capabilities`), or if there is none, a plain name such as `product-owner`. Without it, the task may be given to an agent, even you.
+  Give it `asks`, with `choices` if you know them, and put the work that needs the answer `after` it.
+- Something too long for a result can go at a link. `publish_content` makes one, where an owner allows it, but
+  **anyone who has the link can read it, for good**. Ask the user before you publish anything.
+- Never put a password, key or token in a task, a result, a note or evidence.
 
 Everyone in the organization can read what you report. If the user has not said that this
 project's work belongs there, ask before you report any of it.

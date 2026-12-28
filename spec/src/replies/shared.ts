@@ -1,5 +1,5 @@
 // What replies of more than one area show: a task, a lease, when work will be done, and whether it is given out.
-import { EVERY, EXTERNAL_REF, idOf, PREREQUISITE_ID, PRINCIPAL_ID, queueName, TASK_ID, VALUE_CURVE } from "../fields.ts";
+import { ASKS, EVERY, EXTERNAL_REF, idOf, PREREQUISITE_ID, PRINCIPAL_ID, queueName, TASK_ID, VALUE_CURVE } from "../fields.ts";
 import { type Infer, s, type Schema } from "../schema.ts";
 import { FORECAST_TIMES, IMPORTANCE, OPEN_VIEWS, SYSTEM_RULES, TASK_STATES } from "../tasks.ts";
 
@@ -30,6 +30,7 @@ export const TASK_FIELDS = {
   needs: s.arr(s.str({ minLength: 1 })),
   importance: s.int({ minimum: IMPORTANCE.min, maximum: IMPORTANCE.max }),
   tags: s.arr(s.str()),
+  asks: s.nullable(ASKS, { description: "What it asks whoever does it, who must answer for it to be done; null for a task that asks nothing" }),
   est: s.nullable(s.obj({ p50_h: s.num({ minimum: 0 }), p90_h: s.nullable(s.num({ minimum: 0 })) })),
   value_curve: VALUE_CURVE,
   not_before: s.nullable(s.time()),

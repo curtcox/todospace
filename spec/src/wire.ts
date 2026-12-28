@@ -105,6 +105,7 @@ export const acceptsIdempotencyKey = (o: Pick<WireShape, "readOnly">): boolean =
 
 /** Every request and answer body is JSON. */
 export const JSON_MEDIA_TYPE = "application/json";
+export const TEXT_MEDIA_TYPE = "text/plain";
 /** An answer sent as it happens: Server-Sent Events. */
 export const EVENT_STREAM_MEDIA_TYPE = "text/event-stream";
 export const CONTENT_TYPE_HEADER = "content-type";

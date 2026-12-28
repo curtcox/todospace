@@ -4,7 +4,7 @@
 import { CONTENT_TYPE_HEADER, IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, SERVICE_NAME, SUBETHA_ORIGIN, cut, isRecord, parseJson, type HttpMethod } from "@todospace/spec";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
-import { providerFetch } from "./http.ts";
+import { NOT_REACHED, providerFetch } from "./http.ts";
 import type { Messaging, MessageTopic } from "./types.ts";
 
 /** How long to wait for an answer. */
@@ -26,7 +26,7 @@ export function subethaMessaging(env: Env): Messaging {
       said = parseJson(await res.text());
     } catch (e) {
       if (e instanceof ApiError) throw e;
-      throw lost("could not be reached");
+      throw lost(NOT_REACHED);
     }
     if (status >= 200 && status < 300 && isRecord(said)) return said;
     if (status === NOT_FOUND) return null;

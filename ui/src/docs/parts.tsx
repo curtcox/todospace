@@ -7,7 +7,7 @@ import { methods } from "../session.ts";
 import { curlOf, type Calling } from "./schema.ts";
 
 /** The parts of the pages, by the ids that links to them name. */
-type Place = "auth" | "basics" | "connect" | "developers" | "errors" | "loop" | "manage" | "members" | "money" | "pages" | "prices" | "prompts" | "protocol" | "public" | "report" | "retries" | "roles" | "safety" | "settings" | "start" | "stdio" | "task" | "tools" | "trouble" | "use" | "waiting" | "what" | "words" | "work";
+type Place = "answer" | "auth" | "basics" | "connect" | "developers" | "errors" | "loop" | "manage" | "members" | "money" | "pages" | "prices" | "prompts" | "protocol" | "public" | "report" | "retries" | "roles" | "safety" | "settings" | "start" | "stdio" | "task" | "tools" | "trouble" | "use" | "waiting" | "what" | "words" | "work";
 
 /** A link to a page of the documentation, or to a place in one. */
 export function DocsLink({ to, at, children }: { to: DocsPage; at?: Place | OperationName; children: ComponentChildren }) {

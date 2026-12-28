@@ -1,7 +1,7 @@
 // Operation commands and `todospace work`, against a stand-in server (a fetch that answers by
 // route). e2e/tests/cli.spec.ts runs the real thing against wrangler dev.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IDEMPOTENCY_HEADER, LOCALDEV_SCHEME, WORK_EXIT } from "@todospace/spec";
+import { IDEMPOTENCY_HEADER, LOCALDEV_SCHEME, LONGEST, WORK_EXIT } from "@todospace/spec";
 import { main, type Runner } from "../src/cli.ts";
 import { parseFlags } from "../src/flags.ts";
 import { outcomeOf } from "../src/work.ts";
@@ -11,7 +11,7 @@ type Route = (sent: Sent) => { status?: number; body: unknown } | undefined;
 
 const ORG = "org_test";
 const GRANT = { id: "ls_1", fence: 1, expires_at: "2026-12-21T00:10:00Z", heartbeat_every_s: 1 };
-const TASK = { id: "tsk_1", queue: "default", title: "Write it", body: "", state: "leased", view: null, needs: [], importance: 3, tags: [], est: null, value_curve: { kind: "standard" }, not_before: null, due: null, parent: null, related_to: null, external: null, attempts: 1, notes: 0, reported_by: "local:ana", created_at: "2026-12-21T00:00:00Z", why: "first" };
+const TASK = { id: "tsk_1", queue: "default", title: "Write it", body: "", state: "leased", view: null, needs: [], importance: 3, tags: [], est: null, value_curve: { kind: "standard" }, not_before: null, due: null, parent: null, related_to: null, external: null, attempts: 1, notes: 0, asks: null, inputs: [], inputs_cut: false, reported_by: "local:ana", created_at: "2026-12-21T00:00:00Z", why: "first" };
 
 function server(route: Route) {
   const sent: Sent[] = [];
@@ -169,7 +169,21 @@ describe("todospace work", () => {
   it("reads the exit code as the outcome", () => {
     expect(outcomeOf(WORK_EXIT.decomposed, "[a] One\nTwo after: a\n")).toEqual({ outcome: "decomposed", parts: [{ key: "a", title: "One" }, { title: "Two", after: ["a"] }] });
     expect(outcomeOf(WORK_EXIT.decomposed, "")).toMatchObject({ outcome: "failed" });
+    expect(outcomeOf(WORK_EXIT.done, "Built it")).toEqual({ outcome: "done" });
     expect(outcomeOf(1, "")).toEqual({ outcome: "failed", failure: { class: "other", detail: "exited 1" } });
+  });
+
+  it("takes what the command prints for the result, if told to", async () => {
+    const asks = { choices: ["this", "that"] };
+    const { done } = WORK_EXIT;
+    expect(outcomeOf(done, " that\n", asks)).toEqual({ outcome: "done", result: { choice: "that" } });
+    expect(outcomeOf(done, "neither\n", asks)).toEqual({ outcome: "done", result: { text: "neither" } });
+    expect(outcomeOf(done, "\n", asks)).toMatchObject({ outcome: "failed", failure: { detail: "exited 0, but printed no answer to what the task asks" } });
+    expect(outcomeOf(done, "\n", null)).toEqual({ outcome: "done" });
+    const reports: unknown[] = [];
+    const r = await cli(["work", "--once", "--result", "--", "make"], worker(reports).fetch, { run: async () => ({ code: done, stdout: "x".repeat(LONGEST.notes + 1) }) });
+    expect(r).toMatchObject({ code: 0, err: expect.stringContaining("its result is cut") });
+    expect(reports).toMatchObject([{ outcome: "done", result: { text: expect.stringMatching(/^x+…?$/) } }]);
   });
 
   it("refuses flags it does not know, stray arguments and bad values, before asking", async () => {

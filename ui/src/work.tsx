@@ -1,25 +1,41 @@
 // The worker console (PLAN §8.1): ask for work, keep the leases you hold alive, report what
 // happened, and report new work. Every action is one operation, called as any client would.
 import { useSignal } from "@preact/signals";
-import { LONGEST, ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, keepAlive, list, parts, type FailureClass, type InputOf, type LeaseGrant, type ReplyOf, type ReportOutcome, type TaskView } from "@todospace/spec";
+import { LONGEST, ASK_LIMITS, DEFAULT_QUEUE, DEFAULT_VALUE_CURVE, FAILURE_CLASSES, IMPORTANCE, REPORT_OUTCOMES, isLeaseLost, keepAlive, list, parts, type FailureClass, type InputOf, type ReplyOf, type ReportOutcome } from "@todospace/spec";
 import type { ComponentChildren } from "preact";
 import { useEffect } from "preact/hooks";
+import { AnswerFields, AsksFields, Question, answerOf, asksOf, useAnswer } from "./answer.tsx";
 import { capabilitiesText, errorText, num, present, queuesText, reasonText, relative, type Say } from "./forms.ts";
-import { typed, useChanges, type Change } from "./parts.tsx";
+import { TaskLink, typed, useChanges, type Change } from "./parts.tsx";
 import { client, current, org } from "./session.ts";
+import { Inputs } from "./task/came.tsx";
 
-type Held = { lease: LeaseGrant; task: TaskView };
+type Held = ReplyOf<"list_my_leases">["leases"][number];
 
 export function Work() {
   const held = useSignal<Held[]>([]);
+  const questions = useSignal<ReplyOf<"list_questions">>({ questions: [], more: false });
   const { change, say, message } = useChanges(async () => {
-    held.value = (await client.value.call("list_my_leases", { organization: org.value })).leases;
+    const call = { organization: org.value };
+    const [mine, asking] = await Promise.all([client.value.call("list_my_leases", call), client.value.call("list_questions", call)]);
+    held.value = mine.leases;
+    questions.value = asking;
   });
 
   return (
     <>
       <Ask change={change} say={say} />
       {message}
+      {questions.value.questions.length > 0 && (
+        <section class="panel">
+          <h2>Waiting for an answer</h2>
+          <p class="quiet">You may answer these without taking them first. What waits for one goes on once it has its answer.</p>
+          {questions.value.questions.map((q) => (
+            <Question key={q.id} task={q} change={change} />
+          ))}
+          {questions.value.more && <p class="quiet">There are more, which come here as you answer these.</p>}
+        </section>
+      )}
       <h2>Your work</h2>
       {held.value.length === 0 && <p class="quiet">You hold no leases.</p>}
       {held.value.map((h) => (
@@ -120,7 +136,19 @@ function Lease({ held, change, say }: { held: Held; change: Change; say: Say }) 
       </p>
       {task.by_outsider && <p class="quiet">Someone who is no member of the organization reported this: nobody here vouches for what it says.</p>}
       {task.body && <p class="body">{task.body}</p>}
-      <Report call={call} title={task.title} urgent={task.value_curve.kind !== DEFAULT_VALUE_CURVE.kind} change={change}>
+      {task.inputs.length > 0 && (
+        <details open>
+          <summary>Results from the tasks before it</summary>
+          <Inputs inputs={task.inputs}>
+            {task.inputs_cut && (
+              <p class="quiet">
+                Not all of it is here: see <TaskLink id={task.id} title="the task's page" />.
+              </p>
+            )}
+          </Inputs>
+        </details>
+      )}
+      <Report call={call} task={task} change={change}>
         <button class="quiet" type="button" onClick={() => void release()}>
           Give it back
         </button>
@@ -131,7 +159,9 @@ function Lease({ held, change, say }: { held: Held; change: Change; say: Say }) 
 
 type LeaseCall = { organization: string; lease: string; fence: number };
 
-function Report({ call, title, urgent, change, children }: { call: LeaseCall; title: string; urgent: boolean; change: Change; children: ComponentChildren }) {
+function Report({ call, task, change, children }: { call: LeaseCall; task: Held["task"]; change: Change; children: ComponentChildren }) {
+  const urgent = task.value_curve.kind !== DEFAULT_VALUE_CURVE.kind;
+  const answer = useAnswer();
   const outcome = useSignal<ReportOutcome>("done");
   const notes = useSignal("");
   const effort = useSignal("");
@@ -144,7 +174,7 @@ function Report({ call, title, urgent, change, children }: { call: LeaseCall; ti
     const base = { ...call, ...present({ notes: notes.value, effort_h: num(effort.value) }) };
     switch (outcome.value) {
       case "done":
-        return { ...base, outcome: "done" };
+        return { ...base, ...answerOf(answer), outcome: "done" };
       case "decomposed":
         return { ...base, outcome: "decomposed", parts: parts(pieces.value), keep_first: keepFirst.value };
       case "failed":
@@ -156,7 +186,7 @@ function Report({ call, title, urgent, change, children }: { call: LeaseCall; ti
     e.preventDefault();
     await change(async () => {
       try {
-        return reportText(await client.value.call("report_done", input()), title);
+        return reportText(await client.value.call("report_done", input()), task.title);
       } catch (err) {
         if (isLeaseLost(err)) return `${errorText(err)} Your report is kept for review.`;
         throw err;
@@ -198,14 +228,18 @@ function Report({ call, title, urgent, change, children }: { call: LeaseCall; ti
           </label>
         )}
       </div>
+      {outcome.value === "done" && <AnswerFields task={task} answer={answer} />}
       {outcome.value === "decomposed" && (
         <label class="wide">
+          <span>
           Parts, one per line: <code>[key] Title after: other-key</code>
           {urgent && (
             <>
               . This task has a deadline or is urgent: put <code>!urgent</code> after the title of each part that is too. The others can wait.
             </>
           )}
+          . For one that needs an answer, put <code>!asks</code> after its title, or <code>!asks: this | that</code> with its choices{task.asks && ": this task asks something, so one of its parts must"}.
+          </span>
           <textarea rows={4} {...typed(pieces)} />
         </label>
       )}
@@ -244,17 +278,19 @@ export function ReportNew({ change, start, button = "Report", then }: { change: 
   const needs = useSignal("");
   const importance = useSignal(String(IMPORTANCE.default));
   const after = useSignal("");
+  const asks = useSignal("");
+  const choices = useSignal("");
 
   const report = async (e: Event) => {
     e.preventDefault();
     const task = {
       title: title.value.trim(),
-      ...present({ body: body.value, queue: queue.value.trim(), needs: list(needs.value), importance: num(importance.value), after: list(after.value) }),
+      ...present({ body: body.value, queue: queue.value.trim(), needs: list(needs.value), importance: num(importance.value), after: list(after.value), asks: asksOf(asks.value, choices.value) ?? undefined }),
     };
     await change(async () => {
       const reply = await client.value.call("report_needed", { organization: org.value, tasks: [task] });
       // Every field starts over, so the next task does not quietly inherit this one's queue or needs.
-      title.value = body.value = queue.value = needs.value = after.value = "";
+      title.value = body.value = queue.value = needs.value = after.value = asks.value = choices.value = "";
       importance.value = String(IMPORTANCE.default);
       for (const { id } of reply.created) then?.({ id, title: task.title });
       return `Reported “${task.title}” (${reply.created.map((c) => (c.possible_duplicate_of === null ? c.id : `${c.id}, which may repeat ${c.possible_duplicate_of}`)).join(", ")}).`;
@@ -284,6 +320,7 @@ export function ReportNew({ change, start, button = "Report", then }: { change: 
           After <input {...typed(after)} placeholder="task ids" />
         </label>
       </div>
+      <AsksFields asks={asks} choices={choices} />
       <button>{button}</button>
     </form>
   );
