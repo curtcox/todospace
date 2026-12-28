@@ -4,7 +4,7 @@ The work list for this repository, in [Tasklines](https://github.com/curtcox/tod
 The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check this file with
 `npx --yes github:curtcox/todo#v0.2.0 check --strict`.
 
-- **Last updated:** 2026-12-26
+- **Last updated:** 2026-12-28
 - **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is under way: deployed, not yet registered. Tech debt comes before features.
 
 - @curt Owner can:decide,review,release,ops
@@ -492,6 +492,8 @@ anything, and what follows is where the next features would add to files that al
 - [x] Reply schemas: each operation's reply declared with s.* in spec ^reply-schemas who:claude needs:ts after:ui-basic done:2026-12-21
   spec/src/replies.ts types every reply, so the Worker and the client agree at compile time, but nothing checks replies at run time and OpenAPI publishes none. Declare them as schemas, infer the types from them, publish them with OpenAPI links, and turn on Schemathesis's response checks and stateful phase.
   Done: every operation has a reply schema (spec/src/replies.ts; shared id and name fields in spec/src/fields.ts), and its reply type is inferred from it, so ReplyOf, the handlers' return types (HandlersFor, for any operation list) and the client's call() follow the schema; a reply that is not JSON does not compile. New builders: s.lit, s.nullable (oneOf with type null, which the validator now knows) and s.keyed (an object over a closed set's values). The runner checks every reply in every environment: one its schema does not allow is never sent (500 internal, reason reply_invalid); tested with a sample operation, and the org tests now check the replies they read straight from the Durable Object. OpenAPI publishes each reply as the 200 response and its links: an operation's links name the fields of another operation's input and the JSON pointer in the reply each comes from (checkOperations checks both exist); shared path parameters pass from the request. Links: ask_for_work to heartbeat, release and report_done; report_needed to ask_for_work. pnpm run fuzz now runs two passes: examples, coverage and fuzzing, then the stateful phase with scripts/fuzz/stateful.toml pinning ask_for_work's wait_s to 0 (a chain of long polls took over ten minutes). Both pass, with every reply checked (1572 cases, then 172 scenarios covering all 4 links); Redocly and knip are clean. Not yet: the client does not check replies at run time.
+- [x] Documentation on the website: for people, the API, MCP and WebMCP ^site-docs who:claude needs:ts,docs after:webmcp done:2026-12-28
+  Done: /docs, /docs/guide, /docs/api, /docs/mcp and /docs/webmcp, open without signing in, and linked from the header, the sign-in page and llms.txt. Operations with their fields, scopes, roles, prices, errors, limits, MCP prompts and resources come from spec; the prose is in ui/src/docs/. No OpenAPI explorer that makes calls (PLAN §8.1). ui/test/docs.test.ts checks that every label the guide names is in the website, that links lead somewhere and that the examples fit their schemas; e2e/tests/docs.spec.ts opens the pages. Looked at on a wide screen in light colours and a phone's in dark, and the stdio command for MCP was run as written.
 
 ## Phase 3. Identity, money and first deployment
 

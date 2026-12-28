@@ -31,7 +31,9 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            (src/work.tsx), manager view (src/manage.tsx, its panels in files of their own; src/task.tsx, with src/task/), choosing or making an organization
            (src/organizations.tsx) members (src/members.tsx) and settings (src/settings.tsx, with src/settings/), every call through spec's client;
            what other apps ask of it (src/callback.ts, src/asked.tsx; docs/callbacks.md), with Fragment Kit's
-           rules copied unchanged into vendor/; pure helpers in src/forms.ts, tested in test/
+           rules copied unchanged into vendor/; the documentation at /docs (src/docs.tsx, with src/docs/): a page each for people, the API,
+           MCP and WebMCP, which takes what it can from spec, and names the website's labels in `<Ui>` so that
+           test/docs.test.ts can find them; pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
            `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on
            stdio, passed on to an instance), `todospace instance render`; `todospace import`
@@ -148,6 +150,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.m
   `worker/src/analysis/rules.ts`, and a detector is one in `worker/src/analysis/detect.ts`; a limit that two places know is in `spec/src/limits.ts`.
 - **Errors are typed** (`spec/errors.json`); handlers throw `ApiError`. Extra detail goes in
   `reason`, never in `code`.
+- **The website documents itself** (`ui/src/docs/`). Operations, scopes, errors, limits and prices come from spec, so
+  they need no edit; when you change what a page of the website does, or a rule the prose explains, change the prose too.
 - **Every tenant boundary is explicit.** Every row and route is scoped to an organization
   (PLAN §1, rule 4). An operation that runs in one is marked `runsIn: "organization"` and takes
   it as a path parameter; the runner checks membership, and that a role gives the scope, before

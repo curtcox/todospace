@@ -1,5 +1,5 @@
 // How todospace describes itself, written once for every surface that says it: OpenAPI, llms.txt,
-// the MCP server's instructions and, later, the website.
+// the MCP server's instructions and the website's documentation.
 
 /** The service's name: the OpenAPI title, and the DBA action namespace (actions.ts). */
 export const SERVICE_NAME = "todospace";
@@ -40,3 +40,12 @@ export const MANAGE_PAGE = "/manage";
 
 /** Where the website shows a public organization to anyone, before its id. */
 export const PUBLIC_PAGES = "/o/";
+
+/** Where the website documents itself, for anyone: how people use it, and each surface that programs and agents call. */
+export const DOCS_PATHS = {
+  home: "/docs",
+  guide: "/docs/guide",
+  api: "/docs/api",
+  mcp: "/docs/mcp",
+  webmcp: "/docs/webmcp",
+} as const;

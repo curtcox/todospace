@@ -77,3 +77,24 @@ pre { overflow-x: auto; margin: 0.25rem 0; }
 .readout { margin: 0.25rem 0 0; font-size: 0.85rem; color: var(--soft); }
 .readout b { color: CanvasText; }
 details { margin-top: 0.75rem; }
+header strong a { text-decoration: none; color: inherit; }
+nav.docs { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.25rem 0 1rem; }
+nav.docs a[aria-current="page"] { color: inherit; text-decoration: none; border-bottom: 2px solid var(--accent); }
+.prose p, .prose li, .prose dd { max-width: 46rem; }
+.prose li { margin-bottom: 0.3rem; }
+.prose p code, .prose li code, .prose dd code { overflow-wrap: anywhere; }
+.prose h3 { margin: 1.5rem 0 0.25rem; }
+.prose .facts, .prose table { margin-bottom: 0.75rem; }
+.prose table { display: block; overflow-x: auto; }
+.prose blockquote { margin: 0 0 0.75rem; padding-left: 0.75rem; border-left: 3px solid var(--line); }
+.code { padding: 0.6rem 0.75rem; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: 6px; }
+.operation { padding: 0.75rem 0; }
+.operation h4 { margin: 0; font: 600 0.95rem ui-monospace, monospace; }
+.operation h4 a { color: inherit; text-decoration: none; }
+.operation p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.operation details { margin-top: 0.25rem; }
+.names { columns: 14rem; padding-left: 1.2rem; }
+@media (max-width: 40rem) {
+  .prose .facts { grid-template-columns: 1fr; gap: 0; }
+  .prose .facts dd { margin-bottom: 0.6rem; }
+}

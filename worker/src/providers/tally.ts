@@ -2,7 +2,7 @@
 // unchanged into worker/vendor/tally, meters each paying account against a lease on what they
 // allowed todospace, and settles in batches. That state is one object's to keep, so the ledger an
 // organization uses asks the payer's object (worker/src/durable/payer.ts).
-import { SERVICE_NAME } from "@todospace/spec";
+import { SERVICE_NAME, TALLY_ORIGIN } from "@todospace/spec";
 import { createMeter, type Meter, type MeterStorage } from "../../vendor/tally/index.js";
 import { dbaAccount } from "../auth/principal.ts";
 import type { Env } from "../env.ts";
@@ -10,7 +10,6 @@ import { ApiError } from "../errors.ts";
 import { providerFetch } from "./http.ts";
 import type { Ledger, Reservation } from "./types.ts";
 
-const TALLY_ORIGIN = "https://tally.devicebasedauth.org";
 const originOf = (env: Env): string => env.TALLY_ORIGIN ?? TALLY_ORIGIN;
 
 const notSetUp = () => new ApiError("unavailable", "this instance is not set up to charge", { reason: "ledger_not_set_up" });

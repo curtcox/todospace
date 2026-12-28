@@ -8,6 +8,7 @@ orders, leases, tracks and monitors the work and alerts managers. Built on Cloud
 
 - [PLAN.md](PLAN.md): the design, the owner's decisions, the gaps found in the 256t services, and open questions.
 - [TASKS.md](TASKS.md): the work, in Tasklines.
+- `/docs` on any instance: how to use the website, the API, MCP and WebMCP. It is made from the same operation list as they are.
 
 Hosted instance: todospace.org, deployed 2026-12-25 with a staging instance beside it. Nobody can sign in there yet: it
 is still to be registered with devicebasedauth.org and tally ([docs/deploying.md](docs/deploying.md)). In local

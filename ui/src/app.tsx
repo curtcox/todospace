@@ -1,15 +1,17 @@
 // The site's shell: sign-in, choosing an organization, the page links, and the page.
 import { useSignal } from "@preact/signals";
-import { LOCALDEV_SCHEME, SIGN_IN_PATHS, SIGN_IN_PROBLEMS, SIGN_IN_PROBLEM_PARAM, SPEC_VERSION, keysOf } from "@todospace/spec";
+import { LOCALDEV_SCHEME, SERVICE_NAME, SIGN_IN_PATHS, SIGN_IN_PROBLEMS, SIGN_IN_PROBLEM_PARAM, SPEC_VERSION, keysOf } from "@todospace/spec";
 import { useEffect } from "preact/hooks";
 import { AskedBy, AskedFor } from "./asked.tsx";
 import { asked, askedBadly } from "./callback.ts";
+import { Docs } from "./docs.tsx";
+import { DocsLink } from "./docs/parts.tsx";
 import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
 import { typed } from "./parts.tsx";
 import { PublicOrganization } from "./public.tsx";
-import { PAGES, go, mayUse, page, visited, type Page } from "./route.ts";
+import { PAGES, go, mayUse, page, reading, visited, type Page } from "./route.ts";
 import { askedWho, current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
 import { Settings } from "./settings.tsx";
 import { Work } from "./work.tsx";
@@ -27,12 +29,13 @@ export function App() {
   return (
     <>
       <header>
-        <strong>todospace</strong>
-        {who && here && !to && (
+        <strong>{to ? SERVICE_NAME : <PageLink to="/">{SERVICE_NAME}</PageLink>}</strong>
+        {!to && (
           <nav>
             {pages.map((p) => (
               <PageLink key={p} to={p} />
             ))}
+            <DocsLink to="home">Docs</DocsLink>
           </nav>
         )}
         {who && (
@@ -52,7 +55,7 @@ export function App() {
       <main>
         {askedBadly && <p class="said" role="alert">{askedBadly}</p>}
         {to && <AskedBy to={to} />}
-        {visited.value !== null ? <PublicOrganization id={visited.value} signIn={signingIn} /> : !who ? signingIn : !here ? <Organizations /> : to ? <AskedFor key={here.id} to={to} roles={here.roles} /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}
+        {reading.value !== null ? <Docs show={reading.value} /> : visited.value !== null ? <PublicOrganization id={visited.value} signIn={signingIn} /> : !who ? signingIn : !here ? <Organizations /> : to ? <AskedFor key={here.id} to={to} roles={here.roles} /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}
       </main>
       <footer>
         <small>Contract {SPEC_VERSION}</small>
@@ -89,18 +92,18 @@ function SignOut() {
   );
 }
 
-/** A link to one of the site's pages, followed without reloading. */
-function PageLink({ to }: { to: Page }) {
+/** A link to one of the site's pages, by its title unless told, followed without reloading. */
+function PageLink({ to, children = PAGES[to].title }: { to: Page; children?: string }) {
   return (
     <a
       href={to}
-      aria-current={page.value === to ? "page" : undefined}
+      aria-current={to !== "/" && page.value === to ? "page" : undefined}
       onClick={(e) => {
         e.preventDefault();
         go(to);
       }}
     >
-      {PAGES[to].title}
+      {children}
     </a>
   );
 }
@@ -132,6 +135,9 @@ function Signed({ show, pages }: { show: Page; pages: readonly Exclude<Page, "/"
               <PageLink to={p} />: {ABOUT[p]}
             </p>
           ))}
+          <p>
+            <DocsLink to="guide">User guide</DocsLink>: how all of this is used.
+          </p>
         </section>
       );
   }
@@ -148,7 +154,9 @@ function SignIn({ problem }: { problem: string }) {
   return (
     <section class="panel">
       <h1>This needs done and what can I do?</h1>
-      <p>Sign in, then choose an organization, make one, or join one.</p>
+      <p>
+        Sign in, then choose an organization, make one, or join one. The <DocsLink to="home">documentation</DocsLink> says what this is, and needs no account.
+      </p>
       {(problem || sentBack()) && <p class="said" role="alert">{problem || sentBack()}</p>}
       {methods.value.includes("devicebasedauth") && (
         <p>

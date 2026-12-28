@@ -21,6 +21,9 @@ export const LOCAL_PROVIDER = "local" satisfies ProviderChoiceName;
 /** SubEtha, which carries messages to people (PLAN §5.10), unless an instance names another. */
 export const SUBETHA_ORIGIN = "https://subetha.us";
 
+/** tally, which keeps the money (PLAN §10), and where people set what they allow todospace to spend, unless an instance names another. */
+export const TALLY_ORIGIN = "https://tally.devicebasedauth.org";
+
 /** The environment variable naming each kind's provider. */
 export const PROVIDER_VARS = {
   ledger: "LEDGER_PROVIDER",

@@ -742,7 +742,8 @@ All surfaces are generated from `spec/src/operations.ts` (§9), the cloudmail pa
 
 A Preact SPA, with the same operations as everyone else:
 
-- **Public:** landing page, docs (generated from the spec), prices (`/v1/prices`), status,
+- **Public:** landing page, docs at `/docs` (for people, the API, MCP and WebMCP; what they list is
+  generated from the spec), prices (`/v1/prices`), status,
   `llms.txt`, OpenAPI explorer and self-hosting guide.
 - **Manager dashboard:** outstanding work (cumulative flow, WIP, ready/blocked/unassignable,
   top blockers), forecasts with fan charts and the critical chain, the alert inbox, workers
