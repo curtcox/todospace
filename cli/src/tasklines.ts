@@ -1,8 +1,8 @@
 // Reading a Tasklines file (PLAN §8.9) with Todo's own parser, so a file means here what it means
 // in Todo and to `tasklines check`: its tasks, its people, and what is wrong with it.
-import { analyze } from "../vendor/todo-v0.1.0/src/analyze/index.js";
-import { tasklines } from "../vendor/todo-v0.1.0/src/formats/markdown/flavors.js";
-import { finishModel, type Diagnostic, type ModelPerson, type ModelTask } from "../vendor/todo-v0.1.0/src/model/task.js";
+import { analyze } from "../vendor/todo-v0.2.0/src/analyze/index.js";
+import { tasklines } from "../vendor/todo-v0.2.0/src/formats/markdown/flavors.js";
+import { finishModel, type Diagnostic, type ModelPerson, type ModelTask } from "../vendor/todo-v0.2.0/src/model/task.js";
 
 /** A task in the file. */
 export type ListedTask = ModelTask & {

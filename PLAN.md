@@ -1017,7 +1017,7 @@ organization. Edits to tasks come from reporters, owners and the system.
 
 | Use | How |
 |---|---|
-| **Tasklines** | `TASKS.md` in this repository from day one, checked in CI with `npx --yes github:curtcox/todo#v0.1.0 check --strict`. |
+| **Tasklines** | `TASKS.md` in this repository from day one, checked in CI with `npx --yes github:curtcox/todo#v0.2.0 check --strict`. |
 | **todospace tracks itself** | From phase 3, todospace's own development tasks are imported from `TASKS.md` into a hosted organization. Claude Code sessions are workers (through the plugin, §8.7), and the owner is the manager. `TASKS.md` is kept in sync with the Tasklines bridge, so the repository stays readable without the service. |
 | **DBA** | All sign-in. Agent devices enrolled as workers. CI deploys with `setup-dba` workload credentials (no stored Cloudflare or tally secrets where DBA can stand in). |
 | **tally** | All money. |

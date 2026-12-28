@@ -96,7 +96,7 @@ pnpm todospace instance schema --write                # regenerate spec/instance
 pnpm --silent todospace export --schema > spec/export.schema.json   # and this after changing what an export has
 ```
 
-Check TASKS.md with `npx --yes github:curtcox/todo#v0.1.0 check --strict TASKS.md`.
+Check TASKS.md with `npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.md`.
 
 ## Conventions
 

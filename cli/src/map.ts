@@ -3,7 +3,7 @@
 // the file leaves open becomes a question on the task it is about. The same file always gives the
 // same result. Nothing is sent here, and task text is only copied, never read as instructions.
 import { DAY_MS, EVERY, IMPORTANCE, NEW_TASK, validate, defined, type NewTaskInput, type SchemaProblem } from "@todospace/spec";
-import { findCycles } from "../vendor/todo-v0.1.0/src/analyze/cycles.js";
+import { findCycles } from "../vendor/todo-v0.2.0/src/analyze/cycles.js";
 import { workOutNeeds, type Capability, type Doubt } from "./needs.ts";
 import type { ListedTask, TaskList } from "./tasklines.ts";
 

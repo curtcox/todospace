@@ -2,7 +2,7 @@
 // editor this uses, the text is read again after each change, which is refused unless that task reads
 // as asked and every other as it did.
 import { keysOf } from "@todospace/spec";
-import { addMarkdownTask, field, type Edit } from "../vendor/todo-v0.1.0/src/formats/markdown/edit.js";
+import { addMarkdownTask, field, type Edit } from "../vendor/todo-v0.2.0/src/formats/markdown/edit.js";
 import { refsIn } from "./map.ts";
 import type { Status } from "./merge.ts";
 import { ANY_DAY, readTasklines, type ListedTask, type TaskList } from "./tasklines.ts";

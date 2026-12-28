@@ -14,7 +14,7 @@ it("tally's client in worker/vendor is as it was released", () => {
   expect(found.sort()).toEqual(listed.sort());
 });
 
-it.each(["cli/vendor/todo-v0.1.0", "ui/vendor/fragment-kit-v0.12.2"])("%s is the files its SHA256SUMS lists, unchanged", (path) => {
+it.each(["cli/vendor/todo-v0.2.0", "ui/vendor/fragment-kit-v0.12.2"])("%s is the files its SHA256SUMS lists, unchanged", (path) => {
   const dir = join(import.meta.dirname, "../..", path);
   const listed = readFileSync(join(dir, "SHA256SUMS"), "utf8").trim().split("\n").map((l) => l.split("  "));
   const code = readdirSync(join(dir, "src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".js")).map((f) => `src/${f}`);

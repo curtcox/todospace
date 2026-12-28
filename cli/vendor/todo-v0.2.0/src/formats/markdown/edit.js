@@ -4,6 +4,9 @@ const BOX = { done: 'x', open: ' ', active: '/', cancelled: '-' };
 export const markdownEditor = flavor => (src, task, change, today) => {
   const { source } = task, marks = DATED[flavor];
   if (change.kind === 'due') return field(src, source, 'due', change.value, marks.due);
+  if (change.kind === 'start') return field(src, source, 'start', change.value, 'start:');
+  // after: may be repeated, so another one is added rather than the first rewritten.
+  if (change.kind === 'after') return [{ from: source.end, to: source.end, text: ` after:${change.value}` }];
   if (change.kind === 'who') return field(src, source, 'who', change.value.join(','), 'who:');
   if (change.kind === 'note') return [note(src, source, change.value.trim())];
   if (change.kind === 'renew') change = { kind: 'status', value: 'done' };

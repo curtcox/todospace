@@ -1,8 +1,8 @@
 # todospace: work
 
-The work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/v0.1.0/docs/formats/tasklines.md).
+The work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/v0.2.0/docs/formats/tasklines.md).
 The design is in [PLAN.md](PLAN.md); section numbers below refer to it. Check this file with
-`npx --yes github:curtcox/todo#v0.1.0 check --strict`.
+`npx --yes github:curtcox/todo#v0.2.0 check --strict`.
 
 - **Last updated:** 2026-12-26
 - **Phase:** 0 to 2 are done; 3 (identity, money and first deployment) is under way: deployed, not yet registered. Tech debt comes before features.
