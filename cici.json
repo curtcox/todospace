@@ -3,13 +3,13 @@
     "parallelRuns": { "value": 1, "why": "The browser tests have the machine to themselves in ci.yml too, so that both ask the same of it" }
   },
   "tests": [
-    {"name": "spec", "adapter": "command", "run": "pnpm --filter @todospace/spec exec vitest run --reporter=junit --outputFile=$CICI_JUNIT"},
-    {"name": "cli", "adapter": "command", "run": "pnpm --filter @todospace/cli exec vitest run --reporter=junit --outputFile=$CICI_JUNIT"},
-    {"name": "ui", "adapter": "command", "run": "pnpm --filter @todospace/ui exec vitest run --reporter=junit --outputFile=$CICI_JUNIT"},
-    {"name": "scripts", "adapter": "command", "run": "pnpm --filter @todospace/scripts exec vitest run --reporter=junit --outputFile=$CICI_JUNIT"},
-    {"name": "actions", "adapter": "command", "run": "pnpm --filter @todospace/actions exec vitest run --reporter=junit --outputFile=$CICI_JUNIT"},
-    {"name": "worker", "adapter": "command", "run": "pnpm --filter @todospace/worker exec vitest run --reporter=junit --outputFile=$CICI_JUNIT"},
-    {"name": "python", "adapter": "command", "run": "pnpm --filter ./sdk/python test"},
-    {"name": "e2e", "adapter": "command", "run": "PLAYWRIGHT_JUNIT_OUTPUT_FILE=$CICI_JUNIT pnpm --filter @todospace/e2e exec playwright test --reporter=junit"}
+    {"name": "spec", "in": "spec", "adapter": "vitest", "files": ["spec/**/*.{test,spec}.{ts,tsx}"]},
+    {"name": "cli", "in": "cli", "adapter": "vitest", "files": ["cli/**/*.{test,spec}.{ts,tsx}"]},
+    {"name": "ui", "in": "ui", "adapter": "vitest", "files": ["ui/**/*.{test,spec}.{ts,tsx}"]},
+    {"name": "scripts", "in": "scripts", "adapter": "vitest", "files": ["scripts/**/*.{test,spec}.{ts,tsx}"]},
+    {"name": "actions", "in": "actions", "adapter": "vitest", "files": ["actions/**/*.{test,spec}.{ts,tsx}"]},
+    {"name": "worker", "in": "worker", "adapter": "vitest", "files": ["worker/**/*.{test,spec}.{ts,tsx}"]},
+    {"name": "python", "in": "sdk/python", "adapter": "command", "run": "pnpm test"},
+    {"name": "e2e", "in": "e2e", "adapter": "playwright", "files": ["e2e/tests/**/*.{test,spec}.ts"]}
   ]
 }

@@ -11,12 +11,12 @@ jobs:
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
-      # This repository uses SHA-256 object ids, which actions/checkout can't fetch.
+      # This repository uses SHA-256 object ids, which actions/checkout can't fetch. All of its history, to compare with the push before.
       - name: Check out
         run: |
           git init --object-format=sha256 -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git fetch -q origin "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -27,9 +27,13 @@ jobs:
       - run: pnpm --filter @todospace/ui build
       - name: Chromium for the end-to-end tests
         run: pnpm --filter @todospace/e2e exec playwright install --with-deps chromium
-      # Pinned to a commit. Every suite runs whatever changed, so there is nothing to compare with but the commit itself.
+      # Pinned to a commit. The tests that the push could break run first, then all the others, which shows what choosing would have missed.
       - name: Every test, through cici
-        run: npx --yes github:curtcox/cici#436413ca27cb06273645d3cdca2b52f381dca2067b6d68d7bd8a9747bf6fe97f test --full --base HEAD --out cici-results
+        run: |
+          git cat-file -e "$BASE^{commit}" 2>/dev/null || BASE=$(git rev-parse HEAD^)
+          npx --yes github:curtcox/cici#8fe9e6f0f82fd47bcabba8c8851fa5b5d2e14742ef29683e075198c09411baf0 test --full --base "$BASE" --out cici-results
+        env:
+          BASE: ${{ github.event.before }}
       # cici collects this artifact. A failing test is still a result, so it is uploaded either way.
       - if: always()
         uses: actions/upload-artifact@v4
