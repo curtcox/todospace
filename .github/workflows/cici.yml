@@ -31,7 +31,7 @@ jobs:
       - name: Every test, through cici
         run: |
           git cat-file -e "$BASE^{commit}" 2>/dev/null || BASE=$(git rev-parse HEAD^)
-          npx --yes github:curtcox/cici#8fe9e6f0f82fd47bcabba8c8851fa5b5d2e14742ef29683e075198c09411baf0 test --full --base "$BASE" --out cici-results
+          npx --yes github:curtcox/cici#1de0a9b709306cf8cee9da1912ccd8d9f3d3898ae9f4b0828e0bfea336e928e0 test --full --base "$BASE" --out cici-results
         env:
           BASE: ${{ github.event.before }}
       # cici collects this artifact. A failing test is still a result, so it is uploaded either way.
