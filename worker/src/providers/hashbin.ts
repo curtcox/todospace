@@ -23,6 +23,12 @@ function timeOf(value: unknown): number | null {
   return Number.isNaN(at) ? null : at;
 }
 
+/** What an upload cost. Its cents are rounded up to a whole one, so they are only for a HashBin that says nothing finer. */
+function chargedFor({ cost_microdollars, cost_cents }: Record<string, unknown>): number {
+  if (typeof cost_microdollars === "number") return Math.round(cost_microdollars);
+  return typeof cost_cents === "number" ? Math.round(cost_cents * MICRODOLLARS_PER_CENT) : 0;
+}
+
 /** A text of 65 bytes, the shortest that is not free, to try a key with: with nothing allowed for it, HashBin refuses its price after it has looked at the key, and before it charges or keeps anything. */
 const TRIED = new TextEncoder().encode("todospace tries this key with a text that it allows no money for.");
 
@@ -66,8 +72,7 @@ export function hashbinContent(env: Env): Content {
       const answer = await upload(key, cid, bytes, type, keep_months, MOST_CENTS);
       const until = timeOf(answer.said.expires_at);
       if (answer.status >= 400 || until === null) throw refused(answer);
-      const { cost_cents } = answer.said;
-      return { kept_until: until, microdollars: typeof cost_cents === "number" ? Math.round(cost_cents * MICRODOLLARS_PER_CENT) : 0 };
+      return { kept_until: until, microdollars: chargedFor(answer.said) };
     },
   };
 }

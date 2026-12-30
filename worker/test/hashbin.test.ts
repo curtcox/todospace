@@ -13,10 +13,10 @@ const testEnv = env as unknown as Env;
 const KEY = ["hbk", "test", "owner"].join("_");
 const NOW = Date.parse("2027-01-01T00:00:00Z");
 
-/** As HashBin's documentation has it: the key first, then the bytes and their CID, then the price, then the balance. */
+/** As HashBin answers: the key first, then the bytes and their CID, then the price, then the balance. It says what it charged exactly, and in cents rounded up. */
 function fakeHashbin() {
   const kept = new Map<string, { expires_at: string }>();
-  const hashbin = { calls: [] as string[], uploads: [] as string[], kept, down: false, broke: false };
+  const hashbin = { calls: [] as string[], uploads: [] as string[], kept, down: false, broke: false, wholeCents: false };
   const refusal = (status: number, error: string, message?: string) => Response.json({ error, message }, { status });
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
@@ -32,7 +32,7 @@ function fakeHashbin() {
     if (hashbin.broke) return refusal(402, "insufficient_balance", "Your account balance is too low.");
     hashbin.uploads.push(`${request.headers.get("content-type") ?? ""} ${searchParams.get("retention_months") ?? ""}`);
     kept.set(cid, { expires_at: new Date(NOW + Number(searchParams.get("retention_months")) * 30 * DAY_MS).toISOString() });
-    return Response.json({ cid, ...kept.get(cid), cost_cents: 0.0465 }, { status: 201 });
+    return Response.json({ cid, ...kept.get(cid), cost_cents: 1, ...(hashbin.wholeCents ? {} : { cost_microdollars: 466 }) }, { status: 201 });
   };
   return { hashbin, fetch };
 }
@@ -46,7 +46,7 @@ describe("the HashBin adapter", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    hashbin.down = hashbin.broke = false;
+    hashbin.down = hashbin.broke = hashbin.wholeCents = false;
   });
 
   it("tries a key without paying or keeping anything", async () => {
@@ -59,10 +59,15 @@ describe("the HashBin adapter", () => {
   it("publishes a text once, says until when, and pays again only once it is near its end", async () => {
     const text = await upload("What was found. ".repeat(10));
     const first = await content.publish(KEY, text);
-    expect(first).toEqual({ kept_until: NOW + 360 * DAY_MS, microdollars: 465 });
+    expect(first).toEqual({ kept_until: NOW + 360 * DAY_MS, microdollars: 466 });
     expect(await content.publish(KEY, text)).toEqual({ ...first, microdollars: 0 });
     expect(hashbin.uploads).toEqual(["text/markdown; charset=utf-8 12"]);
-    expect((await content.publish(KEY, { ...text, now: NOW + 300 * DAY_MS })).microdollars).toBe(465);
+    expect((await content.publish(KEY, { ...text, now: NOW + 300 * DAY_MS })).microdollars).toBe(466);
+  });
+
+  it("says the whole cents of a HashBin that says no more", async () => {
+    hashbin.wholeCents = true;
+    expect((await content.publish(KEY, await upload("What else was found. ".repeat(10)))).microdollars).toBe(10_000);
   });
 
   it("tells what may work later from what is refused", async () => {
