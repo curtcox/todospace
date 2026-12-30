@@ -37,6 +37,8 @@ export interface Facts {
   due: readonly (Named & { due: string; over: boolean; chance: number })[];
   /** Tasks not finished that were said to wait for one cancelled lately. */
   after_cancelled: readonly (Named & { cancelled: string })[];
+  /** Things outside the organization that have not happened, as far as anyone said: the first unfinished task that waits for each, how many do, for how long, and whether it was cancelled where it is a task. */
+  outside: readonly (Named & { n: number; source: string; there: string; waited_h: number; cancelled: boolean })[];
   /** The tasks now in parts, and the one each is a part of. */
   split: readonly (Named & { parent: string | null })[];
   /** How attempts ended lately, by worker and queue: how many did their task or failed, how many of them failed, and how many did it within too_fast_s. */
@@ -59,7 +61,7 @@ const rounded = (h: number): number => (h < 10 ? Math.round(h * 10) / 10 : Math.
 /** Facts of an organization in which nothing is wrong. */
 export const NOTHING: Facts = {
   paused: false, offers: [], unassignable: [], untaken: [], starved: [], taken: [], failed: [], open: { now: 0, before: null }, held: [], done: { now: 0, before: 0 },
-  due: [], after_cancelled: [], split: [], ended: [], reopened: [], steering: [], reported: [], before_revoked: [],
+  due: [], after_cancelled: [], outside: [], split: [], ended: [], reopened: [], steering: [], reported: [], before_revoked: [],
 };
 
 /** Those alike by a name, added up, in its order. */
@@ -217,6 +219,21 @@ const WATCHING: Record<Detector, Watching<keyof Facts>> = {
       splitLevels(split)
         .filter((t) => t.levels > policy.split_levels)
         .map((t) => ({ subject: t.id, explanation: `“${t.title}” is split into parts that are split again, ${String(t.levels)} levels deep` })),
+  }),
+  outside: watching({
+    unless: "outside_h",
+    severity: "warning",
+    looks_at: ["outside"],
+    find: ({ outside }, policy) => {
+      const waits = new Map<string, string[]>();
+      for (const { id, title, n, source, there, waited_h, cancelled } of outside) {
+        if (!cancelled && waited_h < policy.outside_h) continue;
+        const who = `“${title}”${n === 1 ? "" : ` and ${tasks(n - 1, "other ")}`} ${n === 1 ? "has" : "have"} waited ${hours(rounded(waited_h))} for ${there} in ${source}`;
+        const what = cancelled ? "It was cancelled there: stop waiting for it, or wait for something else" : "If that has happened, say so";
+        waits.set(id, [...(waits.get(id) ?? []), `${who}. ${what}`]);
+      }
+      return [...waits].map(([subject, says]) => ({ subject, explanation: says.join(". ") }));
+    },
   }),
   failing_worker: failingBy("worker"),
   failing_queue: failingBy("queue"),

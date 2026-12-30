@@ -4,7 +4,8 @@
 import { DEFAULT_QUEUE, ORGANIZATION_FIELD, isRecord, parseJson, type InputOf, type OrgOperationName, type ReplyOf, type Sku } from "@todospace/spec";
 import { NO_WORK, type WorkLimits } from "../analysis/capabilities.ts";
 import type { Principal } from "../auth/principal.ts";
-import { requireAccess } from "../directory/access.ts";
+import { organizationsAwaited } from "../analysis/outside.ts";
+import { readableTo, requireAccess } from "../directory/access.ts";
 import type { Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import type { OrgCall, Payment } from "../org/db.ts";
@@ -83,8 +84,9 @@ export async function charged<T>(env: Env, org: string, payment: Payment, sku: S
 /** Have the organization the input names run an operation. Answers its reply as the object sent it, as JSON. */
 async function forward(name: OrgOperationName, ctx: OpCtx<Principal>, input: { organization: string }): Promise<string> {
   const org = input.organization;
+  const reads = await readableTo(ctx.env.DB, ctx.principal, organizationsAwaited(input, org));
   const run = (approved: boolean) =>
-    runWaiting(objectOf(ctx.env, org), { name, call: callOf({ ...ctx, approved }, org), input, dryRun: ctx.dryRun, keyed: ctx.keyed }, async () => {
+    runWaiting(objectOf(ctx.env, org), { name, call: { ...callOf({ ...ctx, approved }, org), reads }, input, dryRun: ctx.dryRun, keyed: ctx.keyed }, async () => {
       const access = await ctx.standing();
       return access && callOf({ ...ctx, access, approved, now: Date.now() }, org);
     });

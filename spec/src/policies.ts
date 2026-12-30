@@ -50,7 +50,7 @@ export const DETECTOR_POLICY_DEFAULTS = {
   active_h: 24, recent_h: 168,
   unassignable_h: 1, failing_after: 3, untaken_h: 24, growth_ratio: 1.5, growth_min: 50, growth_h: 24,
   starved_h: 168, held_ratio: 4, slow_ratio: 0.5, slow_min: 20,
-  late_chance: 0.15, after_cancelled: 1, split_levels: 4,
+  late_chance: 0.15, after_cancelled: 1, split_levels: 4, outside_h: 168,
   bad_ratio: 0.5, bad_min: 10, reopened_after: 3,
   steering: 1, burst_an_hour: 200, too_fast_s: 5, before_revoked_h: 1,
 } as const;
@@ -127,6 +127,7 @@ export const POLICY_SETTINGS = {
     "late_chance?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when the chance that a task misses its deadline, by forecast, is over this, or it has; 0 for never" }),
     "after_cancelled?": once("a task waited for one that was cancelled lately, and so may go ahead without what it needed"),
     "split_levels?": s.int({ minimum: 0, maximum: 100, description: "detector: alert when a task is split into parts that are split, over this many levels deep; 0 for never" }),
+    "outside_h?": hours("tasks have waited this many hours for something outside the organization that nobody has said has happened, or at once if it was cancelled in the organization it is a task of"),
     "bad_ratio?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when at least this share of what a worker took lately, or was taken in a queue, failed or expired; 0 for never" }),
     "bad_min?": s.int({ minimum: 1, maximum: 10_000, description: "detector: the attempts lately that it takes to judge a worker or a queue by, for bad_ratio and too_fast_s" }),
     "reopened_after?": s.int({ minimum: 0, maximum: 100, description: "detector: alert once a task was reopened this many times lately; 0 for never" }),

@@ -188,6 +188,24 @@ describe("the later detectors", () => {
     expect(await found(1)).toEqual([]);
   });
 
+  it("asks about something outside waited for too long, once for all who wait, until someone answers", async () => {
+    const { org, at, report, found, explained } = organization();
+    const external = { source: "https://example.com/kit", id: "1.2" };
+    const [first = ""] = await report(0, [{ title: "First", needs: ["gpu"], after_external: [external] }, { title: "Second", after_external: [external] }]);
+    await report(100, [{ title: "Later", after_external: [{ ...external, id: "1.3" }] }]);
+    const asked = async (h: number) => (await found(h)).filter(([d]) => d === "outside");
+    expect(await asked(167)).toEqual([]);
+    expect(await asked(169)).toEqual([["outside", first, "warning"]]);
+    expect(await explained("outside")).toBe("“First” and 1 other task have waited 169 hours for 1.2 in https://example.com/kit. If that has happened, say so");
+    // One from before the time was kept is taken to be as old as the task.
+    await inOrg(org, (db) => db.run("UPDATE externals SET since = NULL"));
+    expect(await asked(170)).toEqual([["outside", first, "warning"]]);
+    await at(171, "ana", "satisfy_external", { external });
+    expect(await asked(171)).toEqual([]);
+    await at(171, "ana", "set_policy", { kind: "detector", outside_h: 0 });
+    expect(await asked(400)).toEqual([]);
+  });
+
   it("finds a task split over and over, and one reopened again and again", async () => {
     const { at, report, take, found } = organization();
     await at(0, "ana", "set_policy", { kind: "detector", split_levels: 2, reopened_after: 2 });

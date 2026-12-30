@@ -143,7 +143,7 @@ export function Guide() {
         <p>The Manage page shows, from the top:</p>
         <ul>
           <li>
-            <Ui>Alerts</Ui>: what the system found wrong, such as work no worker can do, or a task that keeps failing. <Ui>Seen</Ui> says that you know. <Ui>Mute for a day</Ui> puts it aside.
+            <Ui>Alerts</Ui>: what the system found wrong, such as work no worker can do, or a task that keeps failing. <Ui>Seen</Ui> says that you know. <Ui>Mute for a day</Ui> puts it aside. If one asks about something outside the organization, open the task: an owner presses <Ui>It has happened</Ui> there, and nothing waits for it any more.
           </li>
           <li>
             <Ui>Digest</Ui>: what a day came to. A daily job can make them, or an owner can make one there.

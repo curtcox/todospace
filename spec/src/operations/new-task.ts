@@ -19,7 +19,7 @@ export const NEW_TASK_FIELDS = {
   "every?": EVERY,
   "est?": s.obj({ p50: s.num({ minimum: 0, maximum: MOST.estimate_h, description: "Hours, as likely over as under" }), "p90?": s.num({ minimum: 0, maximum: MOST.estimate_h, description: "Hours, rarely over; at least p50" }) }),
   "after?": s.arr(s.str({ minLength: 1, maxLength: 80 }), { maxItems: 100, description: "Tasks this one waits for: ids, or keys in the same call" }),
-  "after_external?": s.arr(AWAITED, { maxItems: 100, description: "What it waits for outside this organization, each until satisfy_external says it has happened. For a task of this organization, use after" }),
+  "after_external?": s.arr(AWAITED, { maxItems: 100, description: "What it waits for outside this organization, each until satisfy_external says it has happened, or, for a task of another organization that you may read, until it is done. For a task of this organization, use after" }),
   "parent?": task,
   "related_to?": task,
   "external?": { ...EXTERNAL_REF, description: "The task's reference outside todospace. report_needed answers one it already has a task for with that task, unchanged, so reporting it again adds nothing" },

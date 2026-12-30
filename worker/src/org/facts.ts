@@ -93,6 +93,19 @@ export function findings(db: OrgDb, call: OrgCall): { found: Finding[]; foretold
          WHERE ${flowIs("task.cancelled", "e")} AND e.at >= ? AND ${stateIs("cancelled", "p")} AND d.via IS NULL AND ${stateIn(WORKABLE_STATES, "t")} LIMIT ${String(SHOWN)}`,
         recent,
       ),
+    outside: () =>
+      worst(
+        db
+          // With MIN, the title and the times are those of the first task that waits.
+          .all<{ id: string; title: string; n: number; source: string; there: string; since: number; cancelled: number }>(
+            `SELECT MIN(t.id) AS id, t.title, COUNT(*) AS n, x.source, x.external_id AS there, MAX(COALESCE(x.since, 0), t.created_at) AS since, x.cancelled
+             FROM externals x INDEXED BY externals_waited CROSS JOIN edges e ON e.after_id = x.id CROSS JOIN tasks t ON t.id = e.task_id
+             WHERE x.happened_at IS NULL AND e.via IS NULL AND ${stateIn(UNFINISHED_STATES, "t")} GROUP BY x.id`,
+          )
+          .map(({ since, cancelled, ...t }) => ({ ...t, waited_h: (call.now - since) / HOUR_MS, cancelled: cancelled === 1 }))
+          .filter((t) => t.cancelled || t.waited_h >= policy.outside_h),
+        (t) => t.waited_h,
+      ),
     split: () => db.all<Facts["split"][number]>(`SELECT id, title, parent FROM tasks WHERE ${stateIs("decomposed")}`),
     ended: () =>
       db.all<Facts["ended"][number]>(

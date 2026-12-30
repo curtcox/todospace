@@ -3,7 +3,7 @@
 // never get the same task. The domain code it runs lives in worker/src/org/; only that folder's
 // SQL reaches these tables (eslint: todospace/table-owner).
 import { DurableObject } from "cloudflare:workers";
-import { OPERATION_BY_NAME, HOUR_MS, MINUTE_MS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TryAgainReason } from "@todospace/spec";
+import { OPERATION_BY_NAME, HOUR_MS, MINUTE_MS, environmentDefinition, isRecord, parseJson, type ErrorCode, type OrgOperationName, type Sku, type TaskState, type TryAgainReason } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { eraseDeleted } from "../directory/deletion.ts";
 import { payerOf } from "../directory/organizations.ts";
@@ -18,17 +18,19 @@ import { isAmong, revokeLeases, type Workers } from "../org/leases.ts";
 import { eraseAt, nextErasure } from "../org/erase.ts";
 import { watchSoon } from "../org/alerts.ts";
 import { wakeSoon } from "../org/waking.ts";
-import { answer, ensureOrganization, nextAlarm, onAlarm, organizationId, refusal, type OrgRefusal, type OrgReply } from "../org/ops.ts";
+import { answer, asSystem, ensureOrganization, nextAlarm, onAlarm, organizationId, refusal, type OrgRefusal, type OrgReply } from "../org/ops.ts";
 import { migrate } from "../org/schema.ts";
 import { chargeFor, refund } from "../org/money/charging.ts";
 import { FundsShort } from "../org/money/funds.ts";
-import { forgetRent, nextRent, oweForPage, oweRent } from "../org/money/owing.ts";
+import { forgetRent, nextRent, oweForAlarm, oweForPage, oweRent } from "../org/money/owing.ts";
+import { lookAgain, looked, looksDue, nextLook, statesOf } from "../org/outside.ts";
 import { makePage, nextPage, pageAt, pageSoon, show } from "../org/public.ts";
 import { lastChange } from "../org/views.ts";
 import { alertsPage } from "../links.ts";
 import { ledgerOf, messagingOf } from "../providers/index.ts";
 import type { KeyedRequest } from "../replay.ts";
 import { unseal } from "../sealed.ts";
+import { statesElsewhere } from "./elsewhere.ts";
 import { Funds } from "./funds.ts";
 import { Messenger } from "./messenger.ts";
 
@@ -249,6 +251,10 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     await this.schedule();
   }
 
+  async statesOf(tasks: readonly string[]): Promise<Record<string, TaskState>> {
+    return statesOf(this.db, tasks);
+  }
+
   async contentStore(): Promise<ContentKey | null> {
     return contentKey(this.db);
   }
@@ -278,6 +284,22 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       show(this.db, at, Date.now());
     });
     await this.schedule();
+  }
+
+  /** See whether what tasks wait for in other organizations is done. */
+  private async lookElsewhere(): Promise<void> {
+    const now = Date.now();
+    try {
+      const found = await statesElsewhere(this.env, looksDue(this.db, now));
+      this.transact(() => {
+        for (const { look, state } of found) looked(this.db, asSystem(this.db, now), look, state);
+        oweForAlarm(this.db, []);
+      });
+    } catch (e) {
+      // Asked again before long: the runtime gives up on an alarm that keeps failing.
+      console.error("could not look at another organization's tasks", e);
+      lookAgain(this.db, now);
+    }
   }
 
   /** Make the page anyone may read, and keep it where they do. None while nobody pays; the next change asks again. */
@@ -330,10 +352,11 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     return false;
   }
 
-  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), telling people of it, waking idle workers, making the page anyone may read, and erasing what was deleted. */
+  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), looking at other organizations' tasks, telling people of it, waking idle workers, making the page anyone may read, and erasing what was deleted. */
   override async alarm(): Promise<void> {
     if (nextErasure(this.db) !== null) await this.funds.settle();
     if (await this.eraseIfDue()) return;
+    if ((nextLook(this.db) ?? Infinity) <= Date.now()) await this.lookElsewhere();
     this.transact(() => onAlarm(this.db, Date.now()));
     await this.messenger.run();
     await this.funds.settle();

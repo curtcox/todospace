@@ -32,6 +32,23 @@ test("finds a task by its words, and shows what was tried, noted and waited for"
   await expect(page.getByRole("heading", { name: "Paint" })).toBeVisible();
 });
 
+test("an owner says that something outside has happened, which a member may not", async ({ page }) => {
+  const org = await newOrg(["mia"]);
+  const { created } = await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Use the kit", after_external: [{ source: "https://example.com/kit", id: "1.2" }] }] });
+  const task = `/manage?task=${created[0]?.id ?? ""}`;
+  const happened = panel(page, "Waits for").getByRole("button", { name: "It has happened" });
+
+  await signIn(page, "mia", org, task);
+  await expect(panel(page, "Waits for")).toContainText("https://example.com/kit 1.2");
+  await expect(happened).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "ana", org, task);
+  await happened.click();
+  await expect(page.getByText("It no longer waits for that.")).toBeVisible();
+  await expect(panel(page, "Waits for")).toContainText("Nothing unfinished.");
+});
+
 test("notes, edits, cancels and reopens a task, and says why not", async ({ page }) => {
   const org = await newOrg(["mia"]);
   const { created } = await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Old name" }, { title: "Ana's own" }] });

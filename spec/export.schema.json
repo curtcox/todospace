@@ -985,14 +985,14 @@
                 "minLength": 1,
                 "maxLength": 500,
                 "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$",
-                "description": "Where it happens, such as a repository, a service or another organization"
+                "description": "Where it happens, such as a repository or a service. For a task of another organization here, that organization's id: if you may read its tasks, the system looks there, and once the task is done nothing waits for it"
               },
               "id": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200,
                 "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f][^\\x00-\\x1f\\x7f-\\x9f]*$",
-                "description": "Its id there, such as a pull request's number"
+                "description": "Its id there, such as a pull request's number, or the task's id"
               }
             },
             "required": [
@@ -1457,6 +1457,7 @@
               "late",
               "after_cancelled",
               "oversplit",
+              "outside",
               "failing_worker",
               "failing_queue",
               "reopened",
@@ -1483,7 +1484,7 @@
                 "type": "null"
               }
             ],
-            "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
+            "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
           },
           "explanation": {
             "type": "string"
@@ -1683,6 +1684,7 @@
                     "late",
                     "after_cancelled",
                     "oversplit",
+                    "outside",
                     "failing_worker",
                     "failing_queue",
                     "reopened",
@@ -1709,7 +1711,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
+                  "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
                 },
                 "explanation": {
                   "type": "string"

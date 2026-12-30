@@ -13,7 +13,7 @@ import { Kept, Waiting, type Answer } from "./answers.ts";
 import { firstReply, keepReply } from "./replies.ts";
 import { acceptTask, cancelTask, dependOn, dependOnOutside, editTask, reopenTask, stopDepending } from "./upkeep.ts";
 import { blockReporter, listBlockedReporters, requireOwn, unblockReporter } from "./outsiders.ts";
-import { satisfyExternal } from "./outside.ts";
+import { nextLook, satisfyExternal } from "./outside.ts";
 import { addNote, listAttempts, listNotes } from "./notes.ts";
 import { afterBadEnd } from "./rules.ts";
 import { addRepeats } from "./repeat.ts";
@@ -133,18 +133,21 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
   db.run("INSERT OR IGNORE INTO organization (id, created_at, rent_from) VALUES (?, ?, ?)", call.org, call.now, call.payment?.payer == null || call.payment.outsider === true ? null : call.now);
 }
 
-/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong, to see to a message about it, to wake idle workers or to make the page anyone may read, or the organization is to be erased. */
+/** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong or at another organization's task, to see to a message about it, to wake idle workers or to make the page anyone may read, or the organization is to be erased. */
 export function nextAlarm(db: OrgDb): number | null {
-  const times = [nextExpiry(db), nextWatch(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db), nextWaking(db), nextPage(db)].filter((t) => t !== null);
+  const times = [nextExpiry(db), nextWatch(db), nextLook(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db), nextWaking(db), nextPage(db)].filter((t) => t !== null);
   return times.length === 0 ? null : Math.min(...times);
 }
 
 /** Its id, once a call has given it. */
 export const organizationId = (db: OrgDb): string => db.one<{ id: string }>("SELECT id FROM organization")?.id ?? "";
 
+/** A call by the system. */
+export const asSystem = (db: OrgDb, now: number): OrgCall => ({ org: organizationId(db), actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now });
+
 /** What the object's alarm does, as the system: expire leases past their time, and look for what is wrong. */
 export function onAlarm(db: OrgDb, now: number): void {
-  const call = { org: organizationId(db), actor: SYSTEM_ACTOR, credential: null, ...NO_LIMITS, now };
+  const call = asSystem(db, now);
   for (const { task_id } of expireLeases(db, call)) afterBadEnd(db, call, task_id);
   const foretold = watchIfDue(db, call);
   oweForAlarm(db, foretold ? [["forecast", 1]] : []);

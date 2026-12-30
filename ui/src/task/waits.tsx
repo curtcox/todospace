@@ -1,14 +1,15 @@
 // What a task waits for.
 import { useSignal } from "@preact/signals";
-import { isSatisfied } from "@todospace/spec";
+import { isSatisfied, rolesGive } from "@todospace/spec";
 import { type Change, TaskLink, typed } from "../parts.tsx";
-import { client, org } from "../session.ts";
+import { client, current, org } from "../session.ts";
 import type { Shown, Task } from "./shown.ts";
 
 export function WaitsFor({ task, why, may, change }: { task: Task; why: Shown["why"]; may: boolean; change: Change }) {
   const after = useSignal("");
   const call = { organization: org.value, task: task.id };
   const canChange = may && !isSatisfied(task.state);
+  const maySay = rolesGive(current.value?.roles ?? [], "admin:tasks");
   const add = async (e: Event) => {
     e.preventDefault();
     await change(async () => {
@@ -47,6 +48,20 @@ export function WaitsFor({ task, why, may, change }: { task: Task; why: Shown["w
           {why.waits_for_external.map(({ id, external }) => (
             <li key={id}>
               {external.source} {external.id} (outside the organization) {stop(id)}
+              {maySay && (
+                <button
+                  type="button"
+                  class="quiet"
+                  onClick={() =>
+                    void change(async () => {
+                      const { waited } = await client.value.call("satisfy_external", { organization: org.value, external });
+                      return waited > 1 ? `None of the ${String(waited)} tasks waits for that now.` : "It no longer waits for that.";
+                    })
+                  }
+                >
+                  It has happened
+                </button>
+              )}
             </li>
           ))}
         </ul>

@@ -1,6 +1,6 @@
 // What the Worker's Durable Objects answer to the rest of it, apart from the classes themselves
 // (worker/src/durable/), which use the Env that names them.
-import type { OrgOperationName, Sku } from "@todospace/spec";
+import type { OrgOperationName, Sku, TaskState } from "@todospace/spec";
 import type { WorkLimits } from "./analysis/capabilities.ts";
 import type { ContentKey } from "./org/content.ts";
 import type { OrgCall, Payment } from "./org/db.ts";
@@ -28,6 +28,8 @@ export interface OrgObject extends Rpc.DurableObjectBranded {
   run(name: OrgOperationName, call: OrgCall, input: unknown, dryRun: boolean, keyed?: KeyedRequest | null, waiter?: { id: string; last: boolean }): Promise<OrgReply>;
   /** Look whether anything has changed, for a wait (worker/src/ops/waiting.ts). Null for a caller with too many. */
   look(waiter: Waiter): Promise<Look | null>;
+  /** The states of those of these tasks there are, for another organization whose member may read them. */
+  statesOf(tasks: readonly string[]): Promise<Record<string, TaskState>>;
   revokeWorker(call: OrgCall, whose: Workers, allowed: WorkLimits): Promise<void>;
   /** Keep that a worker's credential was revoked, for the detectors. */
   noteRevoked(call: OrgCall, credential: string, worker: string): Promise<void>;

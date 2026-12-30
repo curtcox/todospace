@@ -349,7 +349,7 @@ class NewTask(TypedDict):
     est: NotRequired[NewTaskEst]
     # Tasks this one waits for: ids, or keys in the same call
     after: NotRequired[list[str]]
-    # What it waits for outside this organization, each until satisfy_external says it has happened. For a task of this organization, use after
+    # What it waits for outside this organization, each until satisfy_external says it has happened, or, for a task of another organization that you may read, until it is done. For a task of this organization, use after
     after_external: NotRequired[list[TaskViewExternal]]
     # A task
     parent: NotRequired[str]
@@ -722,9 +722,9 @@ class ExportOrganizationReplyWorkersItem(TypedDict):
 class ExportOrganizationReplyAlertsItem(TypedDict):
     # An alert
     id: str
-    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
+    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
     severity: Literal["info", "warning", "critical"]
-    # What it is about: a task for failing, held, late, after_cancelled, oversplit, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
+    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
     subject: str | None
     explanation: str
     # resolved once it is no longer so; open again if it comes back
@@ -761,9 +761,9 @@ class ExportOrganizationReplyDigestsItemHoldingUpItem(TypedDict):
 class ExportOrganizationReplyDigestsItemAlertsItem(TypedDict):
     # An alert
     id: str
-    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
+    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
     severity: Literal["info", "warning", "critical"]
-    # What it is about: a task for failing, held, late, after_cancelled, oversplit, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
+    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
     subject: str | None
     explanation: str
     first_seen: str
@@ -1208,7 +1208,7 @@ class ReportDoneInputPartsItem(TypedDict):
     est: NotRequired[NewTaskEst]
     # Tasks this one waits for: ids, or keys in the same call
     after: NotRequired[list[str]]
-    # What it waits for outside this organization, each until satisfy_external says it has happened. For a task of this organization, use after
+    # What it waits for outside this organization, each until satisfy_external says it has happened, or, for a task of another organization that you may read, until it is done. For a task of this organization, use after
     after_external: NotRequired[list[TaskViewExternal]]
     # A task
     related_to: NotRequired[str]
@@ -2294,6 +2294,8 @@ class SetPolicyInput(TypedDict):
     after_cancelled: NotRequired[int]
     # detector: alert when a task is split into parts that are split, over this many levels deep; 0 for never
     split_levels: NotRequired[int]
+    # detector: alert once tasks have waited this many hours for something outside the organization that nobody has said has happened, or at once if it was cancelled in the organization it is a task of; 0 for never
+    outside_h: NotRequired[float]
     # detector: alert when at least this share of what a worker took lately, or was taken in a queue, failed or expired; 0 for never
     bad_ratio: NotRequired[float]
     # detector: the attempts lately that it takes to judge a worker or a queue by, for bad_ratio and too_fast_s
@@ -2318,9 +2320,9 @@ class SetPolicyReplyFirstItem(TypedDict):
 
 
 class SetPolicyReplyWouldAlertItem(TypedDict):
-    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
+    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
     severity: Literal["info", "warning", "critical"]
-    # What it is about: a task for failing, held, late, after_cancelled, oversplit, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
+    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
     subject: str | None
     explanation: str
 
@@ -2736,7 +2738,7 @@ class Calls:
         return cast("TaskDetail", self.send("remove_edge", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def add_external_edge(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[AddExternalEdgeInput]) -> TaskDetail:
-        """Make an unfinished task, and its parts with it, wait for something outside the organization until satisfy_external says it has happened. For its reporter, or an owner"""
+        """Make an unfinished task, and its parts with it, wait for something outside the organization until satisfy_external says it has happened, or, for a task of another organization that you may read, until it is done. For its reporter, or an owner"""
         return cast("TaskDetail", self.send("add_external_edge", dict(input), dry_run=dry_run, idempotency_key=idempotency_key))
 
     def satisfy_external(self, *, dry_run: bool = False, idempotency_key: str | None = None, **input: Unpack[SatisfyExternalInput]) -> SatisfyExternalReply:

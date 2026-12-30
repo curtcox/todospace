@@ -14,6 +14,7 @@ import { answer, ensureOrganization, nextAlarm, onAlarm } from "../../src/org/op
 import { chargeFor, refund } from "../../src/org/money/charging.ts";
 import { FundsShort, covers, dueAtOnce, expectFunds, fundsSettled, fundsToSettle, nextSettling, openFunds, settleLater } from "../../src/org/money/funds.ts";
 import { forgetRent, nextRent, oweForPage, oweRent } from "../../src/org/money/owing.ts";
+import { lookAgain, looked, looksDue, nextLook, statesOf } from "../../src/org/outside.ts";
 import { askLater, dueSteps, messageFailed, messageOver, messageSent, nextMessage } from "../../src/org/telling.ts";
 import { topicWorks } from "../../src/org/topics.ts";
 import { dueToWake, notWoken, wakeSoon, woken } from "../../src/org/waking.ts";
@@ -41,6 +42,7 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM tasks INDEXED BY tasks_repeat": "that index has only the repeating tasks that are done and have no next, which each change leaves few or none of",
   "FROM ended_credentials WHERE at": "the credentials revoked in 30 days are few",
   "FROM ended_credentials c WHERE": "the credentials revoked in 30 days are few",
+  "FROM externals x INDEXED BY externals_waited": "that index has only the things outside that have not happened, which are few",
   "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
   "SELECT id, state, parent, not_before FROM tasks": "system_run checks every task, once a day",
   "FROM edges WHERE via IS NULL AND after_id NOT IN": "system_run checks every task, once a day",
@@ -169,6 +171,14 @@ describe("query plans", () => {
       expect(op("add_external_edge", "ana", { task: split, external: merged }).id).toBe(split);
       expect(op("explain_task", "mia", { task: split }).waits_for_external.length).toBe(1);
       expect(op("satisfy_external", "ana", { external: merged }).waited).toBeGreaterThan(0);
+      // Another organization's task, looked at.
+      const theirs = { source: "org_other", id: "tsk_theirs" };
+      answer(db, "add_external_edge", { ...call("ana"), reads: [theirs.source] }, { organization: "org_plans", task: split, external: theirs }, null);
+      expect(nextLook(db)).not.toBeNull();
+      for (const look of looksDue(db, now)) looked(db, call("system"), look, "open");
+      lookAgain(db, now);
+      expect(statesOf(db, [split, "tsk_none"])).toEqual({ [split]: "decomposed" });
+      op("satisfy_external", "ana", { external: theirs });
       op("create_queue", "ana", { queue: "spare" });
       op("remove_queue", "ana", { queue: "spare" });
       op("set_capability", "ana", { capability: "ts", implies: ["js"] });
@@ -216,7 +226,7 @@ describe("query plans", () => {
       op("search_tasks", "mia", { text: "p1" });
       for (const task of [first, second, third, fourth]) op("explain_task", "mia", { task: task.task.id });
       op("list_policies", "mia", {});
-      expect(op("get_graph", "mia", { task: split, steps: 3 }).externals.length).toBe(1);
+      expect(op("get_graph", "mia", { task: split, steps: 3 }).externals.length).toBe(2);
       expect(op("get_worker", "mia", { worker: "bot" }).recent.length).toBeGreaterThan(0);
       op("list_workers", "mia", { after: op("list_workers", "mia", { limit: 1 }).next });
       const events = op("list_events", "mia", { limit: 1 });

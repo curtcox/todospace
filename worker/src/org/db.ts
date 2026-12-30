@@ -29,6 +29,8 @@ export interface OrgCall extends WorkLimits {
   outsider?: boolean;
   /** Whether someone approved this call just now, where a queue needs it (worker/src/org/queues.ts); left out, not. */
   approved?: boolean;
+  /** Of the other organizations the call names as what a task waits for, those whose tasks the caller may read; left out, none. */
+  reads?: readonly string[];
   /** Left out, the call is not charged for: the system's own. */
   payment?: Payment;
   /** For a held call, looking again: how many more units of waiting to charge for. The call itself was charged when it began. */

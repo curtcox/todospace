@@ -423,6 +423,11 @@ All indexes are in the organization DO's SQLite, maintained in the same transact
 - Dependencies on another organization's tasks, or on outside events, are **external edges**
   satisfied by an event (`satisfy_external`, or a webhook rule). Each is named by a source and its id
   there, and may be satisfied before anything waits for it, since a webhook can come first.
+  - A task of **another organization on the instance** is named by that organization's id and its own. If
+    the caller, with that credential, may read tasks there as a member, the system looks at once and then hourly
+    (`worker/src/durable/elsewhere.ts`), as long as the member still may and something waits. It is satisfied
+    when that task is `done`, never when it is cancelled, gone or no longer to be read. Only its state is learned.
+  - For all others the `outside` detector (§5.9) asks an owner. Nothing is ever satisfied on a guess.
 - Derived: the **downstream weight** of each task (the effort it transitively unblocks) and the
   critical path, both used for ordering and forecasts.
 
@@ -555,6 +560,8 @@ turns it off with 0. "Lately" is the policy's `recent_h`, a week.
   - `late`: a deadline that is past, or that a forecast (§4.2) gives over `late_chance` of missing. At 0.15
     that is a P85 after `due`. What cannot be forecast is told of once it is late.
   - `after_cancelled`: a task that waited for one cancelled lately, and so may go ahead without what it needed.
+  - `outside`: something outside the organization (§5.2) that tasks have waited for over `outside_h`, a week, and that
+    nobody has said has happened; or at once, if it is another organization's task and was cancelled. Its subject is the first task that waits.
   - `oversplit`: a task split into parts that are split, over `split_levels` deep.
 - **Quality**
   - `failing`: a task that has failed or been dropped `failing_after` times.

@@ -1,7 +1,7 @@
 // The tenant boundary (PLAN §1, rule 4): what a caller may do in an organization, and whose money it
 // is done with. The runner asks for each call that names one (worker/src/run.ts), and what is answered goes with the
 // call, whole, to the organization's object, which applies it.
-import { qualify, rolesGive, type Operation, type PaymentReason } from "@todospace/spec";
+import { qualify, rolesGive, type Operation, type PaymentReason, type Scope } from "@todospace/spec";
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { bothAllow } from "../analysis/queues.ts";
 import { reachIn, resourcesHeld, type Principal } from "../auth/principal.ts";
@@ -65,4 +65,27 @@ export async function requireAccess(db: D1Database, organization: string, princi
   }
   const others = forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers)?.online === false;
   return { queues: both, capabilities, others, online: reach.online, payment };
+}
+
+const READS = "tasks:read" satisfies Scope;
+
+/** Those of these organizations whose tasks the caller may read, as a member, with this credential and without asking its issuer. */
+export async function readableTo(db: D1Database, principal: Principal, organizations: readonly string[]): Promise<string[]> {
+  const readable = await Promise.all(
+    organizations.map(async (organization) => {
+      try {
+        return !(await requireAccess(db, organization, principal, { scope: READS })).online;
+      } catch (e) {
+        if (e instanceof ApiError && e.status < 500) return false;
+        throw e;
+      }
+    }),
+  );
+  return organizations.filter((_, i) => readable[i]);
+}
+
+/** Whether a member may still read an organization's tasks, whatever credential they come with. */
+export async function memberReads(db: D1Database, organization: string, member: string): Promise<boolean> {
+  const asked = await standingIn(db, organization, member);
+  return asked !== null && asked.deletedAt === null && asked.terms !== null && rolesGive(asked.terms.roles, READS);
 }

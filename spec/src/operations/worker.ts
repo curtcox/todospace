@@ -229,7 +229,7 @@ export const WORKER_OPERATIONS = [
     name: "add_external_edge",
     method: "POST",
     path: "/v1/organizations/{organization}/tasks/{task}/after-external",
-    summary: "Make an unfinished task, and its parts with it, wait for something outside the organization until satisfy_external says it has happened. For its reporter, or an owner",
+    summary: "Make an unfinished task, and its parts with it, wait for something outside the organization until satisfy_external says it has happened, or, for a task of another organization that you may read, until it is done. For its reporter, or an owner",
     scope: "tasks:report",
     forOthers: "admin:tasks",
     input: s.obj({ organization, task, external: AWAITED }),

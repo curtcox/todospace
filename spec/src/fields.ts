@@ -85,7 +85,10 @@ const outside = (source: string, id: string) => s.obj({ source: shownText(500, s
 export const EXTERNAL_REF = outside("Where the task is from, such as a repository and the file that lists it", "Its id there");
 export type ExternalRef = Infer<typeof EXTERNAL_REF>;
 /** What a task can wait for outside the organization. */
-export const AWAITED = outside("Where it happens, such as a repository, a service or another organization", "Its id there, such as a pull request's number");
+export const AWAITED = outside(
+  "Where it happens, such as a repository or a service. For a task of another organization here, that organization's id: if you may read its tasks, the system looks there, and once the task is done nothing waits for it",
+  "Its id there, such as a pull request's number, or the task's id",
+);
 
 /** A task's id. */
 export const TASK_ID = idOf("task", "A task");

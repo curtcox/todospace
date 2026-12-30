@@ -427,6 +427,17 @@ export const ORG_MIGRATIONS: readonly string[] = [
   `,
   // The only members who have a capability, by their accounts' ids; null for any.
   `ALTER TABLE capabilities ADD COLUMN only_members_json TEXT;`,
+  `
+  -- Something outside that is a task of another organization here (worker/src/org/outside.ts): the member
+  -- by whose leave the system looks there, when to look next, and whether it was found cancelled.
+  ALTER TABLE externals ADD COLUMN reader TEXT;
+  ALTER TABLE externals ADD COLUMN look_at INTEGER;
+  ALTER TABLE externals ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0;
+  -- When it was first named; null for one from before this was kept.
+  ALTER TABLE externals ADD COLUMN since INTEGER;
+  CREATE INDEX externals_look ON externals (look_at) WHERE look_at IS NOT NULL;
+  CREATE INDEX externals_waited ON externals (id) WHERE happened_at IS NULL;
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

@@ -27,6 +27,7 @@ const LEFT_OUT: Record<string, string | Record<string, string>> = {
   wake_topic: { one: "there is one", token_sealed: "a credential, which its owner has", ready: "for sleepers", act_at: "for sleepers", failures: "for sleepers" },
   tasks: { open_parts: "counted from tasks", fence: "for leases only", version: "for changes only", score_key: "worked out", rescore_at: "worked out", title_key: "from the title", steering: "from the title and body", outsider: "by_outsider says whether, and reported_by who" },
   edges: { kind: "there is one" },
+  externals: { since: "for the detectors", reader: "for looking at another organization's task", look_at: "when to look next", cancelled: "found by looking" },
   leases: { fence: "for calls on the lease only" },
   attempts: { fence: "for leases only" },
 };
