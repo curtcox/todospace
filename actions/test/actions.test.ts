@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { validate, OPERATION_BY_NAME, type TodospaceClient } from "../../spec/src/index.ts";
+import { EVIDENCE, validate, OPERATION_BY_NAME, type TodospaceClient } from "../../spec/src/index.ts";
 import { clientFor } from "../src/call.ts";
+import { artifactsOf } from "../src/artifacts.ts";
 import { closedBy, done } from "../src/done.ts";
 import { asText, jobFrom, type Env } from "../src/job.ts";
 import { report } from "../src/report.ts";
@@ -72,6 +73,46 @@ describe("whom it calls", () => {
   it("is an address that may be sent a credential", () => {
     for (const INPUT_URL of ["", "tasks.example.com", "http://tasks.example.com"]) expect(() => clientFor(jobWith({ INPUT_URL }).job)).toThrow("https address");
     expect(clientFor(jobWith({ INPUT_URL: "https://tasks.example.com" }).job)).toBeDefined();
+  });
+});
+
+describe("files the job made", () => {
+  const cid = (n: number) => `AAAAAAPo${"A".repeat(84)}${"AQgw"[n] ?? ""}A`;
+  /** As hashbin-publish puts it out. */
+  const url = (n: number, origin = "https://hashbin.org") => `${origin}/${cid(n)}`;
+  const given = (artifacts: string) => artifactsOf(jobWith({ INPUT_ARTIFACTS: artifacts }).job);
+
+  it("are linked by their content, and by the page that says which run made them", () => {
+    const both = (n: number, origin = "https://hashbin.org") => [{ kind: "cid", ref: `t256:${cid(n)}` }, { kind: "url", ref: `${origin}/info/${cid(n)}` }];
+    expect(given("")).toEqual([]);
+    // As cid and url come out of hashbin-publish, and of a step that did not run.
+    expect(given(`${cid(0)}\n\n  t256:${cid(1)}, ${url(2)} ${cid(0)}`)).toEqual([...both(0), ...both(1), ...both(2)]);
+    const own = "https://bin.example.com";
+    expect(given(url(3, own))).toEqual(both(3, own));
+    // One whose CID holds it is kept nowhere.
+    expect(given("AAAAAAACaGk")).toEqual([{ kind: "cid", ref: "t256:AAAAAAACaGk" }]);
+  });
+
+  it("are refused when they are something else, or too many", () => {
+    for (const odd of ["dist/report.html", "https://hashbin.org/", cid(0).slice(0, -1), "prv_0123456789ABCDEF"]) expect(() => given(odd), odd).toThrow("hashbin-publish put out");
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `https://bin.example.com/${String(i)}/${cid(0)}`).join(" ");
+    // As many as fit in what an instance takes, with the run and the commit.
+    expect(validate(EVIDENCE, [{ kind: "url", ref: "https://x.example" }, { kind: "commit", ref: "abc123" }, ...given(many(24))]).problems).toEqual([]);
+    expect(() => given(many(25))).toThrow("at most 24");
+  });
+
+  it("go with the run that failed, and with each task a merge finishes", async () => {
+    const failed = clientAnswering({ created: [{ id: task(1), key: null, existing: false, state: "open", possible_duplicate_of: null }] }, {});
+    await report(jobWith({ INPUT_ARTIFACTS: cid(0) }).job, failed.client);
+    expect(failed.calls[1]?.input.evidence.slice(2)).toEqual(given(cid(0)));
+    const closes = clientAnswering({}, {});
+    const pull_request = { merged: true, title: "Both", body: `Closes-Task: ${task(1)} ${task(2)}`, html_url: "https://github.example/acme/site/pull/7", merge_commit_sha: "abc123" };
+    await done(jobWith({ INPUT_ARTIFACTS: cid(0) }, { pull_request }).job, closes.client);
+    expect(closes.calls.map((c) => c.input.evidence.slice(2))).toEqual([given(cid(0)), given(cid(0))]);
+    // Before anything is finished.
+    const none = clientAnswering();
+    await expect(done(jobWith({ INPUT_ARTIFACTS: "report.html" }, { pull_request }).job, none.client)).rejects.toThrow("hashbin-publish put out");
+    expect(none.calls).toEqual([]);
   });
 });
 

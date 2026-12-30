@@ -883,8 +883,9 @@ and it is checked with real clients (docs/release.md).
   `report` (another app files a task, with approval on todospace's origin): docs/callbacks.md.
 - "Open in Todo" builds a `#v1.` link with the Tasklines export of a subtree.
 - **HashBin:** `publish_content` puts a text that is too long for a result, or a file, there, with an API key an owner gives, whose
-  account pays, and answers a `t256:` link (owner decision 2026-12-28; docs/results.md). It is done only when asked for. Still to
-  come (parts of ^hashbin): what CI made as evidence (CIDs with DBA provenance), signed
+  account pays, and answers a `t256:` link (owner decision 2026-12-28; docs/results.md). It is done only when asked for. A file
+  that CI made is published by dba-actions' `hashbin-publish`, with DBA provenance, and the actions here give its links as evidence
+  (docs/actions.md). Still to come (parts of ^hashbin): signed
   audit snapshots (a periodic event-log digest with a CID and an alias pointing at the latest). An
   export goes there encrypted (§8.9). HashBin content is **public**, so anything sensitive is encrypted client side
   before upload, or kept in private R2 instead (§11).

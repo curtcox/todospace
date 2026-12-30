@@ -1,5 +1,6 @@
 // todospace-done (PLAN §8.7): a pull request merged, so the tasks its description says it closes are done.
-import { LONGEST, TASK_ID, TodospaceError, cut, explain, isRecord, validate, type InputOf, type TaskState, type TodospaceClient } from "../../spec/src/index.ts";
+import { LONGEST, TASK_ID, TodospaceError, cut, explain, isRecord, validate, type Evidence, type TaskState, type TodospaceClient } from "../../spec/src/index.ts";
+import { artifactsOf } from "./artifacts.ts";
 import { Refused, asText, isDryRun, type Job } from "./job.ts";
 
 const CLOSES = "Closes-Task";
@@ -17,7 +18,7 @@ export function closedBy(description: string): { tasks: string[]; not: string[] 
 interface Merged {
   description: string;
   /** What to report of each task. */
-  report: Pick<InputOf<"finish_task">, "notes" | "evidence">;
+  report: { notes: string; evidence: Evidence };
 }
 
 /** The pull request whose merge started the workflow; null if it was closed without merging. */
@@ -39,6 +40,7 @@ export async function done(job: Job, client: TodospaceClient): Promise<void> {
   const organization = job.input("organization");
   const dryRun = isDryRun(job);
   const merged = mergedIn(job.event());
+  const artifacts = artifactsOf(job);
   const { tasks, not } = closedBy(merged?.description ?? "");
   if (merged === null || tasks.length + not.length === 0) {
     job.output("finished", "");
@@ -46,12 +48,13 @@ export async function done(job: Job, client: TodospaceClient): Promise<void> {
     return;
   }
   if (tasks.length > MOST_CLOSED) throw new Refused(`the pull request names ${String(tasks.length)} tasks, more than the ${String(MOST_CLOSED)} it may finish`);
+  const report = { ...merged.report, evidence: [...merged.report.evidence, ...artifacts] };
   const finished: string[] = [];
   const lines: string[] = [];
   const failed = not.map((name) => `${name} is not a task's id`);
   for (const task of tasks) {
     try {
-      await client.call("finish_task", { organization, task, ...merged.report }, { dryRun });
+      await client.call("finish_task", { organization, task, ...report }, { dryRun });
       if (!dryRun) finished.push(task);
       lines.push(`- ${dryRun ? "Would finish" : "Finished"} \`${task}\``);
     } catch (e) {

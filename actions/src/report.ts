@@ -1,6 +1,7 @@
 // todospace-report (PLAN §8.7): report what a job found as a task, or add to the task there is for it
 // already. Each time, a note on the task has the run and the commit as evidence.
 import { LONGEST, cut, type ExternalRef, type InputOf, type ReplyOf, type TaskState, type TodospaceClient } from "../../spec/src/index.ts";
+import { artifactsOf } from "./artifacts.ts";
 import { Refused, asText, isDryRun, listed, repositoryOf, type Job } from "./job.ts";
 
 type Task = InputOf<"report_needed">["tasks"][number];
@@ -48,6 +49,7 @@ export async function report(job: Job, client: TodospaceClient): Promise<void> {
   const organization = job.input("organization");
   const dryRun = isDryRun(job);
   const task = described(job);
+  const artifacts = artifactsOf(job);
   const [workflow, name] = [job.github("WORKFLOW"), job.github("JOB")];
   const repository = repositoryOf(job);
   const { id, existing, state } = await reportOnce(client, organization, task, { source: repository, id: job.input("id") || `${workflow}/${name}` }, dryRun);
@@ -58,7 +60,7 @@ export async function report(job: Job, client: TodospaceClient): Promise<void> {
       organization,
       task: id,
       text: `Reported by the job ${name} of ${workflow}, on ${job.github("REF")}.`,
-      evidence: [{ kind: "url", ref: run }, { kind: "commit", ref: job.github("SHA") }],
+      evidence: [{ kind: "url", ref: run }, { kind: "commit", ref: job.github("SHA") }, ...artifacts],
     });
   }
   job.output("task", dryRun && !existing ? "" : id);

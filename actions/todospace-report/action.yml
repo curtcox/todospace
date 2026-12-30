@@ -37,6 +37,11 @@ inputs:
   tags:
     description: Tags, separated by commas.
     default: ''
+  artifacts:
+    description: >-
+      Files this job made, to go with the run: for each, the cid or url that
+      curtcox/dba-actions/hashbin-publish put out, separated by spaces, commas or lines.
+    default: ''
   token:
     description: A bearer token to call with, such as setup-dba's token output. Empty to sign with the dba CLI that setup-dba installs.
     default: ''
@@ -68,6 +73,7 @@ runs:
         INPUT_NEEDS: ${{ inputs.needs }}
         INPUT_IMPORTANCE: ${{ inputs.importance }}
         INPUT_TAGS: ${{ inputs.tags }}
+        INPUT_ARTIFACTS: ${{ inputs.artifacts }}
         INPUT_TOKEN: ${{ inputs.token }}
         INPUT_DRY_RUN: ${{ inputs.dry-run }}
       run: bash "$GITHUB_ACTION_PATH/../run.sh" report

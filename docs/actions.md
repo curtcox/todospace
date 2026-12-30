@@ -85,6 +85,51 @@ the rest, if a task waits for something, was cancelled or split, or is held by a
 GitHub gives no OIDC token to a pull request from a fork, so those finish nothing. Whoever can edit a description
 chooses the tasks: read it before merging, and limit the trust policy to a queue if that matters.
 
+## A file the job made
+
+Both actions take `artifacts`: files to go with the evidence, such as the report a merge built, or the screenshot of a test that
+failed. They don't publish them. [hashbin-publish](https://github.com/curtcox/dba-actions#hashbin-publish) does, with the
+same credential, and has devicebasedauth.org sign a statement of the repository, commit, workflow and run that made it, which
+it takes from GitHub's own token and not from the job. Give the action here what that step put out:
+
+```yaml
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@<commit>
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+      - run: ./build-report.sh   # makes dist/report.html
+      - uses: curtcox/dba-actions/setup-dba@<commit>
+        with:
+          policy: wtp_…
+      - id: publish
+        uses: curtcox/dba-actions/hashbin-publish@<commit>
+        with:
+          path: dist/report.html
+          content-type: text/html
+      - uses: <owner>/<repo>/actions/todospace-done@<commit>
+        with:
+          url: https://tasks.example.com
+          organization: org_…
+          artifacts: ${{ steps.publish.outputs.cid }}
+```
+
+Each file adds two links to the evidence:
+
+- **`t256:…`**, its exact content: the ID is made from the bytes, so whoever fetches it can check it.
+- **Its page at HashBin**, which shows who built it, such as "Built by GitHub Actions in acme/site at a94a8fe". Its signed statement can be
+  checked without trusting todospace or HashBin: `https://hashbin.org/api/content/<cid>/provenance`.
+
+For several files, give their outputs separated by spaces or lines, up to 24. For another HashBin than hashbin.org, give the `url` output.
+
+- The trust policy also needs `hashbin.org` among its sites, with `hashbin:content:write`, and its owner's HashBin account pays.
+  This is not the key an owner gives todospace ([results.md](results.md)).
+- **Anyone with the link can read the file, and it can't be taken back.** It is not looked through for credentials.
+- The page shows no statement for a file published with `provenance: false`, and one of 64 bytes or less has no page: its link holds it.
+  The action does not check that there is one.
+
 ## What checks it
 
 - `actions/test/`: what each `action.yml` passes on, and what is read from a description and written for GitHub.
@@ -92,4 +137,4 @@ chooses the tasks: read it before merging, and limit the trust policy to a queue
 - Tried on GitHub's runners on 2026-12-24, from a branch since deleted: both `action.yml`s in a job with a local-mode
   instance and a stand-in for the dba CLI; and `todospace-report` used from another place by a commit's id, which here is a 64-digit SHA-256.
 
-Not tried yet: signing in with a real trust policy, since no instance is deployed.
+Not tried yet: signing in with a real trust policy, and `hashbin-publish` before either action, in a real workflow.

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { ROOT } from "@todospace/scripts/src/local-worker.ts";
-import { LOCALDEV_SCHEME } from "@todospace/spec";
+import { LOCALDEV_SCHEME, computeCid } from "@todospace/spec";
 import { agent, newOrg, type Org } from "./helpers.ts";
 
 interface Step {
@@ -81,10 +81,12 @@ test("todospace-done finishes what a merged pull request closes, and says what i
   await agent("bea").call("ask_for_work", { organization: org.id, queues: ["bea"] });
   const merged = (body: string) => ({ event: { pull_request: { merged: true, title: "Fix login", body, html_url: "https://github.example/acme/site/pull/7", merge_commit_sha: "abc123" } } });
 
-  const one = await step("done", "ci", org, {}, merged(`Closes-Task: ${a}`));
+  // What hashbin-publish puts out for a file of the job's.
+  const cid = await computeCid("A report, built by this job. ".repeat(10));
+  const one = await step("done", "ci", org, { INPUT_ARTIFACTS: cid }, merged(`Closes-Task: ${a}`));
   expect(one).toMatchObject({ code: 0, output: `finished=${a}\n` });
   const { attempts } = await ana.call("list_attempts", { organization: org.id, task: a });
-  expect(attempts).toMatchObject([{ worker: "local:ci", outcome: "done", elsewhere: true, evidence: [{ ref: "https://github.example/acme/site/pull/7" }, { ref: "abc123" }] }]);
+  expect(attempts).toMatchObject([{ worker: "local:ci", outcome: "done", elsewhere: true, evidence: [{ ref: "https://github.example/acme/site/pull/7" }, { ref: "abc123" }, { kind: "cid", ref: `t256:${cid}` }, { kind: "url", ref: `https://hashbin.org/info/${cid}` }] }]);
 
   // Run again, with one that another worker holds.
   const both = await step("done", "ci", org, {}, merged(`Closes-Task: ${a}\nCloses-Task: ${b}`));
