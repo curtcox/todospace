@@ -237,6 +237,32 @@ describe("the later detectors", () => {
     expect(now.map(([, subject]) => subject)).not.toContain("easy");
   });
 
+  it("finds a decision still open though a note answers it, until it is answered or a note says what is left", async () => {
+    const { at, report, found, explained } = organization();
+    const [which = "", colour = "", waits = "", work = ""] = await report(0, [
+      { title: "Which?", asks: { choices: ["a", "b"] } },
+      { title: "Which colour?", needs: ["decide", "art"] },
+      { title: "Which size?", asks: {}, after_external: [{ source: "kit", id: "1" }] },
+      { title: "Paint" },
+    ]);
+    const answered = async (h: number) => (await found(h)).filter(([d]) => d === "answered").map(([, subject]) => subject).sort();
+    expect(await answered(0.5)).toEqual([]);
+    for (const task of [which, colour, waits, work]) await at(1, "ana", "add_note", { task, text: "Asked today. Ana chose the second." });
+    expect(await answered(1.5)).toEqual([which, colour].sort());
+    expect(await explained("answered")).toContain("reads as the answer: “Ana chose the second.”");
+    await at(2, "ana", "add_note", { task: colour, text: "Left: how dark" });
+    expect(await answered(2.5)).toEqual([which]);
+    await at(3, "ana", "finish_task", { task: which, result: { choice: "b" } });
+    expect(await answered(3.5)).toEqual([]);
+    // Reopened, it is to be answered anew, by what is said from now on.
+    await at(4, "ana", "reopen_task", { task: which });
+    expect(await answered(4.5)).toEqual([]);
+    await at(5, "ana", "add_note", { task: which, text: "Ana picked the first." });
+    expect(await answered(5.5)).toEqual([which]);
+    await at(6, "ana", "set_policy", { kind: "detector", answered: 0 });
+    expect(await answered(6)).toEqual([]);
+  });
+
   it("finds text that tries to steer its reader, as it is now, and a burst of reports", async () => {
     const { at, report, found } = organization();
     await at(0, "ana", "set_policy", { kind: "detector", burst_an_hour: 3 });

@@ -567,6 +567,9 @@ turns it off with 0. "Lately" is the policy's `recent_h`, a week.
   - `failing`: a task that has failed or been dropped `failing_after` times.
   - `failing_worker`, `failing_queue`: of at least `bad_min` attempts lately, `bad_ratio` failed or expired.
   - `reopened`: a task reopened `reopened_after` times lately.
+  - `answered`: a ready decision (one that asks something, or needs `decide`) whose text or notes read as its answer
+    (`worker/src/analysis/answers.ts`, `spec/vectors/answers.json`). Words can be wrong, so it only alerts. A note that says what
+    is left to decide ("Left: …") clears it, and once a task is reopened only what is said from then on counts.
 - **Suspicious**
   - `steering`: a title or body that tries to steer whoever is given it (`worker/src/analysis/markers.ts`,
     `spec/vectors/markers.json`). Flagged when it is reported or edited, never changed.

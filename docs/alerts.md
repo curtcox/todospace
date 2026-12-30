@@ -47,7 +47,7 @@ Once is enough, in either place:
 
 ## What a message says
 
-The alert's explanation, which can have a task's title or a worker's name in it, the alert's id, the organization's
+The alert's explanation, which can have a task's title, a worker's name or a sentence of a note in it, the alert's id, the organization's
 id and a link to the Manage page. With **ids only**, there is no title and no name: just the severity, which
 detector, and the ids of the alert and its task.
 

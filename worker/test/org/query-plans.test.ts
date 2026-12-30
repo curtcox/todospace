@@ -43,6 +43,7 @@ const WHOLE_TABLE: Record<string, string> = {
   "FROM ended_credentials WHERE at": "the credentials revoked in 30 days are few",
   "FROM ended_credentials c WHERE": "the credentials revoked in 30 days are few",
   "FROM externals x INDEXED BY externals_waited": "that index has only the things outside that have not happened, which are few",
+  "FROM tasks INDEXED BY tasks_deciding": "that index has only the ready tasks that are decisions, of which so many are read",
   "FROM alerts WHERE state <> 'resolved'": "the alerts that are live are few, and have an index of their own",
   "SELECT id, state, parent, not_before FROM tasks": "system_run checks every task, once a day",
   "FROM edges WHERE via IS NULL AND after_id NOT IN": "system_run checks every task, once a day",

@@ -4,7 +4,7 @@
 // and what is read of the organization's tables (worker/src/org/facts.ts) follows from it. An alert is
 // what a detector finds about one subject, so each says as much as it can in one: every task that needs
 // the same, or is in the same queue.
-import { DETECTORS, capabilitiesOf, type AlertSeverity, type Detector, type DetectorPolicy, type Finding } from "@todospace/spec";
+import { DETECTORS, capabilitiesOf, cut, type AlertSeverity, type Detector, type DetectorPolicy, type Finding } from "@todospace/spec";
 import { offeredBy } from "./capabilities.ts";
 
 // These are types, not interfaces, so OrgDb reads them as rows.
@@ -45,6 +45,8 @@ export interface Facts {
   ended: readonly { worker: string; queue: string; n: number; bad: number; fast: number }[];
   /** Unfinished tasks, and how often each was reopened lately. */
   reopened: readonly (Named & { n: number })[];
+  /** Ready tasks that are decisions, and the sentence said of each that reads as its answer (answers.ts). */
+  answered: readonly (Named & { answer: string })[];
   /** Unfinished tasks whose text tries to steer its reader, and how (markers.ts). */
   steering: readonly (Named & { how: string })[];
   /** How many tasks each reported in the last hour. */
@@ -58,10 +60,13 @@ const hours = (h: number): string => `${String(h)} hour${h === 1 ? "" : "s"}`;
 const percent = (share: number): string => `${String(Math.round(share * 100))}%`;
 const rounded = (h: number): number => (h < 10 ? Math.round(h * 10) / 10 : Math.round(h));
 
+/** How much of what someone said an alert repeats. */
+const QUOTED = 200;
+
 /** Facts of an organization in which nothing is wrong. */
 export const NOTHING: Facts = {
   paused: false, offers: [], unassignable: [], untaken: [], starved: [], taken: [], failed: [], open: { now: 0, before: null }, held: [], done: { now: 0, before: 0 },
-  due: [], after_cancelled: [], outside: [], split: [], ended: [], reopened: [], steering: [], reported: [], before_revoked: [],
+  due: [], after_cancelled: [], outside: [], split: [], ended: [], reopened: [], answered: [], steering: [], reported: [], before_revoked: [],
 };
 
 /** Those alike by a name, added up, in its order. */
@@ -242,6 +247,13 @@ const WATCHING: Record<Detector, Watching<keyof Facts>> = {
     severity: "warning",
     looks_at: ["reopened"],
     find: ({ reopened }, policy) => reopened.filter((t) => t.n >= policy.reopened_after).map((t) => ({ subject: t.id, explanation: `“${t.title}” was reopened ${String(t.n)} times ${lately(policy)}` })),
+  }),
+  answered: watching({
+    unless: "answered",
+    severity: "info",
+    looks_at: ["answered"],
+    find: ({ answered }) =>
+      answered.map((t) => ({ subject: t.id, explanation: `“${t.title}” is still to be answered, but what is said of it reads as the answer: “${cut(t.answer, QUOTED)}” If it is, answer it so. If not, add a note with “Left:” and what is still to decide` })),
   }),
   steering: watching({
     unless: "steering",

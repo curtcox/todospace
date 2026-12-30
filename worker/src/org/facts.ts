@@ -1,6 +1,7 @@
 // What the detectors look at (PLAN §5.9), counted in the organization's tables, and what they find
 // (worker/src/analysis/detect.ts). Only what the detectors that are on look at is read.
-import { HOUR_MS, SYSTEM_ACTOR, type Finding } from "@todospace/spec";
+import { HOUR_MS, SYSTEM_ACTOR, type EventType, type Finding } from "@todospace/spec";
+import { answerIn } from "../analysis/answers.ts";
 import { NOTHING, detect, lookedAt, type Facts, type Waiting } from "../analysis/detect.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -33,6 +34,18 @@ function dueTasks(db: OrgDb, call: OrgCall): { due: Facts["due"]; foretold: bool
   const chances = rows.some((r) => r.due > call.now) ? chancesMissed(db, call.now) : null;
   const due = rows.map((r) => ({ ...r, over: r.due <= call.now, chance: r.due <= call.now ? 1 : (chances?.get(r.id) ?? 0) }));
   return { due: worst(due, (t) => t.chance).map((t) => ({ ...t, due: iso(t.due) })), foretold: chances !== null };
+}
+
+/** In SQL, whether a task is a decision, as its index has it: it asks something, or needs what Tasklines calls it. */
+const DECIDES = "(asks_json IS NOT NULL OR instr(',' || needs || ',', ',decide,') > 0)";
+/** How many of the notes on a decision are read, the latest. */
+const NOTES_READ = 20;
+
+/** What was said of a task, the oldest first: its text and notes, or only the notes since it was last reopened, which is to have it answered anew. */
+function saidOf(db: OrgDb, { id, body }: { id: string; body: string }): string[] {
+  const reopened = db.one<{ at: number }>("SELECT at FROM events WHERE subject = ? AND type = ? ORDER BY seq DESC LIMIT 1", id, "task.reopened" satisfies EventType)?.at;
+  const notes = db.all<{ text: string }>(`SELECT text FROM notes WHERE task_id = ? AND at >= ? ORDER BY id DESC LIMIT ${String(NOTES_READ)}`, id, reopened ?? 0).map((n) => n.text);
+  return [...(reopened === undefined ? [body] : []), ...notes.reverse()];
 }
 
 /** What the detectors find wrong now, by the policy in force; and whether a forecast was made, which costs. */
@@ -124,6 +137,13 @@ export function findings(db: OrgDb, call: OrgCall): { found: Finding[]; foretold
         ),
         (t) => t.n,
       ),
+    answered: () =>
+      db
+        .all<{ id: string; title: string; body: string }>(`SELECT id, title, body FROM tasks INDEXED BY tasks_deciding WHERE ${READY} AND ${DECIDES} AND ${startsBy("?")} ORDER BY id LIMIT ${String(SHOWN)}`, call.now)
+        .flatMap(({ body, ...t }) => {
+          const answer = answerIn(saidOf(db, { id: t.id, body }));
+          return answer === null ? [] : [{ ...t, answer }];
+        }),
     steering: () => db.all<Facts["steering"][number]>(`SELECT id, title, steering AS how FROM tasks INDEXED BY tasks_steering WHERE ${stateIn(UNFINISHED_STATES)} AND steering IS NOT NULL LIMIT ${String(SHOWN)}`),
     reported: () =>
       db.all<Facts["reported"][number]>(`SELECT e.actor AS worker, COUNT(*) AS n FROM events e INDEXED BY events_flow WHERE ${flowIs("task.reported", "e")} AND e.at >= ? AND e.actor <> ? GROUP BY e.actor`, ago(1), SYSTEM_ACTOR),

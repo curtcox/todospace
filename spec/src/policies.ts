@@ -51,7 +51,7 @@ export const DETECTOR_POLICY_DEFAULTS = {
   unassignable_h: 1, failing_after: 3, untaken_h: 24, growth_ratio: 1.5, growth_min: 50, growth_h: 24,
   starved_h: 168, held_ratio: 4, slow_ratio: 0.5, slow_min: 20,
   late_chance: 0.15, after_cancelled: 1, split_levels: 4, outside_h: 168,
-  bad_ratio: 0.5, bad_min: 10, reopened_after: 3,
+  bad_ratio: 0.5, bad_min: 10, reopened_after: 3, answered: 1,
   steering: 1, burst_an_hour: 200, too_fast_s: 5, before_revoked_h: 1,
 } as const;
 export type DetectorPolicy = { -readonly [K in keyof typeof DETECTOR_POLICY_DEFAULTS]: number };
@@ -131,6 +131,7 @@ export const POLICY_SETTINGS = {
     "bad_ratio?": s.num({ minimum: 0, maximum: 1, description: "detector: alert when at least this share of what a worker took lately, or was taken in a queue, failed or expired; 0 for never" }),
     "bad_min?": s.int({ minimum: 1, maximum: 10_000, description: "detector: the attempts lately that it takes to judge a worker or a queue by, for bad_ratio and too_fast_s" }),
     "reopened_after?": s.int({ minimum: 0, maximum: 100, description: "detector: alert once a task was reopened this many times lately; 0 for never" }),
+    "answered?": once("a task that asks something, or needs decide, is still to be answered, though its text or a note on it reads as the answer"),
     "steering?": once("a task's text tries to steer whoever is given it, as by telling them to ignore other instructions"),
     "burst_an_hour?": s.int({ minimum: 0, maximum: 1_000_000, description: "detector: alert when someone has reported this many tasks in an hour; 0 for never" }),
     "too_fast_s?": s.num({ minimum: 0, maximum: 3600, description: "detector: alert when a worker did bad_min tasks lately in under this many seconds each; 0 for never" }),

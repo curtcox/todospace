@@ -1,0 +1,30 @@
+{
+  "about": "Whether what is said of an open decision reads as its answer (PLAN §5.9): what was said, the oldest first, and the last sentence that does, or null. What is put off or not yet so is none, nor is one that something said with it, or later, tells what is left of.",
+  "cases": [
+    [["Which?", "Curt chose the second."], "Curt chose the second."],
+    [["Which?", "It was discussed. Ana has decided on circles; see the drawing."], "Ana has decided on circles;"],
+    [["Which?", "I've decided: circles"], "I've decided: circles"],
+    [["Which?", "We picked the first, not the second."], "We picked the first, not the second."],
+    [["Which?", "The owner, asked in a session, kept the first."], "The owner, asked in a session, kept the first."],
+    [["Which?\nOwner 2027-03-01 (asked in session): the second."], "Owner 2027-03-01 (asked in session): the second."],
+    [["Which?", "Approved by the owner."], "Approved by the owner."],
+    [["Which?", "Decided to keep both."], "Decided to keep both."],
+    [["Which?", "Answer: the second"], "Answer: the second"],
+    [["Which?", "Curt chose the first.", "Curt chose the second after all."], "Curt chose the second after all."],
+    [["Which?", "Curt chose the second.\nLeft: which colour"], null],
+    [["Which?", "Curt chose the second.", "Left: which colour"], null],
+    [["Which?", "Curt chose the second.", "Left: which colour", "Curt chose blue."], "Curt chose blue."],
+    [["Which? Open questions: colour and size", "Curt chose blue and large."], "Curt chose blue and large."],
+    [["Which?", "Suggested: the first."], null],
+    [["Which?", "Has the owner decided?"], null],
+    [["Which?", "The owner has not decided."], null],
+    [["Which?", "Nobody decided."], null],
+    [["Which?", "It is built once the owner has approved it."], null],
+    [["Which?", "It must be approved by the owner."], null],
+    [["Which?", "2027-03-01: Curt chose to keep circles for now."], null],
+    [["Which?", "The owner deferred it."], null],
+    [["Equation selection and deferred binding."], null],
+    [["Which was approved?", "To be decided."], null],
+    [[], null]
+  ]
+}

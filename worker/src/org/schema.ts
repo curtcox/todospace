@@ -438,6 +438,10 @@ export const ORG_MIGRATIONS: readonly string[] = [
   CREATE INDEX externals_look ON externals (look_at) WHERE look_at IS NOT NULL;
   CREATE INDEX externals_waited ON externals (id) WHERE happened_at IS NULL;
   `,
+  `
+  -- The ready tasks that are decisions (worker/src/org/facts.ts): they ask something, or need decide, as Tasklines says it.
+  CREATE INDEX tasks_deciding ON tasks (id) WHERE state = 'open' AND unmet = 0 AND (asks_json IS NOT NULL OR instr(',' || needs || ',', ',decide,') > 0);
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

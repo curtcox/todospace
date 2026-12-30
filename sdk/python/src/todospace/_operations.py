@@ -722,9 +722,9 @@ class ExportOrganizationReplyWorkersItem(TypedDict):
 class ExportOrganizationReplyAlertsItem(TypedDict):
     # An alert
     id: str
-    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
+    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "answered", "steering", "burst", "too_fast", "before_revoked"]
     severity: Literal["info", "warning", "critical"]
-    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
+    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, answered, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
     subject: str | None
     explanation: str
     # resolved once it is no longer so; open again if it comes back
@@ -761,9 +761,9 @@ class ExportOrganizationReplyDigestsItemHoldingUpItem(TypedDict):
 class ExportOrganizationReplyDigestsItemAlertsItem(TypedDict):
     # An alert
     id: str
-    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
+    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "answered", "steering", "burst", "too_fast", "before_revoked"]
     severity: Literal["info", "warning", "critical"]
-    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
+    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, answered, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
     subject: str | None
     explanation: str
     first_seen: str
@@ -2302,6 +2302,8 @@ class SetPolicyInput(TypedDict):
     bad_min: NotRequired[int]
     # detector: alert once a task was reopened this many times lately; 0 for never
     reopened_after: NotRequired[int]
+    # detector: 1 to alert when a task that asks something, or needs decide, is still to be answered, though its text or a note on it reads as the answer; 0 for never
+    answered: NotRequired[int]
     # detector: 1 to alert when a task's text tries to steer whoever is given it, as by telling them to ignore other instructions; 0 for never
     steering: NotRequired[int]
     # detector: alert when someone has reported this many tasks in an hour; 0 for never
@@ -2320,9 +2322,9 @@ class SetPolicyReplyFirstItem(TypedDict):
 
 
 class SetPolicyReplyWouldAlertItem(TypedDict):
-    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "steering", "burst", "too_fast", "before_revoked"]
+    detector: Literal["unassignable", "failing", "untaken", "growth", "starved", "held", "slowdown", "late", "after_cancelled", "oversplit", "outside", "failing_worker", "failing_queue", "reopened", "answered", "steering", "burst", "too_fast", "before_revoked"]
     severity: Literal["info", "warning", "critical"]
-    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
+    # What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, answered, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others
     subject: str | None
     explanation: str
 

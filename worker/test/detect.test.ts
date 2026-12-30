@@ -1,8 +1,10 @@
 // What the system finds wrong, against the vectors any implementation must meet (spec/vectors/detectors.json).
 import { describe, expect, it } from "vitest";
 import vectors from "@todospace/spec/vectors/detectors.json" with { type: "json" };
+import answers from "@todospace/spec/vectors/answers.json" with { type: "json" };
 import markers from "@todospace/spec/vectors/markers.json" with { type: "json" };
 import { DETECTORS, DETECTOR_POLICY_DEFAULTS, type DetectorPolicy } from "@todospace/spec";
+import { answerIn } from "../src/analysis/answers.ts";
 import { NOTHING, detect, lookedAt, type Facts } from "../src/analysis/detect.ts";
 import { markerIn } from "../src/analysis/markers.ts";
 
@@ -34,4 +36,11 @@ describe("detector vectors", () => {
 
 it("text that steers its reader is marked, and says how", () => {
   for (const [text, how] of markers.cases) expect(markerIn(text ?? ""), text ?? "").toBe(how);
+});
+
+describe("what is said of a decision", () => {
+  for (const [said, answer] of answers.cases as [string[], string | null][])
+    it(`${said.slice(1).join(" / ") || (said[0] ?? "nothing")}: ${answer === null ? "no answer" : "answered"}`, () => {
+      expect(answerIn(said)).toBe(answer);
+    });
 });

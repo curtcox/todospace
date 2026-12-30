@@ -31,6 +31,9 @@ what others need of it, and that goes with every task that waited for it, to who
 A task that asks something can't be done without an answer, whichever way it is finished. A worker who
 finds that a decision is needed splits its task: a part that `asks`, and the rest `after` it.
 
+If someone says the answer in a note instead, the question stays open. An alert then asks whoever manages to answer it so, or
+to add a note that says what is left to decide: `Left: which colour`.
+
 ### Who may answer
 
 Whoever may do the task: its `needs` and its queue say who, as for any other. To keep a question to one person or a
