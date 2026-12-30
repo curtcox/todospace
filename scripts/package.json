@@ -13,7 +13,7 @@
     "@redocly/openapi-core": "2.98.0",
     "@types/node": "^22.10.0",
     "eslint": "^10.17.0",
-    "minimatch": "^11.0.20",
+    "minimatch": "^11.0.25",
     "typescript": "5.9.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "4.1.12"
