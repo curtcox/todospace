@@ -36,12 +36,12 @@ export function Mcp() {
         <Code>
           {serverFile({
             command: "pnpm",
-            args: `--silent --dir /path/to/todospace todospace mcp --url ${here.origin} ${here.local ? "--as ana" : "--dba default"}`.split(" "),
+            args: `--silent --dir /path/to/todospace todospace mcp --url ${here.origin} ${here.local ? "--as ana" : `--dba ${SERVICE_NAME}`}`.split(" "),
           })}
         </Code>
         {!here.local && (
           <p>
-            It signs with the dba command, so <DocsLink to="api" at="auth">enroll the machine</DocsLink> first.
+            It signs with the dba command, so sign the machine in first, from the same checkout: <code>pnpm todospace sign-in --url {here.origin}</code>. It installs dba if need be and prints a link for you to approve. Or <DocsLink to="api" at="auth">enroll it by hand</DocsLink>, and give the profile you used after <code>--dba</code>.
           </p>
         )}
       </Part>

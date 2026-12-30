@@ -6,12 +6,12 @@ import { main, type Runner } from "./cli.ts";
 /** The commands running now. */
 const running = new Set<ChildProcess>();
 
-/** Run a command: its stdout is kept, and shown unless quiet; its stderr is shown. */
+/** Run a command: its stdout is kept, and shown unless quiet; its stderr is shown unless hushed. */
 const run: Runner = (command, env, stdin, signal, opts = {}) =>
   new Promise((resolve, reject) => {
     const [file, ...args] = command;
     if (file === undefined) return reject(new Error("no command to run"));
-    const child = spawn(file, args, { env, stdio: ["pipe", "pipe", "inherit"], signal });
+    const child = spawn(file, args, { env, stdio: ["pipe", "pipe", opts.hushed ? "ignore" : "inherit"], signal });
     let stdout = "";
     // Decoded as a stream, so a character split between two chunks stays whole.
     child.stdout.setEncoding("utf8");

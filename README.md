@@ -31,6 +31,9 @@ await worker({ client, organization: "org_…", ask: { status: { capabilities: [
 In Python it is the same function and loop, with nothing to install but the SDK itself
 ([sdk/python](sdk/python/README.md)).
 
+`pnpm todospace sign-in --url <address>` signs a machine in to an instance as a worker, and
+[docs/sign-in.md](docs/sign-in.md) says what a cloud session needs for that.
+
 An AI client gets the work loop from a plugin, made for an instance by `pnpm todospace plugin`
 ([docs/plugin.md](docs/plugin.md)).
 

@@ -1,5 +1,11 @@
+export interface RunOptions {
+  /** Don't show its stdout. */
+  quiet?: boolean;
+  /** Don't show its stderr. */
+  hushed?: boolean;
+}
 /** Runs a command: text on its stdin, its stdout kept, and shown too unless quiet. Aborting the signal stops it. */
-export type Runner = (command: readonly string[], env: Record<string, string>, stdin: string, signal: AbortSignal, opts?: { quiet?: boolean }) => Promise<{ code: number | null; stdout: string }>;
+export type Runner = (command: readonly string[], env: Record<string, string>, stdin: string, signal: AbortSignal, opts?: RunOptions) => Promise<{ code: number | null; stdout: string }>;
 
 /** The runner, which only a stand-in lacks. */
 export function runnerOf(io: Io): Runner {
@@ -14,7 +20,7 @@ export interface Io {
   /** The environment (TODOSPACE_URL and the like); none when left out. */
   env?: Readonly<Record<string, string | undefined>>;
   fetch?: typeof fetch;
-  /** Runs the command `todospace work` was given, and the dba CLI. */
+  /** Runs the command `todospace work` was given, and the dba CLI, which `sign-in` installs with npm. */
   run?: Runner;
   /** Standard input, a line at a time, read only when asked for: `mcp` takes its messages from it. */
   lines?: () => AsyncIterable<string>;

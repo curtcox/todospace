@@ -2,7 +2,7 @@
 // against its schema here before anything is sent, and its reply is printed as JSON.
 import { IDEMPOTENCY_ARGUMENT, LEASE_FIELD, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, defined, type Approval, type CallOptions, type IdKind, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
-import type { Io } from "./io.ts";
+import { runnerOf, type Io, type RunOptions, type Runner } from "./io.ts";
 
 /** Where the CLI finds its instance, who it calls as, and the organization it works in by default. */
 export const ENV = { url: "TODOSPACE_URL", as: "TODOSPACE_AS", token: "TODOSPACE_TOKEN", dba: "TODOSPACE_DBA", organization: "TODOSPACE_ORG", wakeToken: "TODOSPACE_WAKE_TOKEN", wakeUrl: "TODOSPACE_WAKE_URL" } as const;
@@ -101,13 +101,28 @@ type Signer = (method: string, url: string) => Promise<Record<string, string>>;
  */
 const PROXIED = { NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } as const;
 
+/** Run a Node program, with nothing on its stdin, so that it goes through the proxy too. */
+export const runProxied = async (command: readonly string[], io: Io, opts?: RunOptions): ReturnType<Runner> =>
+  runnerOf(io)(command, { ...PROXIED, ...definedIn(io.env ?? {}) }, "", new AbortController().signal, opts);
+
+/** The dba CLI, as npm has it. */
+export const DBA_PACKAGE = "@devicebasedauth/cli";
+/** Its commands that this one runs. */
+type DbaCommand = "enroll" | "headers" | "whoami";
+/** One of its profiles, each a key and its credential, and who issues that when it is not its usual one. */
+export interface DbaProfile {
+  profile: string;
+  origin?: string;
+}
+export const runDba = ({ profile, origin }: DbaProfile, command: DbaCommand, args: readonly string[], io: Io, opts?: RunOptions): ReturnType<Runner> =>
+  runProxied(["dba", "--profile", profile, ...(origin === undefined ? [] : ["--origin", origin]), command, ...args], io, opts);
+
 /** Ask the dba CLI to sign a request: it holds the device's key, and renews its credential. */
 const signedBy = (profile: string, io: Io): Signer => async (method, url) => {
-  if (!io.run) throw new Error("cannot run the dba CLI here");
-  const { code, stdout } = await io.run(["dba", "--profile", profile, "headers", method, url], { ...PROXIED, ...definedIn(io.env ?? {}) }, "", new AbortController().signal, { quiet: true }).catch((e: unknown) => {
-    throw new Error(`could not run the dba CLI (npm install -g @devicebasedauth/cli): ${e instanceof Error ? e.message : String(e)}`);
+  const { code, stdout } = await runDba({ profile }, "headers", [method, url], io, { quiet: true }).catch((e: unknown) => {
+    throw new Error(`could not run the dba CLI (todospace sign-in installs it): ${e instanceof Error ? e.message : String(e)}`);
   });
-  if (code !== 0) throw new Error(`the dba CLI did not sign the call (exit ${String(code)}): is the profile ${profile} enrolled for ${new URL(url).host}?`);
+  if (code !== 0) throw new Error(`the dba CLI did not sign the call (exit ${String(code)}): is the profile ${profile} enrolled for ${new URL(url).host}? todospace sign-in enrolls it`);
   return signedHeaders(stdout);
 };
 

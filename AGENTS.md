@@ -43,7 +43,8 @@ cli/       todospace CLI: every operation a command (src/call.ts, flags typed by
            is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md), or with --tasklines its
            tasks as a Tasklines file (src/render.ts); `todospace sync` (src/sync.ts; docs/sync.md): a file and an organization
            in step, by the rules in src/merge.ts, the file changed only through src/edit.ts; `todospace cronly`
-           (src/cronly.ts): the job an owner saves at cronly (docs/cronly.md)
+           (src/cronly.ts): the job an owner saves at cronly (docs/cronly.md); `todospace sign-in` (src/sign-in.ts; docs/sign-in.md): this machine
+           enrolled as a worker, through the dba CLI
 plugin/    the plugin for AI clients: the skill todospace-worker, Claude Code's hooks, and what every client's
            manifest says; `todospace plugin` (cli/src/plugin.ts) makes one for an instance (docs/plugin.md)
 actions/   GitHub Actions todospace-report and todospace-done (docs/actions.md): an action.yml each, run by run.sh from
@@ -59,7 +60,7 @@ scripts/   @todospace/scripts: repository checks (src/, run by check:repo), loca
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
            run (src/mcp-conformance.ts), the deployment of an instance (src/deploy.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; wake.md: waking idle workers from there; results.md: answers, and what goes from a task to those that wait for it; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; deploying.md: putting an instance on Cloudflare; release.md: the
+docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; wake.md: waking idle workers from there; sign-in.md: signing a machine or a cloud session in as a worker; results.md: answers, and what goes from a task to those that wait for it; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; deploying.md: putting an instance on Cloudflare; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -89,6 +90,7 @@ pnpm run conformance  # the MCP project's own suite against a fresh local-mode /
 pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the operations, and
                               # TODOSPACE_URL, TODOSPACE_ORG, and TODOSPACE_AS (local mode),
                               # TODOSPACE_DBA or TODOSPACE_TOKEN save repeating flags
+pnpm todospace sign-in --url <address>   # sign this machine in to an instance as a worker (docs/sign-in.md)
 pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 decomposed (parts on stdout)
 pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file would send, and leave out
 pnpm todospace sync TASKS.md --dry-run     # what keeping the two in step would change, on either side

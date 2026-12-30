@@ -827,7 +827,8 @@ and it is checked with real clients (docs/release.md).
 - Every operation becomes a subcommand (`todospace ask`, `todospace done`, `todospace report`,
   `todospace forecast …`), with `--json`, `--dry-run` and `--idempotency-key`.
 - Auth: each call signed by the `dba` CLI (`--dba <profile>` or `TODOSPACE_DBA`), a
-  `TODOSPACE_TOKEN` bearer, or `LocalDev` in local mode (`--as`).
+  `TODOSPACE_TOKEN` bearer, or `LocalDev` in local mode (`--as`). `todospace sign-in` enrolls the
+  machine as a worker, installing `dba` if need be (docs/sign-in.md).
 - **`todospace work -- <command>`**: a worker loop for scripts and agents. It asks, runs the
   command with the task in the environment and on stdin, heartbeats while it runs, and reports
   the outcome from the exit code (0 = done, a special code = decomposed with parts on stdout as
