@@ -1,7 +1,8 @@
 // The todospace CLI (cli/src/bin.ts) as a person or script runs it: an operation command, and
 // `todospace work` running real commands against tasks.
+import { writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { WORK_EXIT } from "@todospace/spec";
+import { WORK_EXIT, computeCid } from "@todospace/spec";
 import { agent, newOrg, todospace } from "./helpers.ts";
 
 test("lists tasks as JSON with an operation command", async () => {
@@ -25,6 +26,17 @@ test("reports a task, is given it and finishes it, all with plain flags", async 
   expect(JSON.parse(done.stdout)).toEqual({ outcome: "done", task: id });
   const again = await todospace(org, ["done", "--task", id]);
   expect(again).toMatchObject({ code: 1, stderr: expect.stringContaining(`you hold no lease on ${id}`) });
+});
+
+test("publishes a file by its path", async ({}, info) => {
+  const org = await newOrg();
+  await agent("ana").call("set_content_store", { organization: org.id, key: "hbk_pretend" });
+  const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => (i * 13) % 256));
+  const path = info.outputPath("shot.png");
+  writeFileSync(path, bytes);
+  const r = await todospace(org, ["publish-content", "--file", path, "--json"]);
+  expect(r).toMatchObject({ code: 0, stderr: "" });
+  expect(JSON.parse(r.stdout)).toMatchObject({ ref: `t256:${await computeCid(bytes)}`, bytes: 5000 });
 });
 
 test("works a task with a command, and reports what its exit code says", async () => {

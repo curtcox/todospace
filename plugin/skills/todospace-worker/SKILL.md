@@ -85,7 +85,7 @@ report: split your task, so that a part can wait for it.
 - If only a person can do it, such as a decision, say so in `needs` with a capability no agent may offer (`only_members` or `people_only` in
   `list_capabilities`), or if there is none, a plain name such as `product-owner`. Without it, the task may be given to an agent, even you.
   Give it `asks`, with `choices` if you know them, and put the work that needs the answer `after` it.
-- Something too long for a result can go at a link. `publish_content` makes one, where an owner allows it, but
+- Something too long for a result, or a file such as a screenshot, can go at a link. `publish_content` makes one, where an owner allows it, but
   **anyone who has the link can read it, for good**. Ask the user before you publish anything.
 - Never put a password, key or token in a task, a result, a note or evidence.
 

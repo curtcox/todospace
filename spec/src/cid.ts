@@ -2,11 +2,9 @@
 // itself (64 bytes or less) or its SHA-512 digest, base64url without padding. Matches the
 // reference implementation in curtcox/256t.org (implementations/ecmascript/cid.js).
 
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
+import { encodeBytes } from "./base64.ts";
+
+const toBase64Url = (bytes: Uint8Array): string => encodeBytes(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 const fromBase64Url = (text: string): Uint8Array => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 

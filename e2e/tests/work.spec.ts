@@ -1,5 +1,6 @@
 // The worker console (ui/src/work.tsx): report work, ask for it, and report what happened.
 import { expect, test } from "@playwright/test";
+import { computeCid } from "@todospace/spec";
 import { agent, askForWork, newOrg, panel, reportNew, said, signIn } from "./helpers.ts";
 
 test("reports a task, is given it, and reports it done", async ({ page }) => {
@@ -179,11 +180,20 @@ test("publishes what is too long for a report, once an owner has set it up", asy
   await page.getByRole("link", { name: "Work" }).click();
   await askForWork(page);
   const lease = panel(page, "Look into it");
-  await lease.getByText("Too long for here?").click();
+  await lease.getByText("Too long for here, or a file?").click();
   await lease.getByLabel("Text to publish").fill("What was found. ".repeat(20));
   await lease.getByRole("button", { name: "Publish it" }).click();
   await expect(lease.getByLabel(/^Links/)).toHaveValue(/^t256:[\w-]{94}$/);
   await expect(said(lease)).toContainText("Published, until");
+  const links = lease.getByLabel(/^Links/);
+  const shot = { name: "shot.png", mimeType: "image/png", buffer: Buffer.from(Array.from({ length: 300 }, (_, i) => i % 256)) };
+  await lease.getByLabel(/^Or a file/).setInputFiles({ ...shot, buffer: Buffer.alloc(2 * 1024 * 1024 + 1) });
+  await lease.getByRole("button", { name: "Publish it" }).click();
+  await expect(said(lease)).toContainText("shot.png is too large");
+  await lease.getByLabel(/^Or a file/).setInputFiles(shot);
+  await lease.getByRole("button", { name: "Publish it" }).click();
+  await expect(links).toHaveValue(new RegExp(`^t256:[\\w-]{94}\nt256:${await computeCid(shot.buffer)}$`));
+  await expect(lease.getByRole("button", { name: "Publish it" })).toBeDisabled();
   await lease.getByRole("button", { name: "Report" }).click();
   await expect(page.getByText("“Look into it” is done.")).toBeVisible();
 });

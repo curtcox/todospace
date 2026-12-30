@@ -33,8 +33,9 @@ export const MOST = {
   /** What a task waited for that goes with it to whoever is given it: so many tasks, and so many characters of what was said of them. A command is passed the task in one environment variable, which holds no more than 128 KiB. */
   inputs: 20,
   inputs_characters: 12_000,
-  /** The bytes that publish_content puts at HashBin at once. */
+  /** The bytes that publish_content puts at HashBin at once: of a text, and of a file. */
   content_bytes: 256 * 1024,
+  file_bytes: 2 * 1024 * 1024,
   /** An organization's alerts that wait at SubEtha for an answer, but for critical ones. */
   alerts_sent: 20,
 } as const;

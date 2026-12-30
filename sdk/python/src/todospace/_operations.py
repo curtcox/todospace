@@ -2160,18 +2160,20 @@ class PublishContentInput(TypedDict):
     # The organization
     organization: str
     # At most 256 KiB
-    text: str
-    # Its media type: text/plain unless given, or such as text/markdown or application/json
+    text: NotRequired[str]
+    # In place of text, a file's bytes in Base64: at most 2 MiB of them
+    file: NotRequired[str]
+    # Its media type, such as text/markdown or image/png. Unless given, text/plain for a text and application/octet-stream for a file
     type: NotRequired[str]
 
 
 class PublishContentReply(TypedDict):
-    # The link to give as evidence: t256: and the text's 256t CID
+    # The link to give as evidence: t256: and the content's 256t CID
     ref: str
-    # Null for a text of 64 bytes or less, which its link holds: nothing was published
+    # Null for content of 64 bytes or less, which its link holds: nothing was published
     url: str | None
     bytes: int
-    # Until when it is paid for; null for a text its link holds
+    # Until when it is paid for; null for what its link holds
     kept_until: str | None
     # What it cost the HashBin account: nothing if it was there already
     microdollars: int
@@ -2192,7 +2194,7 @@ class SetContentStoreInput(TypedDict):
     organization: str
     # A HashBin API key with the scope content:write and no more, and a monthly spending limit. Kept encrypted, and never shown. Left out, the one there is
     key: NotRequired[str]
-    # For how many months to keep each text, paid for when it is published; default 12
+    # For how many months to keep each, paid for when it is published; default 12
     keep_months: NotRequired[int]
 
 
@@ -2854,7 +2856,7 @@ class Calls:
         return cast("GetWakeTopicReply", self.send("remove_wake_topic", dict(input), idempotency_key=idempotency_key))
 
     def publish_content(self, *, idempotency_key: str | None = None, **input: Unpack[PublishContentInput]) -> PublishContentReply:
-        """Put a text at HashBin, where anyone who has its link can read it, and answer the link: for what came of a task and is too long for its result. Give the link as evidence (kind cid) in report_done, finish_task or add_note. It can't be taken back, so nothing private. Only where an owner has set a HashBin key, whose account pays. The same text again answers the same link"""
+        """Put a text or a file at HashBin, where anyone who has its link can read it, and answer the link: for what came of a task and is too long for its result, or is no text, such as a screenshot. Give one of text and file. Give the link as evidence (kind cid) in report_done, finish_task or add_note. It can't be taken back, so nothing private. Only where an owner has set a HashBin key, whose account pays. The same content again answers the same link"""
         return cast("PublishContentReply", self.send("publish_content", dict(input), idempotency_key=idempotency_key))
 
     def get_content_store(self, *, dry_run: bool = False, **input: Unpack[GetContentStoreInput]) -> GetContentStoreReply:
@@ -2862,7 +2864,7 @@ class Calls:
         return cast("GetContentStoreReply", self.send("get_content_store", dict(input), dry_run=dry_run))
 
     def set_content_store(self, *, idempotency_key: str | None = None, **input: Unpack[SetContentStoreInput]) -> GetContentStoreReply:
-        """Let the organization's members publish texts at HashBin (publish_content), with an API key of yours there, whose account pays. Tries the key at once, which costs nothing"""
+        """Let the organization's members publish texts and files at HashBin (publish_content), with an API key of yours there, whose account pays. Tries the key at once, which costs nothing"""
         return cast("GetContentStoreReply", self.send("set_content_store", dict(input), idempotency_key=idempotency_key))
 
     def remove_content_store(self, *, idempotency_key: str | None = None, **input: Unpack[RemoveContentStoreInput]) -> GetContentStoreReply:

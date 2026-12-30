@@ -78,21 +78,31 @@ content, so whoever follows it can check that it is what was meant. todospace re
 - **64 bytes or less** are in the link itself. Workers get them as the `text` beside it, and the website shows them in its place.
 - **Anything longer** has to be kept somewhere. Any service that serves content by its ID will do.
 
-### Publishing a long result
+### Publishing a long result, or a file
 
-An owner can let members publish a text of up to 256 KiB from here, at [HashBin](https://hashbin.org):
+An owner can let members publish a text of up to 256 KiB, or a file of up to 2 MiB such as a screenshot, from here, at [HashBin](https://hashbin.org):
 
 1. Make an API key at HashBin that has only the scope `content:write`, with a monthly spending limit. It ends
    after 90 days unless you say otherwise there, a year at most, so give a new one here before then.
 2. Give it in Settings, under **Where long results are published**, or with `set_content_store`. It is tried
-   there first, which publishes nothing. `keep_months` says how long each text is paid for (12 unless you say otherwise).
-3. Members call `publish_content` with the text, or use **Too long for here?** on the website, and get a link to
+   there first, which publishes nothing. `keep_months` says how long each is paid for (12 unless you say otherwise).
+3. Members call `publish_content`, or use **Too long for here, or a file?** on the website, and get a link to
    give as evidence.
 
+`publish_content` takes `text`, or a file's bytes in Base64 as `file`, and its media type as `type`. The command line reads the
+file, and tells the type of common ones from the name:
+
+```bash
+todospace publish-content --file screenshot.png
+```
+
+The link has the content ID of the file's exact bytes, so publish the file itself, not a copy that something has changed.
+
 **Anyone who has the link can read what is published, and it can't be taken back.** Nothing is published unless
-someone asks for it each time. Text shaped like a credential is refused, but nothing else in it is checked.
+someone asks for it each time. Text shaped like a credential is refused, in a file too, but nothing else in it is checked. **One in a picture, or
+in a file that is packed, such as a zip, a PDF or an Office document, is not found**: look before you publish.
 The HashBin account whose key it is pays HashBin, and todospace charges the call as any other write.
-Publishing the same text again gives the same link, and costs nothing at HashBin until it is close to its end.
+Publishing the same content again gives the same link, and costs nothing at HashBin until it is close to its end.
 
 The key is kept encrypted, which needs the Worker secret `SEALING_KEY` ([deploying.md](deploying.md)).
 `HASHBIN_ORIGIN` names another HashBin than hashbin.org. In local mode a stand-in takes its place, and nothing leaves the machine.

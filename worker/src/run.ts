@@ -1,8 +1,8 @@
 // The operation runner: the one path every call takes, whatever the surface (REST or MCP).
 // Authentication result in, then scope check, dry run, validation, idempotency, the handler, and a
 // check of its reply.
-import { isStepUp, LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, problemsText, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
-import { withoutSecrets } from "./analysis/secrets.ts";
+import { BASE64, decodeBytes, isStepUp, LEASE_FIELD, ORGANIZATION_FIELD, RESERVED_SCHEMA, acceptsDryRun, acceptsIdempotencyKey, isRecord, problemsText, qualify, validate, type Operation, type SchemaProblem } from "@todospace/spec";
+import { withoutSecrets, type FoundSecret } from "./analysis/secrets.ts";
 import { holds, resourceAsked, type Principal } from "./auth/principal.ts";
 import { allowsSame, requireAccess } from "./directory/access.ts";
 import type { Env } from "./env.ts";
@@ -30,14 +30,28 @@ function refuseProblems(problems: SchemaProblem[]): void {
   if (problems.length) throw new ApiError("validation_failed", problemsText(problems), { problems });
 }
 
+/** The credentials that the files among an input hold: they come in Base64, which would hide one. Those of a file that is packed (a zip, or a PDF's insides) stay hidden. */
+function secretsInFiles(op: Operation, input: unknown): FoundSecret[] {
+  if (!isRecord(input)) return [];
+  return Object.entries(op.input.properties ?? {}).flatMap(([field, { contentEncoding }]) => {
+    const file = input[field];
+    const bytes = contentEncoding === BASE64 && typeof file === "string" ? decodeBytes(file) : null;
+    // A character for each byte, which leaves ASCII as it is; without zeros, UTF-16 is ASCII too.
+    return bytes === null ? [] : withoutSecrets(new TextDecoder("latin1").decode(bytes).replaceAll("\0", ""), field).found;
+  });
+}
+
 /**
  * The input with no credentials in its text (PLAN §11), for operations that keep it. Reporting work
  * is refused; a call on a lease goes on with them removed, since refusing it could lose finished work.
  */
 function safeText(op: Operation, input: unknown): unknown {
   if (op.runsIn !== "organization" || op.readOnly === true) return input;
+  const inFiles = secretsInFiles(op, input);
   const { value, found } = withoutSecrets(input);
-  if (found.length && op.input.properties?.[LEASE_FIELD] === undefined) {
+  found.push(...inFiles);
+  // A file can't go on with part of it removed.
+  if (inFiles.length || (found.length && op.input.properties?.[LEASE_FIELD] === undefined)) {
     const problems = found.map((f) => ({ path: f.path, message: `looks like it holds a secret (${f.kind}): everyone in the organization could read it` }));
     throw new ApiError("validation_failed", problemsText(problems), { reason: "contains_secret", problems });
   }
@@ -120,7 +134,8 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   // organization's object, or ctx.write for the Worker's own operations.
   const handle = async (write: Write): Promise<unknown> => {
     if (online || (stepUp && !dryRun)) await confirm(stepUp);
-    return handler({ ...ctx, keyed, write }, value);
+    // Awaited here, or one that refuses at once would be reported as a rejection nobody handles.
+    return await handler({ ...ctx, keyed, write }, value);
   };
   const result =
     keyed === null || principal === null || op.runsIn === "organization"

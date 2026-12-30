@@ -1,7 +1,10 @@
 // Operation commands and `todospace work`, against a stand-in server (a fetch that answers by
 // route). e2e/tests/cli.spec.ts runs the real thing against wrangler dev.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IDEMPOTENCY_HEADER, LOCALDEV_SCHEME, LONGEST, WORK_EXIT } from "@todospace/spec";
+import { IDEMPOTENCY_HEADER, LOCALDEV_SCHEME, LONGEST, MOST, WORK_EXIT } from "@todospace/spec";
 import { main, type Runner } from "../src/cli.ts";
 import { parseFlags } from "../src/flags.ts";
 import { outcomeOf } from "../src/work.ts";
@@ -48,6 +51,26 @@ describe("operation commands", () => {
     const r = await cli(["tasks", "--state", "open", "--limit", "5", "--json"], fetch);
     expect(r).toMatchObject({ code: 0, out: '{"tasks":[],"next":null}' });
     expect(sent[0]).toMatchObject({ method: "GET", path: `/v1/organizations/${ORG}/tasks?state=open&limit=5`, auth: `${LOCALDEV_SCHEME} ana` });
+  });
+
+  it("take the path of a file for a field that holds one, and say what kind it is", async () => {
+    const reply = { ref: "t256:x", url: null, bytes: 4, kept_until: null, microdollars: 0 };
+    const { sent, fetch } = server((s) => (s.method === "POST" ? { body: reply } : undefined));
+    const folder = mkdtempSync(join(tmpdir(), "todospace-publish-"));
+    const [shot, odd, large] = ["Shot.PNG", "odd", "large.png"].map((n) => join(folder, n)) as [string, string, string];
+    writeFileSync(shot, Uint8Array.of(0, 255, 62, 63));
+    writeFileSync(odd, "ab");
+    writeFileSync(large, new Uint8Array(MOST.file_bytes + 3));
+    expect((await cli(["publish-content", "--file", shot], fetch)).code).toBe(0);
+    expect((await cli(["publish-content", "--file", shot, "--type", "image/x-own"], fetch)).code).toBe(0);
+    expect((await cli(["publish-content", "--file", odd], fetch)).code).toBe(0);
+    expect(sent.map((s) => s.body)).toEqual([{ file: "AP8+Pw==", type: "image/png" }, { file: "AP8+Pw==", type: "image/x-own" }, { file: "YWI=" }]);
+    const refused = await cli(["publish-content", "--file", large], fetch);
+    expect(refused.code).toBe(2);
+    expect(refused.err).toMatch(/^--file: .*large\.png is too large, with 2097155 bytes\. .*at most 2 MiB/);
+    expect(await cli(["publish-content", "--file", join(folder, "none")], fetch)).toMatchObject({ code: 2 });
+    expect(sent).toHaveLength(3);
+    expect((await cli(["help", "publish-content"], fetch)).out).toContain("--file <path>");
   });
 
   it("take null for a field that may be taken away, and its own kind of value otherwise", async () => {

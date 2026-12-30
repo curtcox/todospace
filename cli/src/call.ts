@@ -1,6 +1,8 @@
 // Every operation in the list is a command (PLAN §8.4): its input fields are flags, checked
 // against its schema here before anything is sent, and its reply is printed as JSON.
-import { IDEMPOTENCY_ARGUMENT, LEASE_FIELD, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, defined, type Approval, type CallOptions, type IdKind, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
+import { readFileSync } from "node:fs";
+import { extname } from "node:path";
+import { BASE64, IDEMPOTENCY_ARGUMENT, JSON_MEDIA_TYPE, LEASE_FIELD, LOCALDEV_SCHEME, OPERATIONS, ORGANIZATION_FIELD, TEXT_MEDIA_TYPE, TodospaceError, createClient, explain, fieldOf, isRecord, keysOf, signedHeaders, unlessNull, validate, defined, type Approval, type CallOptions, type IdKind, type JsonSchema, type Operation, type OperationName, type ReportOutcome, type SchemaProblem, type TodospaceClient } from "@todospace/spec";
 import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import { runnerOf, type Io, type RunOptions, type Runner } from "./io.ts";
 
@@ -71,6 +73,35 @@ export function commandOperation(command: string): { op: Operation; defaults: Re
   return op ? { op, defaults: alias?.defaults ?? {} } : null;
 }
 
+/** The media types of the files most often published, by the ending of their names. */
+const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  ".csv": "text/csv",
+  ".gif": "image/gif",
+  ".html": "text/html",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".json": JSON_MEDIA_TYPE,
+  ".log": TEXT_MEDIA_TYPE,
+  ".md": "text/markdown",
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".txt": TEXT_MEDIA_TYPE,
+  ".webp": "image/webp",
+  ".zip": "application/zip",
+};
+
+/** Whether a field takes a file's bytes: its flag takes the file's path. */
+const takesFile = (schema: JsonSchema): boolean => schema.contentEncoding === BASE64;
+
+/** A file, as its field takes it. */
+function fileValue(schema: JsonSchema, field: string, path: string): string {
+  const bytes = readFileSync(path);
+  const sent = bytes.toString(BASE64);
+  if (sent.length > (schema.maxLength ?? Infinity)) throw new Error(`--${flagName(field)}: ${path} is too large, with ${String(bytes.length)} bytes. It takes ${schema.description ?? "less"}`);
+  return sent;
+}
+
 /** JSON for fields holding objects or lists of them, and null where that is a value; text for the rest, which validation reads as the schema says. */
 function flagValue(schema: JsonSchema, field: string, text: string | true): unknown {
   if (text === true) {
@@ -79,6 +110,7 @@ function flagValue(schema: JsonSchema, field: string, text: string | true): unkn
   }
   const given = unlessNull(schema);
   if (given !== null) return text === "null" ? null : flagValue(given, field, text);
+  if (takesFile(schema)) return fileValue(schema, field, text);
   if (schema.type === "object" || (schema.type === "array" && schema.items?.type === "object")) return readJson(`--${flagName(field)}`, text);
   return text;
 }
@@ -207,6 +239,8 @@ function inputFrom(op: Operation, flags: Map<string, string | true>, io: Io, def
     const schema = own ?? (opened ? fieldOf(opened.schema, field) : undefined);
     if (!schema) throw new Error(`${op.name} has no --${flagName(field)}: see todospace help ${op.name}`);
     (own ? raw : inside)[field] = flagValue(schema, field, text);
+    const said = takesFile(schema) && typeof text === "string" ? MEDIA_TYPES[extname(text).toLowerCase()] : undefined;
+    if (said !== undefined && op.name === ("publish_content" satisfies OperationName)) raw.type ??= said;
   }
   if (opened) open(op, opened, raw, inside);
   const { value, problems } = validate(op.input, raw, { coerce: true });
@@ -263,7 +297,7 @@ function fieldsHelp(object: JsonSchema): string[] {
   return Object.entries(object.properties ?? {}).map(([field, declared]) => {
     const given = unlessNull(declared);
     const schema = given === null ? declared : { ...given, description: declared.description };
-    const kind = schema.enum ? schema.enum.join("|") : schema.type === "array" && schema.items?.type !== "object" ? "a,b" : schema.type === "object" || schema.type === "array" ? "json" : (schema.type ?? "value");
+    const kind = takesFile(schema) ? "path" : schema.enum ? schema.enum.join("|") : schema.type === "array" && schema.items?.type !== "object" ? "a,b" : schema.type === "object" || schema.type === "array" ? "json" : (schema.type ?? "value");
     const notes = [required.has(field) ? "required" : "", schema.description ?? "", field === ORGANIZATION_FIELD ? `default $${ENV.organization}` : ""].filter(Boolean).join(". ");
     return `  --${flagName(field)} <${kind}>${notes ? `  ${notes}` : ""}`;
   });

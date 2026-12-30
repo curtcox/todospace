@@ -103,7 +103,7 @@ export function Guide() {
           Settings.
         </p>
         <p>
-          Whatever you do, you see <Ui>Results from the tasks before it</Ui> with each task: the answers, results and links of those it waited for. If a result is too long for the form, link to it. Where an owner has set it up, <Ui>Too long for here?</Ui> publishes it for you.{" "}
+          Whatever you do, you see <Ui>Results from the tasks before it</Ui> with each task: the answers, results and links of those it waited for. If a result is too long for the form, link to it. Where an owner has set it up, <Ui>Too long for here, or a file?</Ui> publishes it for you.{" "}
           <strong>Anyone who has the link can read that, for good.</strong>
         </p>
       </Part>

@@ -1,7 +1,8 @@
 // What came of a task, as it is typed: an answer to what the task asks, or what others need of it, and
 // links. And asking for an answer, in a task that is reported or edited.
 import { useSignal, type Signal } from "@preact/signals";
-import { HASHBIN_ORIGIN, LONGEST, MOST, items, links, type Asks, type InputOf, type TaskView } from "@todospace/spec";
+import { useRef } from "preact/hooks";
+import { HASHBIN_ORIGIN, encodeBytes, LONGEST, MOST, items, links, type Asks, type InputOf, type TaskView } from "@todospace/spec";
 import { attempt, present, timeText } from "./forms.ts";
 import { TaskLink, typed, useMessage, type Change } from "./parts.tsx";
 import { client, org } from "./session.ts";
@@ -51,27 +52,41 @@ export function AnswerFields({ task, answer }: { task: Pick<TaskView, "id" | "as
   );
 }
 
-/** Puts a long text where anyone can read it, and its link among the others. Only when asked to. */
+/** A file someone chose, as publish_content takes it. */
+async function fileOf(file: File): Promise<Pick<InputOf<"publish_content">, "file" | "type">> {
+  if (file.size === 0) throw new Error(`${file.name} is empty.`);
+  if (file.size > MOST.file_bytes) throw new Error(`${file.name} is too large: a file may have at most ${String(MOST.file_bytes / 1024 / 1024)} MiB.`);
+  return { file: encodeBytes(new Uint8Array(await file.arrayBuffer())), ...present({ type: file.type }) };
+}
+
+/** Puts a long text, or a file, where anyone can read it, and its link among the others. Only when asked to. */
 function Publish({ to }: { to: Signal<string> }) {
   const text = useSignal("");
+  const file = useSignal<File | null>(null);
+  const chooser = useRef<HTMLInputElement>(null);
   const { say, message } = useMessage();
   const publish = () =>
     attempt(say, async () => {
-      const { ref, kept_until } = await client.value.call("publish_content", { organization: org.value, text: text.value });
+      const { ref, kept_until } = await client.value.call("publish_content", { organization: org.value, ...(file.value === null ? { text: text.value } : await fileOf(file.value)) });
       to.value = [...items(to.value), ref].join("\n");
       text.value = "";
-      say(kept_until === null ? "So short a text is in its link, which is added above: nothing was published." : `Published, until ${timeText(kept_until)}. Its link is added above.`);
+      file.value = null;
+      if (chooser.current) chooser.current.value = "";
+      say(kept_until === null ? "Something so short is in its link, which is added above: nothing was published." : `Published, until ${timeText(kept_until)}. Its link is added above.`);
     });
   return (
     <details>
-      <summary>Too long for here?</summary>
+      <summary>Too long for here, or a file?</summary>
       <p class="quiet">
         Publish it at <a href={HASHBIN_ORIGIN}>HashBin</a>, and give the link. <strong>Anyone who has the link can read it, and it can't be taken back.</strong> An owner of the organization sets this up, and pays HashBin.
       </p>
       <label class="wide">
-        Text to publish <textarea rows={4} maxLength={MOST.content_bytes} {...typed(text)} />
+        Text to publish <textarea rows={4} maxLength={MOST.content_bytes} disabled={file.value !== null} {...typed(text)} />
       </label>
-      <button type="button" class="quiet" disabled={text.value === ""} onClick={() => void publish()}>
+      <label class="wide">
+        Or a file, such as a screenshot <input ref={chooser} type="file" onChange={(e) => (file.value = e.currentTarget.files?.[0] ?? null)} />
+      </label>
+      <button type="button" class="quiet" disabled={text.value === "" && file.value === null} onClick={() => void publish()}>
         Publish it
       </button>
       {message}

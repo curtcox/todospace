@@ -1,11 +1,12 @@
-// Publishing texts at HashBin: the adapter (worker/src/providers/hashbin.ts) against a small one,
+// Publishing texts and files at HashBin: the adapter (worker/src/providers/hashbin.ts) against a small one,
 // and publish_content through the app, where the local stand-in takes its place.
 import { env, SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DAY_MS, computeCid, verifyCid } from "@todospace/spec";
+import { DAY_MS, MOST, computeCid, encodeBytes, verifyCid } from "@todospace/spec";
 import type { Env } from "../src/env.ts";
 import { hashbinContent } from "../src/providers/hashbin.ts";
 import { d1Recorder } from "../src/providers/recorder.ts";
+import { tool } from "./mcp-client.ts";
 import { withMembers } from "./members.ts";
 
 const testEnv = env as unknown as Env;
@@ -106,5 +107,66 @@ describe("publish_content", () => {
 
     expect((await call("owner", "DELETE", `${org}/content-store`)).body).toEqual({ store: null });
     expect((await call("bot", "POST", `${org}/content`, { text })).status).toBe(409);
+  });
+
+  it("takes a file, whose link has the CID of its exact bytes", async () => {
+    const org = `org_${crypto.randomUUID()}`;
+    await withMembers(org, ["bot"]);
+    await call("owner", "PUT", `${org}/content-store`, { key: KEY });
+    const publish = (body: unknown) => call("bot", "POST", `${org}/content`, body);
+    const lastSent = async () => (await d1Recorder(testEnv.DB).list("content")).map((r) => r.payload as { cid: string; type: string; size: number }).find((p) => p.cid === cid);
+    // Every byte there is, so not text.
+    const image = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) % 256);
+    let cid = await computeCid(image);
+    expect(await publish({ file: encodeBytes(image), type: "image/png" })).toMatchObject({ status: 200, body: { ref: `t256:${cid}`, url: `https://256t.us/${cid}`, bytes: 1000 } });
+    expect(await lastSent()).toMatchObject({ type: "image/png", size: 1000 });
+
+    // A file nobody says the kind of, and one that is text: the same content as a text has the same link.
+    const other = image.slice(1);
+    cid = await computeCid(other);
+    expect((await publish({ file: encodeBytes(other) })).status).toBe(200);
+    expect((await lastSent())?.type).toBe("application/octet-stream");
+    const text = "# Übersicht\n\n".repeat(8);
+    cid = await computeCid(text);
+    expect((await publish({ file: encodeBytes(new TextEncoder().encode(text)), type: "text/markdown" })).body.ref).toBe(`t256:${cid}`);
+    expect((await lastSent())?.type).toBe("text/markdown; charset=utf-8");
+    expect((await publish({ text, type: "text/markdown" })).body).toMatchObject({ ref: `t256:${cid}`, microdollars: 0 });
+
+    // The largest there may be, over MCP.
+    const most = new Uint8Array(MOST.file_bytes).fill(7);
+    cid = await computeCid(most);
+    const { structuredContent } = await tool("publish_content", { organization: org, file: encodeBytes(most), type: "application/pdf" }, { as: "bot" });
+    expect(structuredContent).toMatchObject({ ref: `t256:${cid}`, bytes: MOST.file_bytes });
+    expect(await lastSent()).toMatchObject({ type: "application/pdf", size: MOST.file_bytes });
+  });
+
+  it("refuses what is no file, too large, or given beside a text", async () => {
+    const org = `org_${crypto.randomUUID()}`;
+    await withMembers(org, ["bot"]);
+    await call("owner", "PUT", `${org}/content-store`, { key: KEY });
+    const problem = async (body: unknown) => {
+      const r = await call("bot", "POST", `${org}/content`, body);
+      return [r.status, r.body.error?.problems?.[0]?.path];
+    };
+    expect(await problem({})).toEqual([422, "text"]);
+    expect(await problem({ text: "a", file: "YQ==" })).toEqual([422, "file"]);
+    for (const file of ["", "a b", "YWJjZ", "data:image/png;base64,YQ=="]) expect(await problem({ file }), file).toEqual([422, "file"]);
+    expect(await problem({ file: encodeBytes(new Uint8Array(MOST.file_bytes + 1)) })).toEqual([422, "file"]);
+    expect(await problem({ file: encodeBytes(new Uint8Array(MOST.file_bytes)) })).toEqual([200, undefined]);
+    expect(await problem({ file: "YQ==", type: "image/png\r\nx: y" })).toEqual([422, "type"]);
+  });
+
+  it("finds a credential in a file, which its Base64 would hide", async () => {
+    const org = `org_${crypto.randomUUID()}`;
+    await withMembers(org, ["bot"]);
+    await call("owner", "PUT", `${org}/content-store`, { key: KEY });
+    const text = `log in with ${["gh", "p_", "a1B".repeat(12)].join("")} there`;
+    const among = [0xff, 0x00, ...new TextEncoder().encode(text), 0xfe];
+    const utf16 = [...text].flatMap((c) => [c.charCodeAt(0), 0]);
+    for (const bytes of [among, utf16]) {
+      const r = await call("bot", "POST", `${org}/content`, { file: encodeBytes(Uint8Array.from(bytes)) });
+      expect(r).toMatchObject({ status: 422, body: { error: { reason: "contains_secret", problems: [{ path: "file" }] } } });
+    }
+    expect(await d1Recorder(testEnv.DB).list("content")).toEqual([]);
   });
 });
