@@ -56,6 +56,9 @@ export interface InstanceEnv {
 
 export interface Instance { description?: string; environments: Record<string, InstanceEnv> }
 
+/** Where people reach an environment. */
+export const publicUrlOf = (e: InstanceEnv): string => e.public_url ?? `https://${e.host}`;
+
 /** Every problem with an instance file, by path; empty when it can be rendered. */
 export function validateInstance(value: unknown): SchemaProblem[] {
   const r = validate(INSTANCE_SCHEMA, value);
@@ -138,7 +141,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     ...Object.fromEntries(Object.entries(base.vars ?? {}).filter(([k]) => !isRenderedVar(k))),
     ...(e.vars ?? {}),
     ENVIRONMENT: DEPLOYED_ENVIRONMENT,
-    PUBLIC_URL: e.public_url ?? `https://${e.host}`,
+    PUBLIC_URL: publicUrlOf(e),
     OWNER_DBA_ACCOUNT: e.owner ?? "",
     ...Object.fromEntries(PROVIDER_KINDS.map((k) => [PROVIDER_VARS[k], e.providers[k]])),
   };

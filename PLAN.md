@@ -678,7 +678,8 @@ As PRINCIPLES §3.3 requires, every provider sits behind an interface in `worker
 
 As in cloudmail: `wrangler.jsonc` holds local mode only. Real deployments are rendered from
 instance files (`examples/instance.example.json`: domain, account, resource prefix, D1 id,
-providers, owner). Only `example.com` and `.test` appear in the code, examples and tests.
+providers, owner), and registered with the services they stand on by `todospace instance setup`, which does only what is
+missing (docs/deploying.md). Only `example.com` and `.test` appear in the code, examples and tests.
 
 The hosted instance is **todospace.org** on the owner's usual Cloudflare account. The owner keeps its instance
 file (account id, zone, resource ids) outside this repository, with a copy in a GitHub secret. There is no staging

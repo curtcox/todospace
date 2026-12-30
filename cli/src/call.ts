@@ -134,13 +134,13 @@ type Signer = (method: string, url: string) => Promise<Record<string, string>>;
 const PROXIED = { NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } as const;
 
 /** Run a Node program, with nothing on its stdin, so that it goes through the proxy too. */
-export const runProxied = async (command: readonly string[], io: Io, opts?: RunOptions): ReturnType<Runner> =>
-  runnerOf(io)(command, { ...PROXIED, ...definedIn(io.env ?? {}) }, "", new AbortController().signal, opts);
+export const runProxied = async (command: readonly string[], io: Io, opts?: RunOptions, stdin = ""): ReturnType<Runner> =>
+  runnerOf(io)(command, { ...PROXIED, ...definedIn(io.env ?? {}) }, stdin, new AbortController().signal, opts);
 
 /** The dba CLI, as npm has it. */
 export const DBA_PACKAGE = "@devicebasedauth/cli";
 /** Its commands that this one runs. */
-type DbaCommand = "enroll" | "headers" | "whoami";
+type DbaCommand = "audiences" | "curl" | "enroll" | "headers" | "keys" | "whoami";
 /** One of its profiles, each a key and its credential, and who issues that when it is not its usual one. */
 export interface DbaProfile {
   profile: string;

@@ -3,7 +3,7 @@
 // and prints the link that someone approves. What a cloud session needs besides is in docs/sign-in.md.
 import { hostname } from "node:os";
 import { DBA_ISSUER, OPERATIONS, ORGANIZATION_FIELD, ROLE_SCOPES, SERVICE_NAME, TodospaceError, WAIT_FIELD, audienceOf, createClient, defined, explain, isRecord, qualify, type SignInMethod } from "@todospace/spec";
-import { DBA_PACKAGE, ENV, connect, runDba, runProxied, type GlobalFlag } from "./call.ts";
+import { DBA_PACKAGE, ENV, connect, runDba, runProxied, type DbaProfile, type GlobalFlag } from "./call.ts";
 import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io, RunOptions } from "./io.ts";
 
@@ -14,7 +14,7 @@ const FLAGS: readonly string[] = [CONNECTION.url, CONNECTION.dba, "name", WAIT_F
 /** What a worker's calls need, and no more: an owner's rights are asked for by hand. */
 const SCOPES = ROLE_SCOPES.worker.filter((scope) => OPERATIONS.some((op) => op.scope === scope));
 /** The variable from which the dba CLI takes a token that enrolls without an approval. */
-const ENROLLMENT_TOKEN = "DBA_ENROLLMENT_TOKEN";
+export const ENROLLMENT_TOKEN = "DBA_ENROLLMENT_TOKEN";
 
 export const SIGN_IN_USAGE = [
   "usage: todospace sign-in [--url <address>] [--dba <profile>] [--name <text>] [--wait-s <seconds>] [--again]",
@@ -33,7 +33,7 @@ export const SIGN_IN_USAGE = [
 ];
 
 /** Stop unless the instance and the issuer both answer, naming every host that does not: allowing them one at a time takes a session each. */
-async function reach(url: string, io: Io): Promise<{ methods: readonly SignInMethod[]; issuer: string; audience: string }> {
+export async function reach(url: string, io: Io): Promise<{ methods: readonly SignInMethod[]; issuer: string; audience: string }> {
   const lost: { host: string; why: string }[] = [];
   const miss = (address: string) => (e: unknown): null => {
     // An instance that answers with an error is there: what it says is the trouble.
@@ -53,7 +53,7 @@ async function reach(url: string, io: Io): Promise<{ methods: readonly SignInMet
 const isMissing = (e: unknown): boolean => e instanceof Error && "code" in e && e.code === "ENOENT";
 
 /** The credential a profile holds, as `dba whoami` tells it; null when it holds none. Installs the dba CLI when there is none. */
-async function credentialIn(profile: string, io: Io): Promise<{ audiences: unknown[]; expired: boolean } | null> {
+export async function credentialIn(profile: string, io: Io): Promise<{ account: unknown; audiences: unknown[]; expired: boolean } | null> {
   const look = () => runDba({ profile }, "whoami", ["--json"], io, { quiet: true, hushed: true });
   const { code, stdout } = await look().catch(async (e: unknown) => {
     if (!isMissing(e)) throw e;
@@ -67,8 +67,40 @@ async function credentialIn(profile: string, io: Io): Promise<{ audiences: unkno
   const said: unknown = JSON.parse(stdout);
   const credential = isRecord(said) ? said.credential : null;
   if (!isRecord(credential)) throw new Error("could not read what dba whoami said: is the dba CLI up to date?");
-  const { aud, exp } = credential;
-  return { audiences: Array.isArray(aud) ? aud : [aud], expired: typeof exp === "number" && exp * 1000 <= Date.now() };
+  const { acct, aud, exp } = credential;
+  return { account: acct, audiences: Array.isArray(aud) ? aud : [aud], expired: typeof exp === "number" && exp * 1000 <= Date.now() };
+}
+
+/** Flags of the dba CLI: how long to wait for an approval, and what is approved is called. */
+export const waiting = (seconds: string): string[] => ["--wait", seconds];
+export const called = (name: string): string[] => ["--name", name];
+
+/**
+ * Ask for a credential and wait until someone approves it; whether they did. A link from a run that was cut
+ * short is still good: dba prints it again, or nothing when there is none. Afresh, it is given up for a new one,
+ * and so is what the profile holds.
+ */
+export async function enrolled(profile: DbaProfile, { afresh, wait, ask }: { afresh: boolean; wait: string | undefined; ask: readonly string[] }, io: Io): Promise<boolean> {
+  const enroll = (args: readonly string[], opts?: RunOptions) => runDba(profile, "enroll", [...args, ...(wait === undefined ? [] : waiting(wait))], io, opts);
+  const resumed = afresh ? null : await enroll(["--resume"], { hushed: true });
+  const { code } = resumed && (resumed.code === 0 || resumed.stdout !== "") ? resumed : await enroll([...(afresh ? ["--force"] : []), ...ask]);
+  return code === 0;
+}
+
+/** A dba profile at an issuer, which is named only when it is not dba's usual one. */
+export const profileAt = (profile: string, issuer: string): DbaProfile => ({ profile, ...(issuer === DBA_ISSUER ? {} : { origin: issuer }) });
+
+/** A profile's name goes into a command to copy, and names a folder. */
+export function profileName(name: string): string {
+  if (!/^[\w.-]+$/.test(name)) throw new BadFlags(`--${CONNECTION.dba} takes a name of letters, digits, dots and dashes: ${name}`);
+  return name;
+}
+
+/** How long to wait for an approval, as the flag has it. */
+export function waitFlag(flags: Map<string, string | true>): string | undefined {
+  const wait = textFlag(flags, WAIT_FIELD);
+  if (wait !== undefined && !/^[1-9]\d*$/.test(wait)) throw new BadFlags("--wait-s takes a whole number of seconds");
+  return wait;
 }
 
 /** Say who this is now, that it may do a worker's calls, and how to go on. */
@@ -93,11 +125,8 @@ export async function signInCommand(argv: readonly string[], io: Io): Promise<nu
   if (!given) throw new BadFlags(`Set ${ENV.url}, or pass --url, to say which instance to sign in to`);
   if (!URL.canParse(given)) throw new BadFlags(`--url must be an address, such as https://tasks.example.com: ${given}`);
   const url = new URL(given).origin;
-  const profile = textFlag(flags, CONNECTION.dba) ?? (io.env?.[ENV.dba] || SERVICE_NAME);
-  // It goes into a command to copy, and names a folder.
-  if (!/^[\w.-]+$/.test(profile)) throw new BadFlags(`--${CONNECTION.dba} takes a name of letters, digits, dots and dashes: ${profile}`);
-  const wait = textFlag(flags, WAIT_FIELD);
-  if (wait !== undefined && !/^[1-9]\d*$/.test(wait)) throw new BadFlags("--wait-s takes a whole number of seconds");
+  const profile = profileName(textFlag(flags, CONNECTION.dba) ?? (io.env?.[ENV.dba] || SERVICE_NAME));
+  const wait = waitFlag(flags);
   const again = bareFlag(flags, "again");
 
   const { methods, issuer, audience } = await reach(url, io);
@@ -116,17 +145,10 @@ export async function signInCommand(argv: readonly string[], io: Io): Promise<nu
     }
   }
 
-  const waiting = wait === undefined ? [] : ["--wait", wait];
-  const enroll = (args: readonly string[], opts?: RunOptions) => runDba({ profile, ...(issuer === DBA_ISSUER ? {} : { origin: issuer }) }, "enroll", [...args, ...waiting], io, opts);
-  const token = Boolean(io.env?.[ENROLLMENT_TOKEN]);
-  // A link from a run that was cut short is still good. dba prints it again, or nothing when there is none.
-  const resumed = held || again || token ? null : await enroll(["--resume"], { hushed: true });
-  const { code } =
-    resumed && (resumed.code === 0 || resumed.stdout !== "")
-      ? resumed
-      // Nothing is lost by --force here: what the profile holds is no use, or was asked to be replaced.
-      : await enroll([...(held || again || token ? ["--force"] : []), "--aud", audience, ...SCOPES.flatMap((scope) => ["--action", qualify(scope)]), "--name", textFlag(flags, "name") ?? `${SERVICE_NAME} worker on ${hostname()}`]);
-  if (code !== 0) throw new Error("not signed in. Run this again to go on waiting for the same link, or with --again for a new one if it was denied or ran out");
+  // Nothing is lost by asking afresh here: what the profile holds is no use, or was asked to be replaced.
+  const afresh = held !== null || again || Boolean(io.env?.[ENROLLMENT_TOKEN]);
+  const ask = ["--aud", audience, ...SCOPES.flatMap((scope) => ["--action", qualify(scope)]), ...called(textFlag(flags, "name") ?? `${SERVICE_NAME} worker on ${hostname()}`)];
+  if (!(await enrolled(profileAt(profile, issuer), { afresh, wait, ask }, io))) throw new Error("not signed in. Run this again to go on waiting for the same link, or with --again for a new one if it was denied or ran out");
   await confirm(url, profile, io);
   return 0;
 }

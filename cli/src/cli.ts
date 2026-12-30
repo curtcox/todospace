@@ -8,6 +8,7 @@ import { BadFlags, flagName } from "./flags.ts";
 import { CRONLY, CRONLY_USAGE, cronlyCommand } from "./cronly.ts";
 import { EXPORT_USAGE, exportCommand } from "./export.ts";
 import { IMPORT_USAGE, importCommand } from "./import.ts";
+import { INSTANCE_SETUP, INSTANCE_USAGE, instanceSetupCommand } from "./instance-setup.ts";
 import { instanceCommand } from "./instance.ts";
 import type { Io } from "./io.ts";
 import { MCP_USAGE, mcpCommand } from "./mcp.ts";
@@ -19,7 +20,7 @@ import { WORK_USAGE, workCommand } from "./work.ts";
 export type { Io, Runner } from "./io.ts";
 
 /** Help for the commands that are not operations. */
-const USAGES: ReadonlyMap<string, readonly string[]> = new Map([[SIGN_IN, SIGN_IN_USAGE], ["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], ["sync", SYNC_USAGE], [PLUGIN, PLUGIN_USAGE], [CRONLY, CRONLY_USAGE]]);
+const USAGES: ReadonlyMap<string, readonly string[]> = new Map([[SIGN_IN, SIGN_IN_USAGE], ["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], ["sync", SYNC_USAGE], [PLUGIN, PLUGIN_USAGE], [CRONLY, CRONLY_USAGE], ["instance", INSTANCE_USAGE]]);
 
 function help(io: Io): void {
   io.out(`todospace (contract ${SPEC_VERSION})`);
@@ -32,7 +33,7 @@ function help(io: Io): void {
   io.out("       todospace mcp [--flags]                 an MCP server on stdio");
   io.out("       todospace plugin [--url <address>]       the plugin for AI clients, for an instance");
   io.out("       todospace cronly [--flags]              a daily job to save at cronly, for an organization");
-  io.out("       todospace instance check|render|schema ...");
+  io.out("       todospace instance setup|check|render|schema ...   an instance of your own (help instance)");
   io.out(`Calls the instance at $${ENV.url} as $${ENV.as} (local mode), in the organization $${ENV.organization}.`);
   io.out("");
   io.out("Operations:");
@@ -66,7 +67,7 @@ export async function main(args: string[], io: Io): Promise<number> {
       case "export":
         return await exportCommand(rest, io);
       case "instance":
-        return instanceCommand(rest, io);
+        return rest[0] === INSTANCE_SETUP ? await instanceSetupCommand(rest.slice(1), io) : instanceCommand(rest, io);
       case "mcp":
         return await mcpCommand(rest, io);
       case SIGN_IN:

@@ -13,36 +13,38 @@ domain whose DNS is there.
    ```
 
 2. Set `owner` to your devicebasedauth.org account id: only that account can register the site there.
-3. Deploy it (below). The host gets its DNS record and certificate from Cloudflare. Until the next steps are done, people
+3. Deploy it (By hand, below). The host gets its DNS record and certificate from Cloudflare. Until the next steps are done, people
    can't sign in, and whatever costs is refused.
-4. Register it at devicebasedauth.org, from a device your account has let do so (or under Audiences on its website). It reads
-   `/.well-known/dba-audience.json` from the deployed site:
+4. Register it at devicebasedauth.org and at tally, and set the Worker's secrets, from this checkout and signed in to
+   Wrangler:
 
    ```bash
-   dba audiences setup tasks.example.com
+   pnpm todospace instance setup ../todospace-instance/instance.json --env production --fund 5
    ```
 
-5. Make the API key that may ask for decisions there, given straight to the Worker once you approve it:
+   It prints links for the `owner` to approve, and never a secret. It does only what is missing: when it stops, do what it
+   says and run it again. `pnpm todospace help instance` lists its flags. What it does, in order:
 
-   ```bash
-   dba keys create --name "todospace decisions" --scopes authorize --aud tasks.example.com -- pnpm --filter @todospace/worker exec wrangler secret put DBA_API_KEY --name todospace
-   ```
-
-   At tally, its operator registers the service `todospace` (`POST /v1/admin/services`), which answers with `TALLY_KEY`, once.
-   Whoever pays gives `todospace` an allowance there.
-6. Set the Worker's secrets, each from standard input. `SEALING_KEY` is any long random text:
-
-   | Secret | From | Without it |
+   | What | How | Without it |
    |---|---|---|
-   | `DBA_API_KEY` | devicebasedauth.org | No device or agent can make an owner's change; a browser can |
-   | `TALLY_KEY` | tally | Whatever costs is refused |
-   | `SEALING_KEY` | `openssl rand -base64 48` | No organization can have alerts sent, workers woken, or long results published |
+   | `SEALING_KEY` | Any long random text, made here | No organization can have alerts sent, workers woken, or long results published |
+   | The site, at devicebasedauth.org | `dba audiences setup`, which reads `/.well-known/dba-audience.json` from the deployed site | No one can sign in |
+   | `DBA_API_KEY` | `dba keys create`, straight to the Worker, for asking for decisions about this site only | No device or agent can make an owner's change; a browser can |
+   | `TALLY_KEY` | tally shows it once, to its operator (below) | Whatever costs is refused |
+   | An allowance at tally | With `--fund`, that many dollars from the owner's balance there, if `todospace` has none | The same, for what the owner pays for |
 
-   ```bash
-   openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret put SEALING_KEY --config ../build/instances/production/wrangler.jsonc
-   ```
+   Only tally's operator can register the service `todospace` there (`POST /v1/admin/services`). If that is you, add
+   `--tally-operator` with your dba profile for it, and set `TALLY_OPERATOR_KEY`. If not, ask them for the key, and give it to
+   the Worker yourself, as the command says. A tally has one service of that name, so an instance of your own needs a tally
+   that has none yet: name it as `TALLY_ORIGIN` in the instance file's `vars`.
 
-   Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
+Any of these can be done by hand instead, a secret with:
+
+```bash
+openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret put SEALING_KEY --config ../build/instances/production/wrangler.jsonc
+```
+
+Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
 
 ## Each time main changes
 

@@ -36,7 +36,7 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            test/docs.test.ts can find them; pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
            `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on
-           stdio, passed on to an instance), `todospace instance render`; `todospace import`
+           stdio, passed on to an instance), `todospace instance render`, and `instance setup` (src/instance-setup.ts), which registers a deployed one; `todospace import`
            (src/import.ts): src/tasklines.ts reads the file with Todo's parser, copied unchanged
            into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
            (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
@@ -96,6 +96,7 @@ pnpm todospace work -- <command>   # run tasks with a command: exit 0 done, 3 de
 pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file would send, and leave out
 pnpm todospace sync TASKS.md --dry-run     # what keeping the two in step would change, on either side
 pnpm todospace instance render <file> --env production   # an instance file to build/instances/production/wrangler.jsonc
+pnpm todospace instance setup <file> --env production    # register it at devicebasedauth.org and tally, doing only what is missing (docs/deploying.md)
 pnpm run deploy <instance file> <environment>   # build, migrate and deploy what is committed; CI does it for main (docs/deploying.md)
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 pnpm --silent todospace export --schema > spec/export.schema.json   # and this after changing what an export has

@@ -1,4 +1,4 @@
-// `todospace instance check|render|schema`: instance files (PLAN §6.4) to Wrangler configs on disk.
+// `todospace instance check|render|schema`: instance files (PLAN §6.4) to Wrangler configs on disk. `setup` is in instance-setup.ts.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,10 +7,10 @@ import { parseFlags } from "./flags.ts";
 import type { Io } from "./io.ts";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const WORKER = fileURLToPath(new URL("../../worker/", import.meta.url));
+export const WORKER = fileURLToPath(new URL("../../worker/", import.meta.url));
 export const INSTANCE_SCHEMA_PATH = join(REPO_ROOT, "spec", "instance.schema.json");
 
-function readInstance(file: string): Instance {
+export function readInstance(file: string): Instance {
   let value: unknown;
   try {
     value = parseJsonc(readFileSync(file, "utf8"));
@@ -35,7 +35,7 @@ function readBase(): WranglerBase {
 const defaultOut = (env: string) => join(REPO_ROOT, "build", "instances", env);
 
 /** Render one environment to <out>/wrangler.jsonc, pointing into this checkout; returns that path. */
-function renderToDir(file: string, env: string, out = defaultOut(env)): string {
+export function renderToDir(file: string, env: string, out = defaultOut(env)): string {
   const instance = readInstance(file);
   const dir = resolve(out);
   const rel = (p: string) => relative(dir, p) || ".";
@@ -55,11 +55,13 @@ export const instanceSchemaText = () => `${JSON.stringify(instanceJsonSchema(), 
 /** What asks for a JSON Schema: here a word, and a flag of export. */
 export const SCHEMA = "schema";
 
-const USAGE = [
-  "usage: todospace instance check <file>",
+/** What it takes, besides `setup`. */
+export const FILE_USAGE = [
+  "       todospace instance check <file>",
   "       todospace instance render <file> --env <name> [--out <dir>]",
   "       todospace instance schema [--write]",
 ];
+const USAGE = ["usage:", ...FILE_USAGE, "       todospace instance setup <file> --env <name>      (todospace help instance)"];
 
 export function instanceCommand(argv: string[], io: Io): number {
   const [sub, ...rest] = argv;
