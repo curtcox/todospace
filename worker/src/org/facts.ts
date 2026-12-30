@@ -1,7 +1,8 @@
 // What the detectors look at (PLAN §5.9), counted in the organization's tables, and what they find
 // (worker/src/analysis/detect.ts). Only what the detectors that are on look at is read.
-import { HOUR_MS, SYSTEM_ACTOR, type EventType, type Finding } from "@todospace/spec";
+import { HOUR_MS, SYSTEM_ACTOR, isSatisfied, type EventType, type Finding, type TaskState } from "@todospace/spec";
 import { answerIn } from "../analysis/answers.ts";
+import { WAITING_WORDS, namedIn, waitIn } from "../analysis/waits.ts";
 import { NOTHING, detect, lookedAt, type Facts, type Waiting } from "../analysis/detect.ts";
 import { iso } from "../time.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
@@ -46,6 +47,29 @@ function saidOf(db: OrgDb, { id, body }: { id: string; body: string }): string[]
   const reopened = db.one<{ at: number }>("SELECT at FROM events WHERE subject = ? AND type = ? ORDER BY seq DESC LIMIT 1", id, "task.reopened" satisfies EventType)?.at;
   const notes = db.all<{ text: string }>(`SELECT text FROM notes WHERE task_id = ? AND at >= ? ORDER BY id DESC LIMIT ${String(NOTES_READ)}`, id, reopened ?? 0).map((n) => n.text);
   return [...(reopened === undefined ? [body] : []), ...notes.reverse()];
+}
+
+/** How many tasks that have the words of a wait are read, at most. */
+const WAITS_READ = 200;
+
+/** Ready tasks that nothing holds back, though something said of them reads as if it did. */
+function putOff(db: OrgDb, call: OrgCall): Facts["put_off"] {
+  const rows = db.all<{ id: string; title: string; body: string; source: string | null }>(
+    `SELECT DISTINCT t.id, t.title, t.body, t.external_source AS source FROM task_search s CROSS JOIN task_texts x ON x.id = s.rowid CROSS JOIN tasks t ON t.id = x.task_id
+     WHERE s.task_search MATCH ? AND ${READY} AND t.starts IS NULL AND ${startsBy("?")} AND NOT EXISTS (SELECT 1 FROM edges e WHERE e.task_id = t.id) LIMIT ${String(WAITS_READ)}`,
+    WAITING_WORDS,
+    call.now,
+  );
+  const found = rows.flatMap(({ body, source, ...t }) => {
+    const says = waitIn(saidOf(db, { id: t.id, body }), iso(call.now).slice(0, 10));
+    if (says === null) return [];
+    const named = namedIn(says).flatMap((name) => db.all<{ id: string; title: string; state: TaskState }>("SELECT id, title, state FROM tasks WHERE id = ?1 OR (external_source = ?2 AND external_id = ?1)", name, source).filter((n) => n.id !== t.id));
+    const waited = named.find((n) => !isSatisfied(n.state));
+    // What it was to wait for is over.
+    if (named.length > 0 && waited === undefined) return [];
+    return [{ ...t, says, names: waited === undefined ? null : `“${waited.title}” (${waited.id})` }];
+  });
+  return found.slice(0, SHOWN);
 }
 
 /** What the detectors find wrong now, by the policy in force; and whether a forecast was made, which costs. */
@@ -119,6 +143,7 @@ export function findings(db: OrgDb, call: OrgCall): { found: Finding[]; foretold
           .filter((t) => t.cancelled || t.waited_h >= policy.outside_h),
         (t) => t.waited_h,
       ),
+    put_off: () => putOff(db, call),
     split: () => db.all<Facts["split"][number]>(`SELECT id, title, parent FROM tasks WHERE ${stateIs("decomposed")}`),
     ended: () =>
       db.all<Facts["ended"][number]>(

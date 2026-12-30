@@ -107,6 +107,7 @@ export type AlertState = (typeof ALERT_STATES)[number];
  * task held far longer than it was to take; open tasks growing much faster than they are done, and far fewer done than before.
  * Structure: a deadline likely to be missed; work that waited for what was then cancelled; a task split over and over;
  * and something outside the organization waited for so long that it may have happened, with nobody saying so.
+ * Work that can only be handed back: a ready task whose text or notes put it off, or say that it waits.
  * Quality: a decision still open though a note reads as its answer; a task that keeps failing or being reopened, and a worker or a queue whose work mostly fails.
  * Suspicious: text that tries to steer whoever is given it; a burst of reports; work done faster than it can be;
  * and what a credential did just before it was revoked.
@@ -114,7 +115,7 @@ export type AlertState = (typeof ALERT_STATES)[number];
 export const DETECTORS = [
   "unassignable", "failing", "untaken", "growth",
   "starved", "held", "slowdown",
-  "late", "after_cancelled", "oversplit", "outside",
+  "late", "after_cancelled", "oversplit", "outside", "put_off",
   "failing_worker", "failing_queue", "reopened", "answered",
   "steering", "burst", "too_fast", "before_revoked",
 ] as const;
@@ -124,7 +125,7 @@ export type Detector = (typeof DETECTORS)[number];
 export const DETECTOR_SUBJECTS = {
   unassignable: "needs", failing: "task", untaken: "queue", growth: null,
   starved: "queue", held: "task", slowdown: null,
-  late: "task", after_cancelled: "task", oversplit: "task", outside: "task",
+  late: "task", after_cancelled: "task", oversplit: "task", outside: "task", put_off: "task",
   failing_worker: "worker", failing_queue: "queue", reopened: "task", answered: "task",
   steering: "task", burst: "worker", too_fast: "worker", before_revoked: "worker",
 } as const satisfies Record<Detector, "task" | "queue" | "worker" | "needs" | null>;

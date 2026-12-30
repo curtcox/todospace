@@ -1458,6 +1458,7 @@
               "after_cancelled",
               "oversplit",
               "outside",
+              "put_off",
               "failing_worker",
               "failing_queue",
               "reopened",
@@ -1485,7 +1486,7 @@
                 "type": "null"
               }
             ],
-            "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, answered, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
+            "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, put_off, reopened, answered, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
           },
           "explanation": {
             "type": "string"
@@ -1686,6 +1687,7 @@
                     "after_cancelled",
                     "oversplit",
                     "outside",
+                    "put_off",
                     "failing_worker",
                     "failing_queue",
                     "reopened",
@@ -1713,7 +1715,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, reopened, answered, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
+                  "description": "What it is about: a task for failing, held, late, after_cancelled, oversplit, outside, put_off, reopened, answered, steering; a queue for untaken, starved, failing_queue; a worker for failing_worker, burst, too_fast, before_revoked; what the tasks need, comma-separated, for unassignable. Null for the others"
                 },
                 "explanation": {
                   "type": "string"

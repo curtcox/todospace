@@ -39,6 +39,8 @@ export interface Facts {
   after_cancelled: readonly (Named & { cancelled: string })[];
   /** Things outside the organization that have not happened, as far as anyone said: the first unfinished task that waits for each, how many do, for how long, and whether it was cancelled where it is a task. */
   outside: readonly (Named & { n: number; source: string; there: string; waited_h: number; cancelled: boolean })[];
+  /** Ready tasks with no start and nothing to wait for, the sentence said of each that reads as if it had (waits.ts), and the unfinished task that names, if one. */
+  put_off: readonly (Named & { says: string; names: string | null })[];
   /** The tasks now in parts, and the one each is a part of. */
   split: readonly (Named & { parent: string | null })[];
   /** How attempts ended lately, by worker and queue: how many did their task or failed, how many of them failed, and how many did it within too_fast_s. */
@@ -66,7 +68,7 @@ const QUOTED = 200;
 /** Facts of an organization in which nothing is wrong. */
 export const NOTHING: Facts = {
   paused: false, offers: [], unassignable: [], untaken: [], starved: [], taken: [], failed: [], open: { now: 0, before: null }, held: [], done: { now: 0, before: 0 },
-  due: [], after_cancelled: [], outside: [], split: [], ended: [], reopened: [], answered: [], steering: [], reported: [], before_revoked: [],
+  due: [], after_cancelled: [], outside: [], put_off: [], split: [], ended: [], reopened: [], answered: [], steering: [], reported: [], before_revoked: [],
 };
 
 /** Those alike by a name, added up, in its order. */
@@ -239,6 +241,16 @@ const WATCHING: Record<Detector, Watching<keyof Facts>> = {
       }
       return [...waits].map(([subject, says]) => ({ subject, explanation: says.join(". ") }));
     },
+  }),
+  put_off: watching({
+    unless: "put_off",
+    severity: "info",
+    looks_at: ["put_off"],
+    find: ({ put_off }) =>
+      put_off.map((t) => ({
+        subject: t.id,
+        explanation: `“${t.title}” is ready, but what is said of it reads as if it were not: “${cut(t.says, QUOTED)}” ${t.names === null ? "Give it a start date, or something to wait for" : `Have it wait for ${t.names}, or give it a start date`}. If it can be done now, add a note “Nothing to wait for”`,
+      })),
   }),
   failing_worker: failingBy("worker"),
   failing_queue: failingBy("queue"),

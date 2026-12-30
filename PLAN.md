@@ -562,6 +562,9 @@ turns it off with 0. "Lately" is the policy's `recent_h`, a week.
   - `after_cancelled`: a task that waited for one cancelled lately, and so may go ahead without what it needed.
   - `outside`: something outside the organization (§5.2) that tasks have waited for over `outside_h`, a week, and that
     nobody has said has happened; or at once, if it is another organization's task and was cancelled. Its subject is the first task that waits.
+  - `put_off`: a ready task with no start date and nothing it was made to wait for, though its text or a note puts it off or
+    says that it waits (`worker/src/analysis/waits.ts`, `spec/vectors/waits.json`). Whoever is given it can only hand it back. It only
+    alerts, naming the task to wait for if the words do. A note "Nothing to wait for" clears it.
   - `oversplit`: a task split into parts that are split, over `split_levels` deep.
 - **Quality**
   - `failing`: a task that has failed or been dropped `failing_after` times.

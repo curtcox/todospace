@@ -2,6 +2,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { DAY_MS, HOUR_MS, type Detector, type NewTaskInput, type OrgOperationName, type ReplyOf } from "@todospace/spec";
+import waits from "@todospace/spec/vectors/waits.json" with { type: "json" };
 import { insertTasks } from "../../src/org/adding.ts";
 import { watchSoon } from "../../src/org/alerts.ts";
 import { nextAlarm, onAlarm } from "../../src/org/ops.ts";
@@ -235,6 +236,41 @@ describe("the later detectors", () => {
     const now = await found(3);
     expect(now).toEqual(expect.arrayContaining([["failing_worker", "bot", "warning"], ["failing_queue", "hard", "warning"], ["too_fast", "eve", "warning"]]));
     expect(now.map(([, subject]) => subject)).not.toContain("easy");
+  });
+
+  it("finds work put off only in words, until it is held back or a note says it is not", async () => {
+    const { at, report, found, explained } = organization();
+    const ref = (id: string) => ({ external: { source: "example TASKS.md", id } });
+    const [kit = "", , maps = "", dated = ""] = await report(0, [
+      { title: "Kit", queue: "kit", ...ref("^kit") },
+      { title: "Later", body: "Not now.", not_before: new Date(NOW - HOUR_MS).toISOString() },
+      { title: "Maps", body: "Wait for ^kit.", ...ref("^maps") },
+      { title: "Dated" },
+      { title: "Held", body: "Wait for the kit.", after_external: [{ source: "kit", id: "1" }] },
+    ]);
+    const off = async (h: number) => (await found(h)).filter(([d]) => d === "put_off").map(([, subject]) => subject).sort();
+    expect(await off(0.5)).toEqual([maps]);
+    expect(await explained("put_off")).toContain(`“Wait for ^kit.” Have it wait for “Kit” (${kit}), or`);
+    await at(1, "ana", "add_note", { task: dated, text: "Ana put this off." });
+    expect(await off(1)).toEqual([maps, dated].sort());
+    await at(2, "ana", "edit_task", { task: dated, not_before: new Date(NOW + 9 * HOUR_MS).toISOString() });
+    expect(await off(2)).toEqual([maps]);
+    // Its day has come, and what the other names is done.
+    await at(3, "ana", "finish_task", { task: kit });
+    expect(await off(10)).toEqual([]);
+  });
+
+  it("reads every task whose words may put it off", async () => {
+    const { at, report, found } = organization();
+    const today = Date.parse(waits.today);
+    const said = (waits.cases as [string[], string | null][]).filter(([, wait]) => wait !== null);
+    const tasks = await report(0, said.map(([[body = ""]], i) => ({ title: `T${String(i)}`, body })));
+    for (const [i, [[, ...notes]]] of said.entries()) for (const text of notes) await at(0, "ana", "add_note", { task: tasks[i] ?? "", text });
+    const off = (await found((today - NOW) / HOUR_MS)).filter(([d]) => d === "put_off").map(([, subject]) => subject).sort();
+    // One names a task there is not, and is told of all the same.
+    expect(off).toEqual([...tasks].sort());
+    await at(1, "ana", "set_policy", { kind: "detector", put_off: 0 });
+    expect((await found(1)).filter(([d]) => d === "put_off")).toEqual([]);
   });
 
   it("finds a decision still open though a note answers it, until it is answered or a note says what is left", async () => {

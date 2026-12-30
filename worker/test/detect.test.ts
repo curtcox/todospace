@@ -2,10 +2,12 @@
 import { describe, expect, it } from "vitest";
 import vectors from "@todospace/spec/vectors/detectors.json" with { type: "json" };
 import answers from "@todospace/spec/vectors/answers.json" with { type: "json" };
+import waits from "@todospace/spec/vectors/waits.json" with { type: "json" };
 import markers from "@todospace/spec/vectors/markers.json" with { type: "json" };
 import { DETECTORS, DETECTOR_POLICY_DEFAULTS, type DetectorPolicy } from "@todospace/spec";
 import { answerIn } from "../src/analysis/answers.ts";
 import { NOTHING, detect, lookedAt, type Facts } from "../src/analysis/detect.ts";
+import { waitIn } from "../src/analysis/waits.ts";
 import { markerIn } from "../src/analysis/markers.ts";
 
 
@@ -42,5 +44,12 @@ describe("what is said of a decision", () => {
   for (const [said, answer] of answers.cases as [string[], string | null][])
     it(`${said.slice(1).join(" / ") || (said[0] ?? "nothing")}: ${answer === null ? "no answer" : "answered"}`, () => {
       expect(answerIn(said)).toBe(answer);
+    });
+});
+
+describe("what is said of a task that could be done", () => {
+  for (const [said, wait] of waits.cases as [string[], string | null][])
+    it(`${said.join(" / ") || "nothing"}: ${wait === null ? "goes on" : "waits"}`, () => {
+      expect(waitIn(said, waits.today)).toBe(wait);
     });
 });
