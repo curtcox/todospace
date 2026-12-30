@@ -1,6 +1,6 @@
 // The todospace CLI (cli/src/bin.ts) as a person or script runs it: an operation command, and
 // `todospace work` running real commands against tasks.
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { WORK_EXIT, computeCid } from "@todospace/spec";
 import { agent, newOrg, todospace } from "./helpers.ts";
@@ -37,6 +37,18 @@ test("publishes a file by its path", async ({}, info) => {
   const r = await todospace(org, ["publish-content", "--file", path, "--json"]);
   expect(r).toMatchObject({ code: 0, stderr: "" });
   expect(JSON.parse(r.stdout)).toMatchObject({ ref: `t256:${await computeCid(bytes)}`, bytes: 5000 });
+});
+
+test("publishes an export encrypted, and keeps its key in a file", async ({}, info) => {
+  const org = await newOrg();
+  const keyFile = info.outputPath("garden.key");
+  const refused = await todospace(org, ["export", "--publish", keyFile]);
+  expect(refused).toMatchObject({ code: 1, stderr: expect.stringContaining("until an owner sets a HashBin key") });
+  expect(existsSync(keyFile)).toBe(false);
+  await agent("ana").call("set_content_store", { organization: org.id, key: "hbk_pretend" });
+  const r = await todospace(org, ["export", "--publish", keyFile]);
+  expect(r).toMatchObject({ code: 0, stderr: expect.stringContaining("Published, until") });
+  expect(JSON.parse(readFileSync(keyFile, "utf8"))).toMatchObject({ link: r.stdout.trim() });
 });
 
 test("works a task with a command, and reports what its exit code says", async () => {

@@ -885,16 +885,16 @@ and it is checked with real clients (docs/release.md).
 - **HashBin:** `publish_content` puts a text that is too long for a result, or a file, there, with an API key an owner gives, whose
   account pays, and answers a `t256:` link (owner decision 2026-12-28; docs/results.md). It is done only when asked for. Still to
   come (parts of ^hashbin): what CI made as evidence (CIDs with DBA provenance), signed
-  audit snapshots (a periodic event-log digest with a CID and an alias pointing at the latest),
-  and exports. HashBin content is **public**, so anything sensitive is encrypted client side
+  audit snapshots (a periodic event-log digest with a CID and an alias pointing at the latest). An
+  export goes there encrypted (§8.9). HashBin content is **public**, so anything sensitive is encrypted client side
   before upload, or kept in private R2 instead (§11).
 
 ### 8.9 Import, export and Tasklines mapping
 
 - **Export everything** (PRINCIPLES §3.1.1): `export_organization` answers all an organization holds,
   members and spending too, as one versioned JSON document, a page at a time (docs/export.md,
-  spec/export.schema.json). For owners, and answered even when nobody can pay. Publishing it to
-  HashBin as a CID for the cross-service export bundle is ^hashbin.
+  spec/export.schema.json). For owners, and answered even when nobody can pay. `todospace export --publish`
+  puts it at HashBin as one CID, encrypted on the owner's machine with a key todospace never has, and `--read` reads it back.
 - **Tasklines mapping.** Status boxes: `[ ]` open, `[/]` leased, `[x]` done, `[-]` cancelled.
   Fields: `^id` (local id), `after:`, `needs:`, `who:` (current lease holder), `est:` (p50), `due:`,
   `!high`/`!low` (from importance), `#tags`, and parts as indentation. **What Tasklines cannot
@@ -1145,7 +1145,7 @@ fix belongs upstream, **todospace files an issue and does not make the change** 
 - **No shared operation-list package.** cloudmail's generator (REST, MCP, WebMCP, CLI from one list)
   is the best pattern in the ecosystem, but it lives inside cloudmail. Extracting it would benefit
   every service. todospace starts by copying it, and proposes the extraction.
-- **No cross-service export bundle schema yet** (PRINCIPLES §14).
+- **No cross-service export bundle schema agreed yet** (PRINCIPLES §14): one is drafted, and a published export fits it as a `sealed` entry.
 - **Fragment Kit's registry of apps is empty**, so no app offers todospace until it is listed there
   or given its address.
 

@@ -40,7 +40,7 @@ cli/       todospace CLI: every operation a command (src/call.ts, flags typed by
            (src/import.ts): src/tasklines.ts reads the file with Todo's parser, copied unchanged
            into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
            (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
-           is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md), or with --tasklines its
+           is sent; `todospace export` (src/export.ts): a copy of an organization (docs/export.md), published encrypted with --publish (src/sealed-export.ts), or with --tasklines its
            tasks as a Tasklines file (src/render.ts); `todospace sync` (src/sync.ts; docs/sync.md): a file and an organization
            in step, by the rules in src/merge.ts, the file changed only through src/edit.ts; `todospace cronly`
            (src/cronly.ts): the job an owner saves at cronly (docs/cronly.md); `todospace sign-in` (src/sign-in.ts; docs/sign-in.md): this machine

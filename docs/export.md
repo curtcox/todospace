@@ -58,6 +58,33 @@ may be in one list as it was and in another as it is. The events come after the 
 they tell of every change made while those were read. For a copy of one moment, first pause the
 organization (`pause_organization`), and have nobody report work until it is done.
 
+## Published, for whoever has its key
+
+A copy can be kept at [HashBin](https://hashbin.org), under a link that names its exact content:
+
+```bash
+todospace export --publish garden.key
+todospace export --read garden.key garden.json
+```
+
+The first encrypts the export on your computer, publishes that, prints its link, and writes the link and the key to
+`garden.key`. The second reads it back, with that file alone: no account, and not todospace, which is never given the key.
+
+- **Keep the key file as you would a password.** Whoever has it can read everything in the export. Without it, nobody can,
+  you included. It is never printed, and never written over.
+- **Anyone can fetch what is published, and it can't be taken back.** They see its size, and that it is an export
+  from todospace. If the key gets out, so has the export, for as long as anyone has a copy.
+- It is kept for as long as the organization's HashBin key says (`keep_months`), and then it is gone: the first says until
+  when. So keep a file of your own too.
+- An owner sets up HashBin first ([results.md](results.md)), whose account pays. Publishing needs the scope
+  `work:report` beside `export:read`. Each time makes another key and another link, and is paid for again.
+- In local mode a stand-in takes HashBin's place and keeps nothing, so there is nothing to open.
+
+What is published is gzip, encrypted with AES-256-GCM under a key made for that export. One object holds up to
+2 MiB of it. A larger one goes in pieces, and the object the link names lists them, encrypted too. The code is
+`cli/src/sealed-export.ts`. In the export bundle that the 256t services are drafting, it is an entry whose `access` is `sealed`,
+and whose `cid` is the link without `t256:`.
+
 ## As a Tasklines file
 
 `todospace export garden.md --tasklines` writes the tasks as a

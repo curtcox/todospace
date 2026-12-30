@@ -106,6 +106,8 @@ export const acceptsIdempotencyKey = (o: Pick<WireShape, "readOnly">): boolean =
 /** Every request and answer body is JSON. */
 export const JSON_MEDIA_TYPE = "application/json";
 export const TEXT_MEDIA_TYPE = "text/plain";
+/** The one cipher used here, as Web Crypto names it: it also finds out what was changed. */
+export const CIPHER = "AES-GCM";
 /** What a file is said to be when nobody says. */
 export const FILE_MEDIA_TYPE = "application/octet-stream";
 /** An answer sent as it happens: Server-Sent Events. */

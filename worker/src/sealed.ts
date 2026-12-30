@@ -1,6 +1,7 @@
 // Credentials that organizations give todospace to use for them, which it must be able to read back:
 // encrypted with a key that only the Worker has (AES-256-GCM), so that neither the database nor a copy
 // of it is enough. Each is bound to its organization, and opens for no other.
+import { CIPHER } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "./env.ts";
 import { ApiError } from "./errors.ts";
 import { sha256 } from "./hash.ts";
@@ -10,13 +11,13 @@ const IV_BYTES = 12;
 async function keyOf(env: Env): Promise<CryptoKey> {
   const secret = env.SEALING_KEY ?? (allowsLocalDev(env) ? "local mode's, which protects nothing" : undefined);
   if (secret === undefined) throw new ApiError("unavailable", "this instance is not set up to keep credentials", { reason: "no_sealing_key" });
-  return crypto.subtle.importKey("raw", await sha256(secret), "AES-GCM", false, ["encrypt", "decrypt"]);
+  return crypto.subtle.importKey("raw", await sha256(secret), CIPHER, false, ["encrypt", "decrypt"]);
 }
 
 const asText = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
 const asBytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
-const algorithm = (iv: Uint8Array, organization: string) => ({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(organization) });
+const algorithm = (iv: Uint8Array, organization: string) => ({ name: CIPHER, iv, additionalData: new TextEncoder().encode(organization) });
 
 export async function seal(env: Env, organization: string, credential: string): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
