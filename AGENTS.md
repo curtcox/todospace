@@ -58,9 +58,9 @@ examples/  instance.example.json: an instance file for example.com (PLAN §6.4);
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
            (eslint/), the reviewed exceptions (accepted.json, ratchet.json), the fuzz run
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
-           run (src/mcp-conformance.ts), the deployment of an instance (src/deploy.ts), the faults planted to try the checks (src/probes.ts), and the throwaway local-mode server they and e2e start
+           run (src/mcp-conformance.ts), the deployment of an instance (src/deploy.ts), the faults planted to try the checks (src/probes.ts), the measure of a model on the import's second pass (src/import-eval.ts, its cases in src/import-cases.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
-docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; wake.md: waking idle workers from there; sign-in.md: signing a machine or a cloud session in as a worker; results.md: answers, and what goes from a task to those that wait for it; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; deploying.md: putting an instance on Cloudflare; release.md: the
+docs/      export.md: what an organization's export has; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; wake.md: waking idle workers from there; import-eval.md: how well a model does the import's second pass; sign-in.md: signing a machine or a cloud session in as a worker; results.md: answers, and what goes from a task to those that wait for it; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; deploying.md: putting an instance on Cloudflare; release.md: the
            checklist before each release
 PLAN.md    the design; TASKS.md the work, in Tasklines
 ```
@@ -87,6 +87,7 @@ pnpm run sdk          # write the Python SDK's operations again, after a change 
 pnpm run fuzz         # Schemathesis against a fresh local-mode wrangler dev (Python 3.10+;
                       # Schemathesis options after --)
 pnpm run conformance  # the MCP project's own suite against a fresh local-mode /mcp
+pnpm run import-eval -- <command>   # measure a model on the import's second pass (docs/import-eval.md): costs model calls
 pnpm todospace <op> --flags   # the CLI, from source; todospace help lists the operations, and
                               # TODOSPACE_URL, TODOSPACE_ORG, and TODOSPACE_AS (local mode),
                               # TODOSPACE_DBA or TODOSPACE_TOKEN save repeating flags

@@ -922,7 +922,8 @@ and it is checked with real clients (docs/release.md).
      listed, with whatever waits for it. The importer can review the plan before it is sent:
      `--dry-run` prints it as JSON, and `--plan` sends it as it then is.
 
-  The rules of the first pass are in `spec/vectors/import-needs.json` and `import-map.json`.
+  The rules of the first pass are in `spec/vectors/import-needs.json` and `import-map.json`. How well a
+  model does the second is measured on real cases, by hand ([docs/import-eval.md](docs/import-eval.md)).
 
   The server calls no model, so this is not §5.11's assistance, and it costs the payer nothing extra.
 

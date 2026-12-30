@@ -27,6 +27,7 @@
     "e2e": "pnpm --filter @todospace/e2e exec playwright test",
     "knip": "knip --no-progress",
     "check:deps": "pnpm audit",
+    "import-eval": "node --experimental-strip-types --no-warnings scripts/src/import-eval.ts",
     "probes": "node --experimental-strip-types --no-warnings scripts/src/probes.ts",
     "release:review": "node --experimental-strip-types --no-warnings scripts/src/review.ts",
     "release:check": "pnpm check && pnpm run check:deps && pnpm run knip && pnpm run probes && pnpm run e2e && pnpm run fuzz && pnpm run conformance && pnpm run release:review"
