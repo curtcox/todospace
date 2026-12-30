@@ -1,0 +1,39 @@
+name: cici
+# The tests of ci.yml again, run by cici (https://github.com/curtcox/cici), which records each test's result and time.
+# A trial beside ci.yml: nothing waits for this, and it has no secrets. Deleting this file and cici.json removes it.
+on: push
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      # This repository uses SHA-256 object ids, which actions/checkout can't fetch.
+      - name: Check out
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @todospace/ui build
+      - name: Chromium for the end-to-end tests
+        run: pnpm --filter @todospace/e2e exec playwright install --with-deps chromium
+      # Pinned to a commit. Every suite runs whatever changed, so there is nothing to compare with but the commit itself.
+      - name: Every test, through cici
+        run: npx --yes github:curtcox/cici#436413ca27cb06273645d3cdca2b52f381dca2067b6d68d7bd8a9747bf6fe97f test --full --base HEAD --out cici-results
+      # cici collects this artifact. A failing test is still a result, so it is uploaded either way.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cici-results
+          path: cici-results/
+          retention-days: 14

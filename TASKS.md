@@ -166,6 +166,11 @@ fixes what it flags, or after. The survey may add, change or drop the tasks afte
   docs/release.md step 4 asks about reaching across barriers. Ask also: does a table have more writers than at the last release, is a condition written in a second query, must a caller remember a second call, does one new case need edits in several places? Have `pnpm run release:review` print what it can count of these since the last release, such as the modules that write each table.
   Done: docs/release.md step 4 asks those four, and `pnpm run release:review` ends with what it can count since the last release: the tables several modules write or others than did, the functions most modules of worker/src/org call, and the files changed most often. Run against 84692d0 it shows tasks going from seven writers to three.
 
+- [x] Run the tests through cici as well, so that a flaky or slow test is named ^cici-trial who:claude needs:ci done:2026-12-30
+  .github/workflows/cici.yml and cici.json, beside ci.yml; docs/checks.md says what for. The deployment doesn't wait for it, and it has no secrets.
+- [ ] Decide whether cici runs the tests that a deployment waits for, or goes ^cici-decide who:curt needs:decide after:cici-trial start:2027-01-13
+  After two weeks beside ci.yml. The proposal, with when to stop: https://github.com/curtcox/cici/blob/main/docs/todospace.md
+
 ## Tech debt
 
 From a review on 2026-12-21: promises the code makes and does not keep, gaps earlier tasks left, and

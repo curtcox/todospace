@@ -144,6 +144,14 @@ asks (docs/release.md step 4): a caller that must remember a second call; one ne
 edits in several places; a rule written in two queries in different words, or once in SQL and once
 in TypeScript.
 
+## The tests a second time, through cici (2026-12-30)
+
+`.github/workflows/cici.yml` runs the same tests as ci.yml through [cici](https://github.com/curtcox/cici), at a pinned commit, on every push.
+It records the result and time of each test (cici.json says how each suite runs), so that a flaky or slow one is named: 6 of the 11 failed runs
+on main up to that day failed at the browser tests, and only their logs said which. It is a trial. Nothing waits for it, it has no secrets, and
+deleting those two files removes it. The results are public, on
+[cici's report](https://github.com/curtcox/cici/blob/evidence/README.md). Whether it replaces the test steps of ci.yml is ^cici-decide in TASKS.md.
+
 ## Notes for the release checks
 
 docs/release.md is the checklist; `pnpm run release:check` runs its automated steps.
