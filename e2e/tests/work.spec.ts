@@ -176,6 +176,12 @@ test("publishes what is too long for a report, once an owner has set it up", asy
   await store.getByLabel("HashBin API key").fill("hbk_pretend");
   await store.getByRole("button", { name: "Save" }).click();
   await expect(store).toContainText("Set by local:ana");
+  await store.getByLabel("Publish an audit snapshot each day").check();
+  await store.getByRole("button", { name: "Save" }).click();
+  await expect.poll(async () => (await agent("ana").call("get_content_store", { organization: org.id })).store?.last_snapshot ?? null).not.toBeNull();
+  await page.reload();
+  await expect(store).toContainText("audit snapshot was published");
+  await expect(store.getByLabel("Publish an audit snapshot each day")).toBeChecked();
 
   await page.getByRole("link", { name: "Work" }).click();
   await askForWork(page);

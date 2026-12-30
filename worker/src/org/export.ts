@@ -8,6 +8,7 @@ import { EVENT_COLUMNS } from "../stored.ts";
 import { iso, isoOrNull } from "../time.ts";
 import { sentTo } from "./alert-topic.ts";
 import { ALERT_COLUMNS, toAlert, type AlertRow } from "./alerts.ts";
+import { SNAPSHOT_COLUMNS, toSnapshot, type SnapshotRow } from "./audit.ts";
 import { getContentStore } from "./content.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { BLOCKED_COLUMNS, toBlocked, type BlockedRow } from "./outsiders.ts";
@@ -98,6 +99,7 @@ const SOURCES: { [L in ExportList]: Source<Item<L>> } = {
   digests: byRowid<Placed<DigestRow>, Item<"digests">>("at, digest_json", toDigest),
   budgets: byRowid<Placed<{ whose: string; monthly: number }>, Item<"budgets">>("whose, monthly", (b) => ({ principal: b.whose === EVERYONE ? null : b.whose, monthly_microdollars: b.monthly })),
   spending: byKey<{ month: string; member: string; sku: string; units: number; microdollars: number }, Item<"spending">>("month, member, sku, units, microdollars", ["month", "member", "sku"], ({ member, ...r }) => ({ ...r, principal: member })),
+  snapshots: byRowid<Placed<SnapshotRow>, Item<"snapshots">>(SNAPSHOT_COLUMNS, toSnapshot),
   events: byRowid<Placed<EventRow>, Item<"events">>(EVENT_COLUMNS, toEvent),
 };
 

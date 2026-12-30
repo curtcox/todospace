@@ -21,6 +21,7 @@ const LEFT_OUT: Record<string, string | Record<string, string>> = {
   funds: "money held for minutes, and then given back",
   owed: "parts of units not yet charged",
   ended_credentials: "kept for 30 days, for the detectors",
+  hashed: "worked out from the events",
   organization: { created_at: "the directory says when it was made", watch_at: "when to look next", rent_from: "when to charge next", erase_at: "when to ask whether it is deleted", page_on: "the directory says whether it is public", page_at: "when to make its page next", page_made: "when its page was last made" },
   alert_topic: { one: "there is one", token_sealed: "a credential, which its owner has" },
   content_store: { one: "there is one", key_sealed: "a credential, which its owner has" },
@@ -67,6 +68,7 @@ async function busy(): Promise<string> {
   await reply(org, "ana", "set_content_store", { key: "sealed" });
   await inOrg(org, (db) => {
     db.run("INSERT INTO spending (month, member, sku, units, microdollars) VALUES ('2026-12', 'ana', 'read_call', 2, 8), ('2026-12', 'ana', 'gone', 1, 1), ('2026-12', 'bot', 'read_call', 1, 4)");
+    db.run("INSERT INTO snapshots (seq, cid, at, kept_until) VALUES (1, 'x', 0, 1)");
     db.run("INSERT INTO alerts (id, detector, severity, dedup_key, state, first_seen, last_seen) VALUES ('alr_1', 'growth', 'info', 'k', 'resolved', 0, 0)");
   });
   return org;

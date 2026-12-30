@@ -27,12 +27,13 @@ import { lookAgain, looked, looksDue, nextLook, statesOf } from "../org/outside.
 import { makePage, nextPage, pageAt, pageSoon, show } from "../org/public.ts";
 import { lastChange } from "../org/views.ts";
 import { alertsPage } from "../links.ts";
-import { ledgerOf, messagingOf } from "../providers/index.ts";
+import { contentOf, ledgerOf, messagingOf } from "../providers/index.ts";
 import type { KeyedRequest } from "../replay.ts";
 import { unseal } from "../sealed.ts";
 import { statesElsewhere } from "./elsewhere.ts";
 import { Funds } from "./funds.ts";
-import { Messenger } from "./messenger.ts";
+import { Messenger, type Post } from "./messenger.ts";
+import { publishSnapshot } from "./snapshots.ts";
 
 /** Asks one caller may have waiting at once, and streams. */
 export const HELD_PER_CALLER = 10;
@@ -63,6 +64,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
   private readonly db: OrgDb;
   private readonly funds: Funds;
   private readonly messenger: Messenger;
+  private readonly post: Post;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -70,7 +72,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     this.funds = new Funds(this.db, () => ledgerOf(env), (what) => {
       ctx.storage.transactionSync(what);
     });
-    this.messenger = new Messenger(this.db, {
+    this.post = {
       messaging: () => messagingOf(env),
       unseal: (sealed) => unseal(env, organizationId(this.db), sealed),
       isPaidFor: async () => (await payerOf(env.DB, organizationId(this.db))) !== null,
@@ -78,7 +80,8 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       transaction: (what) => {
         this.transact(what);
       },
-    });
+    };
+    this.messenger = new Messenger(this.db, this.post);
     void ctx.blockConcurrencyWhile(async () => migrate(ctx.storage));
   }
 
@@ -352,13 +355,14 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     return false;
   }
 
-  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), looking at other organizations' tasks, telling people of it, waking idle workers, making the page anyone may read, and erasing what was deleted. */
+  /** Lease expiry, settling funds, looking for what is wrong (PLAN §5.0: both run on the object's alarm), looking at other organizations' tasks, telling people of it, waking idle workers, publishing an audit snapshot, making the page anyone may read, and erasing what was deleted. */
   override async alarm(): Promise<void> {
     if (nextErasure(this.db) !== null) await this.funds.settle();
     if (await this.eraseIfDue()) return;
     if ((nextLook(this.db) ?? Infinity) <= Date.now()) await this.lookElsewhere();
     this.transact(() => onAlarm(this.db, Date.now()));
     await this.messenger.run();
+    await publishSnapshot(this.db, { ...this.post, content: () => contentOf(this.env) });
     await this.funds.settle();
     if ((nextRent(this.db) ?? Infinity) <= Date.now()) await this.collectRent();
     if ((nextPage(this.db) ?? Infinity) <= Date.now()) await this.page();

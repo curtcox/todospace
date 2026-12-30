@@ -548,11 +548,29 @@ class ExportOrganizationReplyWakeTopic(TypedDict):
     problem: ExportOrganizationReplyAlertTopicProblem | None
 
 
+class ExportOrganizationReplyContentStoreLastSnapshot(TypedDict):
+    # The last event it is of: it is of every one up to it
+    seq: int
+    # When it was published
+    at: str
+    # Its link: t256: and its 256t CID
+    ref: str
+    # Where anyone can read it
+    url: str
+    # Until when it is paid for
+    kept_until: str
+
+
 class ExportOrganizationReplyContentStore(TypedDict):
     keep_months: int
     # A principal
     set_by: str
     set_at: str
+    # Whether audit snapshots are published
+    snapshots: bool
+    last_snapshot: ExportOrganizationReplyContentStoreLastSnapshot | None
+    # Why the latest could not be published, if so
+    snapshot_problem: str | None
 
 
 class ExportOrganizationReplyQueuesItem(TypedDict):
@@ -932,6 +950,8 @@ class ExportOrganizationReply(TypedDict):
     budgets: list[ExportOrganizationReplyBudgetsItem]
     # What was spent, by calendar month (UTC)
     spending: list[ExportOrganizationReplySpendingItem]
+    # The audit snapshots published, oldest first
+    snapshots: list[ExportOrganizationReplyContentStoreLastSnapshot]
     # What happened, oldest first
     events: list[ExportOrganizationReplyEventsItem]
     members: list[ExportOrganizationReplyMembersItem]
@@ -2196,6 +2216,8 @@ class SetContentStoreInput(TypedDict):
     key: NotRequired[str]
     # For how many months to keep each, paid for when it is published; default 12
     keep_months: NotRequired[int]
+    # Whether the daily run (system_run) also publishes an audit snapshot when there are new events: only a hash of them all, by which someone with an export can tell later that none was changed. Left out, as it was; off at first
+    snapshots: NotRequired[bool]
 
 
 class RemoveContentStoreInput(TypedDict):
@@ -2866,11 +2888,11 @@ class Calls:
         return cast("PublishContentReply", self.send("publish_content", dict(input), idempotency_key=idempotency_key))
 
     def get_content_store(self, *, dry_run: bool = False, **input: Unpack[GetContentStoreInput]) -> GetContentStoreReply:
-        """Whether publish_content works here, and for how long what it publishes is kept"""
+        """Whether publish_content works here, for how long what it publishes is kept, and the latest audit snapshot"""
         return cast("GetContentStoreReply", self.send("get_content_store", dict(input), dry_run=dry_run))
 
     def set_content_store(self, *, idempotency_key: str | None = None, **input: Unpack[SetContentStoreInput]) -> GetContentStoreReply:
-        """Let the organization's members publish texts and files at HashBin (publish_content), with an API key of yours there, whose account pays. Tries the key at once, which costs nothing"""
+        """Let the organization's members publish texts and files at HashBin (publish_content), with an API key of yours there, whose account pays, and say whether audit snapshots are published with it. Tries the key at once, which costs nothing"""
         return cast("GetContentStoreReply", self.send("set_content_store", dict(input), idempotency_key=idempotency_key))
 
     def remove_content_store(self, *, idempotency_key: str | None = None, **input: Unpack[RemoveContentStoreInput]) -> GetContentStoreReply:

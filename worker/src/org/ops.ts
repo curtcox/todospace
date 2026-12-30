@@ -22,6 +22,7 @@ import { nextErasure } from "./erase.ts";
 import { listEvents } from "./events.ts";
 import { exportLists } from "./export.ts";
 import { listInputs, listQuestions } from "./results.ts";
+import { nextSnapshot } from "./audit.ts";
 import { getContentStore, publishContent, removeContentStore, setContentStore } from "./content.ts";
 import { listTasks, taskDetail } from "./views.ts";
 import { listDigests, systemRun } from "./digest.ts";
@@ -135,7 +136,7 @@ export function ensureOrganization(db: OrgDb, call: OrgCall): void {
 
 /** When the object's alarm is next to run: when a lease expires, funds are to be settled, what is kept is to be charged for, it is time to look for what is wrong or at another organization's task, to see to a message about it, to wake idle workers or to make the page anyone may read, or the organization is to be erased. */
 export function nextAlarm(db: OrgDb): number | null {
-  const times = [nextExpiry(db), nextWatch(db), nextLook(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db), nextWaking(db), nextPage(db)].filter((t) => t !== null);
+  const times = [nextExpiry(db), nextWatch(db), nextLook(db), nextSettling(db), nextRent(db), nextErasure(db), nextMessage(db), nextWaking(db), nextPage(db), nextSnapshot(db)].filter((t) => t !== null);
   return times.length === 0 ? null : Math.min(...times);
 }
 

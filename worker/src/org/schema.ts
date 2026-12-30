@@ -442,6 +442,24 @@ export const ORG_MIGRATIONS: readonly string[] = [
   -- The ready tasks that are decisions (worker/src/org/facts.ts): they ask something, or need decide, as Tasklines says it.
   CREATE INDEX tasks_deciding ON tasks (id) WHERE state = 'open' AND unmet = 0 AND (asks_json IS NOT NULL OR instr(',' || needs || ',', ',decide,') > 0);
   `,
+  `
+  -- Audit snapshots (worker/src/org/audit.ts): whether to publish them, those published, and how far the events are hashed.
+  ALTER TABLE content_store ADD COLUMN snapshots INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE snapshots (
+    seq INTEGER PRIMARY KEY,        -- the last event it is of
+    cid TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    kept_until INTEGER NOT NULL
+  );
+  CREATE TABLE hashed (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    seq INTEGER NOT NULL,           -- the last event hashed
+    hash TEXT NOT NULL,
+    due_at INTEGER,                 -- when to publish the next, null for not until the daily run
+    failures INTEGER NOT NULL DEFAULT 0,
+    problem TEXT                    -- why it failed last
+  );
+  `,
 ];
 
 /** The tables the migrations create, read from their SQL. */

@@ -43,6 +43,7 @@ reader makes a new version.
 | `alerts` | Every alert, resolved ones too |
 | `digests` | What each day came to, for the last 90 days (docs/cronly.md) |
 | `budgets`, `spending` | Limits, and what each member spent by month and kind, in micro-dollars |
+| `snapshots` | The audit snapshots published ([audit.md](audit.md)) |
 | `events` | What happened to the work, by whom and with which credential, oldest first |
 | `members`, `invitations` | Who belongs, with which roles and limits, and invitations still open |
 | `member_changes` | What was done to the organization, its members and its invitations, oldest first |

@@ -107,5 +107,7 @@ in a file that is packed, such as a zip, a PDF or an Office document, is not fou
 The HashBin account whose key it is pays HashBin, and todospace charges the call as any other write.
 Publishing the same content again gives the same link, and costs nothing at HashBin until it is close to its end.
 
+The same key can publish a hash of what happened each day, by which an export can be checked later: [audit.md](audit.md).
+
 The key is kept encrypted, which needs the Worker secret `SEALING_KEY` ([deploying.md](deploying.md)).
 `HASHBIN_ORIGIN` names another HashBin than hashbin.org. In local mode a stand-in takes its place, and nothing leaves the machine.

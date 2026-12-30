@@ -8,10 +8,12 @@ import { client, org } from "../session.ts";
 export function ContentStore({ store, change }: { store: ContentStoreView | null; change: Change }) {
   const key = useSignal("");
   const months = useSignal(String(store?.keep_months ?? KEPT_MONTHS.default));
+  const snapshots = useSignal(store?.snapshots ?? false);
+  const last = store?.last_snapshot;
   const save = async (e: Event) => {
     e.preventDefault();
     await change(async () => {
-      await client.value.call("set_content_store", { organization: org.value, ...present({ key: key.value.trim(), keep_months: num(months.value) }) });
+      await client.value.call("set_content_store", { organization: org.value, ...present({ key: key.value.trim(), keep_months: num(months.value), snapshots: snapshots.value }) });
       key.value = "";
       return SAVED;
     });
@@ -31,6 +33,13 @@ export function ContentStore({ store, change }: { store: ContentStoreView | null
       {store && (
         <p>
           Set by {store.set_by} {relative(store.set_at, Date.now())}.
+          {last && (
+            <>
+              {" "}
+              The last <a href={last.url}>audit snapshot</a> was published {relative(last.at, Date.now())}.
+            </>
+          )}
+          {store.snapshot_problem !== null && <> The next audit snapshot could not be published: {store.snapshot_problem}.</>}
         </p>
       )}
       <div class="fields">
@@ -39,6 +48,9 @@ export function ContentStore({ store, change }: { store: ContentStoreView | null
         </label>
         <label>
           Keep each for, in months <input type="number" required min={1} max={KEPT_MONTHS.max} {...typed(months)} />
+        </label>
+        <label class="check">
+          <input type="checkbox" checked={snapshots.value} onChange={(e) => (snapshots.value = e.currentTarget.checked)} /> Publish an audit snapshot each day: only a hash of what happened, by which an export can be checked later
         </label>
         <button>Save</button>
         {store && (

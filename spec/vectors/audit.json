@@ -1,0 +1,43 @@
+{
+  "about": "Audit snapshots (docs/audit.md): the hash after each event, beginning from the organization's id, and the text published after the last. Hashes were worked out by another program than the one they check.",
+  "organization": "org_1",
+  "events": [
+    {
+      "event": {
+        "seq": 1,
+        "at": "2027-01-01T00:00:00.000Z",
+        "actor": "dba:user_1",
+        "credential": "crd_1",
+        "type": "content_store.set",
+        "subject": null,
+        "data": {
+          "snapshots": true,
+          "keep_months": 12
+        }
+      },
+      "hash": "0448e578eaeac14d5def432967040005ac18d83632be830544dbf3abea08f230"
+    },
+    {
+      "event": {
+        "seq": 3,
+        "at": "2027-01-01T00:00:01.000Z",
+        "actor": "system",
+        "credential": null,
+        "type": "task.reported",
+        "subject": "tsk_a",
+        "data": {
+          "title": "Größe \"é\"",
+          "b": {
+            "y": [
+              2,
+              1
+            ],
+            "x": null
+          }
+        }
+      },
+      "hash": "516fe0bb6e3d268c5e10f962da21f5446f0b534c95d55926a0a3b1d4f46615fc"
+    }
+  ],
+  "text": "A snapshot of an organization's events at todospace, version 1.\nSHA-256: 516fe0bb6e3d268c5e10f962da21f5446f0b534c95d55926a0a3b1d4f46615fc\n"
+}

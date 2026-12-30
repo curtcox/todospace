@@ -7,6 +7,7 @@ import { ORGANIZATION_FIELD, exportJsonSchema, readExport, type TodospaceClient 
 import { CONNECTION_FLAGS, CONNECTION_USAGE, ENV, connect, refusal } from "./call.ts";
 import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import { replaceFile } from "./agreed.ts";
+import { checkExport } from "./audit-check.ts";
 import { REPO_ROOT, SCHEMA } from "./instance.ts";
 import type { Io } from "./io.ts";
 import { tasklinesOf } from "./render.ts";
@@ -16,6 +17,7 @@ export const EXPORT_USAGE = [
   "usage: todospace export [<file>] [--organization <id>] [--tasklines]",
   "       todospace export --publish <key file> [--organization <id>] [--tasklines]",
   "       todospace export --read <key file> [<file>]",
+  "       todospace export --check <file> [<link>...]",
   "       todospace export --schema",
   `  and ${CONNECTION_USAGE.flags}`,
   "  Everything the organization holds, as one JSON document: to the file, in place of one there, or printed.",
@@ -26,6 +28,8 @@ export const EXPORT_USAGE = [
   "                  is all it takes to read it: keep it as you would a password. Anyone can fetch what is",
   "                  published, but not read it, and it can't be taken back. An owner sets up HashBin first",
   "  --read          Read one that was published, with its key file alone, and print it or write it to the file",
+  "  --check         Whether the events in an export are those that these audit snapshots were made of, or all that it",
+  "                  lists (docs/audit.md): exits 1 if any is not",
   "  --schema        Print the document's JSON Schema",
   ...CONNECTION_USAGE.lines,
 ];
@@ -33,9 +37,10 @@ export const EXPORT_USAGE = [
 const TASKLINES = "tasklines";
 const PUBLISH = "publish";
 const READ = "read";
+const CHECK = "check";
 /** For their owner alone to read. */
 const PRIVATE = 0o600;
-const FLAGS = [ORGANIZATION_FIELD, SCHEMA, TASKLINES, PUBLISH, READ, ...CONNECTION_FLAGS];
+const FLAGS = [ORGANIZATION_FIELD, SCHEMA, TASKLINES, PUBLISH, READ, CHECK, ...CONNECTION_FLAGS];
 
 export const EXPORT_SCHEMA_PATH = join(REPO_ROOT, "spec", "export.schema.json");
 /** The text of spec/export.schema.json, but for its last newline. */
@@ -78,6 +83,11 @@ export async function exportCommand(argv: readonly string[], io: Io): Promise<nu
   const { flags, positional, command } = parseFlags(argv);
   const stray = [...flags.keys()].find((f) => !FLAGS.includes(f));
   if (stray !== undefined) throw new BadFlags(`export has no --${flagName(stray)}: see todospace help export`);
+  const checked = textFlag(flags, CHECK);
+  if (checked !== undefined) {
+    if (flags.size > 1 || command.length > 0) throw new BadFlags("export --check takes a file and links, and no other flag");
+    return (await checkExport(readFileSync(checked, "utf8"), positional, io)) ? 0 : 1;
+  }
   if (positional.length > 1 || command.length > 0) throw new BadFlags("export takes one file: see todospace help export");
   if (bareFlag(flags, SCHEMA)) {
     io.out(exportSchemaText());

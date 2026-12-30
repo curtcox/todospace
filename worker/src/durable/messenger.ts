@@ -25,10 +25,12 @@ export interface Post {
   transaction: (what: () => void) => void;
 }
 
+export const unpaid = () => new ApiError("payment_required", "nobody pays for this organization, so nothing is sent");
+
 /** Why something failed, for owners to see. */
-function whyOf(e: unknown): string {
+export function whyOf(e: unknown): string {
   if (e instanceof ApiError) return e.message;
-  console.error("could not see to a message", e);
+  console.error("could not see to a message or a snapshot", e);
   return "todospace could not send it";
 }
 
@@ -98,7 +100,7 @@ export class Messenger {
   }
 
   private async ready({ topic, token_sealed }: TopicRow): Promise<{ messaging: Messaging; to: MessageTopic }> {
-    if (!(await this.post.isPaidFor())) throw new ApiError("payment_required", "nobody pays for this organization, so nothing is sent");
+    if (!(await this.post.isPaidFor())) throw unpaid();
     return { messaging: this.post.messaging(), to: { topic, token: await this.post.unseal(token_sealed) } };
   }
 

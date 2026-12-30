@@ -25,6 +25,7 @@ import { stubOf, type Body } from "./harness.ts";
 const WHOLE_TABLE: Record<string, string> = {
   "EXISTS (SELECT 1 FROM sleepers)": "one sleeper is enough, whichever it is",
   "DELETE FROM sleepers WHERE slept_at": "the workers asleep are few, and forgotten in an hour",
+  "FROM snapshots ORDER BY seq DESC LIMIT 1": "the last by its key, which is one row",
   "SELECT id FROM organization": "the organization table has one row",
   "FROM organization WHERE paused_at IS NOT NULL": "the organization table has one row",
   "SELECT watch_at FROM organization": "the organization table has one row",
@@ -160,7 +161,7 @@ describe("query plans", () => {
       op("finish_task", "sam", { task: question.id, result: { choice: "a" } });
       expect(op("list_inputs", "mia", { task: next.id, limit: 1 }).inputs.length).toBe(1);
       expect(op("ask_for_work", "sam", { queues: ["answered"] }).task.inputs[0].result).toEqual({ choice: "a" });
-      op("set_content_store", "ana", { key: "sealed" });
+      op("set_content_store", "ana", { key: "sealed", snapshots: true });
       op("publish_content", "sam", { text: "x" });
       op("get_content_store", "mia", {});
       op("remove_content_store", "ana", {});

@@ -202,12 +202,75 @@
               "type": "string",
               "format": "date-time",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+            },
+            "snapshots": {
+              "type": "boolean",
+              "description": "Whether audit snapshots are published"
+            },
+            "last_snapshot": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "seq": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The last event it is of: it is of every one up to it"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                      "description": "When it was published"
+                    },
+                    "ref": {
+                      "type": "string",
+                      "description": "Its link: t256: and its 256t CID"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Where anyone can read it"
+                    },
+                    "kept_until": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+                      "description": "Until when it is paid for"
+                    }
+                  },
+                  "required": [
+                    "seq",
+                    "at",
+                    "ref",
+                    "url",
+                    "kept_until"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "snapshot_problem": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the latest could not be published, if so"
             }
           },
           "required": [
             "keep_months",
             "set_by",
-            "set_at"
+            "set_at",
+            "snapshots",
+            "last_snapshot",
+            "snapshot_problem"
           ],
           "additionalProperties": false
         },
@@ -1900,6 +1963,48 @@
       },
       "description": "What was spent, by calendar month (UTC)"
     },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The last event it is of: it is of every one up to it"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+            "description": "When it was published"
+          },
+          "ref": {
+            "type": "string",
+            "description": "Its link: t256: and its 256t CID"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where anyone can read it"
+          },
+          "kept_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+            "description": "Until when it is paid for"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "ref",
+          "url",
+          "kept_until"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The audit snapshots published, oldest first"
+    },
     "events": {
       "type": "array",
       "items": {
@@ -2384,6 +2489,7 @@
     "digests",
     "budgets",
     "spending",
+    "snapshots",
     "events",
     "members",
     "invitations",

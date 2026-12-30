@@ -51,6 +51,17 @@ test("publishes an export encrypted, and keeps its key in a file", async ({}, in
   expect(JSON.parse(readFileSync(keyFile, "utf8"))).toMatchObject({ link: r.stdout.trim() });
 });
 
+test("checks an export by the audit snapshots published of its events", async ({}, info) => {
+  const org = await newOrg();
+  await agent("ana").call("set_content_store", { organization: org.id, key: "hbk_pretend", snapshots: true });
+  await expect.poll(async () => (await agent("ana").call("get_content_store", { organization: org.id })).store?.last_snapshot ?? null).not.toBeNull();
+  const file = info.outputPath("garden.json");
+  expect((await todospace(org, ["export", file])).code).toBe(0);
+  expect(await todospace(org, ["export", "--check", file])).toMatchObject({ code: 0, stdout: expect.stringContaining("ok: t256:") });
+  writeFileSync(file, readFileSync(file, "utf8").replace('"type": "content_store.set"', '"type": "content_store.removed"'));
+  expect(await todospace(org, ["export", "--check", file])).toMatchObject({ code: 1, stdout: expect.stringContaining("NOT FOUND: t256:") });
+});
+
 test("works a task with a command, and reports what its exit code says", async () => {
   const org = await newOrg();
   await agent("ana").call("report_needed", { organization: org.id, tasks: [{ title: "Build", importance: 5 }, { title: "Plan" }] });

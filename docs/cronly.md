@@ -11,6 +11,8 @@ enough for the rest, and an owner can have a job at [cronly](https://cronly.org)
   since the last one; what was done; what is open, and what holds up the most of it; what is wrong; and
   when the rest would be done.
 
+Where an owner wants them, it also asks for an **audit snapshot** ([audit.md](audit.md)).
+
 The website's Manage page shows the last seven, and `list_digests` answers them all. Each is kept for 90 days, as
 it was made. They are not sent anywhere: only alerts are ([alerts.md](alerts.md)).
 

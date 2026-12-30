@@ -1,11 +1,12 @@
 // system_run (PLAN §5.0), which a daily job calls: it checks what the organization's tables say of every
 // task, and makes the digest of what happened since the last. What cannot wait for a day is done on the
-// object's alarm instead. A digest is kept as it was made, whatever becomes of its tasks and alerts.
+// object's alarm instead. It asks for the audit snapshot too, where an owner wants them (audit.ts). A digest is kept as it was made, whatever becomes of its tasks and alerts.
 import { DAY_MS, DIGEST, DIGESTS, HOUR_MS, LIST_LIMITS, parseJson, type Digest, type EventType, type InputOf, type ReplyOf } from "@todospace/spec";
 import { ApiError } from "../errors.ts";
 import { pageOf } from "../page.ts";
 import { stored } from "../stored.ts";
 import { iso } from "../time.ts";
+import { snapshotSoon } from "./audit.ts";
 import { alertsNow } from "./alerts.ts";
 import type { OrgCall, OrgDb } from "./db.ts";
 import { getForecast } from "./forecast.ts";
@@ -69,6 +70,7 @@ export function systemRun(db: OrgDb, call: OrgCall): ReplyOf<"system_run"> {
   const digest = make(db, call, last === undefined ? now - DAY_MS : Math.max(last.at, now - DIGESTS.longest_days * DAY_MS));
   db.run("INSERT INTO digests (at, digest_json) VALUES (?, ?)", now, JSON.stringify(digest));
   db.run("DELETE FROM digests WHERE at < ?", now - DIGESTS.kept_days * DAY_MS);
+  snapshotSoon(db, call.org, now);
   return { already: false, digest };
 }
 
