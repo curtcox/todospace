@@ -1,6 +1,7 @@
-// ^staging: deploys one environment of an instance file (PLAN §6.4): builds the website, renders the
+// Deploys one environment of an instance file (PLAN §6.4): builds the website, renders the
 // Wrangler config, applies the D1 migrations, then uploads the Worker.
 //   pnpm run deploy <instance file> <environment> [--dry-run]
+// CI runs it for every commit on main that passes the tests (.github/workflows/ci.yml, docs/deploying.md).
 // Only what is committed is deployed, and the version is tagged with the commit.
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";

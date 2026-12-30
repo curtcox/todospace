@@ -9,7 +9,7 @@ domain whose DNS is there.
 1. Make its database, named as the instance file's `prefix`, and put the id it prints in `d1_id`:
 
    ```bash
-   pnpm --filter @todospace/worker exec wrangler d1 create todospace-staging
+   pnpm --filter @todospace/worker exec wrangler d1 create todospace
    ```
 
 2. Set `owner` to your devicebasedauth.org account id: only that account can register the site there.
@@ -19,13 +19,13 @@ domain whose DNS is there.
    `/.well-known/dba-audience.json` from the deployed site:
 
    ```bash
-   dba audiences setup staging.example.com
+   dba audiences setup tasks.example.com
    ```
 
 5. Make the API key that may ask for decisions there, given straight to the Worker once you approve it:
 
    ```bash
-   dba keys create --name "todospace decisions" --scopes authorize --aud staging.example.com -- pnpm --filter @todospace/worker exec wrangler secret put DBA_API_KEY --name todospace-staging
+   dba keys create --name "todospace decisions" --scopes authorize --aud tasks.example.com -- pnpm --filter @todospace/worker exec wrangler secret put DBA_API_KEY --name todospace
    ```
 
    At tally, its operator registers the service `todospace` (`POST /v1/admin/services`), which answers with `TALLY_KEY`, once.
@@ -39,25 +39,54 @@ domain whose DNS is there.
    | `SEALING_KEY` | `openssl rand -base64 48` | No organization can have alerts sent, workers woken, or long results published |
 
    ```bash
-   openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret put SEALING_KEY --config ../build/instances/staging/wrangler.jsonc
+   openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret put SEALING_KEY --config ../build/instances/production/wrangler.jsonc
    ```
 
    Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
 
-## Each time
+## Each time main changes
+
+There is no staging: CI (`.github/workflows/ci.yml`) deploys every push to main to production once its tests pass, exactly
+the commit they passed on. If they fail, production stays as it was. A pull request is tested and never deployed. Runs on
+main go one at a time; when several pushes arrive during one, only the newest is tested and deployed.
+
+The job `deploy` needs two secrets, and fails, naming what is missing, without them. Keep them in the repository's
+environment `production`, limited to the branch main, so that no other branch's workflow can read them:
+
+| Secret | What |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token for this account and zone only: the template Edit Cloudflare Workers, with D1 Edit added |
+| `INSTANCE_FILE` | The instance file's text, with an environment named `production`. Set it again whenever the file changes |
 
 ```bash
-pnpm run deploy ../todospace-instance/instance.json staging
+gh secret set CLOUDFLARE_API_TOKEN --env production
 ```
 
-It deploys only what is committed, applies the database's migrations first, and names the commit in the version's message.
-Run [the release checklist](release.md) before production. To go back, `wrangler rollback` returns to an earlier version of the
-Worker, not of the database: check first that no migration since took away what that version reads.
+```bash
+gh secret set INSTANCE_FILE --env production < ../todospace-instance/instance.json
+```
+
+The Worker's own secrets (above) stay at Cloudflare, and a deployment keeps them.
+
+## By hand
+
+The first time, or when GitHub can't:
+
+```bash
+pnpm run deploy ../todospace-instance/instance.json production
+```
+
+Either way, it deploys only what is committed, applies the database's migrations first, and names the commit in the version's
+message. The Worker already there runs with the new schema until the upload, so a migration may take away only what no
+deployed version uses.
+
+To go back, revert the commit on main. `wrangler rollback` is quicker, and lasts until main next changes. It returns to an
+earlier version of the Worker, not of the database: check first that no migration since took away what that version reads.
 
 ## Check it
 
 ```bash
-curl https://staging.example.com/health
+curl https://tasks.example.com/health
 ```
 
 Then sign in, make an organization, and report a task and finish it.

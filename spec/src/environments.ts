@@ -20,16 +20,14 @@ export interface EnvironmentDefinition {
   deployed: boolean;
   /** LocalDev credentials, local provider stand-ins and /dev routes work here (PLAN §6.3). */
   localDev: boolean;
-  production: boolean;
   /** Call rates and quotas apply (worker/src/limits.ts). */
   limits: boolean;
 }
 
 export const ENVIRONMENT_DEFINITIONS = [
-  { name: "local", deployed: false, localDev: true, production: false, limits: false },
-  { name: "test", deployed: false, localDev: true, production: false, limits: true },
-  { name: "staging", deployed: true, localDev: false, production: false, limits: true },
-  { name: "production", deployed: true, localDev: false, production: true, limits: true },
+  { name: "local", deployed: false, localDev: true, limits: false },
+  { name: "test", deployed: false, localDev: true, limits: true },
+  { name: "production", deployed: true, localDev: false, limits: true },
 ] as const satisfies readonly EnvironmentDefinition[];
 
 export type Environment = (typeof ENVIRONMENT_DEFINITIONS)[number]["name"];
@@ -39,14 +37,10 @@ const BY_NAME: ReadonlyMap<string, EnvironmentDefinition> = new Map(ENVIRONMENT_
 
 /** An environment's definition; an unknown name (a misconfigured Worker) allows nothing extra. */
 export const environmentDefinition = (name: string): EnvironmentDefinition =>
-  BY_NAME.get(name) ?? { name, deployed: true, localDev: false, production: false, limits: true };
+  BY_NAME.get(name) ?? { name, deployed: true, localDev: false, limits: true };
 
-/** The environment an instance file's environment deploys as: production or not. */
-export function deployedEnvironment(production: boolean): Environment {
-  const d = ENVIRONMENT_DEFINITIONS.find((e) => e.deployed && e.production === production);
-  if (!d) throw new Error(`no deployed environment has production: ${production}`);
-  return d.name;
-}
+/** What every environment of an instance file deploys as: there is no other kind of deployment. */
+export const DEPLOYED_ENVIRONMENT = "production" satisfies Extract<(typeof ENVIRONMENT_DEFINITIONS)[number], { deployed: true }>["name"];
 
 /** The ways to say who is calling: devicebasedauth.org anywhere, a LocalDev name in local mode. */
 export const SIGN_IN_METHODS = ["devicebasedauth", "localdev"] as const;

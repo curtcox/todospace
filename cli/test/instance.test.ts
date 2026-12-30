@@ -16,15 +16,15 @@ function run(args: string[]) {
 
 describe("todospace instance", () => {
   it("checks the example", async () => {
-    expect(await run(["instance", "check", EXAMPLE])).toMatchObject({ code: 0, out: `${EXAMPLE}: production, staging` });
+    expect(await run(["instance", "check", EXAMPLE])).toMatchObject({ code: 0, out: `${EXAMPLE}: production` });
   });
 
   it("renders an environment to a Wrangler config pointing into the checkout", async () => {
     const dir = mkdtempSync(join(tmpdir(), "todospace-render-"));
-    const r = await run(["instance", "render", EXAMPLE, "--env", "staging", "--out", dir]);
+    const r = await run(["instance", "render", EXAMPLE, "--env", "production", "--out", dir]);
     expect(r).toMatchObject({ code: 0, out: join(dir, "wrangler.jsonc") });
     const config = parseJsonc(readFileSync(join(dir, "wrangler.jsonc"), "utf8")) as { name: string; main: string; vars: Record<string, string>; d1_databases: { migrations_dir: string }[] };
-    expect(config).toMatchObject({ name: "todospace-staging", vars: { ENVIRONMENT: "staging", PUBLIC_URL: "https://tasks-staging.example.com" } });
+    expect(config).toMatchObject({ name: "todospace", vars: { ENVIRONMENT: "production", PUBLIC_URL: "https://tasks.example.com" } });
     expect(join(dir, config.main)).toBe(join(REPO_ROOT, "worker/src/index.ts"));
     expect(join(dir, config.d1_databases[0]!.migrations_dir)).toBe(join(REPO_ROOT, "worker/migrations"));
   });

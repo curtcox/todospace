@@ -5,6 +5,11 @@ on:
   pull_request:
 permissions:
   contents: read
+# Runs on main go one at a time, in order, so that an older commit is never deployed over a newer one. While one
+# runs, only the newest commit waits: it has what those before it changed. Pull requests don't wait for each other.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,7 +21,7 @@ jobs:
         run: |
           git init --object-format=sha256 -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -42,8 +47,8 @@ jobs:
       - name: The example instance renders, and Wrangler accepts the result
         run: |
           pnpm todospace instance check examples/instance.example.json
-          pnpm todospace instance render examples/instance.example.json --env staging --out "$RUNNER_TEMP/staging"
-          pnpm --filter @todospace/worker exec wrangler deploy --dry-run --config "$RUNNER_TEMP/staging/wrangler.jsonc"
+          pnpm todospace instance render examples/instance.example.json --env production --out "$RUNNER_TEMP/example"
+          pnpm --filter @todospace/worker exec wrangler deploy --dry-run --config "$RUNNER_TEMP/example/wrangler.jsonc"
   # On its own, since a new advisory can fail it with nothing changed here.
   dependencies:
     runs-on: ubuntu-latest
@@ -53,10 +58,53 @@ jobs:
         run: |
           git init --object-format=sha256 -q .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: pnpm run check:deps
+  # Every commit on main that passes the tests goes to production (docs/deploying.md). An advisory found by the job
+  # dependencies doesn't hold it up.
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: The secrets it needs are set
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          INSTANCE_FILE: ${{ secrets.INSTANCE_FILE }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN INSTANCE_FILE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Nothing was deployed: the secret $name is not set (docs/deploying.md)"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      # The commit that was tested, which may no longer be the newest on main.
+      - name: Check out
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate the database and deploy the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          INSTANCE_FILE: ${{ secrets.INSTANCE_FILE }}
+        run: |
+          printf '%s' "$INSTANCE_FILE" > "$RUNNER_TEMP/instance.json"
+          pnpm run deploy "$RUNNER_TEMP/instance.json" production

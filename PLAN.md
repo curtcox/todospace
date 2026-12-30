@@ -667,9 +667,9 @@ As in cloudmail: `wrangler.jsonc` holds local mode only. Real deployments are re
 instance files (`examples/instance.example.json`: domain, account, resource prefix, D1 id,
 providers, owner). Only `example.com` and `.test` appear in the code, examples and tests.
 
-The hosted instance is **todospace.org** on the owner's usual Cloudflare account, with a staging
-instance on a subdomain. The owner keeps its instance file (account id, zone, resource ids) outside
-this repository and deploys with `pnpm run deploy <file> <environment>` (docs/deploying.md). The README and docs may name
+The hosted instance is **todospace.org** on the owner's usual Cloudflare account. The owner keeps its instance
+file (account id, zone, resource ids) outside this repository, with a copy in a GitHub secret. There is no staging
+(owner, 2026-12-29): CI deploys main whenever it changes and the tests pass (docs/deploying.md). The README and docs may name
 todospace.org as the hosted instance, as cronly's do for cronly.org.
 
 ---
@@ -1032,7 +1032,7 @@ organization. Edits to tasks come from reporters, owners and the system.
 |---|---|
 | **Tasklines** | `TASKS.md` in this repository from day one, checked in CI with `npx --yes github:curtcox/todo#v0.2.0 check --strict`. |
 | **todospace tracks itself** | From phase 3, todospace's own development tasks are imported from `TASKS.md` into a hosted organization. Claude Code sessions are workers (through the plugin, §8.7), and the owner is the manager. `TASKS.md` is kept in sync with the Tasklines bridge, so the repository stays readable without the service. |
-| **DBA** | All sign-in. Agent devices enrolled as workers. CI deploys with `setup-dba` workload credentials (no stored Cloudflare or tally secrets where DBA can stand in). |
+| **DBA** | All sign-in. Agent devices enrolled as workers. CI uses `setup-dba` workload credentials where DBA can stand in for a stored secret. It can't at Cloudflare, so CI deploys with a stored API token (docs/deploying.md). |
 | **tally** | All money. |
 | **cronly** | Coarse system jobs (§5.0), the daily digest, and operator chores (price reconciliation reminders, quarterly price review), each as a todospace task. |
 | **SubEtha** | Manager alerts with escalation, work-available wake topics, and the owner's operational alerts for the service itself. |
@@ -1198,7 +1198,7 @@ Each phase ends with something usable. Details and dependencies are in [TASKS.md
    WebMCP, TypeScript SDK, `todospace work`, OpenAPI and `llms.txt`.
 3. **Real identity and money.** DBA audience registration, verifier, revocation webhook, roles; tally
    meters in PayerDOs, prices, budget; public organizations with paid outsider reports; first
-   staging deployment on todospace.org. **Start dogfooding** (§12).
+   deployment on todospace.org. **Start dogfooding** (§12).
 4. **Analysis.** Scoring policy with explanations, capability matching (granted, declared,
    demonstrated), intake and outcome rules (decompose, review, investigate), detectors, alerts.
 5. **Managers.** Outstanding work views, Monte Carlo forecasts, the alert inbox, SubEtha alert topics
