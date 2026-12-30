@@ -47,7 +47,10 @@ test("the reference has every operation, each at an address of its own", async (
 
 test("the commands it shows work as they are, here in local mode", async ({ page, request }) => {
   await page.goto(DOCS_PATHS.api);
-  const shown = await page.locator("#loop pre").first().textContent();
+  const example = page.locator("#loop pre").first();
+  // The page learns that this is local mode a moment after it is shown.
+  await expect(example).toContainText("Authorization: LocalDev");
+  const shown = await example.textContent();
   const url = /curl -sS '([^']+)'/.exec(shown ?? "")?.[1] ?? "";
   const [name, value] = (/-H '([^']+)'/.exec(shown ?? "")?.[1] ?? "").split(": ");
   const answer = await request.get(url, { headers: { [name ?? ""]: value ?? "" } });
