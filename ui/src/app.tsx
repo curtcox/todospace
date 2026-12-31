@@ -10,6 +10,7 @@ import { Manage } from "./manage.tsx";
 import { Members } from "./members.tsx";
 import { Organizations } from "./organizations.tsx";
 import { typed } from "./parts.tsx";
+import { pageShown, reportProblem, takesReports } from "./problems.ts";
 import { PublicOrganization } from "./public.tsx";
 import { PAGES, go, mayUse, page, reading, visited, type Page } from "./route.ts";
 import { askedWho, current, leaveOrganization, me, methods, resume, session, signIn, signInLink, signOut } from "./session.ts";
@@ -21,6 +22,9 @@ export function App() {
   useEffect(() => {
     void resume().then((p) => (problem.value = p ?? ""));
   }, []);
+  useEffect(() => {
+    pageShown(reading.value !== null ? "docs" : visited.value !== null ? "public organization" : page.value);
+  }, [reading.value, visited.value, page.value]);
   const who = me.value;
   const here = current.value;
   const to = asked.value;
@@ -58,7 +62,12 @@ export function App() {
         {reading.value !== null ? <Docs show={reading.value} /> : visited.value !== null ? <PublicOrganization id={visited.value} signIn={signingIn} /> : !who ? signingIn : !here ? <Organizations /> : to ? <AskedFor key={here.id} to={to} roles={here.roles} /> : <Signed show={mayUse(here.roles, page.value) ? page.value : "/"} pages={pages} />}
       </main>
       <footer>
-        <small>Contract {SPEC_VERSION}</small>
+        <small>Contract {SPEC_VERSION}</small>{" "}
+        {takesReports.value && (
+          <button class="quiet" type="button" onClick={reportProblem}>
+            Report a problem
+          </button>
+        )}
       </footer>
     </>
   );

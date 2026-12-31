@@ -1,6 +1,7 @@
 #!/usr/bin/env -S node --use-env-proxy --experimental-strip-types --no-warnings
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
+import { createInterface as createPrompt } from "node:readline/promises";
 import { main, type Runner } from "./cli.ts";
 
 /** The commands running now. */
@@ -57,11 +58,22 @@ for (const stream of [process.stdout, process.stderr]) {
   });
 }
 
+/** On stderr, since stdout may be going into a file. */
+async function ask(question: string): Promise<string> {
+  const prompt = createPrompt({ input: process.stdin, output: process.stderr });
+  try {
+    return await prompt.question(question);
+  } finally {
+    prompt.close();
+  }
+}
+
 process.exitCode = await main(process.argv.slice(2), {
   out: (line) => process.stdout.write(line + "\n"),
   err: (line) => process.stderr.write(line + "\n"),
   env: process.env,
   run,
+  ...(process.stdin.isTTY && process.stderr.isTTY ? { ask } : {}),
   lines: () => createInterface({ input: process.stdin }),
   stop,
 });

@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./errors.json": "./errors.json",
     "./instance.schema.json": "./instance.schema.json",
-    "./vectors/*": "./vectors/*"
+    "./vectors/*": "./vectors/*",
+    "./reporter": "./vendor/subetha-reports-v0.1.0/src/reports.js"
   },
   "scripts": {
     "test": "vitest run",

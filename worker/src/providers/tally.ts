@@ -6,13 +6,13 @@ import { TALLY_ORIGIN } from "@todospace/spec";
 import { createMeter, type Meter, type MeterStorage } from "../../vendor/tally/index.js";
 import { dbaAccount } from "../auth/principal.ts";
 import { namespaceOf, type Env } from "../env.ts";
-import { ApiError } from "../errors.ts";
+import { ApiError, NOT_SET_UP, PAYER_WITHOUT_ACCOUNT } from "../errors.ts";
 import { providerFetch } from "./http.ts";
 import type { Ledger, Reservation } from "./types.ts";
 
 const originOf = (env: Env): string => env.TALLY_ORIGIN ?? TALLY_ORIGIN;
 
-const notSetUp = () => new ApiError("unavailable", "this instance is not set up to charge", { reason: "ledger_not_set_up" });
+const notSetUp = () => new ApiError("unavailable", "this instance is not set up to charge", { reason: NOT_SET_UP.ledger });
 
 /** An account's meter, on its object's storage. Without the service's key nothing is paid for. */
 export function meterOf(env: Env, storage: MeterStorage): Meter {
@@ -34,7 +34,7 @@ export function tallyLedger(env: Env): Ledger {
   if (!env.TALLY_KEY) throw notSetUp();
   const payerOf = (member: string) => {
     const account = dbaAccount(member);
-    if (account === null) throw new ApiError("unavailable", `${member} has no account in tally`, { reason: "payer_without_account" });
+    if (account === null) throw new ApiError("unavailable", `${member} has no account in tally`, { reason: PAYER_WITHOUT_ACCOUNT });
     return { account, object: env.PAYER.get(env.PAYER.idFromName(account)) };
   };
   return {

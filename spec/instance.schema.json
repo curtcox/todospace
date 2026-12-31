@@ -92,6 +92,62 @@
             "pattern": "^[a-z][a-z0-9-]{1,31}$",
             "description": "What the instance goes by at its issuer, before the colon of each action, and at its tally, as a service. Each gives a name to one site only. Defaults to todospace"
           },
+          "problem_reports": {
+            "type": "object",
+            "properties": {
+              "topic": {
+                "type": "string",
+                "pattern": "^@[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?/[A-Za-z0-9_-]{1,64}$",
+                "description": "The operator's own topic at SubEtha"
+              },
+              "key": {
+                "type": "object",
+                "properties": {
+                  "kty": {
+                    "type": "string",
+                    "enum": [
+                      "EC"
+                    ]
+                  },
+                  "crv": {
+                    "type": "string",
+                    "enum": [
+                      "P-256"
+                    ]
+                  },
+                  "x": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  },
+                  "y": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  }
+                },
+                "required": [
+                  "kty",
+                  "crv",
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false,
+                "description": "The public key reports are sealed to, as a JWK"
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 90,
+                "description": "How many days the topic keeps a report, which people are told"
+              }
+            },
+            "required": [
+              "topic",
+              "key",
+              "days"
+            ],
+            "additionalProperties": false,
+            "description": "Where problem reports go: the line `subetha reports init` prints. Without it none are taken or sent"
+          },
           "vars": {
             "type": "object",
             "additionalProperties": {

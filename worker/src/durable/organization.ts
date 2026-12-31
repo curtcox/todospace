@@ -10,6 +10,7 @@ import { payerOf } from "../directory/organizations.ts";
 import { keepPage, standingOf } from "../directory/public.ts";
 import type { Env } from "../env.ts";
 import { ApiError, toApiError } from "../errors.ts";
+import { couldNot } from "../faults.ts";
 import type { Look, OrgObject, Waiter } from "../objects.ts";
 import { OrgDb, TASKS_A_MINUTE, type OrgCall, type Payment } from "../org/db.ts";
 import { contentKey, notePublished, type ContentKey } from "../org/content.ts";
@@ -71,6 +72,8 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
     this.db = new OrgDb(ctx.storage.sql, environmentDefinition(env.ENVIRONMENT).limits ? TASKS_A_MINUTE : Infinity);
     this.funds = new Funds(this.db, () => ledgerOf(env), (what) => {
       ctx.storage.transactionSync(what);
+    }, (e) => {
+      couldNot(env, ctx, "settle what was spent", e);
     });
     this.post = {
       messaging: () => messagingOf(env),
@@ -300,7 +303,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       });
     } catch (e) {
       // Asked again before long: the runtime gives up on an alarm that keeps failing.
-      console.error("could not look at another organization's tasks", e);
+      couldNot(this.env, this.ctx, "look at another organization's tasks", e);
       lookAgain(this.db, now);
     }
   }
@@ -326,7 +329,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       await keepPage(this.env.DB, id, page, now);
     } catch (e) {
       // Asked again before long: the runtime gives up on an alarm that keeps failing.
-      console.error("could not make a public page", e);
+      couldNot(this.env, this.ctx, "make a public page", e);
       pageAt(this.db, now + PAGE_AGAIN_MS);
     }
   }
@@ -349,7 +352,7 @@ export class OrgDO extends DurableObject<Env> implements OrgObject {
       eraseAt(this.db, at);
     } catch (e) {
       // Asked again before long: the runtime gives up on an alarm that keeps failing.
-      console.error("could not see to erasing an organization", e);
+      couldNot(this.env, this.ctx, "see to erasing an organization", e);
       eraseAt(this.db, now + HOUR_MS);
     }
     return false;

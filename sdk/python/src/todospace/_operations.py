@@ -402,6 +402,33 @@ class GetSignInInput(TypedDict):
     pass
 
 
+# The public key reports are sealed to, as a JWK
+class GetSignInReplyProblemReportsToKey(TypedDict):
+    kty: Literal["EC"]
+    crv: Literal["P-256"]
+    x: str
+    y: str
+
+
+# Where problem reports go: the line `subetha reports init` prints. Without it none are taken or sent
+class GetSignInReplyProblemReportsTo(TypedDict):
+    # The operator's own topic at SubEtha
+    topic: str
+    # The public key reports are sealed to, as a JWK
+    key: GetSignInReplyProblemReportsToKey
+    # How many days the topic keeps a report, which people are told
+    days: int
+
+
+class GetSignInReplyProblemReports(TypedDict):
+    # Where problem reports go: the line `subetha reports init` prints. Without it none are taken or sent
+    to: GetSignInReplyProblemReportsTo
+    # The SubEtha that carries them
+    relay: str
+    # What is deployed here, for a report to name
+    release: str
+
+
 class GetSignInReply(TypedDict):
     methods: list[Literal["devicebasedauth", "localdev"]]
     # Whose credentials are accepted
@@ -410,6 +437,8 @@ class GetSignInReply(TypedDict):
     audience: str
     # What comes before a scope and a colon in the actions a credential is granted
     namespace: str
+    # Where a person's problem report about this instance goes, if its operator takes any
+    problem_reports: GetSignInReplyProblemReports | None
 
 
 class CreateOrganizationInput(TypedDict):

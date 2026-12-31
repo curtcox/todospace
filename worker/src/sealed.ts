@@ -3,14 +3,14 @@
 // of it is enough. Each is bound to its organization, and opens for no other.
 import { CIPHER } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "./env.ts";
-import { ApiError } from "./errors.ts";
+import { ApiError, NOT_SET_UP } from "./errors.ts";
 import { sha256 } from "./hash.ts";
 
 const IV_BYTES = 12;
 
 async function keyOf(env: Env): Promise<CryptoKey> {
   const secret = env.SEALING_KEY ?? (allowsLocalDev(env) ? "local mode's, which protects nothing" : undefined);
-  if (secret === undefined) throw new ApiError("unavailable", "this instance is not set up to keep credentials", { reason: "no_sealing_key" });
+  if (secret === undefined) throw new ApiError("unavailable", "this instance is not set up to keep credentials", { reason: NOT_SET_UP.sealing });
   return crypto.subtle.importKey("raw", await sha256(secret), CIPHER, false, ["encrypt", "decrypt"]);
 }
 
@@ -30,6 +30,6 @@ export async function unseal(env: Env, organization: string, sealed: string): Pr
   const key = await keyOf(env);
   const bytes = asBytes(sealed);
   const opened = await crypto.subtle.decrypt(algorithm(bytes.slice(0, IV_BYTES), organization), key, bytes.slice(IV_BYTES)).catch(() => null);
-  if (opened === null) throw new ApiError("unavailable", "the token or key kept here can no longer be read: set it again", { reason: "sealed_with_another_key" });
+  if (opened === null) throw new ApiError("unavailable", "the token or key kept here can no longer be read: set it again", { reason: NOT_SET_UP.resealed });
   return new TextDecoder().decode(opened);
 }

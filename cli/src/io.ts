@@ -22,6 +22,8 @@ export interface Io {
   fetch?: typeof fetch;
   /** Runs the command `todospace work` was given, and the dba CLI, which `sign-in` installs with npm. */
   run?: Runner;
+  /** Ask the person at the terminal. Left out when there is none: a script or an agent is never asked. */
+  ask?: (question: string) => Promise<string>;
   /** Standard input, a line at a time, read only when asked for: `mcp` takes its messages from it. */
   lines?: () => AsyncIterable<string>;
   /** From now on, be told to stop rather than ended: `work` asks for no more tasks, and gives back the one it holds. */

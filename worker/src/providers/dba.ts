@@ -4,7 +4,7 @@
 import { APPROVAL_RETRY_S, DBA_ISSUER, ERRORS, SIGN_IN_PATHS, audienceOf, defined, type ErrorCode, type SignInProblem, type StepUpReason } from "@todospace/spec";
 import { VerificationError, createOidcClient, createVerifier, credentialDeviceKeyId, durableReplayCache, isWorkload, sha256b64u, type CredentialPayload, type OidcState, type OnlineAnswer, type StatusEntry, type Verifier } from "@devicebasedauth/verify";
 import { allowsLocalDev, type Env } from "../env.ts";
-import { ApiError } from "../errors.ts";
+import { ApiError, NOT_SET_UP } from "../errors.ts";
 import { GATE_PENDING, answerLocally, localIssuer } from "./dba-local.ts";
 import { providerFetch } from "./http.ts";
 
@@ -134,7 +134,7 @@ function decided(r: OnlineAnswer, action: string): Allowed {
 }
 
 async function askIssuer(env: Env, verifier: Verifier, request: Request, { action, resource, request: asked }: AskedUse): Promise<Allowed> {
-  if (!siteKeyOf(env)) throw new ApiError("forbidden", `this credential's ${action} is for devicebasedauth.org to decide at each use, which this instance has not set up`, { reason: "online_not_set_up" });
+  if (!siteKeyOf(env)) throw new ApiError("forbidden", `this credential's ${action} is for devicebasedauth.org to decide at each use, which this instance has not set up`, { reason: NOT_SET_UP.online });
   const answer = await verifier.verifyOnline(request, { action, ...(resource === null ? {} : { resource }), body_sha256: await sha256b64u(asked) }).catch((e: unknown) => {
     console.warn("could not ask devicebasedauth.org", e);
     throw new ApiError("unavailable", "devicebasedauth.org could not be reached to decide this", { reason: "issuer_unreachable" });

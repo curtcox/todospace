@@ -18,11 +18,14 @@ export class Funds {
   private last: Promise<unknown> = Promise.resolve();
 
   private readonly transaction: (what: () => void) => void;
+  /** Told when the ledger did not take a settlement, which is tried again later. */
+  private readonly unsettled: (e: unknown) => void;
 
-  constructor(db: OrgDb, ledger: () => Ledger, transaction: (what: () => void) => void) {
+  constructor(db: OrgDb, ledger: () => Ledger, transaction: (what: () => void) => void, unsettled: (e: unknown) => void) {
     this.db = db;
     this.transaction = transaction;
     this.ledger = ledger;
+    this.unsettled = unsettled;
   }
 
   private alone<T>(what: () => Promise<T>): Promise<T> {
@@ -71,7 +74,7 @@ export class Funds {
         await this.ledger().commit({ payer, id }, spent);
         fundsSettled(this.db, id);
       } catch (e) {
-        console.error(`could not settle ${id}`, e);
+        this.unsettled(e);
         settleLater(this.db, id, Date.now());
       }
     }

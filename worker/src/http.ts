@@ -7,8 +7,9 @@ import { authenticate } from "./auth/index.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { BODY_LIMIT, readText } from "./body.ts";
 import { registerDevRoutes } from "./dev.ts";
-import { namespaceOf, type AppEnv } from "./env.ts";
-import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
+import { namespaceOf, problemReportsOf, type AppEnv, type Env } from "./env.ts";
+import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute, toApiError } from "./errors.ts";
+import { noteFault, requestIdOf } from "./faults.ts";
 import { PAGE_METHODS, plainHttp, rememberHttps } from "./https.ts";
 import { createMcp } from "./mcp/server.ts";
 import type { ErasedHandlers } from "./ops/types.ts";
@@ -64,12 +65,26 @@ async function readRequest(op: Operation, req: Request, params: Record<string, s
 /** A fetched response, whose headers can't be set, as one of ours. */
 const copied = (res: Response): Response => new Response(res.body, res);
 
+/** The part of the site a request was for, where that is no operation: never the whole path, which may name something. */
+const areaOf = (path: string): string => /^\/(auth|hooks|mcp|v1|dev|\.well-known)(?=\/|$)/.exec(path)?.[1] ?? "page";
+
+/** Let a page send a person's problem report to the SubEtha that carries them, where the operator takes any: no page may otherwise call another site (ui/public/_headers). */
+function mayReport(env: Env, res: Response): Response {
+  const reports = problemReportsOf(env);
+  const policy = res.headers.get(CONTENT_POLICY);
+  if (reports !== null && policy !== null) res.headers.set(CONTENT_POLICY, policy.replace("connect-src 'self'", `connect-src 'self' ${new URL(reports.relay).origin}`));
+  return res;
+}
+const CONTENT_POLICY = "content-security-policy";
+
 export function createApp({ operations, handlers }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Every refusal below is thrown, and answered here.
   app.onError((e, c) => {
-    const res = errorResponse(e);
+    const error = toApiError(e);
+    noteFault(c.env, (work) => { c.executionCtx.waitUntil(work); }, error, { doing: c.get("operation") ?? areaOf(c.req.path), request: requestIdOf(c.req.raw) });
+    const res = errorResponse(error);
     if (res.status === ERRORS.unauthenticated.status) res.headers.set("www-authenticate", authChallenge(c.env.PUBLIC_URL));
     return res;
   });
@@ -93,6 +108,7 @@ export function createApp({ operations, handlers }: AppOptions) {
     const handler = handlers[op.name];
     if (!handler) throw new Error(`no handler for operation ${op.name}`);
     app.on(op.method, routerPath(op.path), async (c) => {
+      c.set("operation", op.name);
       const principal = await authenticate(c.env, c.req.raw);
       const { raw, reserved } = await readRequest(op, c.req.raw, c.req.param());
       const result = await runOperation(op, handler, raw, {
@@ -116,7 +132,7 @@ export function createApp({ operations, handlers }: AppOptions) {
   }
   // Where nothing is a page: a client looking for a document must not be given the website.
   for (const under of ["/v1/*", "/.well-known/*", "/auth/*", "/hooks/*", "/dev/*"]) app.all(under, () => errorResponse(noRoute(`no such endpoint; see ${DISCOVERY_PATHS.openapi}`)));
-  app.get("*", async (c) => (c.env.ASSETS ? copied(await c.env.ASSETS.fetch(c.req.raw)) : c.text("The todospace API is running. Build the website with `pnpm --filter @todospace/ui build`.")));
+  app.get("*", async (c) => (c.env.ASSETS ? mayReport(c.env, copied(await c.env.ASSETS.fetch(c.req.raw))) : c.text("The todospace API is running. Build the website with `pnpm --filter @todospace/ui build`.")));
   app.all("*", (c) => methodNotAllowed(c.req.method, c.req.path, PAGE_METHODS));
   return app;
 }

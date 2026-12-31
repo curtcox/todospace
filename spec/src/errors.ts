@@ -28,3 +28,6 @@ export const ERROR_BODY_SCHEMA = s.obj({
 });
 
 export type ErrorBody = { error: Infer<typeof ERROR_BODY_SCHEMA>["error"] & { [k: string]: unknown } };
+
+/** Whether something is a code's or a reason's word: a program chose it, and no person's words are in it. */
+export const isWord = (value: unknown): value is string => typeof value === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(value);

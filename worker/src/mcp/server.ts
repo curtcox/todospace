@@ -7,6 +7,7 @@ import { authenticate } from "../auth/index.ts";
 import { BODY_LIMIT, readText } from "../body.ts";
 import type { Env } from "../env.ts";
 import { NOT_JSON, methodNotAllowed, noCredential, toApiError } from "../errors.ts";
+import { noteFault, requestIdOf } from "../faults.ts";
 import type { ErasedHandlers } from "../ops/types.ts";
 import { apiJson } from "../respond.ts";
 import { FRESH, type Catalog, type McpCall, type Methods } from "./call.ts";
@@ -80,7 +81,9 @@ export function createMcp(operations: readonly Operation[], handlers: ErasedHand
       return result instanceof Response ? result : apiJson(resultMessage(exchange, result));
     } catch (e) {
       if (e instanceof RpcError) return refuse(message?.id ?? null, e);
-      return refuse(message?.id ?? null, new RpcError("internal_error", toApiError(e).message, { status: 500 }));
+      const error = toApiError(e);
+      noteFault(env, waitUntil, error, { doing: DISCOVERY_PATHS.mcp, request: requestIdOf(req) });
+      return refuse(message?.id ?? null, new RpcError("internal_error", error.message, { status: 500 }));
     }
   };
 }

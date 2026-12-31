@@ -284,8 +284,18 @@ export async function callCommand(op: Operation, argv: readonly string[], io: Io
     return 0;
   } catch (e) {
     io.err(refusal(e));
+    const hint = reportHint(e, io);
+    if (hint !== null) io.err(hint);
     return 1;
   }
+}
+
+/** The command that tells whoever runs the instance of a fault of theirs. */
+export const REPORT_PROBLEM = "report-problem";
+/** How to tell them of this one, for a person at a terminal; null for a refusal that is no fault. It is not asked here: a loop of calls would stop at the question. */
+function reportHint(e: unknown, io: Io): string | null {
+  if (io.ask === undefined || !(e instanceof TodospaceError) || e.status < 500) return null;
+  return `To tell the people who run it: todospace ${REPORT_PROBLEM} --code ${e.code}${e.requestId === null ? "" : ` --request ${e.requestId}`}`;
 }
 
 /** What went wrong, in a line, after the server's code if it refused. */

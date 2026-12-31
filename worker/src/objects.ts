@@ -55,3 +55,22 @@ export interface PayerObject extends Rpc.DurableObjectBranded {
   /** What is left of its allowance for todospace; null if tally cannot say now. */
   allowance(account: string): Promise<number | null>;
 }
+
+/** Told at once: it stays until the operator does something. Or once it has lasted: a service elsewhere is often back by itself. */
+export type Urgency = "at_once" | "if_it_lasts";
+
+/** One of the instance's own faults (worker/src/faults.ts), in fixed words. */
+export interface Fault {
+  code: string;
+  reason: string;
+  /** What was being done: an operation's name, or a fixed phrase. */
+  doing: string;
+  urgency: Urgency;
+  /** Cloudflare's id for the request, to find it in the logs. */
+  request: string | null;
+}
+
+/** The instance's own faults, and when its operator was told of each. There is one. */
+export interface FaultsObject extends Rpc.DurableObjectBranded {
+  note(fault: Fault): Promise<void>;
+}

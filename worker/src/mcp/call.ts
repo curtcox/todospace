@@ -3,7 +3,8 @@
 import { HOUR_MS, isRecord, rolesGive, type McpTool, type Operation, type OrganizationView, type Scope } from "@todospace/spec";
 import { holds, reachIn, type Principal } from "../auth/principal.ts";
 import type { Env } from "../env.ts";
-import type { ApiError } from "../errors.ts";
+import { toApiError, type ApiError } from "../errors.ts";
+import { noteFault, requestIdOf } from "../faults.ts";
 import type { ErasedHandler } from "../ops/types.ts";
 import { runOperation } from "../run.ts";
 import { RpcError, type Exchange } from "./protocol.ts";
@@ -50,8 +51,15 @@ interface Running {
   uncounted?: boolean;
 }
 /** Every call goes through the operation runner, like REST's. */
-export const run = ({ op, handler }: Served, c: McpCall, raw: Record<string, unknown>, { reserved = {}, key = null, uncounted = false }: Running = {}): Promise<unknown> =>
-  runOperation(op, handler, raw, { env: c.env, principal: c.principal, via: "mcp", req: c.req, reserved, idempotencyKey: key, uncounted });
+export async function run({ op, handler }: Served, c: McpCall, raw: Record<string, unknown>, { reserved = {}, key = null, uncounted = false }: Running = {}): Promise<unknown> {
+  try {
+    return await runOperation(op, handler, raw, { env: c.env, principal: c.principal, via: "mcp", req: c.req, reserved, idempotencyKey: key, uncounted });
+  } catch (e) {
+    const error = toApiError(e);
+    noteFault(c.env, c.waitUntil, error, { doing: op.name, request: requestIdOf(c.req) });
+    throw error;
+  }
+}
 
 /** How long a client may keep an answer, for itself alone: what the server offers, what it offers this caller, and data. */
 const fresh = (ms: number): { ttlMs: number; cacheScope: "public" | "private" } => ({ ttlMs: ms, cacheScope: "private" });

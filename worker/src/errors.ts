@@ -17,6 +17,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Why something cannot be done until the instance's operator sets it up, or right: they are told at once (worker/src/faults.ts). */
+export const NOT_SET_UP = {
+  ledger: "ledger_not_set_up",
+  sealing: "no_sealing_key",
+  resealed: "sealed_with_another_key",
+  provider: "bad_provider_config",
+  localProvider: "local_provider_refused",
+  insecure: "insecure_provider_url",
+  privateHost: "private_provider_host",
+  online: "online_not_set_up",
+} as const;
+/** Why something is unavailable to one caller, who alone can put it right. */
+export const PAYER_WITHOUT_ACCOUNT = "payer_without_account";
+
 /** Refuse two values when the first is more than the second. Times are given in ms. */
 export function requireInOrder([low, least]: readonly [path: string, value: number], [high, most]: readonly [path: string, value: number]): void {
   if (least > most) throw new ApiError("validation_failed", `${low} must not be more than ${high}`, { reason: "out_of_order", problems: [{ path: low, message: `must not be more than ${high}` }] });

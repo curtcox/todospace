@@ -1,7 +1,7 @@
 // The todospace CLI (PLAN §8.4): every operation in the list as a command, `work` for running
 // tasks from scripts and agents, `mcp` for MCP clients that speak only stdio, `import` for a
 // repository's Tasklines file, `sync` to keep one in step, `export` for a copy of an organization, `plugin` for AI clients' plugin,
-// `sign-in` to enroll this machine, `cronly` for an organization's daily job, `hashbin-key` for a key to publish with, and `instance` for instance files.
+// `sign-in` to enroll this machine, `cronly` for an organization's daily job, `hashbin-key` for a key to publish with, `report-problem` to tell an instance's operator, and `instance` for instance files.
 import { OPERATIONS, SPEC_VERSION } from "@todospace/spec";
 import { ALIASES, ENV, callCommand, commandOperation, operationHelp } from "./call.ts";
 import { BadFlags, flagName } from "./flags.ts";
@@ -14,6 +14,7 @@ import { instanceCommand } from "./instance.ts";
 import type { Io } from "./io.ts";
 import { MCP_USAGE, mcpCommand } from "./mcp.ts";
 import { PLUGIN, PLUGIN_USAGE, pluginCommand } from "./plugin.ts";
+import { REPORT_PROBLEM, REPORT_PROBLEM_USAGE, reportProblemCommand } from "./report-problem.ts";
 import { SIGN_IN, SIGN_IN_USAGE, signInCommand } from "./sign-in.ts";
 import { SYNC_USAGE, syncCommand } from "./sync.ts";
 import { WORK_USAGE, workCommand } from "./work.ts";
@@ -21,7 +22,7 @@ import { WORK_USAGE, workCommand } from "./work.ts";
 export type { Io, Runner } from "./io.ts";
 
 /** Help for the commands that are not operations. */
-const USAGES: ReadonlyMap<string, readonly string[]> = new Map([[SIGN_IN, SIGN_IN_USAGE], ["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], ["sync", SYNC_USAGE], [PLUGIN, PLUGIN_USAGE], [CRONLY, CRONLY_USAGE], [HASHBIN_KEY, HASHBIN_KEY_USAGE], ["instance", INSTANCE_USAGE]]);
+const USAGES: ReadonlyMap<string, readonly string[]> = new Map([[SIGN_IN, SIGN_IN_USAGE], ["work", WORK_USAGE], ["mcp", MCP_USAGE], ["import", IMPORT_USAGE], ["export", EXPORT_USAGE], ["sync", SYNC_USAGE], [PLUGIN, PLUGIN_USAGE], [CRONLY, CRONLY_USAGE], [HASHBIN_KEY, HASHBIN_KEY_USAGE], [REPORT_PROBLEM, REPORT_PROBLEM_USAGE], ["instance", INSTANCE_USAGE]]);
 
 function help(io: Io): void {
   io.out(`todospace (contract ${SPEC_VERSION})`);
@@ -35,6 +36,7 @@ function help(io: Io): void {
   io.out("       todospace plugin [--url <address>]       the plugin for AI clients, for an instance");
   io.out("       todospace cronly [--flags]              a daily job to save at cronly, for an organization");
   io.out("       todospace hashbin-key [--flags]         a key to publish long results with, made and given to an organization");
+  io.out("       todospace report-problem [--url <address>]   tell the people who run an instance that something is wrong");
   io.out("       todospace instance setup|check|render|schema ...   an instance of your own (help instance)");
   io.out(`Calls the instance at $${ENV.url} as $${ENV.as} (local mode), in the organization $${ENV.organization}.`);
   io.out("");
@@ -78,6 +80,8 @@ export async function main(args: string[], io: Io): Promise<number> {
         return await cronlyCommand(rest, io);
       case HASHBIN_KEY:
         return await hashbinKeyCommand(rest, io);
+      case REPORT_PROBLEM:
+        return await reportProblemCommand(rest, io);
       case PLUGIN:
         return pluginCommand(rest, io);
       case "work":

@@ -4,7 +4,7 @@
 // never silently run without billing or messaging (fail closed, PRINCIPLES §4.3.2).
 import { LOCAL_PROVIDER, PROVIDER_CHOICES, PROVIDER_VARS, oneOf, type ProviderChoice, type ProviderKind } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
-import { ApiError } from "../errors.ts";
+import { ApiError, NOT_SET_UP } from "../errors.ts";
 import { hashbinContent } from "./hashbin.ts";
 import { localContent, localLedger, localMessaging } from "./local.ts";
 import { d1Recorder, type Recorder } from "./recorder.ts";
@@ -33,10 +33,10 @@ const isChoice = <K extends ProviderKind>(kind: K, value: string): value is Prov
 function providerChoice<K extends ProviderKind>(env: Env, kind: K): ProviderChoice<K> {
   const value = env[PROVIDER_VARS[kind]] ?? LOCAL_PROVIDER;
   if (!isChoice(kind, value)) {
-    throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} must be one of ${PROVIDER_CHOICES[kind].join(", ")}`, { reason: "bad_provider_config", provider: kind });
+    throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} must be one of ${PROVIDER_CHOICES[kind].join(", ")}`, { reason: NOT_SET_UP.provider, provider: kind });
   }
   if (value === LOCAL_PROVIDER && !allowsLocalDev(env)) {
-    throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} is local, which is refused outside local mode`, { reason: "local_provider_refused", provider: kind });
+    throw new ApiError("unavailable", `${PROVIDER_VARS[kind]} is local, which is refused outside local mode`, { reason: NOT_SET_UP.localProvider, provider: kind });
   }
   return value;
 }

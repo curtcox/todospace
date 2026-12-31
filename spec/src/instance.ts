@@ -6,6 +6,7 @@
 import { NAMESPACE } from "./actions.ts";
 import { DEPLOYED_ENVIRONMENT } from "./environments.ts";
 import { PROVIDER_CHOICES, PROVIDER_KINDS, PROVIDER_VARS, type ProviderKind } from "./providers.ts";
+import { REPORT_SETTINGS, type ReportSettings } from "./reports.ts";
 import { JSON_SCHEMA_DIALECT, oneOf, problemsText, s, validate, type SchemaProblem } from "./schema.ts";
 
 /** What an address people are sent to starts with. */
@@ -15,7 +16,7 @@ export const HTTPS_ADDRESS = "^https://";
 export const SECRET_VAR = /(_TOKEN|_SECRET|_KEY|_PASSWORD)$/;
 
 /** Variables the renderer sets from the instance file's own fields. */
-export const RENDERED_VARS = ["ENVIRONMENT", "PUBLIC_URL", "OWNER_DBA_ACCOUNT", "NAMESPACE", ...PROVIDER_KINDS.map((k) => PROVIDER_VARS[k])] as const;
+export const RENDERED_VARS = ["ENVIRONMENT", "PUBLIC_URL", "OWNER_DBA_ACCOUNT", "NAMESPACE", "PROBLEM_REPORTS", ...PROVIDER_KINDS.map((k) => PROVIDER_VARS[k])] as const;
 export type RenderedVar = (typeof RENDERED_VARS)[number];
 const isRenderedVar = oneOf(RENDERED_VARS);
 
@@ -35,6 +36,7 @@ export const INSTANCE_ENV_SCHEMA = s.obj({
   providers: s.obj(Object.fromEntries(PROVIDER_KINDS.map((k) => [k, s.enum(DEPLOYED_PROVIDERS[k])])), { description: "The service behind each provider adapter (PLAN §6.3)" }),
   "owner?": s.str({ maxLength: 200, description: "The DBA account that may claim the instance (empty until you know it)" }),
   "namespace?": s.str({ pattern: "^[a-z][a-z0-9-]{1,31}$", description: `What the instance goes by at its issuer, before the colon of each action, and at its tally, as a service. Each gives a name to one site only. Defaults to ${NAMESPACE}` }),
+  "problem_reports?": REPORT_SETTINGS,
   "vars?": s.record(s.str({ maxLength: 2000 }), { description: "Other non-secret variables, such as DBA_ISSUER" }),
 });
 
@@ -54,6 +56,7 @@ export interface InstanceEnv {
   providers: { [K in ProviderKind]: (typeof DEPLOYED_PROVIDERS)[K][number] };
   owner?: string;
   namespace?: string;
+  problem_reports?: ReportSettings;
   vars?: Record<string, string>;
 }
 
@@ -106,6 +109,7 @@ export interface WranglerBase {
   triggers?: { crons: string[] };
   observability?: unknown;
   ratelimits?: unknown[];
+  version_metadata?: { binding: string };
   vars?: Record<string, string>;
 }
 
@@ -150,6 +154,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     PUBLIC_URL: publicUrlOf(e),
     OWNER_DBA_ACCOUNT: e.owner ?? "",
     NAMESPACE: namespaceOf(e),
+    PROBLEM_REPORTS: e.problem_reports ? JSON.stringify(e.problem_reports) : "",
     ...Object.fromEntries(PROVIDER_KINDS.map((k) => [PROVIDER_VARS[k], e.providers[k]])),
   };
   return {
@@ -168,6 +173,7 @@ export function renderWrangler(instance: Instance, envName: string, base: Wrangl
     d1_databases: [{ binding: "DB", database_name: r.d1, database_id: e.d1_id, migrations_dir: paths.migrations }],
     ...(base.triggers ? { triggers: base.triggers } : {}),
     ...(base.ratelimits ? { ratelimits: base.ratelimits } : {}),
+    ...(base.version_metadata ? { version_metadata: base.version_metadata } : {}),
     ...(base.observability ? { observability: base.observability } : {}),
   };
 }

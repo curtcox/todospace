@@ -91,6 +91,9 @@ pnpm run deploy ../todospace-instance/instance.json production --dry-run
    add `--tally-operator` with your dba profile for it, and set `TALLY_OPERATOR_KEY`. If not, ask them for the key, and give it
    to the Worker yourself, as the command says.
 
+To hear of the instance's own faults, and of what people say is wrong, set `problem_reports`
+([problem-reports.md](problem-reports.md)). Without it none are sent.
+
 Any of these can be done by hand instead, a secret with:
 
 ```bash

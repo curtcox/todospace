@@ -5,17 +5,20 @@ import { APPROVAL_RETRY_S, ERRORS, type ErrorCode, type StepUpReason } from "./e
 import type { Operation } from "./operation.ts";
 import { OPERATION_BY_NAME, type InputOf, type OperationName, type ReplyOf } from "./operations.ts";
 import { isRecord, defined } from "./schema.ts";
-import { CONTENT_TYPE_HEADER, IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
+import { CONTENT_TYPE_HEADER, IDEMPOTENCY_HEADER, JSON_MEDIA_TYPE, REQUEST_ID_HEADER, acceptsIdempotencyKey, fillPath, isBodyless, toQuery } from "./wire.ts";
 
 export class TodospaceError extends Error {
   readonly code: ErrorCode | string;
   readonly status: number;
   readonly body: Record<string, unknown>;
-  constructor(status: number, body: { error?: { code?: string; message?: string } & Record<string, unknown> }) {
+  /** Cloudflare's id for the request, if it gave one. */
+  readonly requestId: string | null;
+  constructor(status: number, body: { error?: { code?: string; message?: string } & Record<string, unknown> }, requestId: string | null = null) {
     super(body.error?.message ?? `HTTP ${status}`);
     this.status = status;
     this.code = body.error?.code ?? ("internal" satisfies ErrorCode);
     this.body = body.error ?? {};
+    this.requestId = requestId;
   }
 }
 
@@ -74,6 +77,18 @@ export interface ClientOptions {
   approvals?: { wait_s: number; /** Told once for each call that waits. */ asked?: (approval: Approval) => void };
   /** Told of each refusal, before it is thrown. */
   refused?: (e: TodospaceError) => void;
+  /** Told how each call ended, for a problem report: nothing of what it said. */
+  ended?: (call: EndedCall) => void;
+}
+
+/** How a call ended. path is the operation's, with its parameters' names and not what was given. No status: there was no answer. */
+export interface EndedCall {
+  method: string;
+  path: string;
+  status?: number;
+  code?: string;
+  /** Cloudflare's id for the request, where a page may read it. */
+  requestId: string | null;
 }
 
 /** How long to wait before each retry of a call that got no answer, unless told. */
@@ -103,6 +118,7 @@ interface Answer {
   ok: boolean;
   type: string;
   text: string;
+  requestId: string | null;
 }
 
 /** The first answer, trying again after each delay when there is none, or only part of one; then whatever the last try gave. */
@@ -157,15 +173,23 @@ export function createClient(opts: ClientOptions) {
         ...(req.body ? { body: req.body } : {}),
         ...(opts.credentials ? { credentials: opts.credentials } : {}),
       });
-      return { status: res.status, ok: res.ok, type: res.headers.get(CONTENT_TYPE_HEADER) ?? "", text: await res.text() };
+      return { status: res.status, ok: res.ok, type: res.headers.get(CONTENT_TYPE_HEADER) ?? "", text: await res.text(), requestId: res.headers.get(REQUEST_ID_HEADER) };
     };
-    const res = await answered(once, delays);
+    const how = { method: op.method, path: op.path };
+    const res = await answered(once, delays).catch((e: unknown) => {
+      opts.ended?.({ ...how, requestId: null });
+      throw e;
+    });
     const { type } = res;
+    const ended = (code?: string) => opts.ended?.({ ...how, status: res.status, requestId: res.requestId, ...(code === undefined ? {} : { code }) });
     if (!type.includes(JSON_MEDIA_TYPE)) {
+      ended();
       throw new TodospaceError(res.status, { error: { code: (res.ok ? "internal" : "unavailable") satisfies ErrorCode, message: `expected JSON, got ${type || "no content type"} (HTTP ${res.status})` } });
     }
     const body: unknown = JSON.parse(res.text);
-    if (!res.ok) throw new TodospaceError(res.status, isRecord(body) && isRecord(body.error) ? { error: body.error } : {});
+    const error = isRecord(body) && isRecord(body.error) ? body.error : {};
+    ended(typeof error.code === "string" ? error.code : undefined);
+    if (!res.ok) throw new TodospaceError(res.status, { error }, res.requestId);
     return body;
   }
   return {

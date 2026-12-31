@@ -41,7 +41,7 @@ module.exports = {
       comment: "AGENTS.md (Providers behind adapters): providers' own packages are used only in worker/src/providers (their types may be shared).",
       severity: "error",
       from: { path: "^worker/src", pathNot: "^worker/src/providers/" },
-      to: { path: "node_modules/@devicebasedauth/|^worker/vendor/", dependencyTypesNot: ["type-only"] },
+      to: { path: "node_modules/@devicebasedauth/|^worker/vendor/|^spec/vendor/", dependencyTypesNot: ["type-only"] },
     },
     {
       name: "org-only-through-its-object",

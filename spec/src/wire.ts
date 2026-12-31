@@ -115,6 +115,8 @@ export const EVENT_STREAM_MEDIA_TYPE = "text/event-stream";
 export const CONTENT_TYPE_HEADER = "content-type";
 
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
+/** Cloudflare's id for a request, which finds it in the Worker's logs. */
+export const REQUEST_ID_HEADER = "cf-ray";
 /** What a header may carry whole: printable ASCII, with no space. */
 export const PRINTABLE = "^[\\x21-\\x7e]+$";
 

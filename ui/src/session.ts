@@ -4,6 +4,7 @@
 // organization are kept in the browser; the organizations themselves come from the directory
 // (list_my_organizations).
 import { computed, signal } from "@preact/signals";
+import { callEnded, takeReports } from "./problems.ts";
 import { LOCALDEV_SCHEME, NAMESPACE, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, mustSignInAgain, type DeletedOrganization, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
 import { errorText } from "./forms.ts";
 import { linkTo, opened, page, publicLink, visited } from "./route.ts";
@@ -49,6 +50,7 @@ export const client = computed(() =>
     refused: (e) => {
       if (mustSignInAgain(e)) askedWho.value = true;
     },
+    ended: callEnded,
   }),
 );
 
@@ -117,6 +119,7 @@ export async function resume(): Promise<string | null> {
   try {
     const here = await client.value.call("get_sign_in", {});
     [methods.value, namespace.value] = [here.methods, here.namespace];
+    takeReports(here.problem_reports);
     if (over()) return null;
     const who = await client.value.call("whoami", {});
     if (over()) return null;

@@ -3,7 +3,7 @@
 // redirects unchecked.
 import { isHttps } from "@todospace/spec";
 import { allowsLocalDev, type Env } from "../env.ts";
-import { ApiError } from "../errors.ts";
+import { ApiError, NOT_SET_UP } from "../errors.ts";
 
 /** Whether a hostname means the computer it is used on. */
 export const isLoopback = (host: string): boolean => /^(localhost|127(\.\d+){3}|\[?::1\]?)$/i.test(host);
@@ -43,7 +43,7 @@ export const NOT_REACHED = "could not be reached";
 export async function providerFetch(env: Env, url: string, init: RequestInit = {}): Promise<Response> {
   const u = new URL(url);
   const local = allowsLocalDev(env);
-  if (!local && !isHttps(url)) throw new ApiError("unavailable", "providers are reached over HTTPS only", { reason: "insecure_provider_url" });
-  if (!local && isPrivateHost(u.hostname)) throw new ApiError("unavailable", "providers on private hosts are refused", { reason: "private_provider_host" });
+  if (!local && !isHttps(url)) throw new ApiError("unavailable", "providers are reached over HTTPS only", { reason: NOT_SET_UP.insecure });
+  if (!local && isPrivateHost(u.hostname)) throw new ApiError("unavailable", "providers on private hosts are refused", { reason: NOT_SET_UP.privateHost });
   return fetch(u, { ...init, redirect: "manual" });
 }

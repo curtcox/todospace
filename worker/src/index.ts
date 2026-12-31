@@ -4,6 +4,7 @@ import { createApp } from "./http.ts";
 import { HANDLERS } from "./ops/index.ts";
 
 export { OrgDO } from "./durable/organization.ts";
+export { FaultsDO } from "./durable/faults.ts";
 export { PayerDO } from "./durable/payer.ts";
 export { ReplayCacheDO } from "./providers/dba.ts";
 

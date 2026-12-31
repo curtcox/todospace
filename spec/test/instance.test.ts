@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ENVIRONMENTS, RENDERED_VARS, DEPLOYED_ENVIRONMENT, environmentDefinition, renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
+import { ENVIRONMENTS, RENDERED_VARS, reportSettings, DEPLOYED_ENVIRONMENT, environmentDefinition, renderWrangler, validateInstance, type Instance, type InstanceEnv } from "../src/index.ts";
 
 const env = (over: Partial<InstanceEnv> = {}): InstanceEnv => ({
   worker: "todospace",
@@ -29,6 +29,16 @@ describe("instance files", () => {
     expect(paths({ environments: {} })).toEqual(["environments"]);
     expect(paths({ environments: { staging: { ...env(), production: false } } })).toEqual(["environments.staging.production"]);
     expect(paths({ environments: { Prod: env() } })).toEqual(["environments.Prod"]);
+  });
+
+  it("say where problem reports go, with a public key alone, and which version is deployed", () => {
+    const problem_reports = { topic: "@op/reports", key: { kty: "EC" as const, crv: "P-256" as const, x: "x".repeat(43), y: "y".repeat(43) }, days: 30 };
+    const instance: Instance = { environments: { main: env({ problem_reports }) } };
+    const config = renderWrangler(instance, "main", { compatibility_date: "2025-11-01", version_metadata: { binding: "VERSION" } }, { main: "", migrations: "", assets: "" });
+    expect(config).toMatchObject({ version_metadata: { binding: "VERSION" } });
+    const { PROBLEM_REPORTS } = config.vars as Record<string, string>;
+    expect(reportSettings(PROBLEM_REPORTS)).toEqual(problem_reports);
+    expect(paths({ environments: { main: env({ problem_reports: { ...problem_reports, key: { ...problem_reports.key, d: "z".repeat(43) } } as never }) } })).toEqual(["environments.main.problem_reports.key.d"]);
   });
 
   it("render a Wrangler config with the providers, URL and resources", () => {
