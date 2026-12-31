@@ -24,6 +24,8 @@ interface World {
   services: string[];
   held: number;
   audience: string;
+  /** What the instance goes by, as it says, and at tally. */
+  namespace: string;
 }
 
 const rendered: string[] = [];
@@ -32,7 +34,7 @@ afterAll(() => {
 });
 
 function world(like: Partial<World> = {}) {
-  const w: World = { credential: null, accepted: true, approval: 0, registering: 0, secrets: [], wrangler: "works", services: [], held: 0, audience: "tasks.example.com", ...like };
+  const w: World = { credential: null, accepted: true, approval: 0, registering: 0, secrets: [], wrangler: "works", services: [], held: 0, audience: "tasks.example.com", namespace: "todospace", ...like };
   // An environment of its own, since each is rendered to a folder in build/.
   const env = `test-setup-${String(process.pid)}-${String(rendered.length)}`;
   const out = join(REPO_ROOT, "build/instances", env);
@@ -40,15 +42,15 @@ function world(like: Partial<World> = {}) {
   const file = join(mkdtempSync(join(tmpdir(), "todospace-setup-test-")), "instance.json");
   const example = JSON.parse(readFileSync(join(REPO_ROOT, "examples/instance.example.json"), "utf8")) as { environments: { production: object } };
   const write = (more: object = {}) => {
-    writeFileSync(file, JSON.stringify({ environments: { [env]: { ...example.environments.production, owner: OWNER, vars: {}, ...more } } }));
+    writeFileSync(file, JSON.stringify({ environments: { [env]: { ...example.environments.production, owner: OWNER, vars: {}, namespace: undefined, ...more } } }));
   };
   write();
   const tally = (command: readonly string[]): unknown => {
     const url = command.find((a) => a.startsWith("https://")) ?? "";
     const body = command.includes("-d") ? (JSON.parse(command[command.indexOf("-d") + 1] ?? "") as Record<string, unknown>) : null;
-    if (url.includes("/v1/statement")) return { holds: [{ service: "other", held_microdollars: 9 }, ...(w.held > 0 ? [{ service: "todospace", held_microdollars: w.held }] : [])] };
-    if (url.endsWith("/v1/allowances/todospace")) {
-      if (!w.services.includes("todospace")) return { error: "No such service", code: "unknown_service" };
+    if (url.includes("/v1/statement")) return { holds: [{ service: "other", held_microdollars: 9 }, ...(w.held > 0 ? [{ service: w.namespace, held_microdollars: w.held }] : [])] };
+    if (url.endsWith(`/v1/allowances/${w.namespace}`)) {
+      if (!w.services.includes(w.namespace)) return { error: "No such service", code: "unknown_service" };
       w.held += Number(body?.amount_microdollars);
       return { txn_id: "t" };
     }
@@ -63,7 +65,11 @@ function world(like: Partial<World> = {}) {
       out: (l) => shown.push(l),
       err: (l) => shown.push(l),
       env: vars,
-      fetch: async (input) => new URL(input instanceof Request ? input.url : input).pathname === "/v1/sign-in" ? Response.json({ methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: w.audience }) : new Response(null),
+      fetch: async (input) => {
+        const { host, pathname } = new URL(input instanceof Request ? input.url : input);
+        if (pathname === "/v1/sign-in") return Response.json({ methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: w.audience, namespace: w.namespace });
+        return host === "ledger.example.net" && pathname === "/v1/config" ? Response.json({ audience: "tally.example.net" }) : new Response(null);
+      },
       run: async (command, passed, stdin, _signal, opts) => {
         const answer = (exit: number, stdout = "") => {
           if (!opts?.quiet) shown.push(stdout);
@@ -167,6 +173,25 @@ describe("todospace instance setup", () => {
     const again = await setup(["--again"]);
     expect(again.code).toBe(0);
     expect(again.ran[0]).toContain("--force");
+  });
+
+  it("goes by the instance's own name, at a tally of its own too", async () => {
+    const { w, setup, write } = world({ namespace: "mytasks" });
+    write({ namespace: "mytasks", vars: { TALLY_ORIGIN: "https://ledger.example.net" } });
+    // The public tally's operator has a todospace already: that is another.
+    w.services.push("todospace");
+    const r = await setup(["--tally-operator", "operator", "--fund", "5"], OPERATES);
+    expect(r).toMatchObject({ code: 0, text: expect.stringContaining("mytasks now has an allowance of $5") });
+    expect(r.did).toContain("post allowances/mytasks");
+    expect(w.services).toEqual(["todospace", "mytasks"]);
+    expect(r.ran.find((c) => c.includes("enroll"))).toContain("devicebasedauth.org,tally.example.net");
+
+    const undeployed = world();
+    undeployed.write({ namespace: "mytasks" });
+    expect(await undeployed.setup()).toMatchObject({ code: 1, did: [], text: expect.stringContaining("goes by the namespace todospace, not mytasks") });
+    const nowhere = world();
+    nowhere.write({ vars: { TALLY_ORIGIN: "https://elsewhere.example.net" } });
+    expect(await nowhere.setup()).toMatchObject({ code: 1, text: expect.stringContaining("is it a tally?") });
   });
 
   it("needs a deployed instance with an owner, and flags it knows", async () => {

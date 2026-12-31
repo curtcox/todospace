@@ -2,10 +2,10 @@
 // unchanged into worker/vendor/tally, meters each paying account against a lease on what they
 // allowed todospace, and settles in batches. That state is one object's to keep, so the ledger an
 // organization uses asks the payer's object (worker/src/durable/payer.ts).
-import { SERVICE_NAME, TALLY_ORIGIN } from "@todospace/spec";
+import { TALLY_ORIGIN } from "@todospace/spec";
 import { createMeter, type Meter, type MeterStorage } from "../../vendor/tally/index.js";
 import { dbaAccount } from "../auth/principal.ts";
-import type { Env } from "../env.ts";
+import { namespaceOf, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import { providerFetch } from "./http.ts";
 import type { Ledger, Reservation } from "./types.ts";
@@ -18,7 +18,7 @@ const notSetUp = () => new ApiError("unavailable", "this instance is not set up 
 export function meterOf(env: Env, storage: MeterStorage): Meter {
   if (!env.TALLY_KEY) throw notSetUp();
   const fetch = async (request: Request): Promise<Response> => providerFetch(env, request.url, { method: request.method, headers: request.headers, body: await request.text() });
-  return createMeter({ service: SERVICE_NAME, ledger: { fetch, key: env.TALLY_KEY, origin: originOf(env) }, storage });
+  return createMeter({ service: namespaceOf(env), ledger: { fetch, key: env.TALLY_KEY, origin: originOf(env) }, storage });
 }
 
 /** Reserve so much from an account's meter, or what it has if that is enough. Null when tally cannot be asked. */

@@ -22,4 +22,5 @@ export const SIGN_IN = s.obj({
   methods: s.arr(s.enum(SIGN_IN_METHODS)),
   issuer: s.str({ description: "Whose credentials are accepted" }),
   audience: s.str({ description: "The site name a credential must be issued for" }),
+  namespace: s.str({ description: "What comes before a scope and a colon in the actions a credential is granted" }),
 });

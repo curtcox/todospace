@@ -408,6 +408,8 @@ class GetSignInReply(TypedDict):
     issuer: str
     # The site name a credential must be issued for
     audience: str
+    # What comes before a scope and a colon in the actions a credential is granted
+    namespace: str
 
 
 class CreateOrganizationInput(TypedDict):
@@ -2640,7 +2642,7 @@ class Calls:
         return cast("WhoamiReply", self.send("whoami", dict(input), dry_run=dry_run))
 
     def get_sign_in(self, *, dry_run: bool = False, **input: Unpack[GetSignInInput]) -> GetSignInReply:
-        """How to sign in here: the kinds of credential accepted, who issues them, and the site name they must be for"""
+        """How to sign in here: the kinds of credential accepted, who issues them, the site name they must be for, and what their actions begin with"""
         return cast("GetSignInReply", self.send("get_sign_in", dict(input), dry_run=dry_run))
 
     def create_organization(self, *, idempotency_key: str | None = None, **input: Unpack[CreateOrganizationInput]) -> CreateOrganizationReply:

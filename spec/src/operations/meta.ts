@@ -21,7 +21,7 @@ export const META_OPERATIONS = [
     name: "get_sign_in",
     method: "GET",
     path: "/v1/sign-in",
-    summary: "How to sign in here: the kinds of credential accepted, who issues them, and the site name they must be for",
+    summary: "How to sign in here: the kinds of credential accepted, who issues them, the site name they must be for, and what their actions begin with",
     scope: null,
     public: true,
     input: s.obj({}),

@@ -678,7 +678,7 @@ As PRINCIPLES §3.3 requires, every provider sits behind an interface in `worker
 
 As in cloudmail: `wrangler.jsonc` holds local mode only. Real deployments are rendered from
 instance files (`examples/instance.example.json`: domain, account, resource prefix, D1 id,
-providers, owner), and registered with the services they stand on by `todospace instance setup`, which does only what is
+providers, owner, and the namespace it goes by at its issuer and tally), and registered with the services they stand on by `todospace instance setup`, which does only what is
 missing (docs/deploying.md). Only `example.com` and `.test` appear in the code, examples and tests.
 
 The hosted instance is **todospace.org** on the owner's usual Cloudflare account. The owner keeps its instance
@@ -694,7 +694,7 @@ todospace.org as the hosted instance, as cronly's do for cronly.org.
   agents use `Authorization: DBA` with DPoP, or short DBA bearer tokens. CI uses workload
   credentials (`setup-dba` with GitHub OIDC). MCP clients use DBA OAuth **connector** tokens
   (`connector: {mcp_url}` in todospace's audience file).
-- todospace publishes `/.well-known/dba-audience.json` with its namespace `todospace`, an action
+- todospace publishes `/.well-known/dba-audience.json` with its namespace (`todospace`, unless its instance file names another), an action
   catalog, a `revocation_webhook` and a `connector` block, and registers with
   `dba audiences setup`.
 - **Who a credential is.** A person is their account (`dba:<acct>`) on every device they hold. An

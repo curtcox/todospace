@@ -1,6 +1,7 @@
 // The REST API: how calls are made, what they answer, and every operation.
-import { APPROVAL_RETRY_S, BEATS_PER_LEASE, DBA_ISSUER, DISCOVERY_PATHS, ERRORS, ERROR_CODES, IDEMPOTENCY_HEADER, PRICED_FOR, PRICES, ROLES, SCOPE_DEFINITIONS, SKUS, UNTRUSTED_TEXT_WARNING, dollars, isStepUp, qualify, rolesGive, type ErrorCode, type LeaseRefusal } from "@todospace/spec";
+import { APPROVAL_RETRY_S, BEATS_PER_LEASE, DBA_ISSUER, DISCOVERY_PATHS, ERRORS, ERROR_CODES, IDEMPOTENCY_HEADER, PRICED_FOR, PRICES, ROLES, SCOPE_DEFINITIONS, SKUS, UNTRUSTED_TEXT_WARNING, dollars, isStepUp, qualify, rolesGive, type ErrorCode, type LeaseRefusal, type Scope } from "@todospace/spec";
 import { Table } from "../parts.tsx";
+import { namespace } from "../session.ts";
 import { EXAMPLES } from "./examples.ts";
 import { Code, DocsLink, Example, Op, Part, calling } from "./parts.tsx";
 import { Reference } from "./reference.tsx";
@@ -8,6 +9,9 @@ import { Reference } from "./reference.tsx";
 const REFUSAL = {
   error: { code: "lease_lost" satisfies ErrorCode, message: "…", reason: "stale_fence" satisfies LeaseRefusal },
 };
+
+/** What an agent that takes and reports work asks for. */
+const AGENT_SCOPES = ["work:ask", "work:report", "tasks:report", "tasks:read"] as const satisfies readonly Scope[];
 
 export function Api() {
   const { origin, local } = calling();
@@ -33,7 +37,7 @@ export function Api() {
           prints:
         </p>
         <Code>npm install -g @devicebasedauth/cli</Code>
-        <Code>{`dba enroll --aud ${new URL(origin).host} --action todospace:work:ask --action todospace:work:report --action todospace:tasks:report --action todospace:tasks:read --name "My agent"`}</Code>
+        <Code>{`dba enroll --aud ${new URL(origin).host} ${AGENT_SCOPES.map((scope) => `--action ${qualify(scope, namespace.value)}`).join(" ")} --name "My agent"`}</Code>
         <p>Then there are two ways to send it:</p>
         <ul>
           <li>
@@ -48,7 +52,7 @@ export function Api() {
             This instance is in local mode, so a name will do: <code>Authorization: LocalDev ana</code>. The examples below use that. It works nowhere else.
           </p>
         )}
-        <p>A call may do what both the credential and the caller's roles in the organization allow. A credential's scopes are named here without {qualify("tasks:read").split(":", 1)[0]}: before them, which they have at devicebasedauth.org.</p>
+        <p>A call may do what both the credential and the caller's roles in the organization allow. A credential's scopes are named here without {namespace.value}: before them, which they have at devicebasedauth.org.</p>
         <Table head={["Scope", "Allows", "Roles that have it"]}>
           {SCOPE_DEFINITIONS.map(({ name, summary }) => (
             <tr key={name}>

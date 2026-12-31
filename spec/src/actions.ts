@@ -2,7 +2,10 @@
 import { SERVICE_NAME } from "./about.ts";
 import { oneOf } from "./schema.ts";
 
-/** DBA namespace: grants name actions as `todospace:<scope>`. */
+/**
+ * What an instance goes by at its issuer, whose grants name actions as `todospace:<scope>`, and at its tally, unless its
+ * instance file names another: each gives a name to one site only.
+ */
 export const NAMESPACE = SERVICE_NAME;
 
 export interface ScopeDefinition {
@@ -74,4 +77,5 @@ export const isPerQueue = (scope: Scope): boolean => SCOPE_BY_NAME.get(scope)?.p
 /** The resources a DBA grant may name (PLAN §7): an organization, or a queue in one. Either may end in "*". */
 export const organizationResource = (organization: string): string => `org:${organization}`;
 export const queueResource = (organization: string, queue: string): string => `queue:${organization}/${queue}`;
-export const qualify = (scope: Scope): string => `${NAMESPACE}:${scope}`;
+/** An action as an issuer knows it, in the namespace of the instance it is for. */
+export const qualify = (scope: Scope, namespace: string): string => `${namespace}:${scope}`;

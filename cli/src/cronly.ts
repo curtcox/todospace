@@ -1,7 +1,7 @@
 // `todospace cronly` (PLAN §5.0, §12): what an owner saves at cronly to have an organization's
 // system_run called daily, by a job of their own that signs in with a credential for nothing else.
 // todospace never calls cronly itself: the job is the owner's, to see, pause and pay for (docs/cronly.md).
-import { IDEMPOTENCY_HEADER, OPERATION_BY_NAME, ORGANIZATION_FIELD, audienceOf, isHttps, organizationResource, qualify, requestFor, type HttpMethod, type OperationName } from "@todospace/spec";
+import { IDEMPOTENCY_HEADER, OPERATION_BY_NAME, ORGANIZATION_FIELD, audienceOf, createClient, defined, isHttps, organizationResource, qualify, requestFor, type HttpMethod, type OperationName } from "@todospace/spec";
 import { ENV, type GlobalFlag } from "./call.ts";
 import { BadFlags, flagName, parseFlags, textFlag } from "./flags.ts";
 import type { Io } from "./io.ts";
@@ -13,7 +13,7 @@ const DEFAULTS = { cron: "0 6 * * *", timezone: "UTC", monthly_usd: "1" } as con
 export const CRONLY_USAGE = [
   "usage: todospace cronly [--url <address>] [--organization <id>] [--cron <schedule>] [--timezone <name>] [--monthly-usd <amount>]",
   "  What to save at cronly for a job that has an organization checked, and its digest made, each day:",
-  "  the requests to send there, in order, as JSON. Sends nothing itself.",
+  "  the requests to send there, in order, as JSON. Sends cronly nothing itself.",
   `  --url           The instance's address (default $${ENV.url})`,
   `  --organization  Which (default $${ENV.organization})`,
   `  --cron          When, as a five-field cron expression (default "${DEFAULTS.cron}")`,
@@ -24,7 +24,7 @@ const URL_FLAG: GlobalFlag = "url";
 const FLAGS: readonly string[] = [URL_FLAG, ORGANIZATION_FIELD, ...Object.keys(DEFAULTS)];
 
 /** The requests, by cronly's API: the call, when to make it, and leave for it to sign in here for that alone. */
-function requests(url: string, organization: string, { cron, timezone, monthly_usd }: Record<keyof typeof DEFAULTS, string>): { method: HttpMethod; path: string; body: unknown }[] {
+function requests(url: string, namespace: string, organization: string, { cron, timezone, monthly_usd }: Record<keyof typeof DEFAULTS, string>): { method: HttpMethod; path: string; body: unknown }[] {
   const run = OPERATION_BY_NAME.get("system_run" satisfies OperationName);
   if (run?.scope == null) throw new Error("there is no system_run for a credential to allow");
   const call = requestFor(run, { [ORGANIZATION_FIELD]: organization }, url);
@@ -42,12 +42,12 @@ function requests(url: string, organization: string, { cron, timezone, monthly_u
     {
       method: "POST",
       path: `/api/jobs/${name}/dba`,
-      body: { access: { aud: [host], grants: [{ actions: [qualify(run.scope)], resources: [organizationResource(organization)], limits: { spend_usd_per_month: Number(monthly_usd) } }] } },
+      body: { access: { aud: [host], grants: [{ actions: [qualify(run.scope, namespace)], resources: [organizationResource(organization)], limits: { spend_usd_per_month: Number(monthly_usd) } }] } },
     },
   ];
 }
 
-export function cronlyCommand(argv: readonly string[], io: Io): number {
+export async function cronlyCommand(argv: readonly string[], io: Io): Promise<number> {
   const { flags, positional, command } = parseFlags(argv);
   const stray = [...flags.keys()].find((f) => !FLAGS.includes(f));
   if (stray !== undefined) throw new BadFlags(`cronly has no --${flagName(stray)}: see todospace help cronly`);
@@ -61,6 +61,7 @@ export function cronlyCommand(argv: readonly string[], io: Io): number {
   if (cron.trim().split(/\s+/).length !== 5) throw new BadFlags(`--cron takes five fields, as "${DEFAULTS.cron}" has`);
   const monthly_usd = textFlag(flags, "monthly_usd") ?? DEFAULTS.monthly_usd;
   if (!/^\d+(\.\d{1,6})?$/.test(monthly_usd)) throw new BadFlags("--monthly-usd takes an amount in US dollars, such as 0.5");
-  io.out(JSON.stringify(requests(url, organization, { cron, timezone: textFlag(flags, "timezone") ?? DEFAULTS.timezone, monthly_usd }), null, 2));
+  const { namespace } = await createClient({ baseUrl: url, ...defined({ fetch: io.fetch }) }).call("get_sign_in", {});
+  io.out(JSON.stringify(requests(url, namespace, organization, { cron, timezone: textFlag(flags, "timezone") ?? DEFAULTS.timezone, monthly_usd }), null, 2));
   return 0;
 }

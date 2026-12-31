@@ -75,7 +75,7 @@ export async function main(args: string[], io: Io): Promise<number> {
       case SIGN_IN:
         return await signInCommand(rest, io);
       case CRONLY:
-        return cronlyCommand(rest, io);
+        return await cronlyCommand(rest, io);
       case HASHBIN_KEY:
         return await hashbinKeyCommand(rest, io);
       case PLUGIN:

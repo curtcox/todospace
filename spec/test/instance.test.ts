@@ -48,12 +48,16 @@ describe("instance files", () => {
         ENVIRONMENT: "production",
         PUBLIC_URL: "https://tasks.example.com",
         OWNER_DBA_ACCOUNT: "acct_1",
+        NAMESPACE: "todospace",
         LEDGER_PROVIDER: "tally",
         MESSAGING_PROVIDER: "subetha",
         CONTENT_PROVIDER: "hashbin",
       },
     });
     expect(Object.keys(config.vars as object)).toEqual(expect.arrayContaining([...RENDERED_VARS]));
+    const own: Instance = { environments: { main: env({ namespace: "mytasks" }) } };
+    expect(renderWrangler(own, "main", base, { main: "", migrations: "", assets: "" })).toMatchObject({ vars: { NAMESPACE: "mytasks" } });
+    for (const namespace of ["", "My", "a:b", "x".repeat(33)]) expect(paths({ environments: { main: env({ namespace }) } }), namespace).toEqual(["environments.main.namespace"]);
     expect(() => renderWrangler(instance, "nope", base, { main: "", migrations: "", assets: "" })).toThrow("no environment nope");
   });
 });

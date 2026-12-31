@@ -1,6 +1,6 @@
 import { SIGN_IN_METHODS, audienceOf } from "@todospace/spec";
 import { EVERYTHING, resourcesHeld, scopesHeld } from "../auth/principal.ts";
-import { allowsLocalDev } from "../env.ts";
+import { allowsLocalDev, namespaceOf } from "../env.ts";
 import { issuerOf } from "../providers/dba.ts";
 import type { HandlerOf } from "./types.ts";
 
@@ -22,4 +22,5 @@ export const get_sign_in: HandlerOf<"get_sign_in"> = async ({ env }) => ({
   methods: allowsLocalDev(env) ? [...SIGN_IN_METHODS] : ["devicebasedauth"],
   issuer: issuerOf(env),
   audience: audienceOf(env.PUBLIC_URL),
+  namespace: namespaceOf(env),
 });

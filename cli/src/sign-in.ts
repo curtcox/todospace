@@ -33,7 +33,7 @@ export const SIGN_IN_USAGE = [
 ];
 
 /** Stop unless the instance and the issuer both answer, naming every host that does not: allowing them one at a time takes a session each. */
-export async function reach(url: string, io: Io): Promise<{ methods: readonly SignInMethod[]; issuer: string; audience: string }> {
+export async function reach(url: string, io: Io): Promise<{ methods: readonly SignInMethod[]; issuer: string; audience: string; namespace: string }> {
   const lost: { host: string; why: string }[] = [];
   const miss = (address: string) => (e: unknown): null => {
     // An instance that answers with an error is there: what it says is the trouble.
@@ -102,11 +102,11 @@ export function profileName(name: string): string {
 export const waitFlag = (flags: Map<string, string | true>): string | undefined => wholeFlag(flags, WAIT_FIELD, "seconds");
 
 /** Say who this is now, that it may do a worker's calls, and how to go on. */
-async function confirm(url: string, profile: string, io: Io): Promise<void> {
+async function confirm(url: string, namespace: string, profile: string, io: Io): Promise<void> {
   const client = connect(new Map([[CONNECTION.url, url], [CONNECTION.dba, profile]]), io);
   const me = await client.call("whoami", {});
   const lacks = SCOPES.filter((scope) => !me.scopes.includes(scope));
-  if (lacks.length > 0) throw new Error(`the credential in profile ${profile} is not for ${lacks.map(qualify).join(", ")}: name another profile with --${CONNECTION.dba} to make one that is`);
+  if (lacks.length > 0) throw new Error(`the credential in profile ${profile} is not for ${lacks.map((scope) => qualify(scope, namespace)).join(", ")}: name another profile with --${CONNECTION.dba} to make one that is`);
   const { organizations } = await client.call("list_my_organizations", {});
   io.out(`Signed in to ${url} as ${me.display_name}. For the commands that follow:`);
   io.out(`export ${ENV.url}=${url} ${ENV.dba}=${profile}${organizations.length === 1 ? ` ${ENV.organization}=${organizations[0]?.id ?? ""}` : ""}`);
@@ -127,7 +127,7 @@ export async function signInCommand(argv: readonly string[], io: Io): Promise<nu
   const wait = waitFlag(flags);
   const again = bareFlag(flags, "again");
 
-  const { methods, issuer, audience } = await reach(url, io);
+  const { methods, issuer, audience, namespace } = await reach(url, io);
   if (methods.includes("localdev")) throw new Error(`${url} is in local mode, where a name will do: --as <name>, or $${ENV.as}`);
   if (audience !== audienceOf(url)) throw new Error(`${url} takes credentials for ${audience}: sign in at that address`);
 
@@ -135,7 +135,7 @@ export async function signInCommand(argv: readonly string[], io: Io): Promise<nu
   if (held && !held.audiences.includes(audience)) throw new Error(`profile ${profile} is signed in to ${held.audiences.join(", ")}: name another with --${CONNECTION.dba}`);
   if (held && !held.expired) {
     try {
-      await confirm(url, profile, io);
+      await confirm(url, namespace, profile, io);
       return 0;
     } catch (e) {
       if (!(e instanceof TodospaceError && e.status === 401)) throw e;
@@ -145,8 +145,8 @@ export async function signInCommand(argv: readonly string[], io: Io): Promise<nu
 
   // Nothing is lost by asking afresh here: what the profile holds is no use, or was asked to be replaced.
   const afresh = held !== null || again || Boolean(io.env?.[ENROLLMENT_TOKEN]);
-  const ask = ["--aud", audience, ...SCOPES.flatMap((scope) => ["--action", qualify(scope)]), ...called(textFlag(flags, "name") ?? `${SERVICE_NAME} worker on ${hostname()}`)];
+  const ask = ["--aud", audience, ...SCOPES.flatMap((scope) => ["--action", qualify(scope, namespace)]), ...called(textFlag(flags, "name") ?? `${SERVICE_NAME} worker on ${hostname()}`)];
   if (!(await enrolled(profileAt(profile, issuer), { afresh, wait, ask }, io))) throw new Error("not signed in. Run this again to go on waiting for the same link, or with --again for a new one if it was denied or ran out");
-  await confirm(url, profile, io);
+  await confirm(url, namespace, profile, io);
   return 0;
 }

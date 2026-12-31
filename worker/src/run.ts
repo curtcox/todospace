@@ -5,7 +5,7 @@ import { BASE64, decodeBytes, isStepUp, LEASE_FIELD, ORGANIZATION_FIELD, RESERVE
 import { withoutSecrets, type FoundSecret } from "./analysis/secrets.ts";
 import { holds, resourceAsked, type Principal } from "./auth/principal.ts";
 import { allowsSame, requireAccess } from "./directory/access.ts";
-import type { Env } from "./env.ts";
+import { namespaceOf, type Env } from "./env.ts";
 import { ApiError, noCredential } from "./errors.ts";
 import { checkKey, keyedWrite, plainWrite, replay, requestHash, type Write } from "./idempotency.ts";
 import { countOrganization, countVisitor } from "./limits.ts";
@@ -84,7 +84,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
   if (!principal && !op.public) throw noCredential(op.name);
   if (!principal) await countVisitor(o.env, o.req);
   if (principal && op.scope && !holds(principal, op.scope)) {
-    throw new ApiError("forbidden", `${op.name} needs ${qualify(op.scope)}, which this credential does not hold`, { reason: "missing_scope", scope: qualify(op.scope) });
+    throw new ApiError("forbidden", `${op.name} needs ${qualify(op.scope, namespaceOf(o.env))}, which this credential does not hold`, { reason: "missing_scope", scope: qualify(op.scope, namespaceOf(o.env)) });
   }
 
   const r = validate(RESERVED_SCHEMA, o.reserved);
@@ -98,7 +98,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
 
   // An operation naming an organization is open to its members (PLAN §1, rule 4), and some to anyone when it is public (§2.5). A public operation shows only what anyone may see.
   const organization = op.public === true ? null : organizationOf(op, value);
-  const accessNow = async () => (organization !== null && principal ? requireAccess(o.env.DB, organization, principal, op) : null);
+  const accessNow = async () => (organization !== null && principal ? requireAccess(o.env, organization, principal, op) : null);
   const access = await accessNow();
   if (organization !== null && o.uncounted !== true) await countOrganization(o.env, organization, access?.payment.outsider === true);
 
@@ -121,7 +121,7 @@ export async function runOperation(op: Operation, handler: ErasedHandler, raw: R
     if (principal === null || op.scope === null) return;
     const resource = organization === null ? null : resourceAsked(principal, organization, op.scope, queue);
     if (organization !== null && resource === null) {
-      throw new ApiError("forbidden", `this credential's ${qualify(op.scope)} is for its issuer to decide one queue at a time, and it names several: it needs a grant of its own for each, or one for them all`, { reason: "several_queues", scope: qualify(op.scope) });
+      throw new ApiError("forbidden", `this credential's ${qualify(op.scope, namespaceOf(o.env))} is for its issuer to decide one queue at a time, and it names several: it needs a grant of its own for each, or one for them all`, { reason: "several_queues", scope: qualify(op.scope, namespaceOf(o.env)) });
     }
     await principal.confirm({ scope: op.scope, resource, request: await requestHash(op.name, value), approved, charged: (ask) => (access === null || organization === null ? ask() : charged(o.env, organization, access.payment, "dba_decision", op.charge === undefined || op.charge.evenUnpaid === true, ask)) });
   };

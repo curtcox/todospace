@@ -226,7 +226,7 @@ describe("a grant only the issuer can decide", () => {
 
 describe("the DBA setup file", () => {
   it("has DBA want an approver for each action that needs one, and no answer be no approval", () => {
-    const { audience } = audienceFile(BASE, []) as { audience: { catalog: { action: string; gates?: object }[] } };
+    const { audience } = audienceFile(BASE, [], "todospace") as { audience: { catalog: { action: string; gates?: object }[] } };
     const gated = audience.catalog.filter((a) => a.gates !== undefined);
     expect(gated.map((a) => a.action)).toEqual(["todospace:admin:members", "todospace:admin:policies", "todospace:admin:delete", "todospace:admin:billing"]);
     expect(gated[0]!.gates).toEqual({ require: true, fail_open: false });

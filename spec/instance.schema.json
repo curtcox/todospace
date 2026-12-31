@@ -87,6 +87,11 @@
             "maxLength": 200,
             "description": "The DBA account that may claim the instance (empty until you know it)"
           },
+          "namespace": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$",
+            "description": "What the instance goes by at its issuer, before the colon of each action, and at its tally, as a service. Each gives a name to one site only. Defaults to todospace"
+          },
           "vars": {
             "type": "object",
             "additionalProperties": {

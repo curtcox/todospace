@@ -224,5 +224,4 @@ so it must meet every requirement of §8.3.
 
 ### Deviations
 
-None. (An instance can't have a namespace of its own yet, so a second one can't register at the public
-issuer: `^own-namespace`, planned work in TASKS.md, not a deviation.)
+None.

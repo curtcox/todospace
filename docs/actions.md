@@ -13,7 +13,8 @@ and the actions sign each call with it.
 1. An owner invites the account that CI acts for into the organization, as a worker, limited to the queues it may use.
 2. That account makes a trust policy at devicebasedauth.org for the repository and its main branch, for the instance's host. For
    `todospace-report` it grants `todospace:tasks:report`, for `todospace-done` `todospace:work:report`, each on `org:<org_…>`, or
-   on `queue:<org_…>/<name>` for one queue.
+   on `queue:<org_…>/<name>` for one queue. (An instance may have another name before the colon: its `/v1/sign-in` says which,
+   as `namespace`.)
 3. A step runs `setup-dba` with the policy's id. The job needs `permissions: id-token: write`.
 
 In these examples, replace `<owner>/<repo>` with where this repository is, and each `<commit>` with a commit you have read.

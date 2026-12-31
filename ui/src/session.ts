@@ -4,7 +4,7 @@
 // organization are kept in the browser; the organizations themselves come from the directory
 // (list_my_organizations).
 import { computed, signal } from "@preact/signals";
-import { LOCALDEV_SCHEME, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, mustSignInAgain, type DeletedOrganization, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
+import { LOCALDEV_SCHEME, NAMESPACE, NO_CREDENTIAL, SESSION_HEADER, SIGN_IN_PATHS, TodospaceError, createClient, isRecord, mustSignInAgain, type DeletedOrganization, type ErrorCode, type Me, type OrganizationView, type SignInMethod } from "@todospace/spec";
 import { errorText } from "./forms.ts";
 import { linkTo, opened, page, publicLink, visited } from "./route.ts";
 
@@ -25,6 +25,8 @@ function load(): Session {
 
 export const session = signal<Session>(load());
 /** How this server lets people sign in, once it has said. */
+/** What comes before the colon in the actions credentials for this instance are granted. */
+export const namespace = signal<string>(NAMESPACE);
 export const methods = signal<readonly SignInMethod[]>([]);
 /** The caller, once whoami has answered for this session. */
 export const me = signal<Me | null>(null);
@@ -113,7 +115,8 @@ export async function resume(): Promise<string | null> {
   /** Someone has signed in meanwhile: what is learnt of who was here before is not about them. */
   const over = () => session.value !== resumed;
   try {
-    methods.value = (await client.value.call("get_sign_in", {})).methods;
+    const here = await client.value.call("get_sign_in", {});
+    [methods.value, namespace.value] = [here.methods, here.namespace];
     if (over()) return null;
     const who = await client.value.call("whoami", {});
     if (over()) return null;

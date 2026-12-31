@@ -5,6 +5,7 @@ import { qualify, rolesGive, type Operation, type PaymentReason, type Scope } fr
 import type { WorkLimits } from "../analysis/capabilities.ts";
 import { bothAllow } from "../analysis/queues.ts";
 import { reachIn, resourcesHeld, type Principal } from "../auth/principal.ts";
+import { namespaceOf, type Env } from "../env.ts";
 import { ApiError } from "../errors.ts";
 import type { Payment } from "../org/db.ts";
 import { iso } from "../time.ts";
@@ -36,9 +37,9 @@ const OUTSIDER: Terms = { roles: [], queues: null, capabilities: null };
  * One that was deleted is refused to its members, but for an operation that says whenDeleted.
  * An issuer decides one use a request, so a scope to act on what others reported counts only without asking it.
  */
-export async function requireAccess(db: D1Database, organization: string, principal: Principal, { scope, forOthers, whenDeleted, outsiders }: Pick<Operation, "scope" | "forOthers" | "whenDeleted" | "outsiders">): Promise<Access> {
+export async function requireAccess(env: Env, organization: string, principal: Principal, { scope, forOthers, whenDeleted, outsiders }: Pick<Operation, "scope" | "forOthers" | "whenDeleted" | "outsiders">): Promise<Access> {
   const { member } = principal;
-  const asked = await standingIn(db, organization, member);
+  const asked = await standingIn(env.DB, organization, member);
   const isPublic = asked?.visibility === "public" && asked.deletedAt === null;
   const outsider = asked?.terms === null;
   // One that is not public is not told apart from one that does not exist.
@@ -53,7 +54,7 @@ export async function requireAccess(db: D1Database, organization: string, princi
     throw new ApiError("not_found", `${organization} was deleted; an owner can bring it back until ${until}`, { reason: "organization_deleted", organization, erased_at: until });
   }
   if (!outsider && scope !== null && !rolesGive(roles, scope)) {
-    throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope)}`, { reason: ROLE_LACKS_SCOPE, scope: qualify(scope), roles });
+    throw new ApiError("forbidden", `your roles in ${organization} (${roles.join(", ")}) do not give ${qualify(scope, namespaceOf(env))}`, { reason: ROLE_LACKS_SCOPE, scope: qualify(scope, namespaceOf(env)), roles });
   }
   const payment: Payment = outsider ? { payer: member, member, outsider } : { payer, member };
   if (scope === null) return { queues, capabilities, others: false, online: false, payment };
@@ -61,7 +62,7 @@ export async function requireAccess(db: D1Database, organization: string, princi
   const both = reach && bothAllow(queues, reach.queues);
   if (reach === null || both?.length === 0) {
     const where = reach === null ? organization : `any of your queues in ${organization}`;
-    throw new ApiError("forbidden", `this credential's ${qualify(scope)} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope), resources: resourcesHeld(principal, scope) });
+    throw new ApiError("forbidden", `this credential's ${qualify(scope, namespaceOf(env))} does not reach ${where}`, { reason: "grant_limited", scope: qualify(scope, namespaceOf(env)), resources: resourcesHeld(principal, scope) });
   }
   const others = forOthers !== undefined && rolesGive(roles, forOthers) && reachIn(principal, organization, forOthers)?.online === false;
   return { queues: both, capabilities, others, online: reach.online, payment };
@@ -70,11 +71,11 @@ export async function requireAccess(db: D1Database, organization: string, princi
 const READS = "tasks:read" satisfies Scope;
 
 /** Those of these organizations whose tasks the caller may read, as a member, with this credential and without asking its issuer. */
-export async function readableTo(db: D1Database, principal: Principal, organizations: readonly string[]): Promise<string[]> {
+export async function readableTo(env: Env, principal: Principal, organizations: readonly string[]): Promise<string[]> {
   const readable = await Promise.all(
     organizations.map(async (organization) => {
       try {
-        return !(await requireAccess(db, organization, principal, { scope: READS })).online;
+        return !(await requireAccess(env, organization, principal, { scope: READS })).online;
       } catch (e) {
         if (e instanceof ApiError && e.status < 500) return false;
         throw e;

@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { SERVICE_NAME, TALLY_ORIGIN, WAIT_FIELD, audienceOf, isRecord, publicUrlOf, type HttpMethod } from "@todospace/spec";
+import { SERVICE_NAME, TALLY_ORIGIN, WAIT_FIELD, audienceOf, explain, isRecord, namespaceOf, publicUrlOf, type HttpMethod } from "@todospace/spec";
 import { runDba, runProxied, type DbaProfile } from "./call.ts";
 import { BadFlags, bareFlag, dollarsFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import { FILE_USAGE, WORKER, readInstance, renderToDir } from "./instance.ts";
@@ -89,8 +89,18 @@ type Tally = ReturnType<typeof tallyAt>;
 const POST = "POST" satisfies HttpMethod;
 const posting = (body: object): string[] => ["-X", POST, "-H", "Content-Type: application/json", "-d", JSON.stringify(body)];
 
+/** Whom credentials for another tally are for. One that is known to its issuer as the public tally is keeps that name, wherever it is. */
+async function audienceAt(origin: string, io: Io): Promise<string> {
+  const said = await (io.fetch ?? fetch)(`${origin}/v1/config`).then((res) => res.text()).catch((e: unknown) => {
+    throw new Error(`no answer from ${origin}, which the instance file names as TALLY_ORIGIN (${explain(e)})`);
+  });
+  const { audience } = saidJson(said);
+  if (typeof audience !== "string" || audience === "") throw new Error(`${origin} does not say whom its credentials are for: is it a tally? The instance file names it as TALLY_ORIGIN`);
+  return audience;
+}
+
 /** Register the service with tally as its operator, and give the key it shows once. */
-async function registeredKey(tally: Tally, audience: string, wait: string, io: Io): Promise<string> {
+async function registeredKey(tally: Tally, name: string, audience: string, wait: string, io: Io): Promise<string> {
   const operatorKey = io.env?.[OPERATOR_KEY];
   if (!operatorKey) throw new Error(`Set ${OPERATOR_KEY} to tally's operator key`);
   // In a file, since a command's arguments can be read by every program here.
@@ -102,8 +112,8 @@ async function registeredKey(tally: Tally, audience: string, wait: string, io: I
     const { services } = await tally("/v1/admin/services", asOperator);
     if (!Array.isArray(services)) throw new Error("tally did not list its services");
     // Registering it again would change it, and a new key would stop whichever Worker has the old one.
-    if (records(services).some((service) => service.id === SERVICE_NAME)) throw new Error(`${SERVICE_NAME} is registered at tally already, and only whoever registered it has its key. Set that as ${SECRETS.ledger}; or, if no Worker uses it, have the operator make another with rotate_key`);
-    const { service_key } = await tally("/v1/admin/services", [...asOperator, ...posting({ id: SERVICE_NAME, name: audience, settings: {} })]);
+    if (records(services).some((service) => service.id === name)) throw new Error(`${name} is registered at tally already, and only whoever registered it has its key. Set that as ${SECRETS.ledger}; or, if no Worker uses it, have the operator make another with rotate_key`);
+    const { service_key } = await tally("/v1/admin/services", [...asOperator, ...posting({ id: name, name: audience, settings: {} })]);
     if (typeof service_key !== "string" || service_key === "") throw new Error("tally gave no key for the service");
     return service_key;
   } finally {
@@ -153,6 +163,8 @@ export async function instanceSetupCommand(argv: readonly string[], given: Io): 
   const audience = audienceOf(url);
   const found = await reach(url, io);
   if (found.audience !== audience) throw new Error(`${url} takes credentials for ${found.audience}, not ${audience}: deploy it from this instance file first`);
+  const namespace = namespaceOf(instance);
+  if (found.namespace !== namespace) throw new Error(`${url} goes by the namespace ${found.namespace}, not ${namespace}: deploy it from this instance file first`);
 
   const secrets = workerSecrets(config, io);
   const set = await secrets.names();
@@ -164,7 +176,8 @@ export async function instanceSetupCommand(argv: readonly string[], given: Io): 
 
   const profile = profileAt(profileName(dba ?? `setup-${audience}`), found.issuer);
   const tallyOrigin = instance.vars?.TALLY_ORIGIN ?? TALLY_ORIGIN;
-  await haveCredential(profile, { owner: instance.owner, audience, hosts: [found.issuer, tallyOrigin].map(audienceOf), again, wait }, io);
+  const tallyAudience = instance.vars?.TALLY_ORIGIN === undefined ? audienceOf(TALLY_ORIGIN) : await audienceAt(tallyOrigin, io);
+  await haveCredential(profile, { owner: instance.owner, audience, hosts: [audienceOf(found.issuer), tallyAudience], again, wait }, io);
   done(`this machine may set ${audience} up, as profile ${profile.profile}`);
 
   if ((await runDba(profile, "audiences", ["setup", audience], io)).code !== 0) throw new Error(`${audience} is not registered at ${found.issuer} as it should be: do what dba says above, with dba --profile ${profile.profile}, then run this again`);
@@ -181,25 +194,25 @@ export async function instanceSetupCommand(argv: readonly string[], given: Io): 
     const kept = join(dirname(config), "tally-key");
     if (!existsSync(kept)) {
       if (operator === undefined) {
-        io.err(`Left: the Worker has no ${SECRETS.ledger}, so whatever costs is refused. ${tallyOrigin}'s operator runs this with --tally-operator, or registers the service ${SERVICE_NAME} (POST /v1/admin/services) and gives you its key, for: ${secrets.put(SECRETS.ledger).join(" ")}. Then run this again`);
+        io.err(`Left: the Worker has no ${SECRETS.ledger}, so whatever costs is refused. ${tallyOrigin}'s operator runs this with --tally-operator, or registers the service ${namespace} (POST /v1/admin/services) and gives you its key, for: ${secrets.put(SECRETS.ledger).join(" ")}. Then run this again`);
         return 1;
       }
-      writeFileSync(kept, await registeredKey(tallyAt(tallyOrigin, profileAt(operator, found.issuer), io), audience, wait, io), { mode: 0o600 });
+      writeFileSync(kept, await registeredKey(tallyAt(tallyOrigin, profileAt(operator, found.issuer), io), namespace, audience, wait, io), { mode: 0o600 });
     }
     await secrets.set(SECRETS.ledger, readFileSync(kept, "utf8"));
     rmSync(kept);
   }
-  done(`${SERVICE_NAME} is a service at ${tallyOrigin} (${SECRETS.ledger})`);
+  done(`${namespace} is a service at ${tallyOrigin} (${SECRETS.ledger})`);
 
   const tally = tallyAt(tallyOrigin, profile, io);
   const { holds } = await tally("/v1/statement?limit=1");
   if (!Array.isArray(holds)) throw new Error("tally's statement lists no allowances: is this CLI up to date?");
-  const held = records(holds).filter((hold) => hold.service === SERVICE_NAME).reduce((sum, hold) => sum + Number(hold.held_microdollars ?? 0), 0);
+  const held = records(holds).filter((hold) => hold.service === namespace).reduce((sum, hold) => sum + Number(hold.held_microdollars ?? 0), 0);
   if (held === 0 && fund === undefined) {
-    io.err(`Left: ${SERVICE_NAME} has no allowance from ${instance.owner} to charge. Run this again with --fund 5, or give it one at ${tallyOrigin}`);
+    io.err(`Left: ${namespace} has no allowance from ${instance.owner} to charge. Run this again with --fund 5, or give it one at ${tallyOrigin}`);
     return 1;
   }
-  if (held === 0) await tally(`/v1/allowances/${SERVICE_NAME}`, ["-H", `Idempotency-Key: ${randomUUID()}`, ...posting({ amount_microdollars: Number(fund) * MICRODOLLARS })]);
-  done(held === 0 ? `${SERVICE_NAME} now has an allowance of $${String(fund)}` : `${SERVICE_NAME} has an allowance, with $${(held / MICRODOLLARS).toFixed(2)} left`);
+  if (held === 0) await tally(`/v1/allowances/${namespace}`, ["-H", `Idempotency-Key: ${randomUUID()}`, ...posting({ amount_microdollars: Number(fund) * MICRODOLLARS })]);
+  done(held === 0 ? `${namespace} now has an allowance of $${String(fund)}` : `${namespace} has an allowance, with $${(held / MICRODOLLARS).toFixed(2)} left`);
   return 0;
 }

@@ -3,10 +3,10 @@
 // made on first use. So the real verifier and sign-in run in local mode and tests without an
 // account. It answers only in local and test environments (worker/src/dev.ts). This file owns the
 // dev_issuer, dev_credentials and dev_approvals tables.
-import { actionCatalog, HOUR_MS, CONTENT_TYPE_HEADER, NAMESPACE, audienceOf, isRecord, parseJson, defined, type ErrorCode, type PrincipalKind } from "@todospace/spec";
+import { actionCatalog, HOUR_MS, CONTENT_TYPE_HEADER, audienceOf, isRecord, parseJson, defined, type ErrorCode, type PrincipalKind } from "@todospace/spec";
 import { ACCESS_TYP, CONNECTOR_TYP, CREDENTIAL_TYP, EVENT_TYP, deviceKeyId, evaluateGrants, generateKeyPair, issuerSigner, jwkThumbprint, jwksFor, setBit, sha256b64u, signCredential, signJws, signStatusList, verifyJws, type Signer } from "@devicebasedauth/verify";
 import { BODY_LIMIT, readText } from "../body.ts";
-import type { Env } from "../env.ts";
+import { namespaceOf, type Env } from "../env.ts";
 import { ApiError, noRoute } from "../errors.ts";
 import { randomDigits } from "../ids.ts";
 import { apiJson } from "../respond.ts";
@@ -114,7 +114,7 @@ async function issue(env: Env, body: unknown): Promise<Response> {
     ...(jkt === null ? {} : { dk: deviceKeyId(jkt), ...(type === "device" ? { cnf: { jkt } } : {}) }),
     ...(type === "connector" ? { svc: "connector", client_id: "https://client.example/metadata.json" } : {}),
     device: { name: typeof body.name === "string" ? body.name : "", kind: typeof body.kind === "string" ? body.kind : ("agent" satisfies PrincipalKind), key_protection: "software" },
-    grants: body.grants ?? [{ actions: body.actions ?? [`${NAMESPACE}:*`], ...defined({ resources: body.resources }) }],
+    grants: body.grants ?? [{ actions: body.actions ?? [`${namespaceOf(env)}:*`], ...defined({ resources: body.resources }) }],
     status: { status_list: { idx: row?.idx ?? 0, uri: `${localIssuer(env)}/status` } },
   };
   const credential = await signCredential(payload, signer, typ).catch((e: unknown) => {
@@ -133,7 +133,7 @@ async function decide(env: Env, body: unknown): Promise<Response> {
   const payload = (await verifyJws(body.credential, signer.publicJwk).catch(() => null))?.payload;
   if (!isRecord(payload) || typeof payload.cid !== "string") return apiJson({ allow: false, code: "invalid_signature", cost_microdollars: 0 });
   const resource = typeof body.resource === "string" ? body.resource : undefined;
-  const policy = actionCatalog().find((a) => a.action === body.action);
+  const policy = actionCatalog(namespaceOf(env)).find((a) => a.action === body.action);
   const { allow, reasons, online } = evaluateGrants(payload.grants, { now: nowS(), action: body.action, online: true, ...defined({ policy, resource }) });
   const refused = (code: string, more: Record<string, unknown> = {}) => apiJson({ allow: false, code, reasons: reasons.flat(), cost_microdollars: 0, ...more });
   if (!allow) return refused(NOT_ALLOWED);

@@ -7,7 +7,7 @@ import { authenticate } from "./auth/index.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { BODY_LIMIT, readText } from "./body.ts";
 import { registerDevRoutes } from "./dev.ts";
-import type { AppEnv } from "./env.ts";
+import { namespaceOf, type AppEnv } from "./env.ts";
 import { ApiError, NOT_JSON, errorResponse, methodNotAllowed, noRoute } from "./errors.ts";
 import { PAGE_METHODS, plainHttp, rememberHttps } from "./https.ts";
 import { createMcp } from "./mcp/server.ts";
@@ -82,8 +82,8 @@ export function createApp({ operations, handlers }: AppOptions) {
   app.use("*", async (c, next) => plainHttp(c.env, c.req.raw) ?? (await next()));
 
   app.get(DISCOVERY_PATHS.health, (c) => c.json({ ok: true, spec: SPEC_VERSION, environment: c.env.ENVIRONMENT }));
-  app.get(DISCOVERY_PATHS.openapi, (c) => c.json(openApi(operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION })));
-  app.get(DISCOVERY_PATHS.llms, (c) => c.text(llmsTxt(operations, c.env.PUBLIC_URL)));
+  app.get(DISCOVERY_PATHS.openapi, (c) => c.json(openApi(operations, { serverUrl: c.env.PUBLIC_URL, version: SPEC_VERSION, namespace: namespaceOf(c.env) })));
+  app.get(DISCOVERY_PATHS.llms, (c) => c.text(llmsTxt(operations, c.env.PUBLIC_URL, namespaceOf(c.env))));
   // Public, and read by other sites' pages.
   app.get(DISCOVERY_PATHS.app, (c) => c.json(appManifest(c.env.PUBLIC_URL), 200, { "access-control-allow-origin": "*" }));
   registerAuthRoutes(app);

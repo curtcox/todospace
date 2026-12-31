@@ -36,7 +36,8 @@ the hosts that did not answer, all at once.
 - **Approve each session.** Have the session run the command, and open the link that it prints. If the
   session cuts long commands short, that does no harm: it runs the command again, and the link stays the same.
 - **An enrollment token**, which signs in up to a number of machines, for some days, without asking you. Make one on
-  a machine of yours that may (`dba --help`, under `enrollment-tokens`), for a worker's actions and nothing else:
+  a machine of yours that may (`dba --help`, under `enrollment-tokens`), for a worker's actions and nothing else. (An instance may have another name than `todospace` before the colons: its
+  `/v1/sign-in` says which, as `namespace`.)
 
   ```bash
   dba enrollment-tokens create --aud tasks.example.com --action todospace:work:ask --action todospace:work:report --action todospace:tasks:report --action todospace:tasks:read --max-uses 20 --days 7 --out token.txt

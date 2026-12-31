@@ -18,7 +18,7 @@ interface Machine {
   approval: number;
   /** The instance refuses the credential the machine began with. */
   revoked: boolean;
-  signIn: { methods: string[]; issuer: string; audience: string };
+  signIn: { methods: string[]; issuer: string; audience: string; namespace: string };
   blocked: string[];
   scopes: readonly string[];
   organizations: { id: string; name: string }[];
@@ -28,7 +28,7 @@ interface Machine {
 async function signIn(args: string[] = [], like: Partial<Machine> = {}, env: Record<string, string> = {}) {
   const m: Machine = {
     installed: true, npm: 0, credential: null, pending: false, approval: 0, revoked: false, blocked: [], scopes: WORKS, organizations: [{ id: "org_1", name: "One" }],
-    signIn: { methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: "tasks.example.com" },
+    signIn: { methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: "tasks.example.com", namespace: "todospace" },
     ...like,
   };
   const [out, err, ran]: [string[], string[], string[][]] = [[], [], []];
@@ -84,9 +84,14 @@ describe("todospace sign-in", () => {
   });
 
   it("asks the issuer that the instance names, and keeps to the profile it is given", async () => {
-    const r = await signIn(["--dba", "work"], { signIn: { methods: ["devicebasedauth"], issuer: "https://dba.example.com", audience: "tasks.example.com" } });
+    const r = await signIn(["--dba", "work"], { signIn: { methods: ["devicebasedauth"], issuer: "https://dba.example.com", audience: "tasks.example.com", namespace: "todospace" } });
     expect(enrolled(r)[0]?.slice(0, 6)).toEqual(["dba", "--profile", "work", "--origin", "https://dba.example.com", "enroll"]);
     expect(r.out).toContain("TODOSPACE_DBA=work");
+  });
+
+  it("asks for actions in the instance's own namespace", async () => {
+    const r = await signIn([], { signIn: { methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: "tasks.example.com", namespace: "mytasks" } });
+    expect(enrolled(r)[0]?.filter((a) => a.includes(":"))).toEqual(WORKS.map((s) => `mytasks:${s}`));
   });
 
   it("leaves a credential that works alone, even when told to ask again", async () => {
@@ -139,8 +144,8 @@ describe("todospace sign-in", () => {
   });
 
   it("refuses what it can't sign in to", async () => {
-    expect((await signIn([], { signIn: { methods: ["devicebasedauth", "localdev"], issuer: "http://localhost:8787", audience: "tasks.example.com" } })).err).toContain("local mode");
-    expect((await signIn([], { signIn: { methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: "bank.example.com" } })).err).toContain("takes credentials for bank.example.com");
+    expect((await signIn([], { signIn: { methods: ["devicebasedauth", "localdev"], issuer: "http://localhost:8787", audience: "tasks.example.com", namespace: "todospace" } })).err).toContain("local mode");
+    expect((await signIn([], { signIn: { methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: "bank.example.com", namespace: "todospace" } })).err).toContain("takes credentials for bank.example.com");
     for (const args of [["--profile", "x"], ["now"], ["--wait-s", "soon"], ["--dba", "a;b"], ["--url", "tasks"]]) expect(await signIn(args)).toMatchObject({ code: 2, ran: [] });
   });
 });

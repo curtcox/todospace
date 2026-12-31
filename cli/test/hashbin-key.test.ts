@@ -29,7 +29,7 @@ function world(like: { store?: object; roles?: string[]; scopes?: string[]; meth
           const { status, body } = w.hashbin.shift() ?? { status: 201, body: { api_key: KEY, key_id: "key-1" } };
           return Response.json(body, { status });
         }
-        if (pathname === "/v1/sign-in") return Response.json({ methods: w.methods, issuer: "https://devicebasedauth.org", audience: "tasks.example.com" });
+        if (pathname === "/v1/sign-in") return Response.json({ methods: w.methods, issuer: "https://devicebasedauth.org", audience: "tasks.example.com", namespace: "todospace" });
         if (pathname === "/v1/me") return Response.json({ id: "dba:user_1/dk_1", member: "dba:user_1", kind: "human", display_name: "Ana", scopes: w.scopes, limits: [], online_scopes: [], credential_id: "crd_1" });
         if (pathname === "/v1/organizations") return Response.json({ organizations: [{ id: ORG, name: "Garden", visibility: "private", roles: w.roles, queues: null, capabilities: null, created_at: STORE.set_at }], deleted: [] });
         if (request.method === "GET") return Response.json({ store: w.store });

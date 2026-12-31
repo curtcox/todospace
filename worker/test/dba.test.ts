@@ -283,7 +283,7 @@ describe("MCP clients", () => {
 describe("the DBA setup file", () => {
   it("names the site, its owner and what its credentials can allow", async () => {
     const file = (await (await SELF.fetch(`${BASE}/.well-known/dba-audience.json`)).json()) as any;
-    expect(file).toEqual(audienceFile(BASE, []));
+    expect(file).toEqual(audienceFile(BASE, [], "todospace"));
     expect(file.hostname).toBe("todospace.test");
     expect(file.audience.catalog).toHaveLength(SCOPE_DEFINITIONS.length);
     expect(file.audience.redirect_uris).toEqual([`${BASE}/auth/callback`]);

@@ -4,7 +4,7 @@ import { qualify } from "./actions.ts";
 import type { Operation } from "./operation.ts";
 import { IDEMPOTENCY_HEADER } from "./wire.ts";
 
-export function llmsTxt(ops: readonly Operation[], publicUrl: string): string {
+export function llmsTxt(ops: readonly Operation[], publicUrl: string, namespace: string): string {
   const base = publicUrl.replace(/\/$/, "");
   return [
     "# todospace",
@@ -20,7 +20,7 @@ export function llmsTxt(ops: readonly Operation[], publicUrl: string): string {
     "",
     "## Operations",
     "",
-    ...ops.map((o) => `- ${o.name}: ${o.method} ${o.path}. ${o.summary}${o.scope ? ` (${qualify(o.scope)})` : ""}`),
+    ...ops.map((o) => `- ${o.name}: ${o.method} ${o.path}. ${o.summary}${o.scope ? ` (${qualify(o.scope, namespace)})` : ""}`),
     "",
   ].join("\n");
 }

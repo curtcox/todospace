@@ -5,16 +5,22 @@ An instance is described by a file kept outside this repository (PLAN §6.4), co
 
 ## Before you start
 
-**A second instance can't be finished yet** with the public devicebasedauth.org and its tally. There, the action namespace
-`todospace` belongs to todospace.org, so registering another site is refused with `namespace_taken` and nobody can sign in to
-it. The service name `todospace` at the public tally is taken too, and without a tally whatever costs is refused, which is
-nearly everything. `^own-namespace` in [TASKS.md](../TASKS.md) is the work to let an instance have names of its own. Until
-then, the ways to run one are:
+To try todospace on your own machine, `pnpm dev` needs no account, and has stand-ins for what is below.
 
-- On your own machine: `pnpm dev` needs no account, and has stand-ins for both.
-- With an issuer and a tally of your own ([device-based-auth](https://github.com/curtcox/device-based-auth/blob/main/docs/ops/self-hosting.md),
-  [tally](https://github.com/curtcox/tally/blob/main/docs/SELF_HOSTING.md)), named as `DBA_ISSUER` and `TALLY_ORIGIN` in the
-  instance file's `vars`. Nobody has tried this whole path yet.
+**Your instance needs a name of its own**, as `namespace` in its instance file, such as `mytasks`: small letters, digits and
+hyphens, from a letter, 32 at most. The issuer has it before the colon of each action it grants (`mytasks:work:ask`), and tally
+as the service it charges for. Each gives a name to one site only, and `todospace` is todospace.org's at the public ones:
+without your own, registering is refused with `namespace_taken`. Choose it before you deploy. The issuer keeps the name a site
+registered with, and credentials given under another stop working.
+
+**It needs a tally that will take it.** Without one, whatever costs is refused, which is nearly everything. Either ask the
+operator of the public one to register your service, or run your own, with an issuer of your own
+([device-based-auth](https://github.com/curtcox/device-based-auth/blob/main/docs/ops/self-hosting.md),
+[tally](https://github.com/curtcox/tally/blob/main/docs/SELF_HOSTING.md)), named as `DBA_ISSUER` and `TALLY_ORIGIN` in the
+instance file's `vars`. The setup below asks for actions named `tally:…`, so a tally of your own with the public issuer, where
+it must have another namespace, has to be given its service and allowance by hand.
+
+Nobody has yet followed this guide to the end on a fresh account (`^self-host` in [TASKS.md](../TASKS.md)).
 
 It takes:
 
@@ -40,7 +46,7 @@ mkdir ../todospace-instance && cp examples/instance.example.json ../todospace-in
 pnpm --filter @todospace/worker exec wrangler login
 ```
 
-In the copy, set `host` and `account_id`. The example has no `vars`, which means the public issuer and tally. To see that a
+In the copy, set `host`, `account_id` and `namespace`. The example has no `vars`, which means the public issuer and tally. To see that a
 file is right without changing anything at Cloudflare, once it is filled in:
 
 ```bash
@@ -76,12 +82,11 @@ pnpm run deploy ../todospace-instance/instance.json production --dry-run
    | The site, at devicebasedauth.org | `dba audiences setup`, which reads `/.well-known/dba-audience.json` from the deployed site | No one can sign in |
    | `DBA_API_KEY` | `dba keys create`, straight to the Worker, for asking for decisions about this site only | No device or agent can make an owner's change; a browser can |
    | `TALLY_KEY` | tally shows it once, to its operator (below) | Whatever costs is refused |
-   | An allowance at tally | With `--fund`, that many dollars from the owner's balance there, if `todospace` has none | The same, for what the owner pays for |
+   | An allowance at tally | With `--fund`, that many dollars from the owner's balance there, if the instance has none | The same, for what the owner pays for |
 
-   Only tally's operator can register the service `todospace` there (`POST /v1/admin/services`). If that is you, add
-   `--tally-operator` with your dba profile for it, and set `TALLY_OPERATOR_KEY`. If not, ask them for the key, and give it to
-   the Worker yourself, as the command says. A tally has one service of that name, so an instance of your own needs a tally
-   that has none yet: name it as `TALLY_ORIGIN` in the instance file's `vars`.
+   Only tally's operator can register a service there (`POST /v1/admin/services`), by the instance's `namespace`. If that is you,
+   add `--tally-operator` with your dba profile for it, and set `TALLY_OPERATOR_KEY`. If not, ask them for the key, and give it
+   to the Worker yourself, as the command says.
 
 Any of these can be done by hand instead, a secret with:
 

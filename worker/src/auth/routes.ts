@@ -5,7 +5,7 @@ import { DISCOVERY_PATHS, SIGN_IN_PATHS, SIGN_IN_PROBLEM_PARAM, SYSTEM_ACTOR, au
 import { NO_LIMITS } from "../analysis/capabilities.ts";
 import { BODY_LIMIT, readText } from "../body.ts";
 import { myOrganizations } from "../directory/organizations.ts";
-import type { AppEnv, Env } from "../env.ts";
+import { namespaceOf, type AppEnv, type Env } from "../env.ts";
 import { noteRevoked, revokeWorker } from "../ops/org.ts";
 import { beginSignIn, finishSignIn, issuerOf, readEvent, type OidcState, type Revocation } from "../providers/dba.ts";
 import { NOT_CACHED, apiJson } from "../respond.ts";
@@ -65,8 +65,8 @@ async function applyRevocation(env: Env, revocation: Revocation, now: number): P
 }
 
 export function registerAuthRoutes(app: Hono<AppEnv>): void {
-  app.get(DISCOVERY_PATHS.audience, (c) => c.json(audienceFile(c.env.PUBLIC_URL, c.env.OWNER_DBA_ACCOUNT ? [c.env.OWNER_DBA_ACCOUNT] : [])));
-  app.get(DISCOVERY_PATHS.mcpResource, (c) => c.json(mcpResource(c.env.PUBLIC_URL, issuerOf(c.env))));
+  app.get(DISCOVERY_PATHS.audience, (c) => c.json(audienceFile(c.env.PUBLIC_URL, c.env.OWNER_DBA_ACCOUNT ? [c.env.OWNER_DBA_ACCOUNT] : [], namespaceOf(c.env))));
+  app.get(DISCOVERY_PATHS.mcpResource, (c) => c.json(mcpResource(c.env.PUBLIC_URL, issuerOf(c.env), namespaceOf(c.env))));
 
   app.get(SIGN_IN_PATHS.start, async (c) => {
     const back = pageHere(c.env, c.req.query("return"));

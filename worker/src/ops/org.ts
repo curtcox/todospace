@@ -26,7 +26,7 @@ export const objectOf = (env: Env, org: string) => env.ORG.get(env.ORG.idFromNam
 
 /** An organization's latest change, once there is one to tell of (nextChange). Null too for a caller who may no longer read there. */
 export async function changesIn(env: Env, org: string, principal: Principal, watch: Watch): Promise<number | null> {
-  const access = await requireAccess(env.DB, org, principal, { scope: "tasks:read" }).catch((e: unknown) => {
+  const access = await requireAccess(env, org, principal, { scope: "tasks:read" }).catch((e: unknown) => {
     if (e instanceof ApiError && e.status < 500) return null;
     throw e;
   });
@@ -84,7 +84,7 @@ export async function charged<T>(env: Env, org: string, payment: Payment, sku: S
 /** Have the organization the input names run an operation. Answers its reply as the object sent it, as JSON. */
 async function forward(name: OrgOperationName, ctx: OpCtx<Principal>, input: { organization: string }): Promise<string> {
   const org = input.organization;
-  const reads = await readableTo(ctx.env.DB, ctx.principal, organizationsAwaited(input, org));
+  const reads = await readableTo(ctx.env, ctx.principal, organizationsAwaited(input, org));
   const run = (approved: boolean) =>
     runWaiting(objectOf(ctx.env, org), { name, call: { ...callOf({ ...ctx, approved }, org), reads }, input, dryRun: ctx.dryRun, keyed: ctx.keyed }, async () => {
       const access = await ctx.standing();

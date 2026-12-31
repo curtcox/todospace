@@ -26,7 +26,7 @@ organization with thousands of tasks. cronly charges for its run separately.
 
 The job is the owner's own: in their cronly account, where they see its runs, pause it and pay for it.
 todospace never calls cronly, and holds no key to it. The job signs in with a devicebasedauth.org credential that
-the owner approves, for `todospace:system:run` on this organization and nothing else. Of the roles, only owners have that
+the owner approves, for `todospace:system:run` on this organization and nothing else (an instance with a namespace of its own has that before the colon). Of the roles, only owners have that
 action, so the job stops working if they are no longer one.
 
 ```bash

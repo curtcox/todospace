@@ -153,7 +153,7 @@ describe("closed sets", () => {
 
 describe("OpenAPI", () => {
   it("describes every operation once", () => {
-    const doc = openApi([sample, { ...sample, name: "add_note", method: "POST", readOnly: false, path: "/v1/orgs/{org}/tasks/{task}/notes" }], { serverUrl: "https://todospace.test", version: "0.0.0" }) as {
+    const doc = openApi([sample, { ...sample, name: "add_note", method: "POST", readOnly: false, path: "/v1/orgs/{org}/tasks/{task}/notes" }], { serverUrl: "https://todospace.test", version: "0.0.0", namespace: "todospace" }) as {
       paths: Record<string, Record<string, { operationId: string; parameters?: { name: string; in: string }[]; requestBody?: unknown }>>;
     };
     const get = doc.paths["/v1/orgs/{org}/tasks/{task}"]!.get!;
@@ -166,7 +166,7 @@ describe("OpenAPI", () => {
   it("publishes each reply's schema, and its links: shared path parameters from the request, fields from the reply", () => {
     const lease = { ...sample, name: "take", method: "POST" as const, readOnly: false, path: "/v1/orgs/{org}/take", links: { touch: { task: "/id", fence: "/lease/fence" } } };
     const touch = { ...sample, name: "touch", method: "POST" as const, readOnly: false, path: "/v1/orgs/{org}/tasks/{task}/touch", input: s.obj({ org: s.str(), task: s.str(), fence: s.int() }) };
-    const doc = openApi([lease, touch], { serverUrl: "https://todospace.test", version: "0.0.0" }) as { paths: Record<string, Record<string, { responses: Record<string, { content?: unknown; links?: unknown }> }>> };
+    const doc = openApi([lease, touch], { serverUrl: "https://todospace.test", version: "0.0.0", namespace: "todospace" }) as { paths: Record<string, Record<string, { responses: Record<string, { content?: unknown; links?: unknown }> }>> };
     const ok = doc.paths["/v1/orgs/{org}/take"]!.post!.responses["200"]!;
     expect(ok.content).toEqual({ "application/json": { schema: sample.reply } });
     expect(ok.links).toEqual({
@@ -177,7 +177,7 @@ describe("OpenAPI", () => {
 
   it("requires a body only where one of its fields is required, as the server does", () => {
     const required = (input: Operation["input"]) => {
-      const doc = openApi([{ ...sample, method: "POST", readOnly: false, input }], { serverUrl: "https://todospace.test", version: "0.0.0" }) as { paths: Record<string, { post: { requestBody?: { required: boolean } } }> };
+      const doc = openApi([{ ...sample, method: "POST", readOnly: false, input }], { serverUrl: "https://todospace.test", version: "0.0.0", namespace: "todospace" }) as { paths: Record<string, { post: { requestBody?: { required: boolean } } }> };
       return doc.paths[sample.path]!.post.requestBody?.required;
     };
     const path = { org: s.str(), task: s.str() };
@@ -189,7 +189,7 @@ describe("OpenAPI", () => {
   it("advertises dry_run exactly where the runner accepts it: reads and writes marked dryRun", () => {
     const write = { ...sample, method: "POST" as const, readOnly: false };
     const names = (o: Operation) => {
-      const doc = openApi([o], { serverUrl: "https://todospace.test", version: "0.0.0" }) as { paths: Record<string, Record<string, { parameters?: { name: string }[] }>> };
+      const doc = openApi([o], { serverUrl: "https://todospace.test", version: "0.0.0", namespace: "todospace" }) as { paths: Record<string, Record<string, { parameters?: { name: string }[] }>> };
       return Object.values(doc.paths[o.path]!)[0]!.parameters!.map((p) => p.name);
     };
     expect(names(sample)).toContain("dry_run");

@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { main } from "../src/cli.ts";
 
-async function cli(args: string[], env: Record<string, string> = { TODOSPACE_URL: "https://tasks.example.com", TODOSPACE_ORG: "org_01ABC" }) {
+async function cli(args: string[], env: Record<string, string> = { TODOSPACE_URL: "https://tasks.example.com", TODOSPACE_ORG: "org_01ABC" }, namespace = "todospace") {
   const [out, err]: [string[], string[]] = [[], []];
-  const code = await main(["cronly", ...args], { out: (l) => out.push(l), err: (l) => err.push(l), env });
+  const code = await main(["cronly", ...args], { out: (l) => out.push(l), err: (l) => err.push(l), env, fetch: async () => Response.json({ methods: ["devicebasedauth"], issuer: "https://devicebasedauth.org", audience: "tasks.example.com", namespace }) });
   return { code, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -27,6 +27,7 @@ describe("todospace cronly", () => {
       },
     ]);
     expect(JSON.parse((await cli([])).out)[1].body).toMatchObject({ cron: "0 6 * * *", timezone: "UTC" });
+    expect((await cli([], undefined, "mytasks")).out).toContain('"mytasks:system:run"');
   });
 
   it("refuses what cronly could not call or keep to", async () => {

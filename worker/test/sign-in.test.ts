@@ -71,6 +71,6 @@ describe("signing in from a browser", () => {
   });
 
   it("says how to sign in", async () => {
-    expect(await (await SELF.fetch(`${BASE}/v1/sign-in`)).json()).toEqual({ methods: ["devicebasedauth", "localdev"], issuer: `${BASE}/dev/dba`, audience: "todospace.test" });
+    expect(await (await SELF.fetch(`${BASE}/v1/sign-in`)).json()).toEqual({ methods: ["devicebasedauth", "localdev"], issuer: `${BASE}/dev/dba`, audience: "todospace.test", namespace: "todospace" });
   });
 });

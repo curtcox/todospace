@@ -37,7 +37,7 @@ function linksOf(o: Operation, ops: readonly Operation[]): Record<string, unknow
 }
 
 /** The OpenAPI 3.1 document for a list of operations. */
-export function openApi(ops: readonly Operation[], opts: { serverUrl: string; version: string }): Record<string, unknown> {
+export function openApi(ops: readonly Operation[], opts: { serverUrl: string; version: string; namespace: string }): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const o of ops) {
     const params = pathParams(o.path);
@@ -61,7 +61,7 @@ export function openApi(ops: readonly Operation[], opts: { serverUrl: string; ve
       tags: o.tags,
       ...(parameters.length ? { parameters } : {}),
       ...body,
-      ...(o.scope ? { "x-todospace-scope": qualify(o.scope) } : {}),
+      ...(o.scope ? { "x-todospace-scope": qualify(o.scope, opts.namespace) } : {}),
       ...(o.readOnly ? { "x-todospace-read-only": true } : {}),
       ...(o.destructive ? { "x-todospace-destructive": true } : {}),
       responses: {
