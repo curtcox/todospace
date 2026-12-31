@@ -25,7 +25,7 @@ Nobody has yet followed this guide to the end on a fresh account (`^self-host` i
 It takes:
 
 - A Cloudflare account with Workers Paid, and a domain whose DNS is there.
-- An account at the issuer, with a device that can approve. `dba whoami --json` shows its id, `acct_…`, as `acct`.
+- An account at the issuer, with a device that can approve. `dba whoami --json` shows its id, `user_…`, as `credential.acct`.
 - Node 22.21 or later, pnpm, and git 2.29 or later, since this repository uses SHA-256 object ids.
 
 Get the code, and keep the instance file beside it, not in it:
@@ -65,7 +65,8 @@ pnpm run deploy ../todospace-instance/instance.json production --dry-run
 
 2. Set `owner` to your account id at the issuer: only that account can register the site there.
 3. Deploy it (By hand, below). The host gets its DNS record and certificate from Cloudflare. Until the next steps are done, people
-   can't sign in, and whatever costs is refused.
+   can't sign in, and whatever costs is refused. Don't look the host up before this: the answer that there is no such name can
+   be kept for half an hour, and until then your computer won't find the site.
 4. Register it at devicebasedauth.org and at tally, and set the Worker's secrets, from this checkout and signed in to
    Wrangler:
 
@@ -74,7 +75,9 @@ pnpm run deploy ../todospace-instance/instance.json production --dry-run
    ```
 
    It prints links for the `owner` to approve, and never a secret. It does only what is missing: when it stops, do what it
-   says and run it again. `pnpm todospace help instance` lists its flags. What it does, in order:
+   says and run it again. `pnpm todospace help instance` lists its flags. It is finished only when its last line says that the
+   instance has an allowance. Stopped before that, it can leave a site where people sign in and make organizations, but every
+   report of work is refused with `this instance is not set up to charge`: run it again. What it does, in order:
 
    | What | How | Without it |
    |---|---|---|
@@ -145,5 +148,11 @@ With your own host:
 curl https://tasks.example.com/health
 ```
 
-It says `"ok":true`. Then sign in, make an organization, and report a task and finish it. Whoever makes an organization pays for it,
+It says `"ok":true`, which means only that the Worker runs, not that setup finished. The Worker should have all three secrets:
+
+```bash
+pnpm --filter @todospace/worker exec wrangler secret list --config ../build/instances/production/wrangler.jsonc
+```
+
+Then sign in, make an organization, and report a task and finish it. Whoever makes an organization pays for it,
 from an allowance at tally: `--fund` gave the owner's. [cronly.md](cronly.md) sets up its daily digest.
