@@ -750,8 +750,9 @@ took work from todospace.org in a cloud container.
 
 ## Phase 7. Hardening
 
-- [ ] Shard large organizations by queue ^sharding who:claude needs:ts after:ask,staging
+- [ ] Shard large organizations by queue ^sharding who:claude needs:ts after:ask,staging start:2027-03-31
   Not needed yet (measured 2026-12-25; PLAN §6.2 has the numbers): one object handles many times the 100 calls a second an organization is allowed. Take it up when an organization needs well over that, with the object shown to be what is slow in a deployment (^staging), or nears 10 GB.
+  Waits until an organization needs it. No date was named, so this returns for a look on 2027-03-31
 - [x] An ask leaves no query half read ^half-read who:claude needs:ts,tests after:order done:2026-12-25
   Found measuring for ^sharding. An ask stops reading a queue once it has the best task there, which left a query open for each queue, and every call after it slower until they were collected.
   Done: OrgDb.each (worker/src/org/db.ts) reads whole pages, each four times the last, so no reader can leave a query open; search_tasks uses it too, and the export reads 32 rows at a time from the last key. With 10,000 ready tasks in 10 queues, in the object alone: an ask 3.0 ms before and 0.95 after, a report 1.4 to 2.1 and 0.35, a new task 1.0 to 1.6 and 0.24, a heartbeat 0.3 to 0.4 and 0.05. What is given out and answered is the same. worker/test/org/order.test.ts failed before.
