@@ -22,6 +22,17 @@ export function textFlag(flags: Flags, field: string): string | undefined {
   return v;
 }
 
+/** A flag that takes a whole number from 1, as it was written; undefined when it is not given. */
+export function wholeFlag(flags: Flags, field: string, of: string, most = Infinity): string | undefined {
+  const v = textFlag(flags, field);
+  if (v !== undefined && !(/^[1-9]\d*$/.test(v) && Number(v) <= most)) throw new BadFlags(`--${flagName(field)} takes a whole number of ${of}${most === Infinity ? "" : `, from 1 to ${String(most)}`}`);
+  return v;
+}
+
+/** The most money a flag takes: more than this is a slip of the hand. */
+export const MOST_DOLLARS = 999;
+export const dollarsFlag = (flags: Flags, field: string): string | undefined => wholeFlag(flags, field, "dollars", MOST_DOLLARS);
+
 /** Whether a flag that takes no value is given: --name, or --name=true. */
 export function bareFlag(flags: Flags, field: string): boolean {
   const v = flags.get(field) ?? "false";

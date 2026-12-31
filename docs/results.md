@@ -85,12 +85,27 @@ content, so whoever follows it can check that it is what was meant. todospace re
 
 An owner can let members publish a text of up to 256 KiB, or a file of up to 2 MiB such as a screenshot, from here, at [HashBin](https://hashbin.org):
 
-1. Make an API key at HashBin that has only the scope `content:write`, with a monthly spending limit. It ends
-   after 90 days unless you say otherwise there, a year at most, so give a new one here before then.
-2. Give it in Settings, under **Where long results are published**, or with `set_content_store`. It is tried
-   there first, which publishes nothing. `keep_months` says how long each is paid for (12 unless you say otherwise).
-3. Members call `publish_content`, or use **Too long for here, or a file?** on the website, and get a link to
+1. Give the organization a key of your HashBin account, in one of the two ways below.
+2. Members call `publish_content`, or use **Too long for here, or a file?** on the website, and get a link to
    give as evidence.
+
+**With one command**, and your approvals. An agent can run it for you: it needs an owner's sign-in here, and can make no key unless you approve.
+
+```bash
+todospace hashbin-key --spend 1
+```
+
+It asks for three approvals at [devicebasedauth.org](https://devicebasedauth.org), whose account must be linked to yours at HashBin: that this
+machine may ask HashBin for a key (`hashbin:account`, for an hour, each use approved), that HashBin makes this one, and that the organization
+takes it (`set_content_store`). The key may only publish, spends at most what `--spend` says in a month, and ends after 364 days: run the
+command again with `--replace` before then. It is never printed or written down, and the machine is signed out of HashBin at the end. HashBin's
+MCP server has no tool that makes keys, on purpose. `online_required`, or that HashBin can't ask for your approval, means that whoever runs that
+HashBin has not set its `DBA_API_KEY`: use the other way.
+
+**By hand**: make an API key on HashBin's website that has only the scope `content:write`, with a monthly spending limit. It ends
+after 90 days unless you say otherwise there, a year at most. Give it in Settings, under **Where long results are published**.
+
+Either way the key is tried first, which publishes nothing. `keep_months` says how long each thing is paid for (12 unless you say otherwise).
 
 `publish_content` takes `text`, or a file's bytes in Base64 as `file`, and its media type as `type`. The command line reads the
 file, and tells the type of common ones from the name:

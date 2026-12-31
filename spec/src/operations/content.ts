@@ -50,7 +50,7 @@ export const CONTENT_OPERATIONS = [
     scope: "admin:policies",
     input: s.obj({
       organization,
-      "key?": s.str({ minLength: 1, maxLength: 1000, pattern: PRINTABLE, description: "A HashBin API key with the scope content:write and no more, and a monthly spending limit. Kept encrypted, and never shown. Left out, the one there is" }),
+      "key?": s.str({ minLength: 1, maxLength: 1000, pattern: PRINTABLE, description: "A HashBin API key with the scope content:write and no more, and a monthly spending limit. The command `todospace hashbin-key` makes one and sets it, for an owner who approves it, with neither website. Kept encrypted, and never shown. Left out, the one there is" }),
       "keep_months?": s.int({ minimum: 1, maximum: KEPT_MONTHS.max, description: `For how many months to keep each, paid for when it is published; default ${String(KEPT_MONTHS.default)}` }),
       "snapshots?": s.bool({ description: "Whether the daily run (system_run) also publishes an audit snapshot when there are new events: only a hash of them all, by which someone with an export can tell later that none was changed. Left out, as it was; off at first" }),
     }),

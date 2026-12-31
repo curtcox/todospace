@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SERVICE_NAME, TALLY_ORIGIN, WAIT_FIELD, audienceOf, isRecord, publicUrlOf, type HttpMethod } from "@todospace/spec";
 import { runDba, runProxied, type DbaProfile } from "./call.ts";
-import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
+import { BadFlags, bareFlag, dollarsFlag, flagName, parseFlags, textFlag } from "./flags.ts";
 import { FILE_USAGE, WORKER, readInstance, renderToDir } from "./instance.ts";
 import type { Io, RunOptions } from "./io.ts";
-import { ENROLLMENT_TOKEN, called, credentialIn, enrolled, profileAt, profileName, reach, waitFlag, waiting } from "./sign-in.ts";
+import { ENROLLMENT_TOKEN, called, credentialIn, enrolled, granting, profileAt, profileName, reach, waitFlag, waiting } from "./sign-in.ts";
 
 export const INSTANCE_SETUP = "setup";
 /** The Worker's secrets that this sets (worker/src/env.ts). */
@@ -126,7 +126,7 @@ async function haveCredential(profile: DbaProfile, about: { owner: string; audie
     { actions: ["dba:keys:read", "dba:keys:write"], limits: monthly },
     { actions: ["tally:statement:read", "tally:allowance:write"] },
   ];
-  const ask = ["--account", owner, ...called(`${SERVICE_NAME} setup of ${audience}`), "--lifetime", WEEK_S, "--aud", hosts.join(","), ...grants.flatMap((grant) => ["--grant", JSON.stringify(grant)])];
+  const ask = ["--account", owner, ...called(`${SERVICE_NAME} setup of ${audience}`), "--aud", hosts.join(","), ...granting(WEEK_S, grants)];
   if (!(await enrolled(profile, { afresh: held !== null || again, wait, ask }, io))) throw new Error("not approved. Run this again to go on waiting for the same link, or with --again for a new one if it was denied or ran out");
 }
 
@@ -138,8 +138,7 @@ function asked(argv: readonly string[]) {
   const [file, ...more] = positional;
   const env = textFlag(flags, FLAGS.env);
   if (file === undefined || env === undefined || more.length > 0 || command.length > 0) throw new BadFlags(INSTANCE_USAGE[0]);
-  const fund = textFlag(flags, FLAGS.fund);
-  if (fund !== undefined && !/^[1-9]\d{0,2}$/.test(fund)) throw new BadFlags("--fund takes a whole number of dollars, from 1 to 999");
+  const fund = dollarsFlag(flags, FLAGS.fund);
   return { file, env, fund, operator: textFlag(flags, FLAGS.operator), dba: textFlag(flags, FLAGS.dba), wait: waitFlag(flags) ?? WAIT_S, again: bareFlag(flags, FLAGS.again) };
 }
 

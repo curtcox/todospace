@@ -140,7 +140,7 @@ export const runProxied = async (command: readonly string[], io: Io, opts?: RunO
 /** The dba CLI, as npm has it. */
 export const DBA_PACKAGE = "@devicebasedauth/cli";
 /** Its commands that this one runs. */
-type DbaCommand = "audiences" | "curl" | "enroll" | "headers" | "keys" | "whoami";
+type DbaCommand = "audiences" | "curl" | "enroll" | "headers" | "keys" | "revoke" | "whoami";
 /** One of its profiles, each a key and its credential, and who issues that when it is not its usual one. */
 export interface DbaProfile {
   profile: string;
@@ -150,7 +150,7 @@ export const runDba = ({ profile, origin }: DbaProfile, command: DbaCommand, arg
   runProxied(["dba", "--profile", profile, ...(origin === undefined ? [] : ["--origin", origin]), command, ...args], io, opts);
 
 /** Ask the dba CLI to sign a request: it holds the device's key, and renews its credential. */
-const signedBy = (profile: string, io: Io): Signer => async (method, url) => {
+export const signedBy = (profile: string, io: Io): Signer => async (method, url) => {
   const { code, stdout } = await runDba({ profile }, "headers", [method, url], io, { quiet: true }).catch((e: unknown) => {
     throw new Error(`could not run the dba CLI (todospace sign-in installs it): ${e instanceof Error ? e.message : String(e)}`);
   });

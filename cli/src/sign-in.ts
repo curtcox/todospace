@@ -4,7 +4,7 @@
 import { hostname } from "node:os";
 import { DBA_ISSUER, OPERATIONS, ORGANIZATION_FIELD, ROLE_SCOPES, SERVICE_NAME, TodospaceError, WAIT_FIELD, audienceOf, createClient, defined, explain, isRecord, qualify, type SignInMethod } from "@todospace/spec";
 import { DBA_PACKAGE, ENV, connect, runDba, runProxied, type DbaProfile, type GlobalFlag } from "./call.ts";
-import { BadFlags, bareFlag, flagName, parseFlags, textFlag } from "./flags.ts";
+import { BadFlags, bareFlag, flagName, parseFlags, textFlag, wholeFlag } from "./flags.ts";
 import type { Io, RunOptions } from "./io.ts";
 
 /** The command. */
@@ -74,6 +74,8 @@ export async function credentialIn(profile: string, io: Io): Promise<{ account: 
 /** Flags of the dba CLI: how long to wait for an approval, and what is approved is called. */
 export const waiting = (seconds: string): string[] => ["--wait", seconds];
 export const called = (name: string): string[] => ["--name", name];
+/** And what a credential is for, and for how many seconds. */
+export const granting = (seconds: string, grants: readonly object[]): string[] => ["--lifetime", seconds, ...grants.flatMap((grant) => ["--grant", JSON.stringify(grant)])];
 
 /**
  * Ask for a credential and wait until someone approves it; whether they did. A link from a run that was cut
@@ -97,11 +99,7 @@ export function profileName(name: string): string {
 }
 
 /** How long to wait for an approval, as the flag has it. */
-export function waitFlag(flags: Map<string, string | true>): string | undefined {
-  const wait = textFlag(flags, WAIT_FIELD);
-  if (wait !== undefined && !/^[1-9]\d*$/.test(wait)) throw new BadFlags("--wait-s takes a whole number of seconds");
-  return wait;
-}
+export const waitFlag = (flags: Map<string, string | true>): string | undefined => wholeFlag(flags, WAIT_FIELD, "seconds");
 
 /** Say who this is now, that it may do a worker's calls, and how to go on. */
 async function confirm(url: string, profile: string, io: Io): Promise<void> {

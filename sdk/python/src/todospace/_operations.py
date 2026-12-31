@@ -2212,7 +2212,7 @@ class GetContentStoreReply(TypedDict):
 class SetContentStoreInput(TypedDict):
     # The organization
     organization: str
-    # A HashBin API key with the scope content:write and no more, and a monthly spending limit. Kept encrypted, and never shown. Left out, the one there is
+    # A HashBin API key with the scope content:write and no more, and a monthly spending limit. The command `todospace hashbin-key` makes one and sets it, for an owner who approves it, with neither website. Kept encrypted, and never shown. Left out, the one there is
     key: NotRequired[str]
     # For how many months to keep each, paid for when it is published; default 12
     keep_months: NotRequired[int]

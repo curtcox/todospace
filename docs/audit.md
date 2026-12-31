@@ -9,7 +9,7 @@ Anyone who has the link can read it, and it can't be taken back.
 
 ## Turn it on
 
-1. Give the organization a HashBin key, if it has none ([results.md](results.md)).
+1. Give the organization a HashBin key, if it has none: `todospace hashbin-key` ([results.md](results.md)).
 2. In Settings, under **Where long results are published**, tick **Publish an audit snapshot each day**. Or call
    `set_content_store` with `"snapshots": true`.
 3. Have the daily job run ([cronly.md](cronly.md)): it is `system_run` that asks for each.

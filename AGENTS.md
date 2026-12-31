@@ -36,7 +36,7 @@ ui/        Preact website with signals, built by Vite into worker/public: the wo
            test/docs.test.ts can find them; pure helpers in src/forms.ts, tested in test/
 cli/       todospace CLI: every operation a command (src/call.ts, flags typed by its input schema),
            `todospace work -- <command>` (src/work.ts), `todospace mcp` (src/mcp.ts: MCP on
-           stdio, passed on to an instance), `todospace instance render`, and `instance setup` (src/instance-setup.ts), which registers a deployed one; `todospace import`
+           stdio, passed on to an instance), `todospace instance render`, and `instance setup` (src/instance-setup.ts), which registers a deployed one; `todospace hashbin-key` (src/hashbin-key.ts; docs/results.md), which makes and sets a key to publish with; `todospace import`
            (src/import.ts): src/tasklines.ts reads the file with Todo's parser, copied unchanged
            into vendor/ and never edited there, src/map.ts and src/needs.ts settle it by rule
            (spec/vectors/import-*.json), src/review.ts asks a command the rest, src/plan.ts is what
@@ -97,6 +97,7 @@ pnpm todospace import TASKS.md --dry-run   # what importing a Tasklines file wou
 pnpm todospace sync TASKS.md --dry-run     # what keeping the two in step would change, on either side
 pnpm todospace instance render <file> --env production   # an instance file to build/instances/production/wrangler.jsonc
 pnpm todospace instance setup <file> --env production    # register it at devicebasedauth.org and tally, doing only what is missing (docs/deploying.md)
+pnpm todospace hashbin-key                # an owner's HashBin key, made and given to their organization, with their approvals (docs/results.md)
 pnpm run deploy <instance file> <environment>   # build, migrate and deploy what is committed; CI does it for main (docs/deploying.md)
 pnpm todospace instance schema --write                # regenerate spec/instance.schema.json after changing spec/src/instance.ts
 pnpm --silent todospace export --schema > spec/export.schema.json   # and this after changing what an export has
@@ -125,6 +126,10 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.m
     is an answer too: give the task a `start:` date, or `after:` what it waits for.
   - `[/]` means someone is working on it now. When work stops, release it and say what is left.
   - Put notes in single quotes, or the shell replaces `$` and backquotes.
+  - Before you hand the owner a step, look for a way to do it by API, CLI or MCP that asks for their approval, and try it: a site's
+    documentation may say "signed in only" where a credential of theirs will do. `https://devicebasedauth.org/api/v1/audiences/<site>`
+    lists what one may do at each site, and which of it is approved at each use. Hand over what is left, and say what you tried. Put what you find on
+    the task (`ts add-note`) and in docs/, never only in a script or a session.
   - Don't finish `#external` tasks or tasks assigned to someone else, in either place.
 - **Stay generic.** Code, config, docs and tests name no operator's host, account, ids or
   resource names; use `example.com` and `.test`. The todospace.org instance file is kept by the
