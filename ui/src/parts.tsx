@@ -5,7 +5,10 @@ import { useEffect, useRef } from "preact/hooks";
 import { attempt, doneThenLoaded, type Page, type Say } from "./forms.ts";
 import { go, linkTo } from "./route.ts";
 
-/** What a page says about the last thing done: how to say it, and the message to show (nothing while it is empty). */
+/**
+ * What a page says about the last thing done: how to say it, and the message to show (nothing while
+ * it is empty). It stays in view as the page scrolls, since what was done may be far below it.
+ */
 export function useMessage(): { say: Say; message: JSX.Element | null } {
   const said = useSignal("");
   return {
@@ -13,7 +16,7 @@ export function useMessage(): { say: Say; message: JSX.Element | null } {
       said.value = text;
     },
     message: said.value ? (
-      <p class="said" role="status">
+      <p class="said stays" role="status">
         {said.value}
       </p>
     ) : null,

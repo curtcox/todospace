@@ -107,6 +107,21 @@ test("says what was wrong with a report the server refuses", async ({ page }) =>
   await expect(said(page)).toContainText("not_found");
 });
 
+test("shows why it did not take a report beside the form, at the end of a long page", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 420 });
+  await signIn(page, "ana", await newOrg());
+  // What an instance that was never given its key to tally answers.
+  const error = { code: "unavailable", message: "this instance is not set up to charge", reason: "ledger_not_set_up" };
+  await page.route(/\/tasks$/, (route) => route.fulfill({ status: 503, json: { error } }));
+  const form = panel(page, "Report work that needs doing");
+  await form.getByLabel("Title").fill("Unpaid");
+  await form.getByRole("button", { name: "Report" }).click();
+  await expect(said(page)).toContainText("not set up to charge");
+  await expect(form.getByRole("button", { name: "Report" })).toBeInViewport();
+  await expect(said(page)).toBeInViewport({ ratio: 1 });
+  await expect(form.getByLabel("Title")).toHaveValue("Unpaid");
+});
+
 test("a decision with three choices is made on the page, and goes to whoever does what waits for it", async ({ page }) => {
   const org = await newOrg(["bot"]);
   const reporter = agent("ana");
