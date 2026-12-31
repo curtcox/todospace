@@ -1,6 +1,6 @@
 {
   "$schema": "../spec/instance.schema.json",
-  "description": "An example instance file (PLAN §6.4). Copy it to a repository of your own, replace every value, and render with: pnpm todospace instance render <file> --env production",
+  "description": "An example instance file (PLAN §6.4). Copy it to a repository of your own, replace the host, account_id, d1_id and owner, and render with: pnpm todospace instance render <file> --env production",
   "environments": {
     "production": {
       "worker": "todospace",
@@ -9,8 +9,7 @@
       "prefix": "todospace",
       "d1_id": "00000000-0000-0000-0000-000000000000",
       "providers": { "ledger": "tally", "messaging": "subetha", "content": "hashbin" },
-      "owner": "",
-      "vars": { "DBA_ISSUER": "https://auth.example.com" }
+      "owner": ""
     }
   }
 }

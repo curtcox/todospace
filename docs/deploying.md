@@ -1,18 +1,63 @@
 # Deploying an instance
 
 An instance is described by a file kept outside this repository (PLAN §6.4), copied from
-[examples/instance.example.json](../examples/instance.example.json). It needs a Cloudflare account with Workers Paid, and a
-domain whose DNS is there.
+[examples/instance.example.json](../examples/instance.example.json).
+
+## Before you start
+
+**A second instance can't be finished yet** with the public devicebasedauth.org and its tally. There, the action namespace
+`todospace` belongs to todospace.org, so registering another site is refused with `namespace_taken` and nobody can sign in to
+it. The service name `todospace` at the public tally is taken too, and without a tally whatever costs is refused, which is
+nearly everything. `^own-namespace` in [TASKS.md](../TASKS.md) is the work to let an instance have names of its own. Until
+then, the ways to run one are:
+
+- On your own machine: `pnpm dev` needs no account, and has stand-ins for both.
+- With an issuer and a tally of your own ([device-based-auth](https://github.com/curtcox/device-based-auth/blob/main/docs/ops/self-hosting.md),
+  [tally](https://github.com/curtcox/tally/blob/main/docs/SELF_HOSTING.md)), named as `DBA_ISSUER` and `TALLY_ORIGIN` in the
+  instance file's `vars`. Nobody has tried this whole path yet.
+
+It takes:
+
+- A Cloudflare account with Workers Paid, and a domain whose DNS is there.
+- An account at the issuer, with a device that can approve. `dba whoami --json` shows its id, `acct_…`, as `acct`.
+- Node 22.21 or later, pnpm, and git 2.29 or later, since this repository uses SHA-256 object ids.
+
+Get the code, and keep the instance file beside it, not in it:
+
+```bash
+git clone https://github.com/curtcox/todospace.git
+```
+
+```bash
+cd todospace && pnpm install
+```
+
+```bash
+mkdir ../todospace-instance && cp examples/instance.example.json ../todospace-instance/instance.json
+```
+
+```bash
+pnpm --filter @todospace/worker exec wrangler login
+```
+
+In the copy, set `host` and `account_id`. The example has no `vars`, which means the public issuer and tally. To see that a
+file is right without changing anything at Cloudflare, once it is filled in:
+
+```bash
+pnpm run deploy ../todospace-instance/instance.json production --dry-run
+```
 
 ## Once for each environment
 
-1. Make its database, named as the instance file's `prefix`, and put the id it prints in `d1_id`:
+1. Make its database, named as the instance file's `prefix`, and put the id it prints in `d1_id`. The flag keeps Wrangler from
+   writing it into this repository's own `wrangler.jsonc`, which is for local mode, and a changed checkout is not deployed. If
+   your sign-in reaches several Cloudflare accounts, choose the one in `account_id`:
 
    ```bash
-   pnpm --filter @todospace/worker exec wrangler d1 create todospace
+   pnpm --filter @todospace/worker exec wrangler d1 create todospace --no-update-config
    ```
 
-2. Set `owner` to your devicebasedauth.org account id: only that account can register the site there.
+2. Set `owner` to your account id at the issuer: only that account can register the site there.
 3. Deploy it (By hand, below). The host gets its DNS record and certificate from Cloudflare. Until the next steps are done, people
    can't sign in, and whatever costs is refused.
 4. Register it at devicebasedauth.org and at tally, and set the Worker's secrets, from this checkout and signed in to
@@ -47,6 +92,8 @@ openssl rand -base64 48 | pnpm --filter @todospace/worker exec wrangler secret p
 Changing `SEALING_KEY` later makes the tokens already kept unreadable: owners give them again.
 
 ## Each time main changes
+
+For the hosted instance, or a fork of your own with Actions turned on. Without one, pull and deploy by hand (below).
 
 There is no staging: CI (`.github/workflows/ci.yml`) deploys every push to main to production once its tests pass, exactly
 the commit they passed on. If they fail, production stays as it was. A pull request is tested and never deployed. Runs on
@@ -87,8 +134,11 @@ earlier version of the Worker, not of the database: check first that no migratio
 
 ## Check it
 
+With your own host:
+
 ```bash
 curl https://tasks.example.com/health
 ```
 
-Then sign in, make an organization, and report a task and finish it.
+It says `"ok":true`. Then sign in, make an organization, and report a task and finish it. Whoever makes an organization pays for it,
+from an allowance at tally: `--fund` gave the owner's. [cronly.md](cronly.md) sets up its daily digest.

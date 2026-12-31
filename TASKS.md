@@ -778,6 +778,8 @@ took work from todospace.org in a cloud container.
   They are kept, but no operation shows them.
   Done: list_events shows an organization's events, or one task's, newest first: who, with which credential, what and when (worker/src/org/events.ts). It needs a new scope, events:read, which managers and owners have, since a worker needs no one's credential ids. Tested in worker/test/org/events.test.ts, with its queries in query-plans.test.ts. Not yet: a page for it on the website.
 - [ ] Verify the self-hosting guide on a fresh account ^self-host who:curt needs:ops after:staging
+- [ ] Let an instance have its own action namespace and its own service name at tally ^own-namespace who:claude needs:ts
+  Found by checking docs/deploying.md against the code: devicebasedauth.org gives a namespace to one site only, and `todospace` is todospace.org's, so a second instance is refused with `namespace_taken`; the service name at tally is as fixed. Name both in the instance file. `get_sign_in` must say the namespace, since the CLI asks for actions by it (cli/src/sign-in.ts, cronly.ts, instance-setup.ts), as must llms.txt, OpenAPI and the docs pages. todospace.org's must not change. A tally whose audience is not its host, as with an issuer of one's own, needs setup to ask for the right one. Then ^self-host can be done, and the warning goes from docs/deploying.md.
 
 ## Upstream issues filed
 
