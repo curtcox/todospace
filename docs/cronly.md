@@ -36,9 +36,18 @@ pnpm --silent todospace cronly --url https://tasks.example.com --organization or
 prints the three requests to send to cronly's API, in order: the action, which is the call; the job, which is
 when; and the credential's access, which then waits for the owner's approval at devicebasedauth.org.
 
-**cronly does not take the first and third yet.** It gives jobs credentials for a fixed list of services
-(its `src/utils/job-templates.js` and `src/services/job-identity.js`, read on 2026-12-24), and no todospace instance
-is on it. Until one can be ([asked for](https://github.com/curtcox/cronly/issues/5)), use another scheduler.
+The instance must be registered at devicebasedauth.org, which `todospace instance setup` does: cronly gives jobs credentials for any site
+that is. Send the three with an `Idempotency-Key` header, by a session or credential of the owner's at cronly that may change jobs. Then:
+
+1. Open the third's `approval_url` within 15 minutes and approve, and `POST /api/jobs/<name>/dba/finish`. The job's credential lasts 30 days,
+   and cronly says it renews it by itself.
+2. If a credential or an API key saved the job, `POST /api/jobs/<name>/adopt`: else the job stops when that ends. This takes a session of the
+   account, on cronly's website or from its `scripts/dba-terminal.mjs`, not a credential, unless that cronly can ask for approvals:
+   `online_required` says that it can't. End the session after with `POST /api/auth/logout`.
+3. `POST /api/jobs/<name>/run` tries it at once. It should answer with a digest.
+
+Calls that send nothing else need the body `{}`. A run costs about 0.0001 USD, paid from the cronly balance: when that is empty, the job
+stops until there is more. Set the hour more than 12 after a digest that you made by hand, or that day has no new one.
 
 The access names a spending limit because cronly wants one. todospace does not hold a credential to it: to
 limit what the job spends, set a budget (`set_budget`).
@@ -60,4 +69,5 @@ An owner can also press **Make a digest** on the Manage page, when there is none
 - `worker/test/dba.test.ts`: a credential for `todospace:system:run` alone makes one, and reads nothing.
 - `cli/test/cronly.test.ts`: the requests. `e2e/tests/manage.spec.ts`: the Manage page.
 
-Not tried: a job at cronly, for the reason above; and signing in with a real credential, since no instance is deployed.
+- By hand, on 2026-12-31: a job at cronly.org made a digest at todospace.org, signing in with its own credential. Not seen yet: a run at
+  its hour, and a renewal.
