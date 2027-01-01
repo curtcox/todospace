@@ -116,7 +116,7 @@ limited to the branch main, so that no other branch's workflow can read them:
 
 | Environment | Job | When | Secrets |
 |---|---|---|---|
-| `production` | `deploy` | Every commit that passes the tests | `CLOUDFLARE_API_TOKEN`: an API token of the account for the instance's Worker alone, role Editor. `INSTANCE_FILE` |
+| `production` | `deploy` | Every commit that passes the tests | `CLOUDFLARE_API_TOKEN`: an API token of the account for the instance's Worker alone, role Editor, and with Workers Routes Write on its host's domain alone. Without the second, the code is uploaded and then the job fails with "The zone does not exist on your account", since each deployment names the host again. `INSTANCE_FILE` |
 | `production-database` | `migrate`, before it | Only when `worker/migrations` differs from the commit last deployed from here, or that can't be told. It waits until a required reviewer approves it | `CLOUDFLARE_D1_TOKEN`: an API token with D1 Edit for the account. `INSTANCE_FILE` |
 
 `INSTANCE_FILE` is the instance file's text, with an environment named `production`. Set it again in both whenever the file
