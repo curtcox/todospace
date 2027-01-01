@@ -21,7 +21,7 @@ describe("subscriptions/listen", () => {
     await report2(org);
     expect(await stream.next()).toMatchObject({ id: 7, result: { resultType: "complete", ...about } });
     expect(await stream.next()).toBeNull();
-  }, 15_000);
+  });
 
   it("ends when the credential it was opened with is revoked", async () => {
     const owner = await bearer("ana");
@@ -33,7 +33,7 @@ describe("subscriptions/listen", () => {
     await sendEvent(await revokeAtIssuer(watcher.id));
     expect((await reporter.call("POST", `/v1/organizations/${org}/tasks`, { tasks: [{ title: "Not for them" }] })).status).toBe(200);
     expect(await stream.next()).toMatchObject({ id: 7, result: { resultType: "complete" } });
-  }, 15_000);
+  });
   const report2 = (org: string) => ok("report_needed", { organization: org, tasks: [{ title: "Not for them" }] });
 
   it("refuses a filter it cannot read, or one too long", async () => {

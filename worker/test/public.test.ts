@@ -133,7 +133,8 @@ describe("the page anyone may read", () => {
     expect(unfinished[2]).toMatchObject({ state: "leased", view: null });
     expect(finished).toEqual([expect.objectContaining({ id: done, title: "Rake", state: "done", done_at: expect.any(String) })]);
     // The task cy offered would say who reported it; nobody is on the page at all.
-    expect(JSON.stringify(body)).not.toMatch(/SECRETLY|local:|ana|"cy|lease_|ls_/i);
+    // What is random in an id may spell a name, such as ANA.
+    expect(JSON.stringify(body).replace(/(?<=_)[0-9A-HJKMNP-TV-Z]{26}/g, "")).not.toMatch(/SECRETLY|local:|ana|"cy|lease_|ls_/i);
 
     await ana("POST", at(`tasks/${theirs}/accept`), {});
     await pageMade(org);

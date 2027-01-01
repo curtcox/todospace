@@ -25,6 +25,8 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { setupFiles: ["./test/setup.ts"] },
+    // Every test writes to the local stand-ins' disk. One that takes a tenth of a second has taken over five, Vitest's own limit, where
+    // something else kept the disk busy (cici's times of each test, 2026-12-31). Only one that hangs takes this long.
+    test: { setupFiles: ["./test/setup.ts"], testTimeout: 30_000 },
   };
 });
