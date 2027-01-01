@@ -1,0 +1,12 @@
+#!/bin/sh
+# Before a push: the quick part of `pnpm check`, about half a minute. Left out are the types, and the Worker's and the browser's tests, which CI runs.
+# `pnpm install` turns it on (package.json, prepare). Push without it: git push --no-verify
+pushes=
+while read -r _ sha _; do case $sha in *[!0]*) pushes=1 ;; esac; done
+[ "$pushes" ] || exit 0 # only deletes branches
+# Git may name this repository in the environment, and some tests make repositories of their own.
+unset $(git rev-parse --local-env-vars)
+[ -z "$(git status --porcelain)" ] || echo 'pre-push: there are changes that are not committed. They are checked too, and are not pushed.' >&2
+pnpm run check:push && exit 0
+echo 'pre-push: not pushed. See above, or push anyway with git push --no-verify' >&2
+exit 1

@@ -77,6 +77,7 @@ pnpm dev              # build the UI, then wrangler dev on http://localhost:8787
 pnpm run check:arch   # dependency boundaries + eslint + check:repo
 pnpm run check:repo   # dead-refs, dup, closed-sets, sql-sets, limits, contract, prices, python-sdk, ratchet; name some to run only those
 pnpm check            # check:arch + typecheck + tests + TASKS.md, as CI runs them
+pnpm run check:push   # the quick part of pnpm check, half a minute: .githooks/pre-push runs it before each push, once pnpm install has turned it on
 pnpm run e2e          # Playwright against a fresh local-mode wrangler dev (Playwright options
                       # follow, e.g. -g reload); CI runs it after pnpm check
 pnpm run check:deps   # known vulnerabilities in the dependencies (needs the network); CI runs it on its own
@@ -212,7 +213,7 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.m
   caught, add it there. A new check gets a fault in `scripts/src/probes.ts`, which shows it still works.
 - **Pushing to main deploys to production** once CI passes (docs/deploying.md): there is no staging. A migration must
   leave the version already deployed working, since that runs on the new schema until the upload.
-- Run `pnpm check` before every push, and `pnpm run e2e` too when the website or an operation it
+- Run `pnpm check` before every push (the hook runs only its quick part, without types or the Worker's tests), and `pnpm run e2e` too when the website or an operation it
   calls changed.
 
 ## Ecosystem principles
