@@ -29,6 +29,8 @@ const AGREED = s.obj({
   version: s.lit(1),
   organization: ORGANIZATION_ID,
   source: s.str(),
+  "only?": s.str({ description: "The tag of the tasks that go over, if not all do" }),
+  "no_notes?": s.lit(true, { description: "Their notes stay in the file" }),
   tasks: s.record(s.obj({ task: TASK_ID, file: SAID, there: SAID })),
 });
 export type Agreed = Infer<typeof AGREED>;

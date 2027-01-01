@@ -199,3 +199,15 @@ test("exports an organization's tasks as a Tasklines file", async () => {
   expect(stdout).toMatch(/- \[\/\] Build the shop \^tsk_\S+ needs:ts who:local-bot est:3h !high #web\n {2}With a cart\.\n {2}todospace: \{/);
   expect(stdout).toMatch(/- \[ \] Open it \^tsk_\S+ after:tsk_\S+ due:2027-03-01\n/);
 });
+
+test("sends only the tagged tasks, without their notes", async () => {
+  const org = await newOrg([]);
+  const sync = (...args: string[]) => todospace(org, ["sync", "--source", "shop", ...args], dir);
+  const only = ["--only", "web", "--no-notes"];
+  expect((await sync(...only)).code).toBe(0);
+  const { tasks } = await agent("ana").call("list_tasks", { organization: org.id });
+  expect(tasks.map((t) => [t.title, t.body])).toEqual([["Build the shop", ""]]);
+  expect(file()).toBe(TASKS);
+  expect(await sync(...only)).toEqual({ code: 0, stdout: "", stderr: "0 changed, 0 left to settle.\n" });
+  expect((await sync()).code).toBe(2);
+});

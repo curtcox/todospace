@@ -11,10 +11,11 @@ import { runnerOf, type Io } from "./io.ts";
 import { finishedIn, mapTasks, type MappedTask } from "./map.ts";
 import { planOf, readPlan, type Plan } from "./plan.ts";
 import { review, type Reviewed, type Reviewer } from "./review.ts";
+import { SHARE_FLAGS, SHARE_USAGE, asShared, shareOf, stayingIn, type Share } from "./share.ts";
 import { readTasklines, type TaskList } from "./tasklines.ts";
 
 export const IMPORT_USAGE = [
-  "usage: todospace import [TASKS.md] [--organization <id>] [--queue <queue>] [--tag <tag>] [--needs <who or task>=<a,b>] [--source <name>] [--dry-run] [--json] [-- <command> [args...]]",
+  "usage: todospace import [TASKS.md] [--organization <id>] [--queue <queue>] [--tag <tag>] [--needs <who or task>=<a,b>] [--source <name>] [--only <tag>] [--no-notes] [--dry-run] [--json] [-- <command> [args...]]",
   "       todospace import --plan <plan.json>",
   `  and ${CONNECTION_USAGE.flags}`,
   "  Reports the unfinished tasks of a Tasklines file that todospace does not have yet. Importing again adds only new ones.",
@@ -24,6 +25,7 @@ export const IMPORT_USAGE = [
   "  --queue    The queue for every task (default: the organization's default queue)",
   "  --tag      A tag to add to every task",
   "  --source   What to call this file, in each task's reference (default: the git remote and the file's path)",
+  ...SHARE_USAGE,
   "  --dry-run  Send nothing. Print the plan as JSON, to read, change, and send with --plan",
   "  --plan     Send this plan as it is",
   "  --json     Print what came of each task as JSON",
@@ -34,7 +36,7 @@ export const IMPORT_USAGE = [
 export const DEFAULT_FILE = "TASKS.md";
 export const DRY_RUN = "dry_run";
 /** What says how the file's tasks are read. */
-const READING_FLAGS = ["queue", "tag", "needs", "source"];
+const READING_FLAGS = ["queue", "tag", "needs", "source", ...SHARE_FLAGS];
 /** What any command that reports a file's tasks takes. */
 export const IMPORT_FLAGS: readonly string[] = [ORGANIZATION_FIELD, ...READING_FLAGS, DRY_RUN, ...CONNECTION_FLAGS];
 const FLAGS = [...IMPORT_FLAGS, "plan", "json"];
@@ -129,7 +131,7 @@ export async function placeOf(io: Io, file: string, flags: Flags): Promise<Place
   return { dir, top, source: textFlag(flags, "source") ?? (await sourceOf(io, file, top)) };
 }
 
-/** What --queue and --tag add to each task, and --needs settles. Throws for one that can't be. */
+/** What --queue and --tag add to each task, --needs settles, and --no-notes keeps back. Throws for one that can't be. */
 export function settledBy(flags: Flags): (mapped: readonly MappedTask[]) => MappedTask[] {
   const said = settledNeeds(textFlag(flags, "needs"));
   const extra: Partial<NewTaskInput> = {};
@@ -139,7 +141,8 @@ export function settledBy(flags: Flags): (mapped: readonly MappedTask[]) => Mapp
     extra.queue = queue;
   }
   const tag = textFlag(flags, "tag");
-  return (mapped) => settleNeeds(mapped, said).map((t) => ({ ...t, task: { ...t.task, ...extra, ...(tag === undefined ? {} : { tags: [...new Set([...(t.task.tags ?? []), tag])] }) } }));
+  const share = shareOf(flags);
+  return (mapped) => settleNeeds(mapped, said).map((t) => asShared(t, share)).map((t) => ({ ...t, task: { ...t.task, ...extra, ...(tag === undefined ? {} : { tags: [...new Set([...(t.task.tags ?? []), tag])] }) } }));
 }
 
 /** Read a file, telling of what is odd in it. */
@@ -149,10 +152,16 @@ export function readFile(io: Io, file: string, text: string): TaskList {
   return list;
 }
 
+/** Why a task that --only names stays in the file. */
+export const staysText = ({ ref, waits_for }: NonNullable<Plan["stays"]>[number]): string => `${ref}: stays in the file with what it waits for: ${waits_for.join(", ")}`;
+
 /** The plan for the tasks, once the command, if there is one, has settled what it can. */
-export async function planFrom(io: Io, mapped: MappedTask[], list: TaskList, { dir, top, source }: Place, command: readonly string[]): Promise<Plan> {
-  const reviewed: Reviewed = command.length > 0 ? await review(mapped, list, reviewerFrom(io, command, dir, top)) : { tasks: mapped, finished: [], unsettled: new Map() };
-  return planOf(reviewed, list, source, finishedIn(list));
+export async function planFrom(io: Io, mapped: MappedTask[], list: TaskList, { dir, top, source }: Place, command: readonly string[], share: Share): Promise<Plan> {
+  const staying = stayingIn(list, share);
+  // Nothing is asked about one that stays.
+  const asked = mapped.map((m) => (staying.has(m.ref) ? { ...m, questions: [] } : m));
+  const reviewed: Reviewed = command.length > 0 ? await review(asked, list, reviewerFrom(io, command, dir, top)) : { tasks: asked, finished: [], unsettled: new Map() };
+  return planOf(reviewed, list, source, finishedIn(list), { share, staying });
 }
 
 /** Read the file and settle what can be: the plan for it. */
@@ -160,7 +169,7 @@ async function planFor(io: Io, file: string, flags: Flags, command: readonly str
   const settle = settledBy(flags);
   const list = readFile(io, file, readFileSync(file, "utf8"));
   const place = await placeOf(io, file, flags);
-  return await planFrom(io, settle(mapTasks(list, place.source)), list, place, command);
+  return await planFrom(io, settle(mapTasks(list, place.source)), list, place, command, shareOf(flags));
 }
 
 /** Report tasks, prerequisites first, telling of each as its call is answered. known: the ids of others they may wait for, by ref. */
@@ -212,7 +221,7 @@ export async function importCommand(argv: readonly string[], io: Io): Promise<nu
   let target: { client: TodospaceClient; organization: string } | null = null;
   try {
     [dryRun, json, planFile] = [bareFlag(flags, DRY_RUN), bareFlag(flags, "json"), textFlag(flags, "plan")];
-    const beside = [...READING_FLAGS.filter((f) => flags.has(f)).map((f) => `--${f}`), ...(file === undefined ? [] : [file]), ...command];
+    const beside = [...READING_FLAGS.filter((f) => flags.has(f)).map((f) => `--${flagName(f)}`), ...(file === undefined ? [] : [file]), ...command];
     if (planFile !== undefined && beside.length > 0) throw new Error(`--plan sends a plan as it is, without ${beside.join(" ")}`);
     if (!dryRun) {
       const organization = textFlag(flags, ORGANIZATION_FIELD) ?? io.env?.[ENV.organization] ?? "";
@@ -228,6 +237,7 @@ export async function importCommand(argv: readonly string[], io: Io): Promise<nu
   io.err(`from ${plan.source}`);
   for (const t of plan.send) for (const n of t.notes) io.err(`${t.ref}: ${n}`);
   for (const f of plan.finished) io.err(`${f.ref}: finished, so not imported: ${f.notes} (${f.evidence.map((e) => `${e.kind} ${e.ref}`).join(", ")})`);
+  for (const t of plan.stays ?? []) io.err(staysText(t));
   for (const t of plan.left_out) io.err(`${t.ref}: left out: ${t.why.join("; ")}`);
   if (target === null) {
     io.out(JSON.stringify(plan, null, 2));

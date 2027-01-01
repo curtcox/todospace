@@ -40,6 +40,28 @@ fields and ids, but only a hash of each task's text.
 - **What a side can't take** is listed with why: what a held task needs can't change, for one, and a
   value curve such as a window is more than `due:` says.
 
+## Leaving tasks out
+
+For a file with tasks that the organization's members are not to see, or that workers there are not to be given:
+
+```sh
+todospace sync TASKS.md --organization org_… --only shared --no-notes
+```
+
+- **`--only shared`** sends the tasks tagged `#shared`, and nothing of the others: not their titles, notes or
+  `^id`s, nor in a dry run. A new task stays in the file until someone tags it, and its parts need the tag
+  too. What came from todospace is there already, so it needs none.
+- **A task that waits for one that stays, stays too**, and is named. Todospace would otherwise take it for ready. A
+  task already there that is made to wait for one that stays is listed, to be settled.
+- **A tag taken off later** takes nothing back: the task is listed, and nothing more goes either way until it is
+  cancelled there or tagged again.
+- **`--no-notes`** sends no task's notes, nor the answer in them, so one that asks something has to be finished there. Notes
+  written there don't come into the file either, but what a worker says of a finished task does. Notes sent before are not
+  taken back.
+
+The record keeps both, and a later sync that would send more is refused: to send more on purpose, take `only` and `no_notes` out
+of `TASKS.md.sync.json`. `todospace import` takes both flags too, but keeps no record, so it can't tell when they are forgotten.
+
 The rest of the file is left exactly as it was. If the file is saved by something else while a sync is
 running, it isn't overwritten: sync again.
 

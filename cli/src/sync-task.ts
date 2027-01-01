@@ -54,6 +54,10 @@ export interface Around {
   refs: ReadonlyMap<string, string>;
   /** The file's tasks that were not reported. */
   unsent: ReadonlySet<string>;
+  /** The unfinished ones that stay in the file. */
+  staying: ReadonlySet<string>;
+  /** Whether notes go over. */
+  notes: boolean;
 }
 /** What came of it. */
 export interface Outcome {
@@ -148,6 +152,10 @@ function mergeSingles(step: Step, written: Terms, terms: Terms, sent: NewTaskInp
   for (const field of keysOf(SINGLES)) {
     const was = { file: link?.file[field], there: link?.there[field] };
     const { edit, write } = SINGLES[field];
+    if (field === "body" && !step.notes) {
+      leave(step, field);
+      continue;
+    }
     if (there[field] === undefined) {
       // Todospace has one, such as a window, that the file can't say.
       if (was.file === undefined || was.file === file[field]) continue;
@@ -198,13 +206,14 @@ async function mergeSeverals(step: Step, written: Terms, terms: Terms, edits: Ma
 
 /** Tell todospace what it waits for, and no longer does. Answers what it then waits for. */
 async function sendEdges(step: Step, before: readonly string[], { add, remove }: Changes[Side]): Promise<string[]> {
-  const { ref, ids, unsent, sides, org, call } = step;
+  const { ref, ids, unsent, staying, sides, org, call } = step;
   const now = new Set(before);
   for (const on of add) {
     const after = ids.get(on);
     if (after === undefined) {
       // Told of already, and to be said once it is reported. Any other was finished before todospace heard of it.
-      if (unsent.has(on)) leave(step, "after");
+      if (staying.has(on)) leave(step, "after", `waits for ${on}, which stays in the file, and todospace can't know: let it stay too, or not wait`);
+      else if (unsent.has(on)) leave(step, "after");
     } else if (await sides.push(ref, `waits for ${on}`, () => org.client.call("add_edge", { ...call, after }))) now.add(on);
     else leave(step, "after");
   }

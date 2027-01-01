@@ -924,6 +924,7 @@ and it is checked with real clients (docs/release.md).
   has changed; what both changed is left and told of, unless `--prefer` says whose word to take. It
   changes only the words it must in the file, reads the result again, and refuses one where anything
   else would read differently. It never cancels a task because its line is gone.
+  `--only <tag>` sends the tasks with a tag and nothing of the others, and `--no-notes` keeps notes in the file.
 - **Importing a repository's open tasks** (owner decisions 2026-12-22): `todospace import` reads a
   Tasklines file in a checkout, so the server needs no access to the repository. Each task keeps an
   external reference (repository, file and `^id`), so importing again adds only new tasks; copying
