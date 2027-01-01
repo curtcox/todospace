@@ -151,7 +151,8 @@ It records the result and time of each test (cici.json says how each suite runs)
 on main up to that day failed at the browser tests, and only their logs said which. The tests that a push could break run first, and then all the
 others, so it also shows whether running only the first would have missed a failure. It is a trial. Nothing waits for it, it has no secrets, and
 deleting those two files removes it. The results are public, on
-[cici's report](https://github.com/curtcox/cici/blob/evidence/README.md). Whether it replaces the test steps of ci.yml is ^cici-decide in TASKS.md.
+[cici's report](https://github.com/curtcox/cici/blob/evidence/README.md). What it finds comes back as tasks tagged `cici` in the queue that gives out this
+repository's work: a flaky or slow test, or a failure that reached main, which asks which check would have caught it sooner. Answer that in todospace, and cici records the answer. Whether it replaces the test steps of ci.yml is ^cici-decide in TASKS.md.
 
 ## Notes for the release checks
 
