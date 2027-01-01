@@ -58,7 +58,7 @@ examples/  instance.example.json: an instance file for example.com (PLAN §6.4);
 scripts/   @todospace/scripts: repository checks (src/, run by check:repo), local ESLint rules
            (eslint/), the reviewed exceptions (accepted.json, ratchet.json), the fuzz run
            (src/fuzz.ts, with Schemathesis pinned in fuzz/requirements.txt), the MCP conformance
-           run (src/mcp-conformance.ts), the deployment of an instance (src/deploy.ts), the faults planted to try the checks (src/probes.ts), the measure of a model on the import's second pass (src/import-eval.ts, its cases in src/import-cases.ts), and the throwaway local-mode server they and e2e start
+           run (src/mcp-conformance.ts), the deployment of an instance (src/deploy.ts), whether its database must be migrated first (src/migrations-due.ts), the faults planted to try the checks (src/probes.ts), the measure of a model on the import's second pass (src/import-eval.ts, its cases in src/import-cases.ts), and the throwaway local-mode server they and e2e start
            (src/local-worker.ts)
 docs/      export.md: what an organization's export has; audit.md: the daily hash of its events, and checking an export by it; callbacks.md: choosing or reporting a task for another app; plugin.md: the plugin for AI clients; actions.md: the GitHub Actions; cronly.md: the daily job and its digest; alerts.md: alerts at SubEtha; problem-reports.md: telling the instance's operator what is wrong; wake.md: waking idle workers from there; import-eval.md: how well a model does the import's second pass; sign-in.md: signing a machine or a cloud session in as a worker; results.md: answers, and what goes from a task to those that wait for it; security.md: what protects an instance, and what does not yet; checks.md: which tools catch which problems, and which were adopted; deploying.md: putting an instance on Cloudflare; release.md: the
            checklist before each release
@@ -211,7 +211,8 @@ Check TASKS.md with `npx --yes github:curtcox/todo#v0.2.0 check --strict TASKS.m
 - **Checks are chosen by evidence.** docs/checks.md records which tool flags which problem, and
   why each was adopted or dropped. Before adding a tool, or after a review finds a problem no check
   caught, add it there. A new check gets a fault in `scripts/src/probes.ts`, which shows it still works.
-- **Pushing to main deploys to production** once CI passes (docs/deploying.md): there is no staging. A migration must
+- **Pushing to main deploys to production** once CI passes (docs/deploying.md): there is no staging. A push that changes
+  `worker/migrations` waits for the owner's approval at GitHub first: agents never give it, even where a sign-in would let them. A migration must
   leave the version already deployed working, since that runs on the new schema until the upload.
 - Run `pnpm check` before every push (the hook runs only its quick part, without types or the Worker's tests), and `pnpm run e2e` too when the website or an operation it
   calls changed.

@@ -66,10 +66,81 @@ jobs:
           node-version: 22
       - run: pnpm run check:deps
   # Every commit on main that passes the tests goes to production (docs/deploying.md). An advisory found by the job
-  # dependencies doesn't hold it up.
-  deploy:
+  # dependencies doesn't hold it up. Only a change of the database's migrations waits, for a person's approval.
+  migrations:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      due: ${{ steps.compare.outputs.due }}
+    steps:
+      # The commit that was tested, which may no longer be the newest on main.
+      - name: Check out
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare the migrations with the last deployment's
+        id: compare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types --no-warnings scripts/src/migrations-due.ts production
+  # The environment asks for the approval and holds the only token here that can change a database.
+  migrate:
+    needs: migrations
+    if: needs.migrations.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    environment: production-database
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: The secrets it needs are set
+        env:
+          CLOUDFLARE_D1_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          INSTANCE_FILE: ${{ secrets.INSTANCE_FILE }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_D1_TOKEN INSTANCE_FILE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Nothing was migrated: the secret $name is not set (docs/deploying.md)"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      # The commit that was tested, which may no longer be the newest on main.
+      - name: Check out
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate the database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_TOKEN }}
+          INSTANCE_FILE: ${{ secrets.INSTANCE_FILE }}
+        run: |
+          printf '%s' "$INSTANCE_FILE" > "$RUNNER_TEMP/instance.json"
+          pnpm run deploy "$RUNNER_TEMP/instance.json" production --only database
+  deploy:
+    needs: [test, migrations, migrate]
+    # `migrate` is skipped when there is nothing to migrate. Refused or failed, nothing is deployed.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.test.result == 'success' && needs.migrations.result == 'success'
+      && (needs.migrations.outputs.due == 'false' || needs.migrate.result == 'success')
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -101,10 +172,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Migrate the database and deploy the Worker
+      - name: Deploy the Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           INSTANCE_FILE: ${{ secrets.INSTANCE_FILE }}
         run: |
           printf '%s' "$INSTANCE_FILE" > "$RUNNER_TEMP/instance.json"
-          pnpm run deploy "$RUNNER_TEMP/instance.json" production
+          pnpm run deploy "$RUNNER_TEMP/instance.json" production --only worker

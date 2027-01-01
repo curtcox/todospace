@@ -1050,7 +1050,7 @@ organization. Edits to tasks come from reporters, owners and the system.
 |---|---|
 | **Tasklines** | `TASKS.md` in this repository from day one, checked in CI with `npx --yes github:curtcox/todo#v0.2.0 check --strict`. |
 | **todospace tracks itself** | From phase 3, todospace's own development tasks are imported from `TASKS.md` into a hosted organization. Claude Code sessions are workers (through the plugin, §8.7), and the owner is the manager. `TASKS.md` is kept in sync with the Tasklines bridge, so the repository stays readable without the service. |
-| **DBA** | All sign-in. Agent devices enrolled as workers. CI uses `setup-dba` workload credentials where DBA can stand in for a stored secret. It can't at Cloudflare, so CI deploys with a stored API token (docs/deploying.md). |
+| **DBA** | All sign-in. Agent devices enrolled as workers. CI uses `setup-dba` workload credentials where DBA can stand in for a stored secret. It can't at Cloudflare, so CI deploys with a stored API token for the Worker alone, and migrates the database with another once the owner approves (docs/deploying.md). |
 | **tally** | All money. |
 | **cronly** | Coarse system jobs (§5.0), the daily digest, and operator chores (price reconciliation reminders, quarterly price review), each as a todospace task. |
 | **SubEtha** | Manager alerts with escalation, work-available wake topics, and the owner's operational alerts for the service itself. |

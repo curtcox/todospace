@@ -110,13 +110,20 @@ There is no staging: CI (`.github/workflows/ci.yml`) deploys every push to main 
 the commit they passed on. If they fail, production stays as it was. A pull request is tested and never deployed. Runs on
 main go one at a time; when several pushes arrive during one, only the newest is tested and deployed.
 
-The job `deploy` needs two secrets, and fails, naming what is missing, without them. Keep them in the repository's
-environment `production`, limited to the branch main, so that no other branch's workflow can read them:
+**A change of the database's migrations waits for a person.** Cloudflare gives the right to change a database for a whole
+account, and a deployment rarely needs it, so the two have a token each, in an environment of the repository each, both
+limited to the branch main, so that no other branch's workflow can read them:
 
-| Secret | What |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token for this account and zone only: the template Edit Cloudflare Workers, with D1 Edit added |
-| `INSTANCE_FILE` | The instance file's text, with an environment named `production`. Set it again whenever the file changes |
+| Environment | Job | When | Secrets |
+|---|---|---|---|
+| `production` | `deploy` | Every commit that passes the tests | `CLOUDFLARE_API_TOKEN`: an API token of the account for the instance's Worker alone, role Editor. `INSTANCE_FILE` |
+| `production-database` | `migrate`, before it | Only when `worker/migrations` differs from the commit last deployed from here, or that can't be told. It waits until a required reviewer approves it | `CLOUDFLARE_D1_TOKEN`: an API token with D1 Edit for the account. `INSTANCE_FILE` |
+
+`INSTANCE_FILE` is the instance file's text, with an environment named `production`. Set it again in both whenever the file
+changes. A job fails, naming what is missing, without its secrets, and nothing is deployed when `migrate` is refused or fails.
+
+Make the second environment under Settings, Environments: required reviewers, yourself; deployment branches, main only. **GitHub makes a missing
+environment by itself, without a reviewer**, so do this before you give it a token. Then set the secrets:
 
 ```bash
 gh secret set CLOUDFLARE_API_TOKEN --env production
@@ -125,6 +132,18 @@ gh secret set CLOUDFLARE_API_TOKEN --env production
 ```bash
 gh secret set INSTANCE_FILE --env production < ../todospace-instance/instance.json
 ```
+
+```bash
+gh secret set CLOUDFLARE_D1_TOKEN --env production-database
+```
+
+```bash
+gh secret set INSTANCE_FILE --env production-database < ../todospace-instance/instance.json
+```
+
+The run that waits says which migrations differ, in its summary. Later pushes wait behind it. Refuse it to let a newer commit
+through, which then asks for the same migrations and its own. An approval is no more than GitHub's: whoever acts as the reviewer there
+can give it, a program with their sign-in included.
 
 The Worker's own secrets (above) stay at Cloudflare, and a deployment keeps them.
 
@@ -136,7 +155,8 @@ The first time, or when GitHub can't:
 pnpm run deploy ../todospace-instance/instance.json production
 ```
 
-Either way, it deploys only what is committed, applies the database's migrations first, and names the commit in the version's
+It needs a sign-in, or a `CLOUDFLARE_API_TOKEN`, that may do both halves; `--only database` and `--only worker` do one. Either
+way, it deploys only what is committed, applies the database's migrations first, and names the commit in the version's
 message. The Worker already there runs with the new schema until the upload, so a migration may take away only what no
 deployed version uses.
 
