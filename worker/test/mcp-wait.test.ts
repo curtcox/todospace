@@ -20,7 +20,7 @@ describe("a held ask_for_work", () => {
     const stream = messages(await ask(org, { wait_s: 6 }, { meta: { progressToken: "p" } }));
     expect(await stream.next()).toMatchObject({ method: "notifications/progress", params: { progressToken: "p", progress: 5, total: 6 } });
     expect(await stream.next()).toMatchObject({ result: { structuredContent: { outcome: "try_again_later" } } });
-  }, 10_000);
+  });
 
   it("answers a client that takes no stream with JSON", async () => {
     const org = await orgWith(["ana"]);

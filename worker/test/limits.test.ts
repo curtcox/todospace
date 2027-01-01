@@ -51,13 +51,12 @@ describe("call rates", () => {
   });
 
   it("are Cloudflare's to keep, with the bindings the configuration declares", async () => {
-    // The count starts over each minute, so calls that straddle that need as many again to pass it. The local stand-in
-    // writes each call to disk: usually half a second in all, and over Vitest's five where something else keeps the disk busy.
+    // The count starts over each minute, so calls that straddle that need as many again to pass it.
     let refused = false;
     for (let i = 0; i < 2 * 601 && !refused; i++) refused = !(await testEnv.CALLER_RATE.limit({ key: "someone" })).success;
     expect(refused).toBe(true);
     expect((await testEnv.CALLER_RATE.limit({ key: "someone else" })).success).toBe(true);
-  }, 30_000);
+  });
 
   it("do not apply in local mode, and apply everywhere else", async () => {
     for (const ENVIRONMENT of ENVIRONMENTS) {
