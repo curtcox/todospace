@@ -168,8 +168,11 @@ fixes what it flags, or after. The survey may add, change or drop the tasks afte
 
 - [x] Run the tests through cici as well, so that a flaky or slow test is named ^cici-trial who:claude needs:ci done:2026-12-30
   .github/workflows/cici.yml and cici.json, beside ci.yml; docs/checks.md says what for. The deployment doesn't wait for it, and it has no secrets.
-- [ ] Decide whether cici runs the tests that a deployment waits for, or goes ^cici-decide who:curt needs:decide after:cici-trial start:2027-01-13
+- [x] Decide whether cici runs the tests that a deployment waits for, or goes ^cici-decide who:curt needs:decide after:cici-trial done:2026-12-31
   After two weeks beside ci.yml. The proposal, with when to stop: https://github.com/curtcox/cici/blob/main/docs/todospace.md
+  Done: Owner 2026-12-31 (asked in session): “Approve the switch on or after January 13 if both jobs agree for two consecutive weeks. Bring any disagreement or missing evidence back to me.” Follow-up: ^cici-deploy-gate.
+- [ ] Use cici for deployment tests once the parallel trial meets the approval conditions ^cici-deploy-gate who:claude needs:ci after:cici-decide start:2027-01-13
+  Compare cici and ci.yml outcomes on the same commits for two consecutive weeks. On or after January 13, switch the deployment test dependency only with matching outcomes and complete comparison evidence, while retaining the other CI checks. Keep the existing test gate and report any disagreement or missing evidence to Curt.
 
 ## Tech debt
 
